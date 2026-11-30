@@ -30,11 +30,16 @@
  *   first is also the entry's assignee); a change sends the whole set to the task. Taking the Task type away leaves
  *   the task as it is. The entry is saved first: a task that cannot be made or reassigned is reported in `taskError`
  *   and the entry stands, as a sent email stands when its entry cannot be recorded.
+ *
+ * Changed Nov 25, 2026 (API patch 62, the requester): the date of an entry KR Homebase wrote itself (a billing
+ * document it sent, an email sent from WorkStream; contracts `workstreamDateLocked`) cannot change: a change sending
+ * another `activityAt` answers 409 `WORKSTREAM_DATE_LOCKED`. Sending the same time again is not a change.
  */
 
 import {
   tagEmailSubject,
   WORKSTREAM_SUBGROUPS,
+  workstreamDateLocked,
   type WorkstreamActivity,
   type WorkstreamAssigneesData,
   type WorkstreamCreateBody,
@@ -435,7 +440,12 @@ export function changedTypes(current: readonly WorkstreamSubgroup[], body: Pick<
  */
 export async function updateActivity(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string, body: WorkstreamUpdateBody, now: string, tasks?: WorkstreamTaskPort): Promise<WorkstreamSavedData> {
   const current = await requireActivity(q, wsid)
-  const currentTypes = serializeActivity(current).subgroups
+  const currentEntry = serializeActivity(current)
+  // API patch 62: an entry KR Homebase wrote itself keeps its date.
+  if (body.activityAt !== undefined && Date.parse(body.activityAt) !== Date.parse(current.activity_at) && workstreamDateLocked(currentEntry)) {
+    throw new WorkstreamError('WORKSTREAM_DATE_LOCKED', 409, 'KR Homebase wrote this entry itself (a document or email it sent), so its date cannot change.')
+  }
+  const currentTypes = currentEntry.subgroups
   const nextTypes = changedTypes(currentTypes, body)
   const types = nextTypes ?? currentTypes
   const wantsTask = types.includes('Tasks')

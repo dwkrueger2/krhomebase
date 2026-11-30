@@ -281,6 +281,20 @@ const ICONS = {
         ),
     },
 
+    /** A page of a wall calendar: the WorkStream editor's date of the work (web patch 595). */
+    calendar: {
+        kind: 'line',
+        size: 14,
+        body: (
+            <>
+                <rect height="16" rx="2" width="18" x="3" y="5"/>
+                <path d="M3 10h18"/>
+                <path d="M8 3v4"/>
+                <path d="M16 3v4"/>
+            </>
+        ),
+    },
+
     /** Camera glyph for taking a screenshot (Homebase Feedback, plan 12 stage F3). */
     camera: {
         kind: 'line',
@@ -528,6 +542,18 @@ const ICONS = {
                 <path d="M9 9h6"/>
                 <path d="M9 13h4"/>
                 <path d="M7 20l2-3"/>
+            </>
+        ),
+    },
+
+    /** Two chain links: the WorkStream editor's Link button (web patch 595). */
+    link: {
+        kind: 'line',
+        size: 14,
+        body: (
+            <>
+                <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.3-3.3a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/>
+                <path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.3 3.3a4.5 4.5 0 0 0 6.4 6.4l1.3-1.3"/>
             </>
         ),
     },

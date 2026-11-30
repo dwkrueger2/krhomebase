@@ -17,6 +17,10 @@
  * frame's `useShellNavigation`). Changed: the old shell received the contact through a callback prop; this frame is
  * free of feature code, so the request goes through the frame's navigation instead. The search keeps its own
  * text (the old one was controlled by the title bar).
+ *
+ * Changed Nov 25, 2026 (web patch 595, the requester: "in the smaller view port we lose the search tool"):
+ * `placement="row"` draws the same search for narrow screens (under 768px), the whole width of its own row under the
+ * header (`ApplicationShell`'s `narrowSearch`); the title bar's copy (`placement="bar"`, the default) shows from 768px.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
@@ -32,6 +36,8 @@ import type { KRContactRecord } from '../types'
 const LAYOUT_STYLES = {
   // Same box as the title bar's unconnected search (components/shell/TopTitleBar.client.tsx).
   searchRoot: 'relative hidden md:flex min-h-[40px] gap-[6px] px-[10px] items-center',
+  // Web patch 595: the narrow-screen copy, under 768px only, the whole width of its row.
+  searchRootRow: 'relative flex md:hidden w-full min-h-[34px] gap-[6px] px-[10px] items-center',
   icon: 'size-[16px] shrink-0',
   resultPopup: 'p-0 absolute left-0 right-0 top-[calc(100%+4px)] z-[80] overflow-hidden',
   resultList: 'grid max-h-[320px] min-w-0 overflow-y-auto',
@@ -63,6 +69,8 @@ export interface ApplicationSearchProps {
   placeholder?: string
   /** Accessible input label. */
   label?: string
+  /** `bar` (default): the title bar's copy, from 768px. `row`: the narrow-screen copy, under 768px (web patch 595). */
+  placement?: 'bar' | 'row'
 }
 
 /**
@@ -71,7 +79,7 @@ export interface ApplicationSearchProps {
  * @param props - Placeholder and accessible label.
  * @returns `<div data-kr-element="application-search">`.
  */
-export default function ApplicationSearch({ placeholder = 'Search KR Homebase', label = 'Search KR Homebase' }: ApplicationSearchProps) {
+export default function ApplicationSearch({ placeholder = 'Search KR Homebase', label = 'Search KR Homebase', placement = 'bar' }: ApplicationSearchProps) {
   const dataStore = useOptionalDataStore()
   const navigation = useShellNavigation()
   const [value, setValue] = useState('')
@@ -180,7 +188,7 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
   useDismissablePopup(shouldShowPopup, rootRef, () => setSearchOpen(false))
 
   return (
-    <div ref={rootRef} className={`${LAYOUT_STYLES.searchRoot} ${STYLES.searchRoot}`} data-kr-element="application-search">
+    <div ref={rootRef} className={`${placement === 'row' ? LAYOUT_STYLES.searchRootRow : LAYOUT_STYLES.searchRoot} ${STYLES.searchRoot}`} data-kr-element={placement === 'row' ? 'application-search-narrow' : 'application-search'}>
       <svg aria-hidden="true" className={LAYOUT_STYLES.icon} viewBox="0 0 24 24" focusable="false">
         <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="1.8" />
         <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />

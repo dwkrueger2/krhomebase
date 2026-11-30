@@ -186,6 +186,11 @@ export interface ClientContactElement extends ClientDataElement {
    */
   readonly relatedEntities?: Array<{ id: string; displayName: string; ecid: string | null; clientNumber: string | null; role: string }>
   readonly photo?: { assetId: string; width: number; height: number; cropX: number; cropY: number; cropSize: number; updatedAt: string } | null
+  /**
+   * Changed (Nov 25, 2026, web patch 595, API patch 62): the client account's matters (number, title, status), for
+   * the WorkStream matter tag (`##`). Absent in caches written before; reloaded in full once (`cacheLacksNewFields`).
+   */
+  readonly relatedMatters?: Array<{ id: string; matterNumber: string; title: string; status: string }>
 }
 
 /**

@@ -136,6 +136,29 @@ describe('GET /v1/contacts (the list)', () => {
     expect(data.timing.mode).toBe('delta')
   })
 
+  it("carries each client account's matters, by number, and a new matter marks the client's contacts in a delta (API patch 62)", async () => {
+    const run = (sql: string, ...values: Array<string | number | null>) => env.sqlite.prepare(sql).run(...values)
+    run(`INSERT INTO user (id, email, password_hash, role) VALUES ('u-admin', 'admin@example.com', 'x', 'super_admin')`)
+    run(`INSERT INTO lookup (id, category, value, label) VALUES ('lk_matter_status_open', 'matter_status', 'open', 'Open'), ('lk_practice_area_miscellaneous', 'practice_area', 'miscellaneous', 'Miscellaneous'), ('lk_party_role_primary_client', 'party_role', 'primary_client', 'Primary Client')`)
+    const addMatter = (id: string, number: string, title: string, createdAt: string) => {
+      run(`INSERT INTO matter (id, matter_number, title, practice_area_lookup_id, status_lookup_id, created_by_user_id, created_at) VALUES (?1, ?2, ?3, 'lk_practice_area_miscellaneous', 'lk_matter_status_open', 'u-admin', ?4)`, id, number, title, createdAt)
+      run(`INSERT INTO matter_party (id, matter_id, client_id, party_role_lookup_id, is_primary_client) VALUES (?1, ?2, 'cl-ann', 'lk_party_role_primary_client', 1)`, `mp-${id}`, id)
+    }
+    addMatter('mat-10', '0042.10', 'Tenth', OLD)
+    addMatter('mat-2', '0042.2', 'Deed', OLD)
+    const full = ContactListData.parse(((await (await call('/v1/contacts', 'user-reader')).json()) as { data: unknown }).data)
+    expect(full.contacts.find((contact) => contact.id === 'ind-ann')?.relatedMatters).toEqual([
+      { id: 'mat-2', matterNumber: '0042.2', title: 'Deed', status: 'Open' },
+      { id: 'mat-10', matterNumber: '0042.10', title: 'Tenth', status: 'Open' },
+    ])
+    expect(full.contacts.find((contact) => contact.id === 'ind-bob')?.relatedMatters).toEqual([])
+    // A matter made after the last load: Ann's card changes, nobody else's.
+    addMatter('mat-3', '0042.3', 'Sale', '2026-11-08 12:00:00')
+    const delta = ContactListData.parse(((await (await call('/v1/contacts?mode=delta&since=2026-11-09T00:00:00.000Z', 'user-reader')).json()) as { data: unknown }).data)
+    expect(delta.contacts.map((contact) => contact.id)).toEqual(['ind-ann'])
+    expect(delta.contacts[0]?.relatedMatters?.map((matter) => matter.matterNumber)).toEqual(['0042.2', '0042.3', '0042.10'])
+  })
+
   it('with mode=delta marks the people who show a renamed person', async () => {
     env.sqlite.prepare("UPDATE individual SET preferred_name = 'Rob', updated_at = '2026-11-08 12:00:00' WHERE id = 'ind-bob'").run()
     const res = await call('/v1/contacts?mode=delta&since=2026-11-09T00:00:00.000Z', 'user-reader')

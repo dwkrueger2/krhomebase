@@ -33,6 +33,14 @@
  * - Nov 24, 2026 (web patch 591, the requester): a matter is tagged by number from any client; with no client chosen
  *   (Internal included) it sets the client and the matter, with a client chosen only that client's matter is taken.
  *   A small **Auto AI** switch sits above Send, greyed and off: a place for the coming feature, not a working control.
+ * - Nov 24, 2026 (web patch 592): every Escape the editor uses for itself (the tag list, the suggestions, the link
+ *   editor, the client lookup) is marked handled (`preventDefault`), so a dialog around the editor leaves it alone.
+ * - Nov 25, 2026 (web patch 594, the requester): the date of the work. A "When: Now" chip ends the formatting row
+ *   (`WorkstreamWorkDate`); the chosen time is the draft's `activityAt` (null: Now, the time of the save). The edit
+ *   dialog starts it at the entry's time (`initialActivityAt`). After a send it goes back to Now.
+ * - Nov 25, 2026 (web patch 595, the requester): Bold, Italic, Underline and Link are symbols (B, I, U and a link icon)
+ *   with their names and keys as tips, which leaves room for the date chip; the chip opens a small calendar pop-up.
+ *   `workDateLocked` shows the date of an entry KR Homebase wrote itself without the pop-up.
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -46,6 +54,7 @@ import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
 import { WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
 import WorkStreamEntrySelector, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 import WorkstreamTagList from './WorkstreamTagList.client'
+import WorkstreamWorkDate from './WorkstreamWorkDate.client'
 
 export type { WorkStreamRTEAssigneeOption, WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 
@@ -56,6 +65,8 @@ export interface WorkStreamRTEDraftState {
   contextCue: CommunicationContextCueMatch | null
   contextMatchCount: number
   assigneeUserIds: string[]
+  /** When the work was done (ISO), or null for Now (web patch 594). */
+  activityAt: string | null
 }
 
 /** Props for the shared rich-text editor used by the composer (and later the WorkStream edit dialog). */
@@ -78,6 +89,10 @@ export interface WorkStreamRTEProps {
   assigneeOptions?: readonly WorkStreamRTEAssigneeOption[]
   /** The task assignees chosen at first (the edit dialog: the entry's own); left out, the current user. */
   initialAssigneeUserIds?: readonly string[]
+  /** When the work was done at first (the edit dialog: the entry's time); left out, Now (web patch 594). */
+  initialActivityAt?: string | null
+  /** The entry's date cannot change (KR Homebase wrote it; web patch 595). */
+  workDateLocked?: boolean
   matterOptions?: readonly WorkStreamRTEMatterOption[]
   selectedMatterNumber?: string | null
   onMatterChange?: (matter: WorkStreamRTEMatterOption | null) => void
@@ -102,6 +117,12 @@ export interface WorkStreamRTEProps {
 
 const STYLES = {
   shell: 'text-(color:--kr-theme-communication-text)',
+  // Web patch 595: the formatting buttons are symbols in 22px squares; the letters carry their own look.
+  editorSymbol: 'w-[22px] h-[22px] p-0 inline-flex items-center justify-center cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[12px] leading-none text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-40',
+  symbolBold: 'font-extrabold',
+  symbolItalic: 'font-serif italic font-bold',
+  symbolUnderline: 'font-bold underline',
+  symbolIcon: 'size-[13px]',
   editorButton: 'px-[6px] h-[22px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-bold leading-tight text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-40',
   editorInput: `${WORKSTREAM_TAG_CHIP_STYLES} px-[6px] py-[4px] box-border min-h-[72px] w-full rounded-[4px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-composer-surface) text-[12px] leading-[1.3] text-(color:--kr-theme-communication-text) outline-none whitespace-pre-wrap [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline focus:border-(--kr-theme-communication-accent-strong) focus:ring-2 focus:ring-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_28%,transparent)] empty:before:content-[attr(data-placeholder)] empty:before:text-(color:--kr-theme-communication-text-subtle)`,
   contextCue: 'px-[6px] py-[2px] rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_8%,transparent)] text-[11px] text-(color:--kr-theme-communication-text-muted)',
@@ -173,6 +194,8 @@ export default function WorkStreamRTE({
   disabled = false,
   editorAriaLabel = 'WorkStream rich text editor',
   editorDataKrElement = 'communications-composer-input-workstream-editor',
+  initialActivityAt = null,
+  workDateLocked = false,
   initialAssigneeUserIds,
   initialBody = '',
   initialHtml,
@@ -201,6 +224,7 @@ export default function WorkStreamRTE({
   const [contextLookupLoading, setContextLookupLoading] = useState(false)
   const [contextHighlightedIndex, setContextHighlightedIndex] = useState(0)
   const [assigneeIds, setAssigneeIds] = useState<string[]>(() => (initialAssigneeUserIds ? [...initialAssigneeUserIds] : currentUserId ? [currentUserId] : []))
+  const [workAt, setWorkAt] = useState<string | null>(initialActivityAt)
   const [linkEditorOpen, setLinkEditorOpen] = useState(false)
   const [linkLabel, setLinkLabel] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
@@ -243,7 +267,7 @@ export default function WorkStreamRTE({
     setBody(nextBody)
     const nextCue = detectCommunicationContextCue(nextBody)
     setContextCue(nextCue)
-    onDraftChange?.({ body: nextBody, html: nextHtml, contextCue: nextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds })
+    onDraftChange?.({ body: nextBody, html: nextHtml, contextCue: nextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds, activityAt: workAt })
   }
 
   useEffect(() => {
@@ -279,11 +303,11 @@ export default function WorkStreamRTE({
   }, [contextCandidates, contextCue])
 
   useEffect(() => {
-    onDraftChange?.({ body, html: editorRef.current?.innerHTML ?? body, contextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds })
+    onDraftChange?.({ body, html: editorRef.current?.innerHTML ?? body, contextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds, activityAt: workAt })
     // The callback is intentionally omitted: parents commonly provide it inline,
     // and re-running solely because its identity changed would create draft loops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assigneeKey, body, contextCue, contextMatches.length])
+  }, [assigneeKey, body, contextCue, contextMatches.length, workAt])
 
   function rememberSelection(): string {
     const selection = window.getSelection()
@@ -372,7 +396,7 @@ export default function WorkStreamRTE({
   /** Sends the draft; the editor clears only after the parent's save succeeded. */
   async function submit(): Promise<void> {
     if (!body.trim() || disabled || !canSubmit || submitting) return
-    const draft: WorkStreamRTEDraftState = { body, html: editorRef.current?.innerHTML.trim() ?? body, contextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds }
+    const draft: WorkStreamRTEDraftState = { body, html: editorRef.current?.innerHTML.trim() ?? body, contextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds, activityAt: workAt }
     setSubmitting(true)
     try {
       await onSubmit?.(draft)
@@ -381,9 +405,10 @@ export default function WorkStreamRTE({
       setContextCue(null)
       setContextMatches([])
       tagging.close()
+      setWorkAt(initialActivityAt)
       suppressedAutoTriggerRef.current = null
       if (editorRef.current) editorRef.current.innerHTML = ''
-      onDraftChange?.({ body: '', html: '', contextCue: null, contextMatchCount: 0, assigneeUserIds: assigneeIds })
+      onDraftChange?.({ body: '', html: '', contextCue: null, contextMatchCount: 0, assigneeUserIds: assigneeIds, activityAt: initialActivityAt })
     } catch {
       // The parent has already shown why the save failed; the draft stays for another try.
     } finally {
@@ -462,10 +487,13 @@ export default function WorkStreamRTE({
         <div className={LAYOUT_STYLES.editorColumn}>
           {/* Formatting toolbar */}
           <div className={LAYOUT_STYLES.editorToolbar} aria-label="Rich text formatting toolbar" role="toolbar">
-            <button className={STYLES.editorButton} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand('bold')} type="button">Bold</button>
-            <button className={STYLES.editorButton} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand('italic')} type="button">Italic</button>
-            <button className={STYLES.editorButton} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand('underline')} type="button">Underline</button>
-            <button className={STYLES.editorButton} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={openLinkEditor} type="button">Link (Ctrl+K)</button>
+            {/* Formatting symbols (web patch 595): the name and the key are the tip */}
+            <button aria-label="Bold (Ctrl+B)" className={STYLES.editorSymbol} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand('bold')} title="Bold (Ctrl+B)" type="button"><span className={STYLES.symbolBold}>B</span></button>
+            <button aria-label="Italic (Ctrl+I)" className={STYLES.editorSymbol} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand('italic')} title="Italic (Ctrl+I)" type="button"><span className={STYLES.symbolItalic}>I</span></button>
+            <button aria-label="Underline (Ctrl+U)" className={STYLES.editorSymbol} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand('underline')} title="Underline (Ctrl+U)" type="button"><span className={STYLES.symbolUnderline}>U</span></button>
+            <button aria-label="Link (Ctrl+K)" className={STYLES.editorSymbol} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={openLinkEditor} title="Link (Ctrl+K)" type="button"><KRHomebaseIcon className={STYLES.symbolIcon} name="link" /></button>
+            {/* When the work was done (web patch 594): Now, or a chosen date and time; a pop-up calendar (web patch 595) */}
+            <WorkstreamWorkDate allowNow={!initialActivityAt} disabled={disabled} locked={workDateLocked} value={workAt} onChange={setWorkAt} />
           </div>
           {/* Note: the contentEditable surface */}
           <div aria-label={editorAriaLabel} aria-multiline="true" className={STYLES.editorInput} contentEditable={!disabled} data-kr-element={editorDataKrElement} data-placeholder={placeholder} onBlur={tagging.close} onClick={(event) => handleEditorClick(event.target)} onInput={(event) => handleInput(event.currentTarget)} onKeyDown={handleKeyDown} ref={editorRef} role="textbox" suppressContentEditableWarning />
@@ -476,7 +504,7 @@ export default function WorkStreamRTE({
           {/* Context suggestions: up to five contacts for the cue */}
           {contextMatches.length ? <div className={`${LAYOUT_STYLES.contextSuggestions} ${STYLES.contextSuggestions}`} data-kr-element="communications-context-suggestions" role="listbox" aria-label="Communication context suggestions">{contextMatches.map((candidate, index) => <button aria-selected={index === contextHighlightedIndex} className={`${LAYOUT_STYLES.suggestionLine} ${STYLES.contextSuggestion}`} data-kr-element="communications-context-suggestion" key={candidate.id} onMouseDown={(event) => event.preventDefault()} onClick={() => acceptContact(candidate)} role="option" type="button"><span className={STYLES.contextSuggestionPrimary}>{contextCandidateLabel(candidate)}</span><span className={STYLES.contextSuggestionMeta}>| {candidate.typeLabel} - ({candidate.icid ?? candidate.ecid ?? candidate.id})</span></button>)}</div> : null}
           {/* Link editor: opened by Link or Ctrl+K */}
-          {linkEditorOpen ? <div className={LAYOUT_STYLES.linkEditor} data-kr-element="workstream-rte-link-editor"><input aria-label="Document link text" className={STYLES.linkInput} onChange={(event) => setLinkLabel(event.target.value)} placeholder="Link text" value={linkLabel} /><input aria-label="Document link URL" className={STYLES.linkInput} onChange={(event) => setLinkUrl(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyLink() } else if (event.key === 'Escape') setLinkEditorOpen(false) }} placeholder="https:// or folder path" ref={linkUrlRef} value={linkUrl} /><button className={STYLES.editorButton} disabled={!linkUrl.trim()} onClick={applyLink} type="button">Add link</button></div> : null}
+          {linkEditorOpen ? <div className={LAYOUT_STYLES.linkEditor} data-kr-element="workstream-rte-link-editor"><input aria-label="Document link text" className={STYLES.linkInput} onChange={(event) => setLinkLabel(event.target.value)} placeholder="Link text" value={linkLabel} /><input aria-label="Document link URL" className={STYLES.linkInput} onChange={(event) => setLinkUrl(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyLink() } else if (event.key === 'Escape') { event.preventDefault(); setLinkEditorOpen(false) } }} placeholder="https:// or folder path" ref={linkUrlRef} value={linkUrl} /><button className={STYLES.editorButton} disabled={!linkUrl.trim()} onClick={applyLink} type="button">Add link</button></div> : null}
         </div>
         {showSendButton ? (
           <div className={LAYOUT_STYLES.sendColumn}>

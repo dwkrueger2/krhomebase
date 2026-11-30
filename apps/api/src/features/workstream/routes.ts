@@ -210,10 +210,10 @@ export const updateWorkstreamRoute = defineRoute({
   access: STAFF,
   toolAccess: 'workstream:write',
   toolChannels: ['frame'],
-  errors: ['WORKSTREAM_NOT_FOUND', 'WORKSTREAM_MATTER_NOT_FOR_CLIENT', 'WORKSTREAM_LEAD_HAS_NO_MATTER', ...TASK_ERRORS, 'WORKSTREAM_TASK_TYPE_REQUIRED', 'WORKSTREAM_UNAVAILABLE'],
+  errors: ['WORKSTREAM_NOT_FOUND', 'WORKSTREAM_MATTER_NOT_FOR_CLIENT', 'WORKSTREAM_LEAD_HAS_NO_MATTER', ...TASK_ERRORS, 'WORKSTREAM_TASK_TYPE_REQUIRED', 'WORKSTREAM_DATE_LOCKED', 'WORKSTREAM_UNAVAILABLE'],
   sideEffects: ENTRY_WRITES,
   request: { params: WorkstreamParams, body: { content: json(WorkstreamUpdateBody), required: true } },
-  responses: { 200: savedReply, 404: notFound404, 422: owner422, 503: unavailable503 },
+  responses: { 200: savedReply, 404: notFound404, 409: error('A new time for an entry KR Homebase wrote itself, a document or email it sent (WORKSTREAM_DATE_LOCKED, API patch 62).'), 422: owner422, 503: unavailable503 },
 })
 
 export const moveWorkstreamRoute = defineRoute({

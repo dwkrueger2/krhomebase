@@ -22,6 +22,11 @@
  *  - Photos (FB-0019, migration 078): the current `contact_photo` row of each contact with its image's size
  *    (`media_asset`). Read in a statement of its own (`loadPhotos`), because the table may not exist yet: before
  *    migration 078 every contact reads as having no photo and the list still works.
+ *
+ * API patch 62 (the requester, Nov 25, 2026): each client account's matters (`matter_party` rows naming the client,
+ * with the matter's number, title and status label), so the browser's WorkStream matter tag (`##`) finds any
+ * client's matter from the list it already holds. One more statement in each load; a changed matter marks its
+ * client's contacts changed in a delta.
  */
 
 import type {
@@ -55,6 +60,19 @@ export type ContactTables = {
   linkedUsers: LinkedContactUser[]
   /** Current photos (migration 078); empty before it. */
   contactPhotos: ContactPhotoRow[]
+  /** The client accounts' matters (API patch 62). */
+  clientMatters?: ContactMatterRow[]
+}
+
+/** One matter of a client account (`matter_party` joined to `matter` and its status label). API patch 62. */
+export type ContactMatterRow = {
+  client_id: string
+  id: string
+  matter_number: string
+  title: string
+  status_label: string | null
+  created_at: string | null
+  updated_at: string | null
 }
 
 /** A contact's current photo with its image's size (`contact_photo` joined to `media_asset`). */
@@ -77,7 +95,7 @@ export type ContactLoadStats = { statements: number; tables: Array<{ table: stri
 export const EMPTY_CONTACT_TABLES: ContactTables = {
   individuals: [], entities: [], individualMethods: [], entityMethods: [], clients: [], clientMembers: [], individualAddressLinks: [],
   entityAddressLinks: [], addresses: [], entityContactLinks: [], individualRelationships: [], resolutions: [], linkedUsers: [],
-  contactPhotos: [],
+  contactPhotos: [], clientMatters: [],
 }
 
 const PHOTO_SELECT = `SELECT p.contact_kind, p.contact_id, p.media_asset_id, p.crop_x, p.crop_y, p.crop_size, m.width, m.height, p.updated_at, p.created_at
@@ -126,6 +144,13 @@ const RELATIONSHIP_COLUMNS =
   'id, individual_a_id, individual_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, relationship_status, valid_to, is_primary, updated_at, created_at'
 const RESOLUTION_COLUMNS = 'source_kind, source_contact_id, operation'
 const LINKED_USER_COLUMNS = 'id, individual_id, email, updated_at'
+// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+/** A client account's matters with the `matter_status` label (API patch 62); a `WHERE` naming the clients follows. */
+const CLIENT_MATTER_SELECT = `SELECT mp.client_id, m.id, m.matter_number, m.title, st.label AS status_label, m.created_at, m.updated_at
+  FROM matter_party mp JOIN matter m ON m.id = mp.matter_id LEFT JOIN lookup st ON st.id = m.status_lookup_id`
+
+/** The clients of the matters made or changed since `?1` (API patch 62). */
+const CHANGED_MATTER_CLIENTS = 'SELECT mp.client_id FROM matter_party mp JOIN matter m ON m.id = mp.matter_id WHERE COALESCE(m.updated_at, m.created_at) >= ?1'
 
 /** `column IN (the JSON list bound as ?1)`. */
 const inList = (column: string, parameter = 1) => `${column} IN (SELECT value FROM json_each(?${parameter}))`
@@ -194,6 +219,8 @@ export function createContactQueries(db: D1Database): ContactQueries {
           individualRelationships: db.prepare(`SELECT ${RELATIONSHIP_COLUMNS} FROM individual_relationship`),
           resolutions: db.prepare(`SELECT ${RESOLUTION_COLUMNS} FROM contact_resolution`),
           linkedUsers: db.prepare(`SELECT ${LINKED_USER_COLUMNS} FROM user WHERE individual_id IS NOT NULL`),
+          // API patch 62: every client account's matters.
+          clientMatters: db.prepare(`${CLIENT_MATTER_SELECT} WHERE mp.client_id IS NOT NULL`),
         },
         stats,
       )
@@ -252,8 +279,10 @@ export function createContactQueries(db: D1Database): ContactQueries {
           .filter((link) => includeRelatedContacts || [ROLE_PRINCIPAL, ROLE_REGISTERED_AGENT].includes(link.role_lookup_id))
           .map((link) => link.individual_id),
       ]).filter((id) => !loadedIndividualIds.has(id))
+      // API patch 62: the matters of every client account these contacts hold, directly or as a group member.
+      const sliceClientIds = uniqueIds([...directClients.map((row) => row.id), ...memberClientIds])
       const second =
-        addressIds.length || memberClientIds.length || relatedIndividualIds.length || relatedEntityIds.length
+        addressIds.length || memberClientIds.length || relatedIndividualIds.length || relatedEntityIds.length || sliceClientIds.length
           ? await runNamed(
               db,
               {
@@ -264,10 +293,11 @@ export function createContactQueries(db: D1Database): ContactQueries {
                 // Related entities (API patch 58): their names and client accounts (for the client number).
                 relatedEntities: db.prepare(`SELECT ${ENTITY_COLUMNS} FROM entity WHERE ${inList('id')}`).bind(JSON.stringify(relatedEntityIds)),
                 relatedEntityClients: db.prepare(`SELECT ${CLIENT_COLUMNS} FROM client WHERE ${inList('entity_id')}`).bind(JSON.stringify(relatedEntityIds)),
+                clientMatters: db.prepare(`${CLIENT_MATTER_SELECT} WHERE ${inList('mp.client_id')}`).bind(JSON.stringify(sliceClientIds)),
               },
               stats,
             )
-          : { addresses: [], memberClients: [], relatedIndividuals: [], relatedEntities: [], relatedEntityClients: [] }
+          : { addresses: [], memberClients: [], relatedIndividuals: [], relatedEntities: [], relatedEntityClients: [], clientMatters: [] }
       const rVal: ContactTables = {
         individuals: [...individuals, ...(second.relatedIndividuals as IndividualRow[])],
         entities: [...(r.entities as EntityRow[]), ...((second.relatedEntities ?? []) as EntityRow[])],
@@ -283,6 +313,7 @@ export function createContactQueries(db: D1Database): ContactQueries {
         resolutions: r.resolutions as ContactResolutionRow[],
         linkedUsers: r.linkedUsers as LinkedContactUser[],
         contactPhotos: await loadPhotos(db, ids, stats),
+        clientMatters: (second.clientMatters ?? []) as ContactMatterRow[],
       }
       return rVal
     },
@@ -314,6 +345,13 @@ export function createContactQueries(db: D1Database): ContactQueries {
           allIndividualIds: db.prepare('SELECT id FROM individual'),
           allEntityIds: db.prepare('SELECT id FROM entity'),
           allResolutions: db.prepare('SELECT source_kind, source_contact_id FROM contact_resolution'),
+          // API patch 62: a matter made or changed since marks its client's contacts (direct and group members) changed.
+          matterClients: db
+            .prepare(
+              `SELECT c.individual_id, c.entity_id FROM client c WHERE c.id IN (${CHANGED_MATTER_CLIENTS})
+               UNION SELECT cm.individual_id, cm.entity_id FROM client_member cm WHERE cm.client_id IN (${CHANGED_MATTER_CLIENTS})`,
+            )
+            .bind(floor),
         },
         stats,
       )) as Record<string, Array<Record<string, string | null>>>
@@ -335,6 +373,7 @@ export function createContactQueries(db: D1Database): ContactQueries {
           ...pick(r.relationships, 'individual_a_id', 'individual_b_id'),
           ...pick(r.resolutions, 'source_contact_id', 'target_contact_id'),
           ...pick(r.linkedUsers, 'individual_id'),
+          ...pick(r.matterClients, 'individual_id', 'entity_id'),
         ]),
       )
       // Rows that point at something that changed: an edited address, a group client, a renamed person.

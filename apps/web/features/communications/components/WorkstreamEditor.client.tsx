@@ -19,10 +19,21 @@
  *  - Nov 18, 2026 (FB-0016, FB-0017, web patch 570): the edit behaves as the composer does. "Log as one or more" keeps
  *    every type chosen (it kept one), and while Task is chosen the composer's "Assignees" menu picks the task's
  *    people (several); the plain one-person Assignee list is gone. `onSave` receives the chosen assignees.
+ *  - Nov 24, 2026 (web patch 592): `onDirtyChange` says whether the note, its formatting, the next steps or the task's
+ *    people differ from where the editor started, so the dialog can ask before throwing them away.
+ *  - Nov 25, 2026 (web patch 593): the tags (`@@`, `##`, `!!`, `$$`) found nothing here ("No clients match"), because
+ *    the editor never handed the browser's contact list to `WorkStreamRTE`. The dialog now passes `contacts` and the
+ *    entry's client (`tagClientId`, so its matters list first). The context is fixed (`contextLocked`): a tag here
+ *    is a link in the note and never changes the entry's client or matter.
+ *  - Nov 25, 2026 (web patch 594): the date of the work. The shared editor's "When" chip starts at `activityAt` (the
+ *    entry's time; Now when adding); a changed time makes the editor dirty and is handed to `onSave`.
+ *  - Nov 25, 2026 (web patch 595): `workDateLocked` shows the date of an entry KR Homebase wrote itself without the
+ *    picker (the API refuses a new date for it, API patch 62).
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import type { KRContactRecord } from '@/features/contacts/types'
 import { detectCommunicationActivityTypeTrigger } from '../communicationActivityTypeTriggers'
 import type { WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { nextStepsFromText } from '../workstreamLedgerRows'
@@ -51,13 +62,23 @@ export interface WorkstreamEditorProps {
   /** The task's assignees at first. */
   assigneeUserIds?: readonly string[]
   onCancel: () => void
-  /** Saves; a rejection keeps the draft and shows its message. `assigneeUserIds` is the assignee menu's choice. */
-  onSave: (note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[]) => void | Promise<void>
+  /** Saves; a rejection keeps the draft and shows its message. `assigneeUserIds` is the assignee menu's choice; `activityAt` the "When" chip's (null: Now). */
+  onSave: (note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[], activityAt?: string | null) => void | Promise<void>
+  /** When the work was done (the entry's time); left out, Now (web patch 594). */
+  activityAt?: string | null
+  /** The entry's date cannot change: KR Homebase wrote it (a document or email it sent; web patch 595). */
+  workDateLocked?: boolean
   saveLabel?: string
   /** The prompt shown while the note is empty (web patch 571: the composer's, also when adding). */
   placeholder?: string
   /** The editor's `data-kr-element`, so the add and edit editors can be told apart. */
   dataKrElement?: string
+  /** Told when the editor starts or stops holding changes (web patch 592). */
+  onDirtyChange?: (dirty: boolean) => void
+  /** The browser's contact list, for the tags (web patch 593). Pass a stable list (the data store's), never a fresh `[]`. */
+  contacts?: readonly KRContactRecord[]
+  /** The entry's client (a contact's `clientId`), so the matter tag lists its matters first. */
+  tagClientId?: string | null
 }
 
 /** Color, type, border, and general-esthetic utilities (Communication Colors). */
@@ -88,9 +109,12 @@ const LAYOUT_STYLES = {
 
 /** Edits one WorkStream note: title, rich text, next steps, and (when asked) the assignee. */
 export default function WorkstreamEditor({
+  activityAt = null,
+  workDateLocked = false,
   activityTypes,
   assigneeOptions = [],
   assigneeUserIds,
+  contacts,
   dataKrElement = 'workstream-rich-text-editor',
   nextSteps,
   note,
@@ -98,25 +122,40 @@ export default function WorkstreamEditor({
   onActivityTypesChange,
   onActivityTypeDetected,
   onCancel,
+  onDirtyChange,
   onSave,
   onTitleChange,
   placeholder,
   saveLabel = 'Save note',
+  tagClientId = null,
   title,
 }: WorkstreamEditorProps) {
   const [draftNote, setDraftNote] = useState(note)
   const [draftHtml, setDraftHtml] = useState(noteHtml ?? '')
   const [draftSteps, setDraftSteps] = useState(nextSteps.join('\n'))
   const [draftAssignees, setDraftAssignees] = useState<string[]>(() => [...(assigneeUserIds ?? [])])
+  const [draftActivityAt, setDraftActivityAt] = useState<string | null>(activityAt)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const showTypes = Boolean(activityTypes && onActivityTypesChange)
+  // The editor's first report is where it started: the HTML as the browser drew it, not as it was stored.
+  const startHtmlRef = useRef<string | null>(null)
+  const startSteps = nextSteps.join('\n')
+  const startAssignees = [...(assigneeUserIds ?? [])].sort().join('|')
+  const dirty = draftNote.trim() !== note.trim()
+    || draftActivityAt !== activityAt
+    || (startHtmlRef.current !== null && draftHtml !== startHtmlRef.current)
+    || draftSteps.trim() !== startSteps.trim()
+    || [...draftAssignees].sort().join('|') !== startAssignees
+  const onDirtyChangeRef = useRef(onDirtyChange)
+  onDirtyChangeRef.current = onDirtyChange
+  useEffect(() => { onDirtyChangeRef.current?.(dirty) }, [dirty])
 
   async function save(): Promise<void> {
     setSaving(true)
     setSaveError('')
     try {
-      await onSave(draftNote.trim(), nextStepsFromText(draftSteps), draftHtml.trim() || undefined, draftAssignees)
+      await onSave(draftNote.trim(), nextStepsFromText(draftSteps), draftHtml.trim() || undefined, draftAssignees, draftActivityAt)
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'The WorkStream entry was not saved.')
     } finally {
@@ -137,9 +176,13 @@ export default function WorkstreamEditor({
         activityTypes={activityTypes?.length ? activityTypes : ['Notes']}
         assigneeOptions={assigneeOptions}
         clientState="Client"
+        contextCandidates={contacts}
+        contextLocked
         disabled={saving}
         editorAriaLabel="WorkStream rich text note"
         editorDataKrElement="communications-composer-input-workstream-editor"
+        initialActivityAt={activityAt}
+        workDateLocked={workDateLocked}
         initialAssigneeUserIds={assigneeUserIds ?? []}
         initialBody={note}
         initialHtml={noteHtml ?? undefined}
@@ -148,8 +191,10 @@ export default function WorkstreamEditor({
         placeholder={placeholder}
         onDraftChange={(draft: WorkStreamRTEDraftState) => {
           setDraftNote(draft.body)
+          if (startHtmlRef.current === null) startHtmlRef.current = draft.html
           setDraftHtml(draft.html)
           setDraftAssignees(draft.assigneeUserIds)
+          setDraftActivityAt(draft.activityAt)
           const trigger = detectCommunicationActivityTypeTrigger(draft.body)
           if (trigger) onActivityTypeDetected?.(trigger.activityType)
         }}
@@ -158,6 +203,7 @@ export default function WorkstreamEditor({
         showContextControls={false}
         showMatterMenu={false}
         showSendButton={false}
+        tagClientId={tagClientId}
       />
       <label className={LAYOUT_STYLES.stepsRow} data-kr-element="workstream-editor-next-steps-row">
         <span className={STYLES.label}>Next things to do</span>

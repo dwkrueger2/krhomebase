@@ -19,6 +19,7 @@
  * - The context paragraph names the Internal client and matter (050 and 050.1) where Internal entries are saved.
  * - Nov 24, 2026 (web patch 591, the requester): a Tags section lists the person's own tag prefixes (FB-0027) with
  *   what each finds and does; the old cue paragraphs follow under "Other cues".
+ * - Nov 25, 2026 (web patch 594): a paragraph on the "When" chip (the date of the work).
  */
 
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
@@ -186,6 +187,11 @@ export default function WorkStreamQuickEntryHelpDialog({ onClose }: HelpDialogPr
       </ul>
       <p className={`${LAYOUT_STYLES.example} ${STYLES.body}`}>
         Change these symbols in User Settings → Preferences → WorkStream tags.
+      </p>
+
+      {/* The date of the work (web patch 594): the date chip at the end of the formatting row (a pop-up calendar since web patch 595). */}
+      <p className={`${LAYOUT_STYLES.example} ${STYLES.body}`} data-kr-element="workstream-help-work-date">
+        <strong>When.</strong> The entry is dated when it is sent. For work done earlier, press the date (<strong>Now</strong>) at the end of the formatting row: pick a day and time, press Yesterday, or type a date such as 11/24 3pm or yesterday 9am and press Enter. Edit note changes the date of an entry already saved, except an entry KR Homebase wrote itself (a document or email it sent), whose date shows a padlock.
       </p>
 
       {/* Context rules: prefixes open suggestions; accepting a suggestion inserts the name and phone. */}

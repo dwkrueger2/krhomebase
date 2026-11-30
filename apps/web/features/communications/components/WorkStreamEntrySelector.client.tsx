@@ -19,14 +19,16 @@
  *   (Density Contract; they were about 22px with 10px text and 5px corners); popovers 4px corners, 6px padding.
  * - Nov 24, 2026 (web patch 590, the requester): chosen buttons stand out more (a doubled border drawn inside, a brighter
  *   fill) and unchosen types are dimmed a little; shadows, a filter and opacity only, so no button moves.
+ * - Nov 30, 2026 (web patch 596): the type buttons are the shared `WorkstreamTypeButtons`, which carries that look to
+ *   the Workstream section's filters and the client tab's SHOW row too.
  */
 
 import { useState } from 'react'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS } from '../communicationActivityTypeTriggers'
-import { COMMUNICATION_CLIENT_STATE_OPTIONS, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationClientState, type WorkstreamCommunicationActivityType } from '../communicationTypes'
+import { COMMUNICATION_CLIENT_STATE_OPTIONS, type CommunicationClientState, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { contextCandidateLabel, filterClientContacts } from '../workStreamContacts'
-import CommunicationActivityIcon, { ACTIVITY_TYPE_STYLES } from './CommunicationActivityIcon.client'
+import WorkstreamTypeButtons from './WorkstreamTypeButtons.client'
 
 /** A staff member available for task assignment in the shared editor. */
 export interface WorkStreamRTEAssigneeOption {
@@ -75,13 +77,7 @@ const STYLES = {
   /** Size and shape only; the colors come from `neutral`, `clientActive` or the activity type's treatment, so they never compete. */
   button: 'px-[6px] h-[24px] cursor-pointer rounded-[3px] border text-[11px] font-bold leading-tight disabled:cursor-not-allowed disabled:opacity-50',
   neutral: 'border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:bg-(--kr-theme-communication-reaction-surface) hover:text-(color:--kr-theme-communication-text)',
-  /**
-   * A chosen type (web patch 590, the requester: the chosen state was too dim). Shadows and a filter only, so nothing
-   * moves: an inner 1px line in the type's own text color doubles the border, the outer 1px ring stays, and the fill is
-   * brightened. Unchosen types are dimmed a little (`typeIdle`) so the chosen ones stand apart.
-   */
-  activeRing: 'shadow-[inset_0_0_0_1px_currentColor,0_0_0_1px_var(--kr-theme-communication-accent-strong)] brightness-[1.25]',
-  typeIdle: 'opacity-[0.72] hover:opacity-100',
+  // The chosen and unchosen type looks (web patch 590) moved to the shared `WorkstreamTypeButtons` (web patch 596).
   /** The chosen Client, Lead or Internal and a chosen matter: the orange border doubled inside (web patch 590). */
   clientActive: 'border-(--kr-theme-orange) bg-(--kr-theme-communication-reaction-surface) font-black text-(color:--kr-theme-communication-text) shadow-[inset_0_0_0_1px_var(--kr-theme-orange)]',
   divider: 'h-[16px] w-px bg-(--kr-theme-communication-line)',
@@ -182,10 +178,7 @@ export default function WorkStreamEntrySelector({
       {showActivityTypes || showContextControls ? (
         <div className={`${LAYOUT_STYLES.bar} ${STYLES.bar}`} data-kr-id="communication-entry-type-selector" aria-label="Select the WorkStream activity type and context">
           {showActivityTypes ? <span className={`${LAYOUT_STYLES.label} ${STYLES.label}`}>Log as one or more</span> : null}
-          {showActivityTypes ? WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS.map((option) => {
-            const selected = activityTypes.includes(option.value)
-            return <button aria-label={`${option.label}. ${COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS[option.value]}`} aria-pressed={selected} className={`${LAYOUT_STYLES.button} ${STYLES.button} ${selected ? `${ACTIVITY_TYPE_STYLES[option.value].active} ${STYLES.activeRing}` : `${ACTIVITY_TYPE_STYLES[option.value].idle} ${STYLES.typeIdle}`}`} data-kr-element="workstream-activity-type" data-kr-workstream-activity-type={option.value} disabled={disabled} key={option.value} onClick={() => onToggleActivityType(option.value)} title={COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS[option.value]} type="button"><CommunicationActivityIcon name={option.icon} />{option.label}</button>
-          }) : null}
+          {showActivityTypes ? <WorkstreamTypeButtons chosen={activityTypes} disabled={disabled} markerElement="workstream-activity-type" onToggle={onToggleActivityType} titleFor={(type) => COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS[type]} /> : null}
           {showContextControls ? <>
             <span className={`${LAYOUT_STYLES.divider} ${STYLES.divider}`} aria-hidden="true" />
             <div className={LAYOUT_STYLES.contextGroup} data-kr-element="workstream-context-selector" role="group" aria-label="Select the WorkStream record context">
@@ -203,7 +196,7 @@ export default function WorkStreamEntrySelector({
       {contextEditKind && contextEditKind !== 'Internal' ? <div className={`${LAYOUT_STYLES.popover} ${STYLES.popover}`} data-kr-element="workstream-context-edit-menu" role="dialog" aria-label={`Edit ${contextEditKind.toLowerCase()} context`}>
         <div className={LAYOUT_STYLES.popoverRow}>
           {contextEditKind === 'Client'
-            ? <input autoFocus aria-label="Search client context" className={STYLES.popoverInput} onChange={(event) => setContextEditQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setContextEditKind(null) }} placeholder="Search client" value={contextEditQuery} />
+            ? <input autoFocus aria-label="Search client context" className={STYLES.popoverInput} onChange={(event) => setContextEditQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setContextEditKind(null) } }} placeholder="Search client" value={contextEditQuery} />
             : <span className={STYLES.popoverNote}>Lead lookup comes with the Leads screen. Open a lead there to write to it.</span>}
           <button className={`${LAYOUT_STYLES.button} ${STYLES.button} ${STYLES.neutral}`} onClick={() => setContextEditKind(null)} type="button">Close</button>
         </div>

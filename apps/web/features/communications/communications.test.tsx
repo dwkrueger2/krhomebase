@@ -283,6 +283,22 @@ describe('first draws', () => {
     expect(html.match(/Called about the estimate/g)).toHaveLength(1)
   })
 
+  it('opens a feed entry in place, as the client tab does: Open and Edit, no pop-up (web patch 597)', () => {
+    const entries = [communicationEntryFromActivity(activity({ wsid: 'NEWEST1' }), me), communicationEntryFromActivity(activity({ wsid: 'OLDER01' }), me)]
+    expect(entries[0]!.activity?.wsid).toBe('NEWEST1')
+    const tools = renderToStaticMarkup(<CommunicationThread collapsedView={false} messages={entries} onOpenInPlace={() => {}} onSelectMessage={() => {}} selectedWsid={null} />)
+    expect(tools).toContain('data-kr-element="communication-entry-open"')
+    expect(tools).toContain('data-kr-element="communication-entry-edit"')
+    const open = renderToStaticMarkup(
+      <CommunicationThread collapsedView inPlaceWsid="OLDER01" messages={entries} onOpenInPlace={() => {}} onSelectMessage={() => {}} renderInPlace={(message) => <p>IN PLACE {message.wsid}</p>} selectedWsid={null} />,
+    )
+    // The open entry shows its full view instead of its bubble, even in the collapsed view; the other stays folded.
+    expect(open).toContain('data-kr-in-place="true"')
+    expect(open).toContain('<p>IN PLACE OLDER01</p>')
+    expect(open).not.toContain('IN PLACE NEWEST1')
+    expect(open.match(/data-kr-element="communication-entry-in-place"/g)).toHaveLength(1)
+  })
+
   it('draws stored HTML sanitized, and the collapsed view as one line', () => {
     const entry = communicationEntryFromActivity(activity({ noteHtml: '<b>Bold</b><script>alert(1)</script>', note: 'Bold' }), me)
     const html = renderToStaticMarkup(<CommunicationThread collapsedView={false} messages={[entry]} onSelectMessage={() => {}} selectedWsid={null} />)

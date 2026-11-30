@@ -26,10 +26,19 @@
  * Changed Nov 18, 2026 (web patch 571): the client's whole WorkStream loads once (100 a request until the last) and
  * the SHOW buttons filter it in the browser, so pressing one never shows the spinner; + AddActivity opens the entry
  * dialog (`WorkstreamEntryDialog`), empty, instead of the old Add activity dialog; the tab carries `panelColors`.
+ *
+ * Changed Nov 30, 2026 (web patch 596, the requester: edit without a pop-up):
+ *  - An expanded row shows the entry's full view in place (`WorkstreamEntryDialog` with `inline`), with a pencil that
+ *    goes straight to the editor. A row's double-click, the card's Open full view and its Edit note open the entry in
+ *    its row (`showInPlace`); the edit pop-up is no longer used here (it stays for + AddActivity and a followed WSID).
+ *  - A row being edited reports its unsaved change (`dirtyIds`); folding it from outside (its chevron, Single Line, a
+ *    SHOW filter that would hide it) asks "Leave without saving?" (Leave, Stay) first.
+ *  - The SHOW filter takes several types at once (the shared `WorkstreamTypeButtons`).
  */
 
 import type { Matter, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
@@ -42,6 +51,13 @@ import WorkstreamActivityLedger from './WorkstreamActivityLedger.client'
 import WorkstreamEmailDialog, { type WorkstreamEmailSentResult } from './WorkstreamEmailDialog.client'
 import WorkstreamEntryDialog, { type WorkstreamEntryCreateInput } from './WorkstreamEntryDialog.client'
 import WorkstreamSummaryCard, { type WorkstreamSummaryUpdate } from './WorkstreamSummaryCard.client'
+
+/** Which entry was last asked to open in its row, and whether straight to the editor; counted so it can open again. */
+interface InPlaceRequest {
+  id: string
+  edit: boolean
+  count: number
+}
 
 /** Entries per request while the whole list loads (the API's most). */
 export const CLIENT_WORKSTREAM_PAGE_SIZE = 100
@@ -100,7 +116,8 @@ export function taskProblemSentence(taskError: string): string {
 /** Renders a client's WorkStream tab. */
 export default function ClientWorkstreamTab({ clientId, clientNumber, displayName, matters, viewer = null }: ClientWorkstreamTabProps) {
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
-  const [filter, setFilter] = useState<LedgerActivityFilter>('all')
+  // The SHOW filter: the types shown, empty for All (web patch 596: several at once).
+  const [filter, setFilter] = useState<LedgerActivityFilter>([])
   const [activities, setActivities] = useState<WorkstreamActivity[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -111,8 +128,11 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   const [overrides, setOverrides] = useState<Record<string, LedgerRowPresentation>>({})
   const [addOpen, setAddOpen] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
-  // A row's double-click: which entry's full view to open, counted so the same row can open it again (FB-0016).
-  const [openRequest, setOpenRequest] = useState<{ id: string; count: number }>({ id: '', count: 0 })
+  // Web patch 596: the entry last asked to open in its row (a double-click, Open full view, Edit note).
+  const [inPlace, setInPlace] = useState<InPlaceRequest>({ id: '', edit: false, count: 0 })
+  // Rows whose in-place edit holds an unsaved change, and what waits for "Leave without saving?".
+  const [dirtyIds, setDirtyIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   // A new entry saved without its task (FB-0017): said above the ledger until the next save.
   const [taskNotice, setTaskNotice] = useState<string | null>(null)
   const requestRef = useRef(0)
@@ -170,6 +190,45 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   const rows = useMemo(() => allRows.filter((row) => rowMatchesFilter(row, filter)), [allRows, filter])
   const assigneeOptions = useMemo(() => assignees.map((user) => ({ id: user.id, label: user.label })), [assignees])
 
+  /** Records whether a row's in-place edit holds an unsaved change (no new state when nothing changed). */
+  const markDirty = useCallback((id: string, dirty: boolean) => {
+    setDirtyIds((current) => {
+      if (current.has(id) === dirty) return current
+      const next = new Set(current)
+      if (dirty) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+
+  /** Runs `action` at once, or after "Leave without saving?" when it would fold a row holding a change. */
+  function guardFold(action: () => void, rowIds?: readonly string[]): void {
+    const affected = (rowIds ?? [...dirtyIds]).filter((id) => dirtyIds.has(id))
+    if (!affected.length) {
+      action()
+      return
+    }
+    setPendingLeave(() => () => {
+      setDirtyIds((current) => new Set([...current].filter((id) => !affected.includes(id))))
+      action()
+    })
+  }
+
+  /** Opens an entry in its own row: expanded, selected, and with `edit` straight in the editor (web patch 596). */
+  function showInPlace(id: string, edit: boolean): void {
+    setSelectedId(id)
+    setOverrides((current) => ({ ...current, [id]: 'Expanded' }))
+    // A row already holding a change keeps it (a new request would start the form again).
+    if (dirtyIds.has(id)) return
+    setInPlace((current) => ({ id, edit, count: current.count + 1 }))
+  }
+
+  /** Folds one row back to its single line. */
+  function fold(id: string): void {
+    markDirty(id, false)
+    setOverrides((current) => ({ ...current, [id]: 'SingleLine' }))
+  }
+
   /** Puts a saved entry into the list and selects it. */
   function keep(saved: WorkstreamActivity, select = true): void {
     setActivities((current) => mergeSavedActivity(current, saved, clientId))
@@ -187,6 +246,8 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
       noteHtml: input.noteHtml,
       nextSteps: input.nextSteps,
       ...(input.assigneeUserIds ? { assigneeUserIds: input.assigneeUserIds } : {}),
+      // Web patch 594: the date of the work, when one was chosen.
+      ...(input.activityAt ? { activityAt: input.activityAt } : {}),
     })
     keep(activity)
     setAddOpen(false)
@@ -241,16 +302,23 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         loadingMore={false}
         presentation={presentation}
         presentationOverrides={overrides}
-        renderDetail={(row) => (
-          <WorkstreamSummaryCard
+        renderDetail={(row) => <WorkstreamSummaryCard row={row} onShowInPlace={(edit) => showInPlace(row.id, edit)} />}
+        renderExpanded={(row) => (
+          // The entry's full view in its expanded row, with the pencil straight to the editor (web patch 596).
+          <WorkstreamEntryDialog
+            key={`${row.id}-${inPlace.id === row.id ? inPlace.count : 0}`}
+            activity={row.activity}
             assigneeOptions={assigneeOptions}
             canDelete={viewer?.role === 'super_admin'}
+            clientNumber={clientNumber}
             contacts={contacts}
-            row={row}
+            inline
+            startEditing={inPlace.id === row.id && inPlace.edit}
+            onClose={() => fold(row.id)}
             onDelete={remove}
+            onDirtyChange={(dirty) => markDirty(row.id, dirty)}
             onReassigned={(moved) => keep(moved, false)}
             onUpdate={update}
-            openRequest={openRequest.id === row.id ? openRequest.count : 0}
           />
         )}
         rows={rows}
@@ -259,28 +327,49 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         title={`${clientLabel} WorkStream`}
         onAdd={() => setAddOpen(true)}
         onEmail={() => setEmailOpen(true)}
-        onFilterChange={(next) => {
-          setFilter(next)
-          setSelectedId(null)
-        }}
+        onFilterChange={(next) =>
+          guardFold(() => {
+            setFilter(next)
+            setSelectedId(null)
+          })
+        }
         onLoadMore={() => undefined}
-        onOpen={(id) => {
-          setSelectedId(id)
-          setOpenRequest((current) => ({ id, count: current.count + 1 }))
-        }}
-        onPresentationChange={(next) => {
-          setPresentation(next)
-          setOverrides({})
-        }}
+        onOpen={(id) => showInPlace(id, false)}
+        onPresentationChange={(next) =>
+          guardFold(() => {
+            setPresentation(next)
+            setOverrides({})
+          })
+        }
         onRetry={() => setReloadKey((key) => key + 1)}
         onSelect={setSelectedId}
         onToggleRow={(row) =>
-          setOverrides((current) => {
-            const effective = current[row.id] ?? presentation
-            return { ...current, [row.id]: effective === 'Expanded' ? 'SingleLine' : 'Expanded' }
-          })
+          guardFold(
+            () =>
+              setOverrides((current) => {
+                const effective = current[row.id] ?? presentation
+                return { ...current, [row.id]: effective === 'Expanded' ? 'SingleLine' : 'Expanded' }
+              }),
+            [row.id],
+          )
         }
       />
+      {/* "Leave without saving?" before folding a row that holds an unsaved edit (web patch 596). */}
+      {pendingLeave ? (
+        <U6ConfirmationDialog
+          cancelLabel="Stay"
+          confirmLabel="Leave"
+          description="Your changes to this entry have not been saved. Leaving throws them away."
+          open
+          title="Leave without saving?"
+          onCancel={() => setPendingLeave(null)}
+          onConfirm={() => {
+            const leave = pendingLeave
+            setPendingLeave(null)
+            leave()
+          }}
+        />
+      ) : null}
       {/* + AddActivity: the entry dialog, empty, for this client (web patch 571; the old Add dialog is gone). */}
       {addOpen ? (
         <WorkstreamEntryDialog

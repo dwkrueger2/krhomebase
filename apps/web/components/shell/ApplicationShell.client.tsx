@@ -56,6 +56,10 @@
  * closing the item on show replaces its entry with the parent row, so Back then goes to the screen before the item.
  * Back or Forward away from an outside tool with unsaved work (or a Settings page with a draft, `useSectionSubPage`)
  * first returns the browser to the page's entry and asks; Continue goes on, Cancel stays (`decideShellPopState`).
+ *
+ * Narrow screens (web patch 595, the requester, Nov 25, 2026): under 768px the frame stacks (header, menu, screen) and
+ * the title bar hides its search. `narrowSearch` is then drawn in a row of its own between the header and the menu,
+ * so the search is never lost; from 768px up that row is hidden and the title bar's search shows.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
@@ -135,6 +139,11 @@ export interface ApplicationShellProps {
   onIdleLogout?: () => void
   /** The top-bar search (a feature's component). When absent, the bar shows an unconnected search box. */
   topBarSearch?: ReactNode
+  /**
+   * The search for narrow screens (under 768px), drawn in its own row between the header and the menu (web patch 595).
+   * When absent, the row is empty and has no height.
+   */
+  narrowSearch?: ReactNode
   /** A status mark in the top bar, before the bell (the data sync indicator). */
   topBarStatus?: ReactNode
   /** The Feedback button in the top bar, before the status mark (Homebase Feedback, plan 12). When absent, none. */
@@ -176,18 +185,24 @@ function OpenItemScopeProvider({
 }
 
 const LAYOUT_STYLES = {
-  // Three rows: the top notice (no height when empty), the header bar, the panels.
+  // Rows: the top notice (no height when empty), the header bar, the narrow-screen search (under 768px only; web
+  // patch 595), the panels. From 768px up the search row is hidden, so the frame has three rows again.
   frameExpanded:
-    'h-dvh min-w-[320px] grid grid-cols-[minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden transition-[grid-template-columns] duration-200',
+    'h-dvh min-w-[320px] grid grid-cols-[minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)] grid-rows-[auto_auto_auto_minmax(0,1fr)] md:grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden transition-[grid-template-columns] duration-200',
   frameCollapsed:
-    'h-dvh min-w-[320px] grid grid-cols-[minmax(0,1fr)] md:grid-cols-[68px_minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden transition-[grid-template-columns] duration-200',
+    'h-dvh min-w-[320px] grid grid-cols-[minmax(0,1fr)] md:grid-cols-[68px_minmax(0,1fr)] grid-rows-[auto_auto_auto_minmax(0,1fr)] md:grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden transition-[grid-template-columns] duration-200',
   // The top notice row spans both columns from tablet width up.
   topNotice: 'min-w-0 md:col-span-2',
+  // The narrow-screen search row (web patch 595): under 768px only.
+  narrowSearch: 'min-w-0 px-[12px] pb-[8px] md:hidden',
+  narrowSearchEmpty: 'min-w-0 md:hidden',
 } as const
 
 const STYLES = {
   frame:
     'bg-(--kr-theme-shell-surface) font-(family-name:--kr-theme-font-body) text-[length:var(--kr-theme-font-size-base)] text-(color:--kr-theme-text) antialiased',
+  // The search row continues the title bar's band, so the header reads as one block on a phone.
+  narrowSearch: 'relative z-[9] bg-(--kr-theme-brand-primary)',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -213,6 +228,7 @@ export default function ApplicationShell({
   onIdleLogout,
   outsideTools,
   topBarSearch,
+  narrowSearch,
   topBarStatus,
   topBarFeedback,
   topNotice,
@@ -639,6 +655,11 @@ export default function ApplicationShell({
           />
         }
       />
+
+      {/* Narrow-screen search (web patch 595): its own row under the header, under 768px only */}
+      <div className={narrowSearch ? `${LAYOUT_STYLES.narrowSearch} ${STYLES.narrowSearch}` : LAYOUT_STYLES.narrowSearchEmpty} data-kr-element="shell-narrow-search">
+        {narrowSearch}
+      </div>
 
       {/* Application panels: menu and footer on the left, the KRH-Workspace on the right */}
       <ApplicationPanels

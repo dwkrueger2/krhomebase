@@ -7852,6 +7852,40 @@
                                 ],
                                 "description": "The current photo, or null (FB-0019, API patch 58)."
                               },
+                              "relatedMatters": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The matter id."
+                                    },
+                                    "matterNumber": {
+                                      "type": "string",
+                                      "description": "Its number (`077.1`)."
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "description": "Its title."
+                                    },
+                                    "status": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Its status as shown (the `matter_status` label), or null."
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "matterNumber",
+                                    "title",
+                                    "status"
+                                  ]
+                                },
+                                "description": "The matters of the contact's client account (primary client), by number; empty without one. API patch 62; optional so a browser can read an older API."
+                              },
                               "titlePrefix": {
                                 "type": [
                                   "string",
@@ -9124,6 +9158,40 @@
                                 ],
                                 "description": "The current photo, or null (FB-0019, API patch 58)."
                               },
+                              "relatedMatters": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The matter id."
+                                    },
+                                    "matterNumber": {
+                                      "type": "string",
+                                      "description": "Its number (`077.1`)."
+                                    },
+                                    "title": {
+                                      "type": "string",
+                                      "description": "Its title."
+                                    },
+                                    "status": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Its status as shown (the `matter_status` label), or null."
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "matterNumber",
+                                    "title",
+                                    "status"
+                                  ]
+                                },
+                                "description": "The matters of the contact's client account (primary client), by number; empty without one. API patch 62; optional so a browser can read an older API."
+                              },
                               "titlePrefix": {
                                 "type": [
                                   "string",
@@ -10269,6 +10337,40 @@
                                 "updatedAt"
                               ],
                               "description": "The current photo, or null (FB-0019, API patch 58)."
+                            },
+                            "relatedMatters": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The matter id."
+                                  },
+                                  "matterNumber": {
+                                    "type": "string",
+                                    "description": "Its number (`077.1`)."
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "description": "Its title."
+                                  },
+                                  "status": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its status as shown (the `matter_status` label), or null."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "matterNumber",
+                                  "title",
+                                  "status"
+                                ]
+                              },
+                              "description": "The matters of the contact's client account (primary client), by number; empty without one. API patch 62; optional so a browser can read an older API."
                             },
                             "titlePrefix": {
                               "type": [
@@ -79282,7 +79384,7 @@
       },
       "patch": {
         "summary": "Changes the fields sent (types, matter of the same client, subject, note, next steps, time, assignee, the task's assignees); the rest stay as they are. Adding the Task type makes the task.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity and workstream_activity_type; Writes task and task_assignee (an entry with the Task type); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_ASSIGNEE_NOT_FOUND, WORKSTREAM_TASK_TYPE_REQUIRED, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity and workstream_activity_type; Writes task and task_assignee (an entry with the Task type); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_ASSIGNEE_NOT_FOUND, WORKSTREAM_TASK_TYPE_REQUIRED, WORKSTREAM_DATE_LOCKED, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -79768,6 +79870,48 @@
           },
           "404": {
             "description": "No entry with that id (WORKSTREAM_NOT_FOUND), or no such client or lead (WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A new time for an entry KR Homebase wrote itself, a document or email it sent (WORKSTREAM_DATE_LOCKED, API patch 62).",
             "content": {
               "application/json": {
                 "schema": {

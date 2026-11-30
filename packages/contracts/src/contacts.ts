@@ -73,6 +73,18 @@ export const ContactPhoto = z.object({
 })
 export type ContactPhoto = z.infer<typeof ContactPhoto>
 
+/**
+ * One matter of a contact's client account (API patch 62, the requester, Nov 25, 2026): the list carries them so the
+ * browser's WorkStream matter tag (`##`) can find any client's matter without a request per client.
+ */
+export const ContactMatter = z.object({
+  id: z.string().describe('The matter id.'),
+  matterNumber: z.string().describe('Its number (`077.1`).'),
+  title: z.string().describe('Its title.'),
+  status: z.string().nullable().describe('Its status as shown (the `matter_status` label), or null.'),
+})
+export type ContactMatter = z.infer<typeof ContactMatter>
+
 const contactFields = {
   id: z.string(),
   kind: z.enum(['individual', 'entity']),
@@ -100,6 +112,7 @@ const contactFields = {
   relatedContacts: z.array(RelatedContact),
   relatedEntities: z.array(RelatedEntity).optional().describe('A person\'s businesses (`entity_contact`), with their role; empty for an entity. API patch 58; optional so a browser can read an older API.'),
   photo: ContactPhoto.nullable().optional().describe('The current photo, or null (FB-0019, API patch 58).'),
+  relatedMatters: z.array(ContactMatter).optional().describe("The matters of the contact's client account (primary client), by number; empty without one. API patch 62; optional so a browser can read an older API."),
   titlePrefix: z.string().nullable(),
   firstName: z.string().nullable(),
   middleName: z.string().nullable(),

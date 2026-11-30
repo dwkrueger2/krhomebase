@@ -9,10 +9,13 @@
  * of literal hex classes; the glyphs are SVG icons; the buttons are 24px tall with 11px text and 3px corners (Density
  * Contract; they were about 22px with 10px text and 5px corners). The parent now reloads the list from the API for the
  * chosen type (the old parent filtered the loaded entries in the browser, which paging would make incomplete).
+ *
+ * Changed Nov 30, 2026 (web patch 596): All and the seven types are the shared `WorkstreamTypeButtons`, the same
+ * buttons as the client tab's SHOW row and the composer's "Log as" row.
  */
 
-import { WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type WorkstreamCommunicationActivityType } from '../communicationTypes'
-import CommunicationActivityIcon, { ACTIVITY_TYPE_STYLES } from './CommunicationActivityIcon.client'
+import type { WorkstreamCommunicationActivityType } from '../communicationTypes'
+import WorkstreamTypeButtons, { toggledTypes } from './WorkstreamTypeButtons.client'
 
 interface CommunicationActivityFiltersProps {
   /** The types shown; empty means All (multi-select since Nov 13, 2026: the requester's WorkStream view setting). */
@@ -58,23 +61,18 @@ const LAYOUT_STYLES = {
  * reads). This row only reports clicks.
  */
 export default function CommunicationActivityFilters({ collapsedView, onChangeActivityTypes, onToggleCollapsedView, selectedActivityTypes }: CommunicationActivityFiltersProps) {
-  const allSelected = selectedActivityTypes.length === 0
-  /** All clears the choice; a type button adds or removes that type (removing the last one goes back to All). */
-  function toggle(activityType: WorkstreamCommunicationActivityType): void {
-    const next = selectedActivityTypes.includes(activityType) ? selectedActivityTypes.filter((type) => type !== activityType) : [...selectedActivityTypes, activityType]
-    onChangeActivityTypes(WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS.map((option) => option.value).filter((type) => next.includes(type)))
-  }
   return (
     <div className={`${LAYOUT_STYLES.filterWrapper} ${STYLES.filterWrapper}`}>
       {/* Activity filter bar: one type at a time, then the collapsed view toggle */}
       <nav className={`${LAYOUT_STYLES.filterBar} ${STYLES.filterBar}`} data-kr-id="Workstream-Activity-Filters" aria-label="WorkStream communication activity filters">
         <span className={`${LAYOUT_STYLES.label} ${STYLES.label}`}>Filter by activity</span>
-        <button className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${allSelected ? ACTIVITY_TYPE_STYLES.all.active : ACTIVITY_TYPE_STYLES.all.idle}`} type="button" aria-pressed={allSelected} data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="all" onClick={() => onChangeActivityTypes([])}>All activity</button>
-        {WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS.map((option) => (
-          <button key={option.value} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${selectedActivityTypes.includes(option.value) ? ACTIVITY_TYPE_STYLES[option.value].active : ACTIVITY_TYPE_STYLES[option.value].idle}`} type="button" aria-pressed={selectedActivityTypes.includes(option.value)} data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type={option.value} onClick={() => toggle(option.value)}>
-            <CommunicationActivityIcon name={option.icon} />{option.label}
-          </button>
-        ))}
+        {/* All, then a type button adds or removes that type (removing the last one goes back to All) */}
+        <WorkstreamTypeButtons
+          all={{ pressed: selectedActivityTypes.length === 0, onPress: () => onChangeActivityTypes([]) }}
+          chosen={selectedActivityTypes}
+          markerElement="workstream-activity-filter"
+          onToggle={(type) => onChangeActivityTypes(toggledTypes(selectedActivityTypes, type))}
+        />
         <span aria-hidden="true" className={`${LAYOUT_STYLES.separator} ${STYLES.separator}`} />
         <button aria-pressed={collapsedView} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${collapsedView ? STYLES.collapsedActive : STYLES.collapsedIdle}`} data-kr-element="workstream-activity-collapsed-view" onClick={onToggleCollapsedView} title={collapsedView ? 'Show full communication entries' : 'Show condensed communication entries'} type="button">
           Collapsed view

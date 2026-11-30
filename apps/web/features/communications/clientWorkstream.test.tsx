@@ -17,6 +17,7 @@ import { WorkstreamKindCell } from './components/WorkstreamTypeTags.client'
 import WorkstreamActivityLedger, { type WorkstreamActivityLedgerProps } from './components/WorkstreamActivityLedger.client'
 import WorkstreamSummaryCard from './components/WorkstreamSummaryCard.client'
 import { taskProblemSentence } from './components/ClientWorkstreamTab.client'
+import WorkstreamEntryDialog, { workstreamEntryChanged } from './components/WorkstreamEntryDialog.client'
 import { generalMatterNumber, ledgerContextLine, ledgerRowFromActivity, mergeSavedActivity, nextStepsFromText, rowMatchesFilter, titleFromNote } from './workstreamLedgerRows'
 
 const activity = (extra: Partial<WorkstreamActivity> = {}): WorkstreamActivity => ({
@@ -80,7 +81,7 @@ function ledgerProps(extra: Partial<WorkstreamActivityLedgerProps> = {}): Workst
     subtitle: 'Client-level history for work, communications, documents, notes, and tasks.',
     contextLabel: 'Client 306 · Matter 306.0 · Matter 306.1',
     rows,
-    filter: 'all',
+    filter: [],
     onFilterChange: noop,
     selectedId: null,
     onSelect: noop,
@@ -173,9 +174,53 @@ describe('client WorkStream ledger', () => {
     expect(expanded).toContain('aria-pressed="true"')
   })
 
+  it('draws an expanded row with the full view in place: the pencil, no pop-up (web patch 596)', () => {
+    const row = ledgerRowFromActivity(activity(), '306')
+    const inPlace = renderToStaticMarkup(
+      <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline onClose={noop} onUpdate={async () => undefined} />,
+    )
+    expect(inPlace).toContain('data-kr-id="workstream-entry-inline-AB12CD3"')
+    expect(inPlace).toContain('role="region"')
+    expect(inPlace).not.toContain('workstream-summary-edit-dialog')
+    expect(inPlace).not.toContain('aria-modal')
+    expect(inPlace).toContain('data-kr-element="workstream-edit-pencil"')
+    expect(inPlace).toContain('<li>Send the intake form</li>')
+    // The pencil's way in: straight to the editor, in place.
+    const editing = renderToStaticMarkup(
+      <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline startEditing onClose={noop} onUpdate={async () => undefined} />,
+    )
+    expect(editing).toContain('data-kr-element="workstream-edit-editor"')
+    expect(editing).not.toContain('workstream-edit-pencil')
+    // The row draws what it is given under its line, and keeps the line to the title.
+    const card = renderToStaticMarkup(<WorkstreamActivityCards expandedContent={<p>FULL VIEW</p>} presentation="Expanded" row={row} onSelect={noop} onTogglePresentation={noop} />)
+    expect(card).toContain('data-kr-element="workstream-activity-card-expanded"')
+    expect(card).toContain('<p>FULL VIEW</p>')
+    expect(card).not.toContain('Scanned to the file.</span>')
+    // Folded, nothing in place.
+    expect(renderToStaticMarkup(<WorkstreamActivityCards expandedContent={<p>FULL VIEW</p>} presentation="SingleLine" row={row} onSelect={noop} onTogglePresentation={noop} />)).not.toContain('FULL VIEW')
+  })
+
+  it('names the matter once in the full view, on its context line (web patch 597)', () => {
+    const row = ledgerRowFromActivity(activity(), '306')
+    const inPlace = renderToStaticMarkup(
+      <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline onClose={noop} onUpdate={async () => undefined} />,
+    )
+    expect(inPlace).toContain('Matter 306.1 Estate plan')
+    expect(inPlace.match(/306\.1/g)).toHaveLength(1)
+  })
+
+  it('steps the side card aside while an entry is open in its row (web patch 597)', () => {
+    const rows = [ledgerRowFromActivity(activity(), '306')]
+    const shown = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ rows, renderExpanded: () => <p>FULL VIEW</p> })} />)
+    expect(shown).toContain('data-kr-element="workstream-summary-panel"')
+    const open = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ rows, presentationOverrides: { AB12CD3: 'Expanded' }, renderExpanded: () => <p>FULL VIEW</p> })} />)
+    expect(open).toContain('<p>FULL VIEW</p>')
+    expect(open).not.toContain('data-kr-element="workstream-summary-panel"')
+  })
+
   it('draws the detail card with the matter, next steps and who recorded it', () => {
     const html = renderToStaticMarkup(
-      <WorkstreamSummaryCard assigneeOptions={[]} canDelete contacts={[]} row={ledgerRowFromActivity(activity(), '306')} onDelete={async () => undefined} onReassigned={noop} onUpdate={async () => undefined} />,
+      <WorkstreamSummaryCard row={ledgerRowFromActivity(activity(), '306')} onShowInPlace={noop} />,
     )
     expect(html).toContain('data-kr-element="workstream-summary-card"')
     expect(html).toContain('306.1 · Estate plan')
@@ -186,7 +231,7 @@ describe('client WorkStream ledger', () => {
     expect(html).not.toContain('workstream-summary-task')
     // An entry with a task names it (FB-0017).
     const withTask = renderToStaticMarkup(
-      <WorkstreamSummaryCard assigneeOptions={[]} canDelete={false} contacts={[]} row={ledgerRowFromActivity(activity({ subgroups: ['Notes', 'Tasks'], taskId: 'T4K9QWS' }), '306')} onDelete={async () => undefined} onReassigned={noop} onUpdate={async () => undefined} />,
+      <WorkstreamSummaryCard row={ledgerRowFromActivity(activity({ subgroups: ['Notes', 'Tasks'], taskId: 'T4K9QWS' }), '306')} onShowInPlace={noop} />,
     )
     expect(withTask).toContain('>Task #T4K9QWS</button>')
   })
@@ -202,7 +247,7 @@ describe('client WorkStream ledger', () => {
     const note = renderToStaticMarkup(<WorkstreamKindCell className="kind" types={['ReceivedFiles', 'WIP']} />)
     expect(note).toContain('>Received</span>')
     expect(note).toContain('>W</span>')
-    expect([rowMatchesFilter(row, 'all'), rowMatchesFilter(row, 'Tasks'), rowMatchesFilter(row, 'WIP')]).toEqual([true, true, false])
+    expect([rowMatchesFilter(row, []), rowMatchesFilter(row, ['Tasks']), rowMatchesFilter(row, ['WIP']), rowMatchesFilter(row, ['WIP', 'Notes'])]).toEqual([true, true, false, true])
   })
 
   it('draws the context line with the client and the task as code links and the types as chips', () => {
@@ -216,9 +261,30 @@ describe('client WorkStream ledger', () => {
     expect(html).toContain('WSID AB12CD3')
   })
 
-  it('colors the SHOW buttons by type, All in the brand color', () => {
-    const html = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ filter: 'Tasks' })} />)
-    expect(html).toMatch(/aria-pressed="true" class="[^"]*bg-\(--CommunicationTasksFill\)[^"]*" data-kr-workstream-activity-type="Tasks"/)
-    expect(html).toMatch(/class="[^"]*border-\(--CommunicationNotesLine\)[^"]*" data-kr-workstream-activity-type="Notes"/)
+  it('draws the SHOW buttons with the shared type buttons: icons, several at once, one color set each (web patch 596)', () => {
+    const html = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ filter: ['Tasks', 'Notes'] })} />)
+    expect(html).toMatch(/aria-pressed="true" class="[^"]*bg-\(--CommunicationTasksFill\)[^"]*" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="Tasks"/)
+    expect(html).toMatch(/aria-pressed="true" class="[^"]*bg-\(--CommunicationNotesFill\)[^"]*" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="Notes"/)
+    expect(html).toMatch(/aria-pressed="false" class="[^"]*" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="all"/)
+    expect(html).toContain('<svg')
+    // The pressed All: its own readable colors, never the muted text beside them.
+    const all = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ filter: [] })} />)
+    const allButton = /<button aria-pressed="true" class="([^"]*)" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="all"/.exec(all)?.[1] ?? ''
+    expect(allButton).toContain('text-(color:--CommunicationAllText)')
+    expect(allButton).not.toContain('text-muted')
+  })
+})
+describe('the entry dialog asks before throwing away a change (web patch 592)', () => {
+  const start = { editing: true, editorDirty: false, title: 'Deed call', startTitle: 'Deed call', types: ['PhoneCalls'], startTypes: ['PhoneCalls'], matterId: '', startMatterId: '' }
+  it('has nothing to ask while unchanged, or while only viewing', () => {
+    expect(workstreamEntryChanged(start)).toBe(false)
+    expect(workstreamEntryChanged({ ...start, editing: false, editorDirty: true })).toBe(false)
+    expect(workstreamEntryChanged({ ...start, title: 'Deed call  ' })).toBe(false)
+  })
+  it('asks after a change to the note, the title, the types or the matter of a new entry', () => {
+    expect(workstreamEntryChanged({ ...start, editorDirty: true })).toBe(true)
+    expect(workstreamEntryChanged({ ...start, title: 'Deed call back' })).toBe(true)
+    expect(workstreamEntryChanged({ ...start, types: ['PhoneCalls', 'Tasks'] })).toBe(true)
+    expect(workstreamEntryChanged({ ...start, matterId: 'm-2', startMatterId: 'm-1' })).toBe(true)
   })
 })

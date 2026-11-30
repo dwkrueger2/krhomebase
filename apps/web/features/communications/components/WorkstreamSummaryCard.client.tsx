@@ -26,34 +26,23 @@
  *    (several), as the composer does. A task named on the entry shows as "Task #<id>".
  *  - Nov 18, 2026 (web patch 571): the full view is `WorkstreamEntryDialog` (also used to add an entry and to open a
  *    followed WSID); the context line is `WorkstreamContextLine` (the client and the task are links, the types colored).
+ *  - Nov 30, 2026 (web patch 596, the requester: no pop-up for the edit): Open full view and Edit note open the entry
+ *    in its own row of the list (`onShowInPlace`; the row expands and draws the full view in place, Edit note going
+ *    straight to the editor). The card no longer opens the pop-up; the tab owns the in-place view, its Reassign and
+ *    its Delete entry.
  */
 
-import type { WorkstreamActivity } from '@krhomebase/contracts'
-import { useEffect, useState } from 'react'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
-import type { KRContactRecord } from '@/features/contacts/types'
 import type { LedgerActivityRow } from '../workstreamLedgerRows'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
-import type { WorkstreamEditorAssigneeOption } from './WorkstreamEditor.client'
-import WorkstreamEntryDialog, { matterLabel, NoteBody, updatedLine, type WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
+import { matterLabel, NoteBody, updatedLine } from './WorkstreamEntryDialog.client'
 
 export type { WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
 
 export interface WorkstreamSummaryCardProps {
   row: LedgerActivityRow
-  assigneeOptions: readonly WorkstreamEditorAssigneeOption[]
-  /** Shows Delete entry (super admin). */
-  canDelete: boolean
-  /** Contacts for the Reassign client search (the browser's data store). */
-  contacts: readonly KRContactRecord[]
-  /** Saves an edit; rejects with a plain sentence. */
-  onUpdate: (wsid: string, update: WorkstreamSummaryUpdate) => Promise<void>
-  /** Deletes the entry; rejects with a plain sentence. */
-  onDelete: (wsid: string) => Promise<void>
-  /** The entry after a reassign (it may now belong to another client). */
-  onReassigned: (activity: WorkstreamActivity) => void
-  /** Grows each time this entry's row is double-clicked: the full view opens (FB-0016). 0 or left out: never. */
-  openRequest?: number
+  /** Opens the entry in its row of the list: the full view, or (`edit`) straight to the editor (web patch 596). */
+  onShowInPlace: (edit: boolean) => void
 }
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -89,20 +78,8 @@ const LAYOUT_STYLES = {
 } as const
 
 /** Renders the selected entry's card and, when asked, its dialog. */
-export default function WorkstreamSummaryCard({ assigneeOptions, canDelete, contacts, onDelete, onReassigned, onUpdate, openRequest = 0, row }: WorkstreamSummaryCardProps) {
+export default function WorkstreamSummaryCard({ onShowInPlace, row }: WorkstreamSummaryCardProps) {
   const { activity } = row
-  // Which dialog is open: none, the full view, or the full view in Edit.
-  const [dialog, setDialog] = useState<'closed' | 'view' | 'edit'>('closed')
-
-  // One card is reused as the selection changes: start each entry closed.
-  useEffect(() => {
-    setDialog('closed')
-  }, [row.id])
-
-  // A double-click on this entry's row opens the full view (after the reset above, which runs first).
-  useEffect(() => {
-    if (openRequest > 0) setDialog('view')
-  }, [openRequest])
 
   const nextSteps = activity.nextSteps.length ? (
     <ul className={`${LAYOUT_STYLES.list} ${STYLES.list}`}>
@@ -113,7 +90,6 @@ export default function WorkstreamSummaryCard({ assigneeOptions, canDelete, cont
   ) : null
 
   return (
-    <>
       <article className={`${LAYOUT_STYLES.card} ${STYLES.card}`} data-kr-element="workstream-summary-card" data-kr-id={`kr-workstream-summary-card-${row.id}`} data-kr-record-id={row.id}>
         {/* The entry's identity: its type, id and date. */}
         <div className={LAYOUT_STYLES.header}>
@@ -142,29 +118,14 @@ export default function WorkstreamSummaryCard({ assigneeOptions, canDelete, cont
         ) : null}
         <span className={STYLES.updated}>{updatedLine(activity)}</span>
         <div className={LAYOUT_STYLES.actions}>
-          <button className={STYLES.action} data-kr-element="workstream-open-full-view" type="button" onClick={() => setDialog('view')}>
+          {/* In the entry's own row of the list (web patch 596), not a pop-up */}
+          <button className={STYLES.action} data-kr-element="workstream-open-full-view" title="Show the whole entry in its row" type="button" onClick={() => onShowInPlace(false)}>
             Open full view
           </button>
-          <button className={STYLES.primaryAction} data-kr-element="workstream-edit-note" type="button" onClick={() => setDialog('edit')}>
+          <button className={STYLES.primaryAction} data-kr-element="workstream-edit-note" title="Edit the entry in its row" type="button" onClick={() => onShowInPlace(true)}>
             Edit note
           </button>
         </div>
       </article>
-      {dialog !== 'closed' ? (
-        <WorkstreamEntryDialog
-          key={`${row.id}-${dialog}`}
-          activity={activity}
-          assigneeOptions={assigneeOptions}
-          canDelete={canDelete}
-          clientNumber={activity.clientNumber}
-          contacts={contacts}
-          startEditing={dialog === 'edit'}
-          onClose={() => setDialog('closed')}
-          onDelete={onDelete}
-          onReassigned={onReassigned}
-          onUpdate={onUpdate}
-        />
-      ) : null}
-    </>
   )
 }

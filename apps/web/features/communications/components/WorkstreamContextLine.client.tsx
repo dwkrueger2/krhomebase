@@ -5,6 +5,9 @@
  * SHZ7GWE". Since web patch 571 (the requester, Nov 18, 2026) the owner is a code link ("Client 090" opens the client,
  * "Lead L007" the lead; `KRCodeLink`, "Following a code"), the types are colored chips (`WorkstreamTypeTags`) and a
  * task made for the entry follows as "Task #<id>". The plain-text form stays `ledgerContextLine` (tests, copies).
+ *
+ * Web patch 597 (the requester: the full view listed the matter twice): `withMatterTitle` adds the matter's title
+ * ("Matter 090.0 Client General Matters"), so the full view needs no matter box of its own under the line.
  */
 
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
@@ -25,10 +28,12 @@ export interface WorkstreamContextLineProps {
   tone?: 'light' | 'dark'
   /** Runs before a link is followed (the dialog closes itself first). */
   onBeforeOpen?: () => void
+  /** Adds the matter's title after its number (the full view; web patch 597). */
+  withMatterTitle?: boolean
 }
 
 /** Draws the context line with its links and colored types. */
-export default function WorkstreamContextLine({ className, onBeforeOpen, row, tone = 'light' }: WorkstreamContextLineProps) {
+export default function WorkstreamContextLine({ className, onBeforeOpen, row, tone = 'light', withMatterTitle = false }: WorkstreamContextLineProps) {
   const { activity } = row
   const ownerLabel = activity.clientNumber ? `Client ${activity.clientNumber}` : (activity.clientDisplayName ?? 'Client')
   return (
@@ -45,7 +50,7 @@ export default function WorkstreamContextLine({ className, onBeforeOpen, row, to
         <span>{ownerLabel}</span>
       )}
       <span aria-hidden="true">·</span>
-      <span>Matter {row.matterNumber}</span>
+      <span>{withMatterTitle && activity.matterTitle ? `Matter ${row.matterNumber} ${activity.matterTitle}` : `Matter ${row.matterNumber}`}</span>
       <span aria-hidden="true">·</span>
       <WorkstreamTypeTags types={row.subgroups} />
       <span aria-hidden="true">·</span>

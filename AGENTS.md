@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.38</small><br>
-<small>Updated Nov 23, 2026 4:00pm</small>
+<small>Version 2.39</small><br>
+<small>Updated Nov 25, 2026 9:45am</small>
 
 ## Agent Guide Index
 
@@ -35,17 +35,20 @@
 
 ## Announcement of Location - Every Response
 
-Begin every response with exactly these three lines, filled in with the actual current Git branch, working directory, and subject matter for the active chat:
+Begin every response with exactly these four lines, filled in with the actual current Git branch, working directory, subject matter for the active chat, and the date and time of the response:
 
 ```text
 Git branch: <current branch>
 Working directory: <current working directory>
 Current Subject Matter: <what the active chat is about>
+Response time: <date and time of this response, for example Nov 25, 2026 9:45am>
 ```
+
+- **Response time** (the requester, Nov 25, 2026): the computer's local time when the response is written, read from the clock (PowerShell `Get-Date -Format 'MMM d, yyyy h:mmtt'`), never guessed or copied from an earlier response. A session that cannot read the clock writes the date alone and says "time not read".
 
 For example, a Claude Code session shows `Git branch: impeccable-11-09` and `Working directory: D:\Repos\krhomebase`; a GPT session shows `Git branch: GPTWork1` and `Working directory: D:\Repos\KrhomebaseGPT`.
 
-This replaces the old `Location:` and `Branch:` wording. `docs/00_PromptMemoryStart.md` section 1 is the source of truth for the header and for the PowerShell command format (every command block starts with `Set-Location` and uses `$SetLocation` for the working path).
+This replaces the old `Location:` and `Branch:` wording. The lines are plain text at the top of the response. `docs/00_PromptMemoryStart.md` section 1 is the source of truth for the header and for the PowerShell command format (every command block starts with `Set-Location` and uses `$SetLocation` for the working path).
 
 ## Project Boundaries
 

@@ -209,6 +209,7 @@ export default async function HomePage() {
         outsideTools={outsideTools}
         versionLabel={VERSION_LABEL}
         topBarSearch={<ApplicationSearch />}
+        narrowSearch={<ApplicationSearch placement="row" />}
         topBarStatus={<DataSyncIndicator />}
         topBarFeedback={<HomebaseFeedbackButton submitterName={session.displayName} />}
         topNotice={<MaintenanceBanner />}

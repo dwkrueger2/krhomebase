@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import KRPhotoCircle, { photoPlacement } from '@/components/ui/KRPhotoCircle.client'
 import { writerPhotosOf } from '@/features/communications/writerPhotos'
+import { workstreamTagCandidates } from '@/features/communications/workstreamTags'
 import ContactIdentityDetails, { relatedPeopleOf } from './components/ContactIdentityDetails.client'
 import ContactIdentityPhotoColumn from './components/ContactIdentityPhotoColumn.client'
 import { circlesDiffer, clampCircle, shrunkSize } from './contactPhotoMath'
@@ -118,6 +119,21 @@ describe('the cache and the WorkStream (web patch 586)', () => {
     const collection = { collectionId: 'contacts' as const, schemaVersion: 1, collectionVersion: 'v1', fetchedAt: '2026-11-23T00:00:00.000Z', elements: [older] }
     expect(cacheLacksNewFields(collection as never)).toBe(true)
     expect(cacheLacksNewFields({ ...collection, elements: [element] } as never)).toBe(false)
+  })
+
+  it('reads the client matters from the list, caches them, and the ## tag finds them (web patch 595, API patch 62)', () => {
+    const row = {
+      id: 'ind-ann', kind: 'individual', displayName: 'Ann Example', relatedContacts: [], isClient: true, clientId: 'cl-077', clientNumber: '077',
+      relatedMatters: [{ id: 'm-1', matterNumber: '077.1', title: 'Deed', status: 'Open' }, { id: 'bad' }],
+    }
+    const record = contactFromApiRow(row, 0)
+    expect(record.relatedMatters).toEqual([{ id: 'm-1', matterNumber: '077.1', title: 'Deed', role: 'primary client', status: 'Open' }])
+    const back = fromClientContactElement(toClientContactElement(record))
+    expect(back.relatedMatters).toEqual(record.relatedMatters)
+    expect(workstreamTagCandidates({ kind: 'matter', query: '077' }, { contacts: [back], matters: [], leads: [] }).map((candidate) => candidate.label)).toEqual(['077.1'])
+    // A cache written before the matters came with the list is reloaded in full once.
+    const { relatedMatters: _matters, ...older } = toClientContactElement(record)
+    expect(cacheLacksNewFields({ collectionId: 'contacts', schemaVersion: 1, collectionVersion: 'v1', fetchedAt: 'x', elements: [older] } as never)).toBe(true)
   })
 
   it('finds a WorkStream writer’s photo through their linked contact', () => {

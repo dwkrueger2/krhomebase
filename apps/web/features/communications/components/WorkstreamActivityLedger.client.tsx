@@ -22,21 +22,27 @@
  *  - Nov 18, 2026 (FB-0016, web patch 570): a row's double-click opens that entry's full view (`onOpen`).
  *  - Nov 18, 2026 (web patch 571): the SHOW buttons wear the WorkStream type colors; the parent filters its loaded list
  *    (no request, so no spinner, when a SHOW button is pressed).
+ *  - Nov 30, 2026 (web patch 597, the requester: "That's too redundant"): while any row shows its entry in place
+ *    (`renderExpanded`: expanded, Open full view, Edit note, a double-click), the selected entry's side card is not
+ *    drawn and the rows take the whole width; it returns when the rows fold. The remembered Hide choice is unchanged.
+ *  - Nov 30, 2026 (web patch 596, the requester): the SHOW buttons are the shared `WorkstreamTypeButtons`, as in the
+ *    Workstream section: icons, several types at once, the chosen look of patch 590, and a readable pressed "All
+ *    activity" (its two text colors competed, and the muted one won).
  */
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
-import type { WorkstreamSubgroup } from '@krhomebase/contracts'
-import { LEDGER_FILTERS, type LedgerActivityFilter, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
-import { ACTIVITY_TYPE_STYLES } from './CommunicationActivityIcon.client'
+import type { LedgerActivityFilter, LedgerActivityRow, LedgerRowPresentation } from '../workstreamLedgerRows'
 import WorkstreamActivityCards from './WorkstreamActivityCards.client'
+import WorkstreamTypeButtons, { toggledTypes } from './WorkstreamTypeButtons.client'
 
 export interface WorkstreamActivityLedgerProps {
   title: string
   subtitle: string
   contextLabel: string
   rows: readonly LedgerActivityRow[]
+  /** The types shown; empty for All (web patch 596: several at once). */
   filter: LedgerActivityFilter
   onFilterChange: (filter: LedgerActivityFilter) => void
   selectedId: string | null
@@ -62,6 +68,8 @@ export interface WorkstreamActivityLedgerProps {
   onEmail?: () => void
   /** The selected entry's card. */
   renderDetail: (row: LedgerActivityRow) => ReactNode
+  /** An expanded row's full view in place (web patch 596); left out, an expanded row shows its note as before. */
+  renderExpanded?: (row: LedgerActivityRow) => ReactNode
 }
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -76,12 +84,6 @@ const STYLES = {
   countLabel: 'text-[10px] font-[800] uppercase tracking-[0.05em]',
   filterBar: 'bg-(--kr-theme-communication-surface)',
   eyebrow: 'text-[10px] font-[900] uppercase tracking-[0.07em] text-(color:--kr-theme-communication-text-muted)',
-  filter: 'min-h-[22px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) text-[11px] font-[700] text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong)',
-  filterActive: 'border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-(color:--kr-theme-communication-surface-elevated)',
-  filterIdle: 'bg-(--kr-theme-communication-surface)',
-  // A type's button: the shape only, so its WorkStream colors never compete with another border or text color.
-  filterTypeShape: 'min-h-[22px] cursor-pointer rounded-[3px] border text-[11px] font-[700]',
-  filterTypeIdle: 'bg-(--kr-theme-communication-surface) text-(color:--kr-theme-communication-text)',
   addButton:
     'min-h-[24px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-[11px] font-[900] text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
   viewButton: 'min-h-[22px] cursor-pointer border-0 bg-transparent text-[11px] font-[900] text-(color:--kr-theme-communication-text-muted) hover:text-(color:--kr-theme-communication-text)',
@@ -97,21 +99,6 @@ const STYLES = {
   moreButton: 'min-h-[22px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-elevated) text-[11px] font-[700] text-(color:--kr-theme-communication-text) hover:border-(--kr-theme-communication-accent-strong) disabled:cursor-not-allowed disabled:opacity-60',
 } as const
 
-/**
- * The SHOW buttons in the WorkStream type colors (web patch 571): a type's border while idle (its light text is too
- * faint on this light bar), its fill and text when pressed, as in the Workstream section. The colors are custom
- * properties from `Communications.module.css` (`panelColors` on the tab).
- */
-const FILTER_TYPE_IDLE: Record<WorkstreamSubgroup, string> = {
-  PhoneCalls: 'border-(--CommunicationPhoneCallsLine)',
-  Emails: 'border-(--CommunicationEmailsLine)',
-  Notes: 'border-(--CommunicationNotesLine)',
-  Tasks: 'border-(--CommunicationTasksLine)',
-  ReceivedFiles: 'border-(--CommunicationReceivedFilesLine)',
-  SentFiles: 'border-(--CommunicationSentFilesLine)',
-  WIP: 'border-(--CommunicationWipLine)',
-}
-
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
   header: 'px-[8px] py-[6px] gap-[8px] flex items-start justify-between border-b',
@@ -121,7 +108,6 @@ const LAYOUT_STYLES = {
   filterBar: 'px-[8px] py-[4px] gap-[6px] flex flex-wrap items-center justify-between border-b',
   filterChoices: 'min-w-0 gap-x-[4px] gap-y-[3px] flex flex-wrap items-center',
   filterLabel: 'mr-[2px]',
-  filter: 'px-[6px] py-[1px]',
   actionGroup: 'pl-[8px] gap-[6px] flex shrink-0 items-center border-l max-[767px]:border-l-0 max-[767px]:pl-0',
   addButton: 'px-[8px] py-[2px] gap-[4px] inline-flex items-center',
   emailIcon: 'size-[12px]',
@@ -145,9 +131,11 @@ const DETAIL_HIDDEN_KEY = 'kr.workstream.summaryCardHidden'
 
 /** Renders the client WorkStream ledger. */
 export default function WorkstreamActivityLedger(props: WorkstreamActivityLedgerProps) {
-  const { contextLabel, error, filter, hasMore, loading, loadingMore, onAdd, onEmail, onFilterChange, onLoadMore, onOpen, onPresentationChange, onRetry, onSelect, onToggleRow, presentation, presentationOverrides, renderDetail, rows, selectedId, subtitle, title } = props
+  const { contextLabel, error, filter, hasMore, loading, loadingMore, onAdd, onEmail, onFilterChange, onLoadMore, onOpen, onPresentationChange, onRetry, onSelect, onToggleRow, presentation, presentationOverrides, renderDetail, renderExpanded, rows, selectedId, subtitle, title } = props
   const selected = rows.find((row) => row.id === selectedId) ?? rows[0] ?? null
   const detailId = useId()
+  // Web patch 597: an entry shown in its row makes the side card redundant, so it steps aside.
+  const inPlaceOpen = Boolean(renderExpanded) && rows.some((row) => (presentationOverrides[row.id] ?? presentation) === 'Expanded')
   const [detailHidden, setDetailHidden] = useState(false)
 
   // The remembered choice is read after mount, so the server and the first browser draw agree (card shown).
@@ -189,19 +177,13 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
       <div aria-label="Workstream activity filters" className={`${LAYOUT_STYLES.filterBar} ${STYLES.filterBar} ${STYLES.rule}`} data-kr-id="Workstream-Activity-Filters">
         <div className={LAYOUT_STYLES.filterChoices}>
           <span className={`${LAYOUT_STYLES.filterLabel} ${STYLES.eyebrow}`}>Show</span>
-          {LEDGER_FILTERS.map(({ label, value }) => {
-            const pressed = filter === value
-            // All keeps the brand look; a type shows its WorkStream color.
-            const look =
-              value === 'all'
-                ? `${STYLES.filter} ${pressed ? STYLES.filterActive : STYLES.filterIdle}`
-                : `${STYLES.filterTypeShape} ${pressed ? ACTIVITY_TYPE_STYLES[value].active : `${STYLES.filterTypeIdle} ${FILTER_TYPE_IDLE[value]}`}`
-            return (
-              <button aria-pressed={pressed} className={`${LAYOUT_STYLES.filter} ${look}`} data-kr-workstream-activity-type={value} key={value} type="button" onClick={() => onFilterChange(value)}>
-                {label}
-              </button>
-            )
-          })}
+          {/* The shared type buttons (web patch 596): All, then several types at once */}
+          <WorkstreamTypeButtons
+            all={{ pressed: filter.length === 0, onPress: () => onFilterChange([]) }}
+            chosen={filter}
+            markerElement="workstream-activity-filter"
+            onToggle={(type) => onFilterChange(toggledTypes(filter, type))}
+          />
         </div>
         <div className={`${LAYOUT_STYLES.actionGroup} ${STYLES.rule}`} data-kr-element="workstream-activity-actions">
           {onAdd ? (
@@ -245,6 +227,8 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
           ) : rows.length ? (
             rows.map((row) => (
               <WorkstreamActivityCards
+                // Web patch 596: an expanded row draws the entry's full view in place (built only while expanded).
+                expandedContent={renderExpanded && (presentationOverrides[row.id] ?? presentation) === 'Expanded' ? renderExpanded(row) : undefined}
                 key={row.id}
                 presentation={presentationOverrides[row.id] ?? presentation}
                 row={row}
@@ -268,8 +252,9 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
             </div>
           ) : null}
         </div>
-        {/* The selected entry's card; the tab on its left edge slides it out to the right and back. */}
-        <aside aria-label="Selected Workstream activity detail" className={`${LAYOUT_STYLES.detail} ${detailHidden ? LAYOUT_STYLES.detailHidden : LAYOUT_STYLES.detailShown} ${STYLES.detailMotion}`} data-kr-element="workstream-summary-panel" data-kr-state={detailHidden ? 'hidden' : 'shown'}>
+        {/* The selected entry's card; the tab on its left edge slides it out to the right and back. Not drawn while an
+            entry is open in its row (web patch 597). */}
+        {inPlaceOpen ? null : <aside aria-label="Selected Workstream activity detail" className={`${LAYOUT_STYLES.detail} ${detailHidden ? LAYOUT_STYLES.detailHidden : LAYOUT_STYLES.detailShown} ${STYLES.detailMotion}`} data-kr-element="workstream-summary-panel" data-kr-state={detailHidden ? 'hidden' : 'shown'}>
           <button
             aria-controls={detailId}
             aria-expanded={!detailHidden}
@@ -285,7 +270,7 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
           <div className={`${LAYOUT_STYLES.detailContent} ${STYLES.detailMotion} ${detailHidden ? LAYOUT_STYLES.detailContentHidden : ''}`} id={detailId} inert={detailHidden}>
             {selected ? renderDetail(selected) : <p className={STYLES.empty}>Select an activity to see its detail.</p>}
           </div>
-        </aside>
+        </aside>}
       </div>
     </section>
   )

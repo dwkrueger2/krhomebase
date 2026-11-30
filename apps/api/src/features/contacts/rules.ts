@@ -16,7 +16,7 @@
  */
 
 import type { ContactDetail, ContactListItem } from '@krhomebase/contracts'
-import type { ContactPhotoRow, ContactTables } from './queries.ts'
+import type { ContactMatterRow, ContactPhotoRow, ContactTables } from './queries.ts'
 
 /** A contact card before the login-account fields are added. */
 export type SerializedContact = Omit<ContactDetail, 'linkedUserId' | 'isCurrentUser' | 'canEditLoginEmail'>
@@ -351,7 +351,9 @@ export function serializeContacts(
   individualRelationships: IndividualRelationshipRow[],
   resolutions: ContactResolutionRow[],
   contactPhotos: ContactPhotoRow[] = [],
+  clientMatters: ContactMatterRow[] = [],
 ): SerializedContact[] {
+  const mattersOf = clientMattersBy(clientMatters)
   const photoOf = (kind: 'individual' | 'entity', id: string) => serializeContactPhoto(contactPhotos.find((photo) => photo.contact_kind === kind && photo.contact_id === id))
   const resolvedIds = new Set(resolutions.map((resolution) => `${resolution.source_kind}:${resolution.source_contact_id}`))
   const individualContacts = individuals.map((row) => {
@@ -422,12 +424,14 @@ export function serializeContacts(
       clientDisplayName: client?.display_name ?? null,
       clientType: client?.client_type ?? null,
       clientStatus: client?.status ?? null,
+      relatedMatters: client ? (mattersOf.get(client.id)?.matters ?? []) : [],
       createdAt: row.created_at,
       updatedAt: latestContactTimestamp(
         row.updated_at,
         ...methods.map((method) => method.updated_at ?? method.created_at),
         address?.updated_at,
         client?.updated_at,
+        client ? mattersOf.get(client.id)?.latest : null,
       ),
     }
   })
@@ -510,11 +514,13 @@ export function serializeContacts(
       clientDisplayName: client?.display_name ?? null,
       clientType: client?.client_type ?? null,
       clientStatus: client?.status ?? null,
+      relatedMatters: client ? (mattersOf.get(client.id)?.matters ?? []) : [],
       createdAt: row.created_at,
       updatedAt: latestContactTimestamp(
         row.updated_at,
         ...methods.map((method) => method.updated_at ?? method.created_at),
         address?.updated_at,
+        client ? mattersOf.get(client.id)?.latest : null,
         ...entityContactLinks
           .filter((link) => link.entity_id === row.id)
           .map((link) => link.updated_at ?? link.created_at),
@@ -524,6 +530,28 @@ export function serializeContacts(
   })
 
   return [...individualContacts, ...entityContacts].filter((contact) => !resolvedIds.has(`${contact.kind}:${contact.id}`))
+}
+
+/** One matter on a contact card (contracts `ContactMatter`). */
+type ContactMatterItem = { id: string; matterNumber: string; title: string; status: string | null }
+
+/**
+ * Each client account's matters in the wire shape, by number, one line per matter (a matter may name its client in
+ * more than one `matter_party` row), with the newest change among them (API patch 62). A matter's change is part of
+ * the contact's `updatedAt`, so the collection version moves when a matter is added or renamed.
+ */
+export function clientMattersBy(rows: readonly ContactMatterRow[]): Map<string, { matters: ContactMatterItem[]; latest: string | null }> {
+  const rVal = new Map<string, { matters: ContactMatterItem[]; latest: string | null }>()
+  for (const row of rows) {
+    const entry = rVal.get(row.client_id) ?? { matters: [], latest: null }
+    if (!entry.matters.some((matter) => matter.id === row.id)) {
+      entry.matters.push({ id: row.id, matterNumber: row.matter_number, title: row.title, status: row.status_label ?? null })
+      entry.latest = latestContactTimestamp(entry.latest, row.updated_at, row.created_at)
+    }
+    rVal.set(row.client_id, entry)
+  }
+  for (const entry of rVal.values()) entry.matters.sort((left, right) => left.matterNumber.localeCompare(right.matterNumber, undefined, { numeric: true }))
+  return rVal
 }
 
 /** Creates a stable revision for the current contact collection (unchanged rule; Web Crypto SHA-256). */
@@ -597,5 +625,6 @@ export function serializeContactTables(tables: ContactTables): SerializedContact
     tables.individualRelationships,
     tables.resolutions,
     tables.contactPhotos ?? [],
+    tables.clientMatters ?? [],
   )
 }

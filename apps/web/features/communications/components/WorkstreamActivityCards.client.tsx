@@ -15,8 +15,12 @@
  *    (`onOpen`); an entry with several types lists them all ("Note · Task"), in full on hover.
  *  - Nov 18, 2026 (web patch 571): the type column (120px) names the first type by priority in full and the others as
  *    colored letter chips (`WorkstreamKindCell`, "Phone Call · ENT"), every type in full on hover.
+ *  - Nov 30, 2026 (web patch 596, the requester): an expanded row given `expandedContent` draws it under its line, the
+ *    whole width of the row: the entry's full view in place, with the pencil that goes straight to the editor
+ *    (`WorkstreamEntryDialog` with `inline`). The line then shows the title only; the full view carries the note.
  */
 
+import type { ReactNode } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import type { LedgerActivityRow, LedgerRowPresentation } from '../workstreamLedgerRows'
 import { WorkstreamKindCell } from './WorkstreamTypeTags.client'
@@ -33,6 +37,8 @@ export interface WorkstreamActivityCardsProps {
   onTogglePresentation: (row: LedgerActivityRow) => void
   /** A double-click: opens the entry's full view (FB-0016). */
   onOpen?: (row: LedgerActivityRow) => void
+  /** Drawn under the line while expanded: the entry's full view in place (web patch 596). */
+  expandedContent?: ReactNode
 }
 
 /** Color, type, border, and general-esthetic utilities for a row. */
@@ -62,11 +68,15 @@ const LAYOUT_STYLES = {
   summary: 'mt-[2px] block whitespace-pre-line',
   toggle: 'grid place-items-center p-0',
   chevron: 'size-[12px]',
+  // Web patch 596: the full view in place, under the line, across both columns.
+  expandedContent: 'col-span-2 min-w-0',
 } as const
 
 /** Renders one ledger row, single line or expanded. */
-export default function WorkstreamActivityCards({ onOpen, onSelect, onTogglePresentation, presentation, row, selected = false }: WorkstreamActivityCardsProps) {
+export default function WorkstreamActivityCards({ expandedContent, onOpen, onSelect, onTogglePresentation, presentation, row, selected = false }: WorkstreamActivityCardsProps) {
   const expanded = presentation === 'Expanded'
+  // With the full view drawn in place, the line keeps to the title (the note is in the view under it).
+  const inPlace = expanded && Boolean(expandedContent)
   return (
     <article
       className={`${LAYOUT_STYLES.shell} ${STYLES.shell} ${selected ? STYLES.shellSelected : ''}`}
@@ -87,7 +97,7 @@ export default function WorkstreamActivityCards({ onOpen, onSelect, onTogglePres
         <span className={`${LAYOUT_STYLES.line} ${expanded ? LAYOUT_STYLES.lineExpanded : ''}`}>
           <WorkstreamKindCell className={STYLES.kind} types={row.subgroups} />
           <span className={`${LAYOUT_STYLES.truncate} ${STYLES.matter}`}>{row.matterNumber}</span>
-          {expanded ? (
+          {expanded && !inPlace ? (
             <span className={LAYOUT_STYLES.content}>
               <span className={`block ${STYLES.title}`}>{row.title}</span>
               <span className={`${LAYOUT_STYLES.summary} ${STYLES.summary}`}>{row.summary}</span>
@@ -113,6 +123,12 @@ export default function WorkstreamActivityCards({ onOpen, onSelect, onTogglePres
       >
         <KRHomebaseIcons.Chevron className={`${LAYOUT_STYLES.chevron} ${expanded ? 'rotate-180' : ''}`} />
       </button>
+      {/* The entry's full view in place (web patch 596): read, or edit through its pencil. */}
+      {inPlace ? (
+        <div className={LAYOUT_STYLES.expandedContent} data-kr-element="workstream-activity-card-expanded">
+          {expandedContent}
+        </div>
+      ) : null}
     </article>
   )
 }

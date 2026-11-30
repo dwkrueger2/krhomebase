@@ -14,7 +14,7 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { sanitizeWorkstreamNoteHtml } from './communicationTypes'
 import CommunicationComposer from './components/CommunicationComposer.client'
 import WorkstreamTagList from './components/WorkstreamTagList.client'
-import { findWorkstreamTagTrigger, followWorkstreamTag, workstreamComposerPrompt, workstreamTagCandidates, workstreamTagChipAttributes, workstreamTagTarget } from './workstreamTags'
+import { findWorkstreamTagTrigger, followWorkstreamTag, workstreamComposerPrompt, workstreamTagCandidates, retitleWorkstreamTagChips, workstreamTagChipAttributes, workstreamTagTarget, workstreamTagTitle } from './workstreamTags'
 
 const contact = (id: string, displayName: string, extra: Partial<KRContactRecord> = {}): KRContactRecord => ({
   id, kind: 'individual', typeLabel: 'Individual', displayName, titlePrefix: null, firstName: null, middleName: null, lastName: null, suffix: null,
@@ -69,6 +69,26 @@ describe('WorkStream tags (FB-0027)', () => {
     expect(other.map((candidate) => [candidate.label, candidate.meta, candidate.contact?.clientId])).toEqual([['081.3', 'Lease · Zed Other', 'cl-081']])
     expect(other[0]!.target).toEqual({ kind: 'matter', code: 'm-9', clientId: 'cl-081' })
     expect(workstreamTagCandidates({ kind: 'matter', query: '077.2' }, SOURCES)[0]!.target).toEqual({ kind: 'matter', code: 'm-2', clientId: 'cl-077' })
+  })
+
+  it("names the client in a chip's tip, as the client link does (web patches 596 and 597)", () => {
+    const [other] = workstreamTagCandidates({ kind: 'matter', query: '081' }, { ...SOURCES, matters: [], clientId: null })
+    expect(workstreamTagTitle(other!)).toBe('Open Client 081 Zed Other · Matter 081.3 · Lease')
+    expect(workstreamTagChipAttributes(other!).title).toBe('Open Client 081 Zed Other · Matter 081.3 · Lease')
+    const [client] = workstreamTagCandidates({ kind: 'client', query: 'zed' }, SOURCES)
+    expect(workstreamTagTitle(client!)).toBe('Open Client 081 Zed Other')
+  })
+
+  it('gives chips in saved notes the same tip when drawn, older notes too (web patch 597)', () => {
+    const older = '<p>Filed <span data-ws-tag="matter" data-ws-code="m-9" data-ws-client="cl-081" role="link" tabindex="0" title="Open matter 081.3">081.3</span> and <span data-ws-tag="client" data-ws-code="077" role="link" tabindex="0">077 Ann Example</span></p>'
+    const drawn = retitleWorkstreamTagChips(older, SOURCES.contacts)
+    expect(drawn).toContain('title="Open Client 081 Zed Other · Matter 081.3 · Lease"')
+    expect(drawn).toContain('title="Open Client 077 Ann Example"')
+    expect(drawn).not.toContain('title="Open matter 081.3"')
+    // A record the contact list does not know keeps its stored tip; no list, nothing changes.
+    const unknown = '<span data-ws-tag="matter" data-ws-code="m-none" role="link" title="Open matter 999.1">999.1</span>'
+    expect(retitleWorkstreamTagChips(unknown, SOURCES.contacts)).toBe(unknown)
+    expect(retitleWorkstreamTagChips(older, [])).toBe(older)
   })
 
   it('keeps the chip through both note cleanups and follows it to its record', () => {

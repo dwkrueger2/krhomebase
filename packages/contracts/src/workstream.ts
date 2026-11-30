@@ -87,6 +87,22 @@ export const WorkstreamActivity = z.object({
 })
 export type WorkstreamActivity = z.infer<typeof WorkstreamActivity>
 
+/**
+ * True for an entry KR Homebase wrote itself, whose date may not change (API patch 62, web patch 595, the requester,
+ * Nov 25, 2026). The API refuses a date change on one (`WORKSTREAM_DATE_LOCKED`) and the editor shows its date
+ * without the picker. Two kinds:
+ *  - a billing document it sent (invoice, statement, payment receipt, refund notice, a re-send): the entry carries
+ *    the stored copy (`documentRecordId`), which no change can remove;
+ *  - an email sent from WorkStream: titled `Email to …`, its note opening with `Sent by <name> via KR Homebase.` or
+ *    holding the `Gmail message id:` line the send writes. The note is read as plain text, because saving through
+ *    the editor stores it as HTML.
+ */
+export function workstreamDateLocked(entry: Pick<WorkstreamActivity, 'documentRecordId' | 'title' | 'note'>): boolean {
+  if (entry.documentRecordId) return true
+  if (!entry.title.startsWith('Email to ')) return false
+  return /^\s*Sent by .+ via KR Homebase\./.test(entry.note) || /\bGmail message id:/.test(entry.note)
+}
+
 /** Several activity types at once, comma-separated (`PhoneCalls,Notes`); checked by the API (WORKSTREAM_SUBGROUP_INVALID). */
 const subgroupList = z.string().max(200).optional().describe('Only these activity types, comma-separated (for example `PhoneCalls,Notes`).')
 

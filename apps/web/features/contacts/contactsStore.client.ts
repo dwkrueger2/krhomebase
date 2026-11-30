@@ -20,6 +20,10 @@
  *  - A person's businesses (`relatedEntities`) and each contact's photo (`photo`: the image id and its circle, never
  *    the image) are cached (Nov 23, 2026, web patch 586, the requester's plans). A cache written before lacks them and
  *    is reloaded in full once (`cacheLacksNewFields`).
+ *  - The client account's matters (`relatedMatters`: number, title, status) come with the list and are cached (Nov 25,
+ *    2026, web patch 595, API patch 62, the requester: "## does not match or pull up client matters"). Before, the
+ *    list carried none and only an opened contact's detail filled them, so the WorkStream matter tag found nothing. A
+ *    cache written before lacks them and is reloaded in full once (`cacheLacksNewFields`).
  */
 
 import { BLC, LCB } from '@/lib/KRUtilities'
@@ -27,7 +31,7 @@ import { applyClientDataDelta, readClientDataCollection, upsertClientDataElement
 import { recordClientDataMetric } from '@/lib/client-data-store/metrics.client'
 import type { ClientContactElement, ClientDataCollection } from '@/lib/client-data-store/types'
 import { fetchContactList } from './api.client'
-import type { KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity } from './types'
+import type { KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
 
 const CONTACT_COLLECTION_SCHEMA_VERSION = 1
 
@@ -84,6 +88,14 @@ function relatedEntityFromApi(value: unknown): KRRelatedEntity | null {
     clientNumber: typeof row.clientNumber === 'string' ? row.clientNumber : null,
     role: typeof row.role === 'string' ? row.role : 'Related contact',
   }
+}
+
+/** One of the client account's matters from the API, or null when it is not one (web patch 595, API patch 62). */
+function relatedMatterFromApi(value: unknown): KRRelatedMatter | null {
+  if (!value || typeof value !== 'object') return null
+  const row = value as Record<string, unknown>
+  if (typeof row.id !== 'string' || typeof row.matterNumber !== 'string') return null
+  return { id: row.id, matterNumber: row.matterNumber, title: typeof row.title === 'string' ? row.title : '', role: 'primary client', status: typeof row.status === 'string' ? row.status : '' }
 }
 
 /** The photo from the API, or null (FB-0019, web patch 586). */
@@ -160,7 +172,10 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     createdAt: String(row.createdAt ?? row.created_at ?? new Date().toISOString()),
     updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : typeof row.updated_at === 'string' ? row.updated_at : null,
     detailsLoaded: true,
-    relatedMatters: [],
+    // Changed: web patch 595 (API patch 62), the client account's matters come with the list.
+    relatedMatters: Array.isArray(row.relatedMatters)
+      ? row.relatedMatters.map(relatedMatterFromApi).filter((matter): matter is KRRelatedMatter => Boolean(matter))
+      : [],
     relatedContacts: Array.isArray(row.relatedContacts)
       ? row.relatedContacts.map(relatedContactFromApi).filter((contact): contact is KRRelatedContact => Boolean(contact))
       : [],
@@ -242,6 +257,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     relatedContacts: contact.relatedContacts,
     relatedEntities: contact.relatedEntities ?? [], // Changed: web patch 586.
     photo: contact.photo ?? null, // Changed: web patch 586 (the id and circle only).
+    relatedMatters: contact.relatedMatters.map(({ id, matterNumber, title, status }) => ({ id, matterNumber, title, status })), // Changed: web patch 595.
     createdAt: contact.createdAt,
   }
 }
@@ -287,7 +303,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     createdAt: element.createdAt,
     updatedAt: element.updatedAt,
     detailsLoaded: false,
-    relatedMatters: [],
+    relatedMatters: (element.relatedMatters ?? []).map((matter) => ({ ...matter, role: 'primary client' })), // Changed: web patch 595.
     pointOfContact: element.pointOfContact ?? null,
     registeredAgent: element.registeredAgent ?? null,
     relatedContacts: element.relatedContacts ?? [],
@@ -375,11 +391,12 @@ export function cacheLacksTaxIdDigits(cached: ClientDataCollection<ClientContact
 }
 
 /**
- * True when the cache was written before related entities and photos were cached (web patch 586). A delta refreshes
- * only changed contacts, so every other contact would show no businesses and no photo; it is reloaded in full once.
+ * True when the cache was written before related entities and photos (web patch 586) or the client matters (web
+ * patch 595) were cached. A delta refreshes only changed contacts, so every other contact would show no businesses,
+ * no photo and no matters; it is reloaded in full once.
  */
 export function cacheLacksNewFields(cached: ClientDataCollection<ClientContactElement>): boolean {
-  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element))
+  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element))
 }
 
 /** Reconciles changed contacts from the server while retaining unchanged encrypted elements locally. */

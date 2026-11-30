@@ -1,7 +1,7 @@
 # 00_PromptMemoryStart
 
-<small>Version 2.2</small><br>
-<small>Updated Nov 20, 2026 6:45pm</small>
+<small>Version 2.3</small><br>
+<small>Updated Nov 25, 2026 9:45am</small>
 
 **Purpose:** Read and follow this file at the start of every new prompt in this repository.
 
@@ -13,15 +13,24 @@
 
 ## 1. Response Header (required on every response)
 
-Begin every response with these three lines:
+Begin every response with these four lines, as plain text:
 
 ```text
 Git branch: <current branch>
 Working directory: <current working directory>
 Current Subject Matter: <what the active chat is about>
+Response time: <date and time of this response, for example Nov 25, 2026 9:45am>
 ```
 
-- If either value is unknown, say so and give the command to find it:
+- **Response time** (the requester, Nov 25, 2026): the computer's local time when the response is written, read from the clock, never guessed or copied from an earlier response. A session that cannot read the clock writes the date alone and says "time not read":
+
+```powershell
+$SetLocation = "D:\Repos\KrhomebaseGPT"
+Set-Location $SetLocation
+Get-Date -Format 'MMM d, yyyy h:mmtt'
+```
+
+- If the branch or the working directory is unknown, say so and give the command to find it:
 
 ```powershell
 $SetLocation = "D:\Repos\KrhomebaseGPT"

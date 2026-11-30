@@ -240,16 +240,82 @@ export function workstreamTagCandidates(
     .map((entry) => entry.candidate)
 }
 
+/** "Open Client 090 Best In Class": a client's part of a tip, as the context line's client link reads (web patch 597). */
+function openClientWords(client: KRContactRecord): string {
+  return ['Open Client', client.clientNumber, client.clientDisplayName?.trim() || client.displayName].filter(Boolean).join(' ')
+}
+
+/** A matter's tip: its client first, then the matter and its title (web patch 597). */
+function matterTitleWords(client: KRContactRecord | undefined, number: string, title: string | undefined): string {
+  return [client ? openClientWords(client) : 'Open', `Matter ${number}`, title?.trim()].filter(Boolean).join(' · ')
+}
+
+/**
+ * The chip's tip: what a click opens, by name (web patches 596 and 597, the requester: the link should read "Open
+ * Client 090 Best In Class", as the context line's client link does). A client tag: "Open Client 090 Best In Class". A
+ * matter tag: "Open Client 090 Best In Class · Matter 090.0 · Client General Matters". A lead or business keeps
+ * "Open lead L007 Ann Example" (its label carries the name).
+ */
+export function workstreamTagTitle(candidate: WorkstreamTagCandidate): string {
+  if (candidate.kind === 'client' && candidate.contact) return openClientWords(candidate.contact)
+  if (candidate.kind === 'matter') return matterTitleWords(candidate.contact, candidate.label, candidate.matter?.label)
+  const words: Record<KRCodeKind, string> = { client: 'client', contact: 'contact', lead: 'lead', matter: 'matter', task: 'task', workstream: 'WorkStream entry' }
+  return `Open ${words[candidate.target.kind]} ${candidate.label}`
+}
+
+/**
+ * The tip for a chip already in a saved note, worked out again from the contact list (web patch 597): a chip saved
+ * before patch 596 carries only "Open matter 090.0". Clients and matters are found by their codes (a matter among the
+ * client contacts' `relatedMatters`); null when the list does not know the record, and the stored tip stays.
+ */
+export function workstreamTagTitleFor(target: { kind: string; code: string; clientId?: string | null }, contacts: readonly KRContactRecord[]): string | null {
+  if (target.kind === 'client') {
+    const client = contacts.find((contact) => contact.isClient && (contact.clientId === target.code || contact.clientNumber === target.code))
+    return client ? openClientWords(client) : null
+  }
+  if (target.kind !== 'matter') return null
+  for (const contact of contacts) {
+    const matter = contact.relatedMatters?.find((related) => related.id === target.code)
+    if (!matter) continue
+    const client = contacts.find((candidate) => candidate.isClient && candidate.clientId === (target.clientId || contact.clientId)) ?? (contact.isClient ? contact : undefined)
+    return matterTitleWords(client, matter.matterNumber, matter.title)
+  }
+  return null
+}
+
+/** Escapes text for an HTML attribute value. */
+function attributeText(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/**
+ * Gives every client and matter chip in a saved note's (cleaned) HTML its descriptive tip (web patch 597), so notes
+ * saved before patch 596 read "Open Client 090 Best In Class · Matter 090.0 · ..." too. Only the `title` of a chip's
+ * opening tag changes; a chip the contact list does not know keeps its stored tip.
+ */
+export function retitleWorkstreamTagChips(html: string, contacts: readonly KRContactRecord[]): string {
+  if (!contacts.length || !html.includes('data-ws-tag')) return html
+  return html.replace(/<span\b[^>]*\bdata-ws-tag="[^"]*"[^>]*>/g, (tag) => {
+    const read = (name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? null
+    const kind = read('data-ws-tag')
+    const code = read('data-ws-code')
+    if (!kind || !code) return tag
+    const title = workstreamTagTitleFor({ kind, code, clientId: read('data-ws-client') }, contacts)
+    if (!title) return tag
+    const titled = ` title="${attributeText(title)}"`
+    return /\btitle="[^"]*"/.test(tag) ? tag.replace(/\stitle="[^"]*"/, titled) : tag.replace(/>$/, `${titled}>`)
+  })
+}
+
 /** The attributes of a chip in the saved note (see the file comment). */
 export function workstreamTagChipAttributes(candidate: WorkstreamTagCandidate): Record<string, string> {
-  const words: Record<KRCodeKind, string> = { client: 'client', contact: 'contact', lead: 'lead', matter: 'matter', task: 'task', workstream: 'WorkStream entry' }
   return {
     'data-ws-tag': candidate.target.kind,
     'data-ws-code': candidate.target.code,
     ...(candidate.target.clientId ? { 'data-ws-client': candidate.target.clientId } : {}),
     role: 'link',
     tabindex: '0',
-    title: `Open ${words[candidate.target.kind]} ${candidate.label}`,
+    title: workstreamTagTitle(candidate),
   }
 }
 

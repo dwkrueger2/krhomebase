@@ -58,7 +58,7 @@ interface CommunicationComposerProps {
   /** The client the entry is for, so a tagged matter opens the right contact (FB-0027). */
   tagClientId?: string | null
   /** Saves the draft; a rejection keeps the draft in the editor. */
-  onSubmit: (body: string, activityTypes: readonly WorkstreamCommunicationActivityType[], noteHtml?: string, assigneeUserIds?: readonly string[]) => Promise<void>
+  onSubmit: (body: string, activityTypes: readonly WorkstreamCommunicationActivityType[], noteHtml?: string, assigneeUserIds?: readonly string[], activityAt?: string | null) => Promise<void>
   /** Whether sending is allowed; typing remains available when this is false. */
   canSubmit?: boolean
   statusMessage?: string
@@ -267,7 +267,7 @@ export default function CommunicationComposer({
           onDraftChange?.(next)
         }}
         onMatterChange={onMatterChange}
-        onSubmit={(next) => onSubmit(next.body, activityTypes, next.html, next.assigneeUserIds)}
+        onSubmit={(next) => onSubmit(next.body, activityTypes, next.html, next.assigneeUserIds, next.activityAt)}
         onHelpRequest={() => setShowCodeHelp(true)}
         placeholder={workstreamComposerPrompt(tagPrefixes)}
         selectedMatterNumber={selectedMatterNumber}

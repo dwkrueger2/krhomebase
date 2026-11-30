@@ -15,6 +15,8 @@
  *  - Nov 18, 2026 (web patch 571): types are shown in a fixed priority order (`ACTIVITY_TYPE_PRIORITY`); a row's first
  *    column names the first in full (`LEDGER_SHORT_LABELS`) and the others by letter (`ACTIVITY_TYPE_LETTERS`); the
  *    ledger filters the loaded list itself (`rowMatchesFilter`) instead of asking the API again.
+ *  - Nov 25, 2026 (web patch 594): a saved entry takes its place by the date of the work (`mergeSavedActivity`), so
+ *    an entry written today for yesterday's call sits under today's entries, as the API orders them.
  */
 
 import type { WorkstreamActivity, WorkstreamSubgroup } from '@krhomebase/contracts'
@@ -31,18 +33,11 @@ export const LEDGER_ACTIVITY_LABELS: Record<WorkstreamSubgroup, string> = {
   WIP: 'Work in progress',
 }
 
-/** The filter bar: "All activity", then one choice per type (old order and wording). */
-export type LedgerActivityFilter = 'all' | WorkstreamSubgroup
-export const LEDGER_FILTERS: readonly { value: LedgerActivityFilter; label: string }[] = [
-  { value: 'all', label: 'All activity' },
-  { value: 'PhoneCalls', label: 'Phone calls' },
-  { value: 'Emails', label: 'Email Notes' },
-  { value: 'Notes', label: 'Notes' },
-  { value: 'Tasks', label: 'Tasks' },
-  { value: 'ReceivedFiles', label: 'Received files' },
-  { value: 'SentFiles', label: 'Sent files' },
-  { value: 'WIP', label: 'Work in progress' },
-]
+/**
+ * The SHOW filter: the types shown, empty for All. Since web patch 596 the client tab's filter is the shared
+ * `WorkstreamTypeButtons` (several types at once, as in the Workstream section); its own label list is gone.
+ */
+export type LedgerActivityFilter = readonly WorkstreamSubgroup[]
 
 /** The add dialog's type choices (old order: Work in progress first, the old default). */
 export const LEDGER_ADD_TYPE_OPTIONS: readonly { value: WorkstreamSubgroup; label: string }[] = [
@@ -150,9 +145,12 @@ export function ledgerRowFromActivity(activity: WorkstreamActivity, clientNumber
   }
 }
 
-/** Whether a row shows under a SHOW filter: All, or any of its types (web patch 571: filtered in the browser). */
+/**
+ * Whether a row shows under the SHOW filter: All (no type chosen), or any of its types among those chosen (web patch
+ * 571: filtered in the browser; web patch 596: several types at once).
+ */
 export function rowMatchesFilter(row: Pick<LedgerActivityRow, 'subgroups'>, filter: LedgerActivityFilter): boolean {
-  return filter === 'all' || row.subgroups.includes(filter)
+  return filter.length === 0 || row.subgroups.some((type) => filter.includes(type))
 }
 
 /** "Client 306 · Matter 306.0 · Note · WSID AB12CD3", the detail card's context line (old wording). */
@@ -169,10 +167,16 @@ export function mergeSavedActivity(list: readonly WorkstreamActivity[], saved: W
   const rest = list.filter((activity) => activity.wsid !== saved.wsid)
   if (saved.clientId !== clientId) return rest
   const index = list.findIndex((activity) => activity.wsid === saved.wsid)
-  if (index < 0) return [saved, ...rest]
-  const copy = [...list]
-  copy[index] = saved
-  return copy
+  const copy = index < 0 ? [saved, ...rest] : [...list]
+  if (index >= 0) copy[index] = saved
+  // Newest work first, as the API lists them; entries with the same time keep their order (a stable sort).
+  return copy.sort((a, b) => workTime(b) - workTime(a))
+}
+
+/** An entry's work time in milliseconds; an unreadable time sorts last. */
+function workTime(activity: WorkstreamActivity): number {
+  const time = Date.parse(activity.activityAt)
+  return Number.isNaN(time) ? 0 : time
 }
 
 /** The first line of a note, trimmed to 160 characters: the subject when none is typed (old rule). */

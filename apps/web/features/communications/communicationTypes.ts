@@ -127,6 +127,8 @@ export interface CommunicationEntry {
    * Projects & Matters), else the lead; `title` is the hover ("Open Client 090 Best In Class").
    */
   sourceTarget?: { kind: 'client' | 'lead'; code: string; title: string } | null
+  /** The API's record, for opening the entry in place in the thread (web patch 597). */
+  activity?: WorkstreamActivity
 }
 
 /** The signed-in person as `app/page.tsx` hands it over from the session. */
@@ -239,6 +241,7 @@ export function communicationEntryFromActivity(activity: WorkstreamActivity, cur
       : activity.lcid || activity.leadId
         ? { kind: 'lead', code: (activity.lcid ?? activity.leadId)!, title: `Open Lead ${activity.lcid ?? activity.leadId}` }
         : null,
+    activity,
   }
 }
 

@@ -32,6 +32,10 @@
  *   it, and Discard asks first.
  * - Nov 24, 2026 (web patch 590, the requester): the attribution panel beside the thread ("Awaiting selection", "Coming
  *   soon") is removed; it served no purpose. The composer and the thread take the whole width.
+ * - Nov 30, 2026 (web patch 597, the requester: the feed should behave like the client tab): an entry opens in place
+ *   in the thread (`WorkstreamEntryDialog` with `inline`): its full view, the pencil straight to the editor, Save,
+ *   Reassign and (super admin) Delete entry, with no pop-up. One entry at a time; opening another while the open one
+ *   holds an unsaved change asks "Leave without saving?" first.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -41,7 +45,7 @@ import { usePreferences } from '@/features/preferences/PreferencesProvider.clien
 import type { KRContactRecord } from '@/features/contacts/types'
 import { fetchClientMatters } from '@/features/matters/api.client'
 import { L } from '@/lib/KRUtilities'
-import { createWorkstreamEntry, fetchWorkstreamAssignees, WorkstreamApiError } from '../api.client'
+import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstreamAssignees, updateWorkstreamEntry, WorkstreamApiError } from '../api.client'
 import { resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationComposerOwner, type CommunicationsContext } from '../communicationSaveTarget'
 import { communicationEntryFromActivity, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, communicationUserFromViewer, parseWorkstreamSlashCommands, subjectFromBody, type CommunicationClientState, type CommunicationEntry, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
@@ -51,6 +55,8 @@ import { writerPhotosOf } from '../writerPhotos'
 import CommunicationActivityFilters from './CommunicationActivityFilters.client'
 import CommunicationComposer from './CommunicationComposer.client'
 import CommunicationThread from './CommunicationThread.client'
+import { taskProblemSentence } from './ClientWorkstreamTab.client'
+import WorkstreamEntryDialog, { type WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
 import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
 import type { WorkStreamRTEAssigneeOption, WorkStreamRTEMatterOption } from './WorkStreamRTE.client'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
@@ -124,6 +130,11 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const savedTypes = usePreferences().data.preferences.workstreamTypes
   const [threadFilterTypes, setThreadFilterTypes] = useState<WorkstreamCommunicationActivityType[]>(() => [...savedTypes])
   const [reassignWsid, setReassignWsid] = useState<string | null>(null)
+  // Web patch 597: the entry open in place in the thread (one at a time), whether it holds an unsaved change, and what
+  // waits for "Leave without saving?". `count` starts the form again when the same entry is asked for once more.
+  const [inPlace, setInPlace] = useState<{ wsid: string; edit: boolean; count: number } | null>(null)
+  const [inPlaceDirty, setInPlaceDirty] = useState(false)
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const [collapsedView, setCollapsedView] = useState(false)
   const [composerActivityTypes, setComposerActivityTypes] = useState<WorkstreamCommunicationActivityType[]>(DEFAULT_COMPOSER_TYPES)
   const [selectedWsid, setSelectedWsid] = useState<string | null>(null)
@@ -233,8 +244,38 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     setComposerClientState(nextState)
   }
 
+  /** Opens an entry in place (web patch 597); another entry's unsaved change is asked about first. */
+  function openInPlace(wsid: string, edit: boolean): void {
+    const open = () => {
+      setInPlaceDirty(false)
+      setSelectedWsid(wsid)
+      setInPlace((current) => ({ wsid, edit, count: (current?.count ?? 0) + 1 }))
+    }
+    if (inPlaceDirty && inPlace && inPlace.wsid !== wsid) setPendingLeave(() => open)
+    else if (!(inPlaceDirty && inPlace?.wsid === wsid)) open()
+  }
+
+  /** Saves an in-place edit and puts the changed entry in the thread; a task problem keeps the editor open. */
+  async function updateInPlace(wsid: string, change: WorkstreamSummaryUpdate): Promise<void> {
+    const { activity, taskError } = await updateWorkstreamEntry(wsid, change)
+    feed.replace(communicationEntryFromActivity(activity, currentUser), true)
+    setStatusOverride(`Saved ${activity.wsid}.`)
+    if (taskError) {
+      L(`[COMMUNICATIONS_PANEL:290] task not saved wsid=${wsid} code=${taskError}`)
+      throw new Error(taskProblemSentence(taskError))
+    }
+  }
+
+  /** Deletes the entry open in place (super admin) and takes it out of the thread. */
+  async function deleteInPlace(wsid: string): Promise<void> {
+    await deleteWorkstreamEntry(wsid)
+    const entry = feed.entries.find((row) => row.wsid === wsid)
+    if (entry) feed.replace(entry, false)
+    setStatusOverride(`Deleted ${wsid}.`)
+  }
+
   /** Saves one draft as one WorkStream entry with every selected activity type and puts it at the top. */
-  async function handleDraftSubmit(body: string, activityTypes: readonly WorkstreamCommunicationActivityType[], noteHtml?: string, assigneeUserIds?: readonly string[]): Promise<void> {
+  async function handleDraftSubmit(body: string, activityTypes: readonly WorkstreamCommunicationActivityType[], noteHtml?: string, assigneeUserIds?: readonly string[], activityAt?: string | null): Promise<void> {
     const parsed = parseWorkstreamSlashCommands(body, activityTypes[0] ?? 'PhoneCalls')
     const selectedActivityTypes = [...new Set(activityTypes)]
     const savedActivityTypes = parsed.activityCommand ? [...new Set([...selectedActivityTypes, parsed.activityType])] : selectedActivityTypes
@@ -256,6 +297,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         noteHtml: noteHtml && parsed.body === body.trim() ? noteHtml : undefined,
         // FB-0017: the Assignees menu's people are the task's (all of them); other entries keep the API's default.
         ...(savedActivityTypes.includes('Tasks') && assigneeUserIds ? { assigneeUserIds: [...assigneeUserIds] } : {}),
+        // Web patch 594: the date of the work, when the person chose one (left out, the API uses the time of the save).
+        ...(activityAt ? { activityAt } : {}),
       })
       workstreamDraft.onSent()
       const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
@@ -325,6 +368,35 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             onSelectMessage={setSelectedWsid}
             photoOf={(userId) => writerPhotos.get(userId) ?? null}
             selectedWsid={selectedWsid}
+            // Web patch 597: an entry opens in place, as on the client tab (no pop-up).
+            inPlaceWsid={inPlace?.wsid ?? null}
+            onOpenInPlace={openInPlace}
+            renderInPlace={(message) =>
+              message.activity ? (
+                <WorkstreamEntryDialog
+                  key={`${message.wsid}-${inPlace?.count ?? 0}`}
+                  activity={message.activity}
+                  assigneeOptions={assigneeOptions}
+                  canDelete={viewer?.role === 'super_admin'}
+                  clientNumber={message.activity.clientNumber}
+                  contacts={contacts}
+                  inline
+                  startEditing={inPlace?.wsid === message.wsid && inPlace.edit}
+                  onClose={() => {
+                    setInPlaceDirty(false)
+                    setInPlace(null)
+                  }}
+                  onDelete={deleteInPlace}
+                  onDirtyChange={setInPlaceDirty}
+                  onReassigned={(activity) => {
+                    const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !context?.leadId
+                    feed.replace(communicationEntryFromActivity(activity, currentUser), stillBelongs)
+                    setStatusOverride(`Reassigned ${activity.wsid} to ${activity.matterNumber ?? 'the client'}.`)
+                  }}
+                  onUpdate={updateInPlace}
+                />
+              ) : null
+            }
           />
         </div>
       </div>
@@ -341,6 +413,20 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
           setStatusOverride(`Reassigned ${activity.wsid} to ${activity.matterNumber ?? 'the client'}.`)
           setReassignWsid(null)
         }}
+      />
+      {/* "Leave without saving?" before another entry replaces one holding an unsaved edit (web patch 597) */}
+      <U6ConfirmationDialog
+        cancelLabel="Stay"
+        confirmLabel="Leave"
+        description="Your changes to this entry have not been saved. Leaving throws them away."
+        onCancel={() => setPendingLeave(null)}
+        onConfirm={() => {
+          const leave = pendingLeave
+          setPendingLeave(null)
+          leave?.()
+        }}
+        open={pendingLeave !== null}
+        title="Leave without saving?"
       />
       {/* Discard draft (FB-0026): the unsent entry is thrown away, so ask first */}
       <U6ConfirmationDialog

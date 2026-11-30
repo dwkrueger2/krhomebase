@@ -20,14 +20,52 @@
  *    set the title as they did. The old Add dialog's Assignee list is
  *    not kept: the API assigns the person saving, and a Task takes its people from the Assignees menu.
  *  - The dialog carries `panelColors` (`Communications.module.css`), so the type buttons and chips have their colors.
+ *
+ * Changed Nov 24, 2026 (web patch 592, the requester; the Unsaved Changes Standard): while adding or editing, a change
+ * (the note, its formatting, the title, the types, the matter, the next steps or the task's people) is never thrown
+ * away without asking. Escape, Close and Cancel ask "Leave without saving?" (Leave, Stay) when something changed, and
+ * close at once when nothing did. An Escape the editor used for itself (closing the tag list, the suggestions, the
+ * link editor or the client lookup) no longer closes the dialog (`defaultPrevented`). The change is reported to the
+ * page (`useReportUnsavedChanges`), so Log out asks too, and a code followed from the context line no longer closes a
+ * changed dialog (the record opens behind it).
+ *
+ * Changed Nov 25, 2026 (web patch 593): the editor gets the contact list and the entry's client, so the tags list
+ * clients, matters, people and businesses here as they do in the composer (they found nothing before).
+ *
+ * Changed Nov 25, 2026 (web patch 594, the requester; item C1 of the WorkStream usability review): the date of the
+ * work. The editor's "When" chip starts at Now when adding and at the entry's time when editing; a chosen time is
+ * saved as `activityAt` (an edit sends it only when it changed), and a changed time counts as a change (patch 592).
+ *
+ * Changed Nov 25, 2026 (web patch 595, API patch 62, the requester): an entry KR Homebase wrote itself (a billing
+ * document or a WorkStream email it sent; contracts `workstreamDateLocked`) shows its date with a padlock in Edit
+ * note, without the picker. The API refuses a new date for it (`WORKSTREAM_DATE_LOCKED`).
+ *
+ * Changed Nov 30, 2026 (web patch 596, the requester: "replace the Expanded presentation with a dialog like view that
+ * the user can click an edit pencil icon and then it goes straight to the edit without a pop-up dialog"):
+ * - `inline`: the same full view and editor drawn in place, inside an expanded row of the client WorkStream tab
+ *   (`WorkstreamActivityCards`), with no backdrop and no pop-up. Its Close folds the row (asking first when changed);
+ *   Escape is left to the editor, since nothing floats over the page.
+ * - A pencil beside the title goes straight to the editor (both forms).
+ * - `onDirtyChange` tells the parent while a change is unsaved, so folding the row from outside (its chevron, Single
+ *   Line, a filter) can ask "Leave without saving?" first.
+ * The pop-up form stays for + AddActivity and for a followed WSID (`WorkstreamEntryLoader`).
+ *
+ * Changed Nov 30, 2026 (web patch 597, the requester):
+ * - The matter is named once: the context line carries its title ("Matter 090.0 Client General Matters"), and the
+ *   matter box under it is gone from the full view.
+ * - A note's client and matter chips get their descriptive tip from the contact list when drawn ("Open Client 090
+ *   Best In Class · Matter 090.0 · ..."; `retitleWorkstreamTagChips`), also in notes saved before web patch 596.
  */
 
-import type { Matter, WorkstreamActivity, WorkstreamSubgroup } from '@krhomebase/contracts'
+import { workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup } from '@krhomebase/contracts'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
-import { followWorkstreamTag, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
+import { followWorkstreamTag, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { communicationDateLabel, parseWorkstreamSlashCommands, sanitizeWorkstreamNoteHtml } from '../communicationTypes'
 import { activityTypesOf, ledgerRowFromActivity, titleFromNote } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
@@ -50,6 +88,8 @@ export interface WorkstreamSummaryUpdate {
   nextSteps: string[]
   /** The task's people, sent only while Task is one of the types (FB-0017). */
   assigneeUserIds?: string[]
+  /** When the work was done (ISO), sent only when the person changed it (web patch 594). */
+  activityAt?: string
 }
 
 /** What adding saves (the client is the parent's). */
@@ -63,6 +103,8 @@ export interface WorkstreamEntryCreateInput {
   matterId: string | null
   /** The task's people, only while Task is chosen. */
   assigneeUserIds?: string[]
+  /** When the work was done (ISO); left out, the time of the save (web patch 594). */
+  activityAt?: string
 }
 
 export interface WorkstreamEntryDialogProps {
@@ -89,6 +131,10 @@ export interface WorkstreamEntryDialogProps {
   onDelete?: (wsid: string) => Promise<void>
   /** The entry after a reassign (it may now belong to another client). */
   onReassigned?: (activity: WorkstreamActivity) => void
+  /** Drawn in place (an expanded row) instead of as a pop-up (web patch 596). */
+  inline?: boolean
+  /** Told while an add or an edit holds an unsaved change (web patch 596). */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 /** Color, type, border, and general-esthetic utilities (Communication Colors). */
@@ -99,7 +145,6 @@ const STYLES = {
   eyebrow: 'm-0 text-[10px] font-[900] uppercase tracking-[0.07em] text-(color:--kr-theme-communication-text-muted)',
   title: 'm-0 text-[14px] font-[800] leading-[1.2] text-(color:--kr-theme-communication-text)',
   helper: 'm-0 text-[11px] text-(color:--kr-theme-communication-text-muted)',
-  pill: 'rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) text-[10.5px] font-[800] text-(color:--kr-theme-communication-text)',
   note: 'm-0 border-l-[3px] border-l-(--kr-theme-teal) text-[12px] leading-[1.4] whitespace-pre-line [overflow-wrap:anywhere] [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline',
   list: 'text-[11.5px] leading-[1.3]',
   link: 'text-[11px] font-[700] text-(color:--kr-theme-communication-accent) underline-offset-2 hover:underline',
@@ -113,6 +158,10 @@ const STYLES = {
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-[11px] font-[800] text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
   danger:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-danger) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-danger) hover:bg-(--kr-theme-danger) hover:text-(color:--kr-theme-text-inverse)',
+  // Web patch 596: the in-place form inside an expanded row, and the pencil that goes straight to the editor.
+  inline: 'border-t border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-elevated) text-(color:--kr-theme-communication-text)',
+  pencil:
+    'cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-accent)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -131,19 +180,28 @@ const LAYOUT_STYLES = {
   header: 'pb-[6px] gap-[8px] flex items-start justify-between border-b',
   body: 'pt-[6px] gap-[5px] grid',
   contextRow: 'gap-[8px] flex items-center justify-between',
-  pill: 'px-[6px] py-[1px] inline-block justify-self-start',
   note: 'pl-[8px]',
   list: 'm-0 pl-[16px]',
   // Adding: the matter beside its label, as the editor's rows are.
   matterRow: 'gap-x-[3px] grid grid-cols-[84px_minmax(0,1fr)] items-center max-[767px]:grid-cols-1',
   actions: 'mt-[8px] pt-[6px] gap-[6px] flex flex-wrap justify-end border-t',
+  // Web patch 596: the in-place form (an expanded row) and the header's buttons.
+  inline: 'px-[8px] py-[6px]',
+  headerTools: 'gap-[6px] flex shrink-0 items-center',
+  titleRow: 'gap-[6px] flex min-w-0 items-center',
+  pencil: 'size-[22px] p-0 shrink-0 inline-flex items-center justify-center',
+  pencilIcon: 'size-[13px]',
 } as const
+
+/** Stable empty list for a note drawn outside the data store. */
+const NO_CONTACTS: readonly KRContactRecord[] = []
 
 /** A saved HTML note is drawn as cleaned HTML; a plain note as text. */
 export function NoteBody({ activity, className }: { activity: WorkstreamActivity; className: string }) {
+  const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   const html = activity.noteHtml?.trim()
-  // FB-0027: a tag chip in the note opens its record (`followWorkstreamTag`).
-  if (html) return <div className={`${className} ${WORKSTREAM_TAG_CHIP_STYLES}`} dangerouslySetInnerHTML={{ __html: sanitizeWorkstreamNoteHtml(html) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
+  // FB-0027: a tag chip in the note opens its record (`followWorkstreamTag`); web patch 597: its tip names the client.
+  if (html) return <div className={`${className} ${WORKSTREAM_TAG_CHIP_STYLES}`} dangerouslySetInnerHTML={{ __html: retitleWorkstreamTagChips(sanitizeWorkstreamNoteHtml(html), contacts) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
   return <p className={className}>{activity.note.trim() || 'No note entered.'}</p>
 }
 
@@ -158,9 +216,30 @@ export function matterLabel(activity: WorkstreamActivity, matterNumber: string):
   return activity.matterTitle ? `${matterNumber} · ${activity.matterTitle}` : matterNumber
 }
 
+/**
+ * True while an add or an edit holds a change worth asking about before it is thrown away (web patch 592): the
+ * editor's own (note, formatting, next steps, task people), the title, the types, or the new entry's matter.
+ */
+export function workstreamEntryChanged(state: {
+  editing: boolean
+  editorDirty: boolean
+  title: string
+  startTitle: string
+  types: readonly string[]
+  startTypes: readonly string[]
+  matterId: string
+  startMatterId: string
+}): boolean {
+  if (!state.editing) return false
+  return state.editorDirty
+    || state.title.trim() !== state.startTitle.trim()
+    || state.types.join('|') !== state.startTypes.join('|')
+    || state.matterId !== state.startMatterId
+}
+
 /** Draws the dialog for one entry, or for a new one. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, canDelete, clientNumber = null, contacts, defaultMatterId = null, matters = [], onClose, onCreate, onDelete, onReassigned, onUpdate, startEditing = false } = props
+  const { activity, assigneeOptions, canDelete, clientNumber = null, contacts, defaultMatterId = null, inline = false, matters = [], onClose, onCreate, onDelete, onDirtyChange, onReassigned, onUpdate, startEditing = false } = props
   const adding = !activity
   const [editing, setEditing] = useState(adding || startEditing)
   const [title, setTitle] = useState(activity?.title ?? '')
@@ -172,23 +251,70 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [reassignOpen, setReassignOpen] = useState(false)
+  const [editorDirty, setEditorDirty] = useState(false)
+  // What waits for "Leave without saving?": closing the dialog, or leaving edit for the full view.
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const row = activity ? ledgerRowFromActivity(activity, clientNumber) : null
+  // The entry's client as a contact's `clientId`, so the matter tag lists that client's matters first (web patch 593).
+  const tagClientId = (clientNumber && contacts.find((contact) => contact.isClient && contact.clientNumber === clientNumber)?.clientId) || null
   const titleId = `workstream-entry-${activity?.wsid ?? 'new'}-title`
 
+  // Web patch 592: a change made while adding or editing is never thrown away without asking.
+  const dirty = workstreamEntryChanged({
+    editing,
+    editorDirty,
+    title,
+    startTitle: activity?.title ?? '',
+    types,
+    startTypes: activity ? activityTypesOf(activity) : ['Notes'],
+    matterId: adding ? matterId : '',
+    startMatterId: adding ? (defaultMatterId ?? matters[0]?.id ?? '') : '',
+  })
+  useReportUnsavedChanges(`workstream-entry-${activity?.wsid ?? 'new'}`, dirty)
+  // The parent of an in-place form asks before folding it while changed (web patch 596).
   useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+
+  /** Runs `leave` at once when nothing changed, else after "Leave without saving?" is answered Leave. */
+  function guardLeave(leave: () => void): void {
+    if (dirty) setPendingLeave(() => leave)
+    else leave()
+  }
+
+  /** Leaves edit for the full view (a new entry has none, so the dialog closes). */
+  function leaveEditing(): void {
+    if (adding) {
+      onClose()
+      return
+    }
+    setEditing(false)
+    setEditorDirty(false)
+    setTitle(activity?.title ?? '')
+    if (activity) setTypes(activityTypesOf(activity))
+  }
+
+  useEffect(() => {
+    // In place (web patch 596) nothing floats over the page, so Escape does not fold the row.
+    if (inline) return
     function closeOnEscape(event: KeyboardEvent): void {
-      if (event.key === 'Escape' && !reassignOpen && !deleteOpen) onClose()
+      // An Escape the editor used for itself (a list or the link editor) is marked handled; leave it alone.
+      if (event.key !== 'Escape' || event.defaultPrevented || reassignOpen || deleteOpen || pendingLeave) return
+      if (dirty) setPendingLeave(() => onClose)
+      else onClose()
     }
     document.addEventListener('keydown', closeOnEscape)
     return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [deleteOpen, onClose, reassignOpen])
+  }, [deleteOpen, dirty, inline, onClose, pendingLeave, reassignOpen])
 
   /** Saves the edit, or the new entry. The editor shows a rejection and keeps the draft. */
-  async function save(note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[]): Promise<void> {
+  async function save(note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[], activityAt?: string | null): Promise<void> {
     const withTask = (list: WorkstreamSubgroup[]) => (list.includes('Tasks') ? { assigneeUserIds: assigneeUserIds ?? activity?.assigneeUserIds ?? [] } : {})
     if (activity) {
-      await onUpdate?.(activity.wsid, { subgroups: types, title: title.trim() || activity.title, note, noteHtml: noteHtml ?? null, nextSteps, ...withTask(types) })
+      const movedTime = activityAt && activityAt !== activity.activityAt ? { activityAt } : {}
+      await onUpdate?.(activity.wsid, { subgroups: types, title: title.trim() || activity.title, note, noteHtml: noteHtml ?? null, nextSteps, ...withTask(types), ...movedTime })
       setEditing(false)
+      setEditorDirty(false)
       return
     }
     // Adding: slash commands set a type and the title as before; the title falls back to the note's first line.
@@ -200,7 +326,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
       return
     }
     setProblem('')
-    await onCreate?.({ subgroups: chosen, title: finalTitle, note: parsed.body, noteHtml: parsed.body === note.trim() ? noteHtml : undefined, nextSteps, matterId: matterId || null, ...withTask(chosen) })
+    await onCreate?.({ subgroups: chosen, title: finalTitle, note: parsed.body, noteHtml: parsed.body === note.trim() ? noteHtml : undefined, nextSteps, matterId: matterId || null, ...withTask(chosen), ...(activityAt ? { activityAt } : {}) })
   }
 
   async function confirmDelete(): Promise<void> {
@@ -226,35 +352,43 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     </ul>
   ) : null
 
-  if (typeof document === 'undefined') return null
-  return (
-    <>
-      {createPortal(
-        <div
-          className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`}
-          data-kr-theme-scope="krhomebase"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !editing) onClose()
-          }}
-        >
-          <section aria-labelledby={titleId} aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog} ${communicationColors.panelColors}`} data-kr-id="workstream-summary-edit-dialog" role="dialog">
-            {/* Header: the entry's title (or Add activity) and Close. */}
+  // The pop-up needs the page's body; the in-place form does not (it also draws on the server).
+  if (!inline && typeof document === 'undefined') return null
+  const panel = (
+          <section
+            aria-labelledby={titleId}
+            aria-modal={inline ? undefined : true}
+            className={inline ? `${LAYOUT_STYLES.inline} ${STYLES.inline}` : `${LAYOUT_STYLES.dialog} ${STYLES.dialog} ${communicationColors.panelColors}`}
+            data-kr-id={inline ? `workstream-entry-inline-${activity?.wsid ?? 'new'}` : 'workstream-summary-edit-dialog'}
+            role={inline ? 'region' : 'dialog'}
+          >
+            {/* Header: the entry's title (or Add activity), the pencil (web patch 596) and Close. */}
             <header className={`${LAYOUT_STYLES.header} ${STYLES.rule}`}>
               <div>
                 {adding ? <p className={STYLES.eyebrow}>WorkStream activity</p> : null}
-                <h2 className={STYLES.title} id={titleId}>
-                  {activity ? activity.title : 'Add activity'}
-                </h2>
+                <div className={LAYOUT_STYLES.titleRow}>
+                  <h2 className={STYLES.title} id={titleId}>
+                    {activity ? activity.title : 'Add activity'}
+                  </h2>
+                </div>
               </div>
-              <button aria-label="Close the WorkStream entry" className={STYLES.action} type="button" onClick={onClose}>
-                Close
-              </button>
+              <div className={LAYOUT_STYLES.headerTools}>
+                {!editing && activity && onUpdate ? (
+                  <button aria-label="Edit this entry" className={`${LAYOUT_STYLES.pencil} ${STYLES.pencil}`} data-kr-element="workstream-edit-pencil" title="Edit this entry" type="button" onClick={() => setEditing(true)}>
+                    <KRHomebaseIcon className={LAYOUT_STYLES.pencilIcon} name="pencil" />
+                  </button>
+                ) : null}
+                <button aria-label={inline ? 'Fold the WorkStream entry' : 'Close the WorkStream entry'} className={STYLES.action} data-kr-element="workstream-entry-close" type="button" onClick={() => guardLeave(onClose)}>
+                  Close
+                </button>
+              </div>
             </header>
             <div className={LAYOUT_STYLES.body}>
               {/* The owner, matter, types, WSID and task, with the owner and task as links. */}
               {row ? (
                 <div className={LAYOUT_STYLES.contextRow}>
-                  <WorkstreamContextLine className={STYLES.helper} row={row} tone="dark" onBeforeOpen={onClose} />
+                  {/* A changed dialog stays open; the followed record opens behind it. */}
+                  <WorkstreamContextLine className={STYLES.helper} row={row} tone="dark" withMatterTitle onBeforeOpen={dirty ? undefined : onClose} />
                   {!editing && onReassigned ? (
                     <button className={STYLES.action} data-kr-element="workstream-reassign" type="button" onClick={() => setReassignOpen(true)}>
                       Reassign
@@ -281,13 +415,17 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   key={`${activity?.wsid ?? 'new'}-${activity?.updatedAt ?? ''}`}
                   activityTypes={types}
                   assigneeOptions={assigneeOptions}
+                  activityAt={activity?.activityAt ?? null}
+                  workDateLocked={activity ? workstreamDateLocked(activity) : false}
                   assigneeUserIds={activity?.assigneeUserIds ?? []}
+                  contacts={contacts}
                   dataKrElement={adding ? 'workstream-add-editor' : 'workstream-edit-editor'}
                   nextSteps={activity?.nextSteps ?? []}
                   note={activity?.note ?? ''}
                   noteHtml={activity?.noteHtml}
                   placeholder={WORKSTREAM_NOTE_PROMPT}
                   saveLabel={adding ? 'Save activity' : 'Save note'}
+                  tagClientId={tagClientId}
                   title={title}
                   onActivityTypesChange={(next) => {
                     // While adding, the first type picked (a button, or the note's words) replaces the starting Note.
@@ -295,13 +433,14 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                     setTypes(adding && !typesChosen && added.length ? added : next)
                     setTypesChosen(true)
                   }}
-                  onCancel={() => (adding ? onClose() : setEditing(false))}
+                  onCancel={() => guardLeave(leaveEditing)}
+                  onDirtyChange={setEditorDirty}
                   onSave={save}
                   onTitleChange={setTitle}
                 />
               ) : activity && row ? (
                 <>
-                  <span className={`${LAYOUT_STYLES.pill} ${STYLES.pill}`}>{matterLabel(activity, row.matterNumber)}</span>
+                  {/* The matter is on the context line above (web patch 597: it was listed twice). */}
                   <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
                   <p className={STYLES.eyebrow}>Next things to do</p>
                   {nextSteps ?? <p className={STYLES.helper}>None recorded.</p>}
@@ -334,9 +473,23 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
               </div>
             ) : null}
           </section>
-        </div>,
-        document.body,
-      )}
+  )
+  return (
+    <>
+      {inline
+        ? panel
+        : createPortal(
+            <div
+              className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`}
+              data-kr-theme-scope="krhomebase"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget && !editing) onClose()
+              }}
+            >
+              {panel}
+            </div>,
+            document.body,
+          )}
       {reassignOpen && activity ? (
         <WorkstreamReassignDialog
           contacts={contacts}
@@ -350,6 +503,28 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
           }}
         />
       ) : null}
+      {/* "Leave without saving?" (web patch 592), drawn after the dialog so it sits above it. */}
+      {pendingLeave
+        ? createPortal(
+            <div data-kr-theme-scope="krhomebase">
+              <U6ConfirmationDialog
+                cancelLabel="Stay"
+                confirmLabel="Leave"
+                description={adding ? 'This new activity has not been saved. Leaving throws it away.' : 'Your changes to this entry have not been saved. Leaving throws them away.'}
+                open
+                title="Leave without saving?"
+                onCancel={() => setPendingLeave(null)}
+                onConfirm={() => {
+                  const leave = pendingLeave
+                  setPendingLeave(null)
+                  setEditorDirty(false)
+                  leave()
+                }}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
       {/* The delete question is drawn into the body after the dialog, so it sits above it. */}
       {deleteOpen
         ? createPortal(

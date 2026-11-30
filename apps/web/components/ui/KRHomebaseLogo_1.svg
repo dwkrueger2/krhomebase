@@ -1,0 +1,18 @@
+<svg aria-hidden="true" class="block size-full" data-kr-component="KRHomebaseLogo" data-kr-variant="dark" height="42"
+     viewBox="0 0 128 128" width="42" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <clipPath id="kr-logo-clip-dark">
+            <rect height="118" width="128" x="0" y="0"></rect>
+        </clipPath>
+    </defs>
+    <path clip-path="url(#kr-logo-clip-dark)" d="M29.6 120A52 52 0 1 1 98.4 120" fill="none" stroke="#d7dee5"
+          stroke-width="3.5"></path>
+    <path d="M58 8H70V42H102V54H70V120H58V54H26V42H58Z" fill="#f8fbff"></path>
+    <g fill="none" stroke="#b8c7d4" stroke-linecap="square" stroke-width="8">
+        <path d="M20 66V112"></path>
+        <path d="M22 87L44 67"></path>
+        <path d="M22 91L43 111"></path>
+        <path d="M84 112V66H98A11 11 0 0 1 98 88H84"></path>
+        <path d="M97.5 92L110 112"></path>
+    </g>
+</svg>

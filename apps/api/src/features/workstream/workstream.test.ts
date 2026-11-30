@@ -197,6 +197,21 @@ describe('assignees and email', () => {
     expect(sent[0]?.inlineImages?.[0]?.contentId).toBe('krhomebase-logo@kruegerrichard.com')
     expect(one(`SELECT subgroup, matter_id, subject FROM workstream_activity WHERE wsid = ?`, result.workstreamWsid)).toEqual({ subgroup: 'Emails', matter_id: 'm55-1', subject: 'Email to ann@example.com: Docs [KR 055.1]' })
   })
+
+  it('keeps the date of an entry KR Homebase wrote itself, and lets a typed entry move (API patch 62)', async () => {
+    const mailer: Mailer = { sendInvite: async () => ({ sent: false, provider: 'not_configured' }), sendEmail: async () => ({ sent: true, provider: 'google_workspace', messageId: 'gm-2' }) }
+    const actor: WorkstreamActor = { userId: 'u-sam', email: 'sam@example.com', role: 'staff', displayName: 'Samuel Staff', requestId: 'req-2' }
+    const sentAt = '2026-11-13T12:00:00.000Z'
+    const result = await sendEmail(createWorkstreamQueries(env.db), mailer, actor, { clientId: 'cl-55', to: ['ann@example.com'], cc: [], subject: 'Docs', message: 'Attached.' }, sentAt)
+    const path = `/v1/workstream/${result.workstreamWsid}`
+    expect(await errorCode(await call('PATCH', path, { activityAt: '2026-11-12T09:00:00.000Z' }), 409)).toBe('WORKSTREAM_DATE_LOCKED')
+    // The same time again is not a change, and the other fields still change.
+    const renamed = await data(await call('PATCH', path, { activityAt: sentAt, nextSteps: ['Call Ann'] }), WorkstreamSavedData)
+    expect(renamed.activity).toMatchObject({ activityAt: sentAt, nextSteps: ['Call Ann'] })
+    const typed = await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Email to the title company', note: 'Sent the release.' })
+    const moved = await data(await call('PATCH', `/v1/workstream/${typed.wsid}`, { activityAt: '2026-11-12T09:00:00.000Z' }), WorkstreamSavedData)
+    expect(moved.activity.activityAt).toBe('2026-11-12T09:00:00.000Z')
+  })
 })
 
 describe('multi-type lists and reassigning (Nov 13, 2026)', () => {
