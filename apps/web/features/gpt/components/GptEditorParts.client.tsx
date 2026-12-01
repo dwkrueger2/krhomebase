@@ -44,6 +44,12 @@ export interface GptEditorProps {
   /** Copies the safe readiness status and response details. */
   copyReadiness: () => void
   onDelete: () => void
+  /** Web patch 606: true while the form differs from what was saved or a key is typed (enables Discard Changes). */
+  hasUnsavedWork?: boolean
+  /** Web patch 606: puts the form back to its saved values and clears a typed key. */
+  discardChanges?: () => void
+  /** Web patch 606: asks, then removes the connection's saved key (the dense editors show it while a key is saved). */
+  onRemoveKey?: () => void
 }
 
 /**

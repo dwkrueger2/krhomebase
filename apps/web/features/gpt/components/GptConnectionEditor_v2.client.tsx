@@ -17,19 +17,34 @@
  * next column); Temperature, Top P and Top K on one row, the rates on one row; 22px fields, 24px buttons.
  *
  * Added beside the original:
- *  - The model id can be changed in place with the pencil, as in the Gemini editor (the page's `updateModel`).
+ *  - The model id can be changed in place with the pencil, as in the Gemini editor (the page's `updateModel`). An info
+ *    tip beside the pencil says the id must be exactly the one Cloudflare (or OpenAI) lists (web patch 604).
  *  - **Thinking level** for a gateway model run by an outside provider (`openai/...`, `anthropic/...`): the GPT Worker
  *    sends it as `reasoning_effort` (repository patch 83). Temperature and Top P are not sent to those models, so
  *    their boxes are greyed for them, as Gemini 3.7 Flash's are.
  *  - The key box has hold-to-show and Upload .txt (the Gemini editor's).
  *  - The save button turns grey ("Settings saved") while nothing has changed since the last save, as the Gemini
  *    editor's does.
+ *
+ * Web patch 605 (the requester, Dec 1, 2026), a Cloudflare AI Gateway connection only:
+ *  - **INFO** under "Enabled for application modules" opens `GptGatewayInfoDialog`: the GPT and Cloudflare docs, the
+ *    route the connection uses now, and what each gateway field does (Credential type above all).
+ *  - **Use a saved provider key.** The GPT Worker uses the Workers AI binding unless a key is saved for the connection
+ *    (`callCloudflareGateway`). Off (the start when no key is saved), the key box, Upload .txt, Credential type,
+ *    Cloudflare account ID and Save Credential are greyed, since the binding uses none of them. On, they can be filled
+ *    and the key saved. While a key is saved the switch stays on and is locked.
+ *
+ * Web patch 606 (the requester, Dec 1, 2026): INFO is the word alone, white on dark orange; **Remove Saved Key** sits
+ * beside the switch while a key is saved (the page asks first), and afterwards the connection uses the binding again;
+ * Save Settings is greyed until the form differs from what was saved, and Discard Changes puts it back.
  */
 
 import { useState, type ReactNode } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import { DENSE_LAYOUT_STYLES as LAYOUT_STYLES, DENSE_STYLES as STYLES, DenseEditorActions, FieldLabel, InlineNumber, Rate, SecretField } from '@/features/gpt/components/GptDenseEditorParts.client'
 import { GptEditorIdLines, GptEnabledSwitch, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
+import GptGatewayInfoDialog from '@/features/gpt/components/GptGatewayInfoDialog.client'
+import GptInfoTip from '@/features/gpt/components/GptInfoTip.client'
 import { LAYOUT_STYLES as HEADER_LAYOUT, STYLES as HEADER_STYLES } from '@/features/gpt/components/gptPanelStyles'
 import { numericInput } from '@/features/gpt/gptGatewayRows'
 
@@ -56,6 +71,13 @@ const HELP = {
   gatewayId: 'Optional for a @cf/... model (blank calls Workers AI directly); needed for every other model.',
   config: 'Optional provider setting.',
   instruction: 'Optional provider-side instruction, sent before each request.',
+  // Web patch 604 (the requester, Dec 1, 2026): the tip beside the model's pencil.
+  gatewayModel: 'Must be exactly the model id Cloudflare lists, including its prefix: for example openai/gpt-6.2-sol or @cf/meta/llama-3.3-70b-instruct-fp8-fast (as named on its page in the Cloudflare model catalog, developers.cloudflare.com/ai/models).',
+  openaiModel: 'Must be exactly the model id OpenAI lists, for example gpt-5 (as named in the OpenAI model list).',
+  // Web patch 605: the saved-key switch and the greyed fields.
+  ownKey: 'Off: the GPT Worker calls the model through its Workers AI binding and sends no key (Credential type, the key and the account ID are not used). On: enter a provider key and Save Credential; the Worker then sends every request to the gateway address with that key.',
+  ownKeyLocked: 'A key is saved for this connection, so the GPT Worker sends every request to the gateway address with it. Remove Saved Key goes back to the Workers AI binding.',
+  bindingNoKey: 'Not used: the Workers AI binding needs no key',
 } as const
 
 /**
@@ -85,7 +107,14 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
   const { model, settings, credential, credentialStatus, providerKind, updateCredential, updateModel, updateSetting } = props
   const [editingModel, setEditingModel] = useState(false)
   const [modelDraft, setModelDraft] = useState(model.model)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const [ownKeyChosen, setOwnKeyChosen] = useState(false)
   const isGateway = providerKind === 'cloudflare-ai-gateway'
+  const hasKey = Boolean(credentialStatus?.hasKey)
+  // The gateway route follows a saved key (the GPT Worker's `callCloudflareGateway`); the key fields are greyed while
+  // the binding is in use and no key is being entered.
+  const ownKey = hasKey || ownKeyChosen
+  const keyFieldsOff = isGateway && !ownKey
   const isGemini37Flash = model.model === 'gemini-3.7-flash'
   const thirdParty = isGateway && isThirdPartyGatewayModel(model.model)
   const samplingOff = isGemini37Flash || thirdParty
@@ -125,7 +154,7 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
     id: 'gpt-v2c-config1',
     text: isGateway ? 'Cloudflare account ID' : 'Config 1',
     info: isGateway ? HELP.accountId : HELP.config,
-    field: <input className={STYLES.input} data-kr-element="gpt-config1-row" id="gpt-v2c-config1" onChange={(event) => updateCredential('config1', event.target.value)} placeholder={isGateway ? 'Only needed with a saved key' : 'Optional provider setting'} value={credential.config1} />,
+    field: <input className={STYLES.input} data-kr-element="gpt-config1-row" disabled={keyFieldsOff} id="gpt-v2c-config1" onChange={(event) => updateCredential('config1', event.target.value)} placeholder={isGateway ? 'Only needed with a saved key' : 'Optional provider setting'} value={credential.config1} />,
   }
   const config2: FieldPair = {
     id: 'gpt-v2c-config2',
@@ -133,26 +162,46 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
     info: isGateway ? HELP.gatewayId : HELP.config,
     field: <input className={STYLES.input} data-kr-element="gpt-config2-row" id="gpt-v2c-config2" onChange={(event) => updateCredential('config2', event.target.value)} placeholder={isGateway ? 'The AI Gateway name, for example krhomebase' : 'Optional provider setting'} value={credential.config2} />,
   }
-  pairs.push(...(isGateway ? [config2, config1] : [config1, config2]))
+  const approvedKey: FieldPair = {
+    id: 'gpt-v2c-approved-key',
+    text: 'Approved API key reference',
+    info: HELP.approvedKey,
+    field: <input className={STYLES.input} data-kr-element="gpt-approved-key-row" id="gpt-v2c-approved-key" onChange={(event) => updateSetting('approvedApiKey', event.target.value)} placeholder="gemini-primary" value={settings.approvedApiKey} />,
+  }
+  const ownKeySwitch: FieldPair = {
+    id: 'gpt-v2c-own-key',
+    text: 'Use a saved provider key',
+    info: hasKey ? HELP.ownKeyLocked : HELP.ownKey,
+    field: (
+      <span className={LAYOUT_STYLES.ownKeyRow}>
+        <label className={LAYOUT_STYLES.checkRow} data-kr-element="gpt-own-key-row">
+          <input checked={ownKey} className={STYLES.check} disabled={hasKey} id="gpt-v2c-own-key" onChange={(event) => setOwnKeyChosen(event.target.checked)} type="checkbox" />
+          <span className={STYLES.checkText}>{hasKey ? 'On: a key is saved' : ownKey ? 'On: save a key to use the gateway address' : 'Off: the Workers AI binding, no key'}</span>
+        </label>
+        {hasKey && props.onRemoveKey ? (
+          <button className={STYLES.removeKeyButton} data-kr-action="gpt-remove-saved-key" disabled={props.busy !== null} onClick={props.onRemoveKey} title="Remove the saved key; the connection then uses the Workers AI binding." type="button">
+            {props.busy === 'remove-key' ? 'Removing...' : 'Remove Saved Key'}
+          </button>
+        ) : null}
+      </span>
+    ),
+  }
+  if (isGateway) pairs.push(config2, approvedKey, ownKeySwitch, config1)
+  else pairs.push(config1, config2)
   pairs.push(
     {
       id: 'gpt-v2c-key-name',
       text: 'Credential type',
       info: HELP.credentialType,
-      field: <input className={STYLES.input} data-kr-element="gpt-key-name-row" id="gpt-v2c-key-name" onChange={(event) => updateCredential('keyName', event.target.value)} placeholder="api-key" value={credential.keyName} />,
+      field: <input className={STYLES.input} data-kr-element="gpt-key-name-row" disabled={keyFieldsOff} id="gpt-v2c-key-name" onChange={(event) => updateCredential('keyName', event.target.value)} placeholder="api-key" value={credential.keyName} />,
     },
     {
       id: 'gpt-v2c-key',
       text: 'Credential key or value',
       info: isGateway ? HELP.gatewayKey : HELP.key,
-      field: <SecretField element="gpt-api-key-row" hasKey={Boolean(credentialStatus?.hasKey)} id="gpt-v2c-key" label="credential key" note={isGateway ? HELP.gatewayKey : HELP.key} onChange={(value) => updateCredential('key', value)} value={credential.key} />,
+      field: <SecretField disabled={keyFieldsOff} disabledPlaceholder={HELP.bindingNoKey} element="gpt-api-key-row" hasKey={hasKey} id="gpt-v2c-key" label="credential key" note={isGateway ? HELP.gatewayKey : HELP.key} onChange={(value) => updateCredential('key', value)} value={keyFieldsOff ? '' : credential.key} />,
     },
-    {
-      id: 'gpt-v2c-approved-key',
-      text: 'Approved API key reference',
-      info: HELP.approvedKey,
-      field: <input className={STYLES.input} data-kr-element="gpt-approved-key-row" id="gpt-v2c-approved-key" onChange={(event) => updateSetting('approvedApiKey', event.target.value)} placeholder="gemini-primary" value={settings.approvedApiKey} />,
-    },
+    ...(isGateway ? [] : [approvedKey]),
     {
       id: 'gpt-v2c-config3',
       text: 'Config 3',
@@ -208,10 +257,26 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
             >
               <KRHomebaseIcons.Pencil className="h-[13px] w-[13px]" />
             </button>
+            <GptInfoTip label={isGateway ? HELP.gatewayModel : HELP.openaiModel} panel />
           </div>
           <GptEditorIdLines credentialStatus={credentialStatus} model={model} />
         </div>
-        <GptEnabledSwitch settings={settings} updateSetting={updateSetting} />
+        {/* Enabled at the right; for a gateway connection the INFO button under it (web patch 605). */}
+        <div className={LAYOUT_STYLES.headerSide}>
+          <GptEnabledSwitch settings={settings} updateSetting={updateSetting} />
+          {isGateway ? (
+            <button
+              aria-haspopup="dialog"
+              className={`${LAYOUT_STYLES.infoButton} ${STYLES.infoButton}`}
+              data-kr-action="gpt-gateway-info"
+              onClick={() => setInfoOpen(true)}
+              title="What each field of a Cloudflare AI Gateway connection does, and the docs"
+              type="button"
+            >
+              INFO
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* Settings: label beside field, two pairs a row from 1024px */}
@@ -257,8 +322,9 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
       </div>
 
       {/* Actions, then readiness feedback */}
-      <DenseEditorActions {...props} variant="shared" />
+      <DenseEditorActions {...props} credentialDisabled={keyFieldsOff} variant="shared" />
       <GptReadinessPanel busy={props.busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessStatus={props.readinessStatus} />
+      {isGateway ? <GptGatewayInfoDialog hasKey={hasKey} model={model.model} onClose={() => setInfoOpen(false)} open={infoOpen} /> : null}
     </section>
   )
 }

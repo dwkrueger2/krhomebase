@@ -18,7 +18,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { DatabaseSync } from 'node:sqlite'
-import { ErrorEnvelope, GptConnectionDeletedData, GptConnectionSavedData, GptCredentialSavedData, GptGatewayData, GptReadinessData, GptSettingsSavedData, GptUsageData } from '@krhomebase/contracts'
+import { ErrorEnvelope, GptConnectionDeletedData, GptConnectionSavedData, GptCredentialRemovedData, GptCredentialSavedData, GptGatewayData, GptReadinessData, GptSettingsSavedData, GptUsageData } from '@krhomebase/contracts'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../app.ts'
 import { toBase64 } from '../../platform/crypto.ts'
@@ -134,7 +134,7 @@ describe('reaching the Worker', () => {
   })
 
   it('refuses a caller who is not signed in, on every route (as test/contract.test.ts will once registered)', async () => {
-    const routes: [string, string][] = [['GET', '/v1/gpt/gateway'], ['GET', '/v1/gpt/usage'], ['POST', '/v1/gpt/connections'], ['PUT', '/v1/gpt/connections/x'], ['DELETE', '/v1/gpt/connections/x'], ['POST', '/v1/gpt/readiness'], ['PUT', '/v1/gpt/settings'], ['PUT', '/v1/gpt/credentials']]
+    const routes: [string, string][] = [['GET', '/v1/gpt/gateway'], ['GET', '/v1/gpt/usage'], ['POST', '/v1/gpt/connections'], ['PUT', '/v1/gpt/connections/x'], ['DELETE', '/v1/gpt/connections/x'], ['POST', '/v1/gpt/readiness'], ['PUT', '/v1/gpt/settings'], ['PUT', '/v1/gpt/credentials'], ['DELETE', '/v1/gpt/credentials']]
     for (const [method, path] of routes) expect((await refusal(await app.request(path, { method }), 401)).code).toBe('UNAUTHENTICATED')
     for (const [method, path] of routes.filter(([method]) => method === 'POST' || method === 'PUT')) expect((await refusal(await call(method as 'POST', path, { nonsense: true }), 422)).code).toBe('VALIDATION_FAILED')
   })
@@ -493,5 +493,40 @@ describe('GPT usage migration log (repository patch 84)', () => {
       expect(statements, name).toMatch(new RegExp(`^INSERT INTO kr_schema_migration \\([^)]*\\) VALUES\\s*\\('${id}', '${name}'`))
       expect(statements, name).not.toMatch(/INSERT OR IGNORE INTO kr_schema_migration/)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Removing a saved key (API patch 70, repository patch 85, the requester, Dec 1, 2026): DELETE /v1/gpt/credentials and
+// the Worker's REMOVE_CREDENTIAL. A gateway connection without a saved key uses the Workers AI binding again.
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('removing a saved key (API patch 70)', () => {
+  it('removes the key, writes an audit row, and the gateway connection goes back to the binding', async () => {
+    const model = 'openai/gpt-6.2-sol'
+    const ref = { provider: 'cloudflare-ai-gateway', model }
+    const connection = await addGateway(model)
+    await call('PUT', '/v1/gpt/credentials', { model: ref, credentialName: 'api-key', key: PROVIDER_KEY })
+    expect((gptDb.sqlite.prepare('SELECT COUNT(*) AS n FROM gpt_llm_credential').get() as { n: number }).n).toBe(1)
+
+    const removed = await data(await call('DELETE', '/v1/gpt/credentials', { model: ref, credentialName: 'api-key' }), GptCredentialRemovedData)
+    expect(removed).toEqual({ provider: 'cloudflare-ai-gateway', llmModel: model, credential: 'api-key', removed: true })
+    expect((gptDb.sqlite.prepare('SELECT COUNT(*) AS n FROM gpt_llm_credential').get() as { n: number }).n).toBe(0)
+    const audit = api.sqlite.prepare(`SELECT action, target_table AS t, target_id AS id FROM audit_log WHERE resource = 'gpt' AND action = 'DELETE'`).get() as { action: string; t: string; id: string }
+    expect(audit).toMatchObject({ t: 'gpt_llm_credential', id: `cloudflare-ai-gateway:${model}:api-key` })
+
+    // No saved key: readiness goes through the binding and the gateway in Config 2.
+    const calls = standInAi({ output_text: 'YES', usage: { input_tokens: 5, output_tokens: 1 } })
+    const readiness = await data(await call('POST', '/v1/gpt/readiness', { model: { ...ref, krGptConnectionId: connection.krGptConnectionId }, credential: { credentialName: 'api-key', config2: 'krhomebase' } }), GptReadinessData)
+    expect(readiness.text).toBe('YES')
+    expect(calls).toHaveLength(1)
+
+    // Removing again finds nothing, and says so.
+    expect((await data(await call('DELETE', '/v1/gpt/credentials', { model: ref, credentialName: 'api-key' }), GptCredentialRemovedData)).removed).toBe(false)
+  })
+
+  it('refuses a body without a credential name, and anyone but a super admin', async () => {
+    expect((await refusal(await call('DELETE', '/v1/gpt/credentials', { model: { provider: 'cloudflare-ai-gateway', model: 'm' } }), 422)).code).toBe('VALIDATION_FAILED')
+    expect((await refusal(await call('DELETE', '/v1/gpt/credentials', { model: { provider: 'cloudflare-ai-gateway', model: 'm' }, credentialName: 'api-key' }, { role: 'admin' }), 403)).code).toBe('FORBIDDEN')
   })
 })

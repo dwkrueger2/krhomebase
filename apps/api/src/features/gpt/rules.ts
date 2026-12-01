@@ -35,6 +35,8 @@ import {
   type GptConnectionSavedData,
   type GptConnectionType,
   type GptCredentialBody,
+  type GptCredentialRemoveBody,
+  type GptCredentialRemovedData,
   type GptCredentialMetadata,
   type GptCredentialSavedData,
   type GptGatewayData,
@@ -293,6 +295,23 @@ export async function saveSettings(q: GptQueries, actor: GptActor, body: GptSett
   })
   const data: GptSettingsSavedData = { applicationId: text(reply.applicationId) || GPT_APPLICATION_ID, approvedApiKey: text(reply.approvedApiKey) || settings.approvedApiKey, connection: toConnection(reply.connection) }
   await q.audit({ requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'gpt', action: 'UPDATE', targetTable: 'gpt_approved_application', targetId: data.applicationId, newJson: { provider: body.model.provider, model: body.model.model, approvedApiKey: data.approvedApiKey } })
+  return data
+}
+
+/**
+ * Removes a saved provider key (API patch 70). The audit row names the key (provider, model, credential name) and
+ * whether one was removed.
+ */
+export async function removeCredential(q: GptQueries, actor: GptActor, body: GptCredentialRemoveBody): Promise<GptCredentialRemovedData> {
+  const model = modelOf(body.model)
+  const reply = await q.command<Raw>({
+    ...base(actor),
+    action: 'REMOVE_CREDENTIAL',
+    model,
+    credential: { provider: model.provider, llmModel: model.model, credential: body.credentialName },
+  })
+  const data: GptCredentialRemovedData = { provider: text(reply.provider) || model.provider, llmModel: text(reply.llmModel) || model.model, credential: text(reply.credential) || body.credentialName, removed: reply.removed === true }
+  await q.audit({ requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'gpt', action: 'DELETE', targetTable: 'gpt_llm_credential', targetId: `${data.provider}:${data.llmModel}:${data.credential}`, newJson: { removed: data.removed } })
   return data
 }
 

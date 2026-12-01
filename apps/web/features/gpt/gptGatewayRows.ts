@@ -45,7 +45,40 @@ export interface GptCredentialDraft {
 }
 
 /** Busy states shared by the editors (old `GptSelectedConnectionBusy`). */
-export type GptEditorBusy = 'readiness' | 'save' | 'credential' | 'report' | 'delete' | null
+export type GptEditorBusy = 'readiness' | 'save' | 'credential' | 'remove-key' | 'report' | 'delete' | null
+
+/**
+ * What an editor's form holds that Save Settings saves (web patch 606): the model id, the settings and the non-secret
+ * credential values. The key is not part of it (it has its own save).
+ */
+export interface GptFormSnapshot {
+  model: string
+  settings: GptModelSettings
+  credential: Omit<GptCredentialDraft, 'key'>
+}
+
+/** A value as JSON with its object keys sorted, so two snapshots compare by content, not by key order. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value as Record<string, unknown>).sort().map((key) => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+/**
+ * True when the form differs from what was saved (the Unsaved Changes Standard, rule 1, web patch 606): a field
+ * changed back to its saved value makes the form clean again.
+ */
+export function formChanged(current: GptFormSnapshot, saved: GptFormSnapshot): boolean {
+  return stableJson(current) !== stableJson(saved)
+}
+
+/** The snapshot of a form: its model, settings and credential values without the key. */
+export function formSnapshot(model: string, settings: GptModelSettings, credential: GptCredentialDraft): GptFormSnapshot {
+  const { key: _key, ...rest } = credential
+  return { model, settings, credential: rest }
+}
 
 /** The old ledger's Connection column. */
 export function providerLabel(provider: string): string {
@@ -60,6 +93,19 @@ export const connectionLabel = (value: GptConnectionType): string => GPT_CONNECT
 /** The old display name: "Gemini 3.7 Flash" for that model, otherwise "{provider} · {model}". */
 export function modelDisplayName(provider: string, model: string): string {
   return model === 'gemini-3.7-flash' ? 'Gemini 3.7 Flash' : `${provider} · ${model}`
+}
+
+/**
+ * The name of a row whose model was changed with the editor's pencil (web patch 604). It keeps the row's own provider
+ * part ("Cloudflare AI Gateway · openai/gpt-6.2-sol"); a Gemini row ("Gemini 3.7 Flash", no provider part) becomes
+ * "Gemini · <model>" as before. Until web patch 604 every changed model was named "Gemini · <model>", which the save
+ * then stored for a Cloudflare or OpenAI connection too.
+ */
+export function renamedModelDisplayName(row: Pick<GptModelRow, 'displayName' | 'provider'>, model: string): string {
+  if (model === 'gemini-3.7-flash') return 'Gemini 3.7 Flash'
+  const cut = row.displayName.indexOf(' · ')
+  const prefix = cut > 0 ? row.displayName.slice(0, cut) : row.provider === 'gemini' ? 'Gemini' : providerLabel(row.provider)
+  return `${prefix} · ${model}`
 }
 
 /** One saved connection as a ledger row, or null for Anthropic-Claude and Other (no editor yet). */

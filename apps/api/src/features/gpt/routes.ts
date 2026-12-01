@@ -10,6 +10,7 @@
  *   POST   /v1/gpt/readiness                   send the fixed readiness prompt (old action readiness)
  *   PUT    /v1/gpt/settings                    save the approved settings      (old action save-settings)
  *   PUT    /v1/gpt/credentials                 save a provider key, write-only (old action save-credential)
+ *   DELETE /v1/gpt/credentials                 remove a saved provider key (new, API patch 70, Dec 1, 2026)
  *   GET    /v1/gpt/usage                       the token usage report          (old action report-usage)
  *
  * Every call goes to the GPT models Worker through `queries.ts` (service binding `GPT_WORKER`). A missing binding or
@@ -26,6 +27,8 @@ import {
   GptConnectionParams,
   GptConnectionSavedData,
   GptCredentialBody,
+  GptCredentialRemoveBody,
+  GptCredentialRemovedData,
   GptCredentialSavedData,
   GptGatewayData,
   GptReadinessBody,
@@ -44,7 +47,7 @@ import { GptWorkerCommandError, GptWorkerUnavailableError } from '../../platform
 import { logLine } from '../../platform/log.ts'
 import type { AppEnv } from '../../platform/types.ts'
 import { gptQueriesFor, type GptQueries } from './queries.ts'
-import { checkReadiness, deleteConnection, GptError, loadGateway, loadUsage, saveConnection, saveCredential, saveSettings, type GptActor } from './rules.ts'
+import { checkReadiness, deleteConnection, GptError, loadGateway, loadUsage, removeCredential, saveConnection, saveCredential, saveSettings, type GptActor } from './rules.ts'
 
 const json = <T,>(schema: T) => ({ 'application/json': { schema } })
 const SUPER_ADMIN = { roles: ['super_admin'] } as const
@@ -144,6 +147,18 @@ export const gptCredentialRoute = defineRoute({
   },
 })
 
+export const gptCredentialRemoveRoute = defineRoute({
+  method: 'delete',
+  path: '/v1/gpt/credentials',
+  feature: 'gpt',
+  summary: 'Removes a saved provider key (by model and credential name), so a Cloudflare AI Gateway connection uses the Workers AI binding again.',
+  access: SUPER_ADMIN,
+  errors: [...COMMON_ERRORS],
+  sideEffects: [`${WORKER}: deletes one gpt_llm_credential row`, AUDIT],
+  request: { body: { content: json(GptCredentialRemoveBody), required: true } },
+  responses: { 200: { description: 'Which key was named, and whether one was removed.', content: json(successEnvelope(GptCredentialRemovedData)) }, 502: failed502, 503: unavailable503 },
+})
+
 export const gptUsageRoute = defineRoute({
   method: 'get',
   path: '/v1/gpt/usage',
@@ -200,7 +215,7 @@ function handle<T>(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRout
   }) as any)
 }
 
-/** Registers the eight GPT Model Gateway routes. Call from `src/app.ts`. */
+/** Registers the nine GPT Model Gateway routes. Call from `src/app.ts`. */
 export function registerGpt(app: OpenAPIHono<AppEnv>) {
   handle(app, gptGatewayRoute, 'gateway', (q, actor) => loadGateway(q, actor))
   handle(app, gptUsageRoute, 'usage', (q, actor, c) => loadUsage(q, actor, valid<GptUsageQuery>(c, 'query').limit))
@@ -210,4 +225,5 @@ export function registerGpt(app: OpenAPIHono<AppEnv>) {
   handle(app, gptReadinessRoute, 'readiness', (q, actor, c) => checkReadiness(q, actor, valid<GptReadinessBody>(c, 'json')))
   handle(app, gptSettingsRoute, 'settings', (q, actor, c) => saveSettings(q, actor, valid<GptSettingsBody>(c, 'json')))
   handle(app, gptCredentialRoute, 'credential', (q, actor, c) => saveCredential(q, actor, valid<GptCredentialBody>(c, 'json')))
+  handle(app, gptCredentialRemoveRoute, 'credential_remove', (q, actor, c) => removeCredential(q, actor, valid<GptCredentialRemoveBody>(c, 'json')))
 }

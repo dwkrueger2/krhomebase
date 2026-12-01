@@ -268,6 +268,24 @@ export type GptCredentialBody = z.infer<typeof GptCredentialBody>
 export const GptCredentialSavedData = z.object({ credential: GptCredentialStatus.describe('What is now stored (never the key).') })
 export type GptCredentialSavedData = z.infer<typeof GptCredentialSavedData>
 
+/**
+ * Remove a saved provider key (API patch 70, the requester, Dec 1, 2026). With no saved key a Cloudflare AI Gateway
+ * connection uses the Workers AI binding again.
+ */
+export const GptCredentialRemoveBody = z.object({
+  model: GptModelRef,
+  credentialName: z.string().trim().min(2).max(120).describe('Credential name of the saved key to remove, for example api-key.'),
+})
+export type GptCredentialRemoveBody = z.infer<typeof GptCredentialRemoveBody>
+
+export const GptCredentialRemovedData = z.object({
+  provider: z.string().describe('Provider of the key.'),
+  llmModel: z.string().describe('Model of the key.'),
+  credential: z.string().describe('Credential name of the key.'),
+  removed: z.boolean().describe('True when a saved key was removed; false when none was saved under that name.'),
+})
+export type GptCredentialRemovedData = z.infer<typeof GptCredentialRemovedData>
+
 /** Default generation controls for a new connection (old `GPT_DEFAULT_GENERATION_SETTINGS`). */
 export const GPT_DEFAULT_GENERATION_SETTINGS = {
   maxOutputTokens: 1024,

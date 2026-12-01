@@ -39,7 +39,7 @@ export interface GptWorkerClientConfig {
 }
 
 /** Commands the Worker understands (`workers/gpt-workers/gpt-models-worker.ts`, `COMMAND_ACTIONS`). */
-export type GptWorkerAction = 'READINESS' | 'GENERATE' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION'
+export type GptWorkerAction = 'READINESS' | 'GENERATE' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REMOVE_CREDENTIAL' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION'
 
 /** One command. The Worker checks the same shape and limits again. */
 export interface GptWorkerCommand {

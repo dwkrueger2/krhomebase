@@ -31,6 +31,7 @@
 
 import type { GptGatewayData } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { GPT_UNAVAILABLE_SENTENCE } from '@/features/gpt/api.client'
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
 // The denser OpenAI / Cloudflare editor (the requester, Dec 1, 2026), laid out as the Gemini editor `_v2`. The original,
@@ -83,6 +84,8 @@ function SelectedEditor({ state }: { state: GptGatewayState }) {
     model: selected, settings, credential, credentialStatus: state.credentialStatus, readiness: state.readiness, readinessStatus: state.readinessStatus, busy: state.busy, settingsSaved: state.settingsSaved,
     updateSetting: state.updateSetting, updateModel: state.updateModel, updateCredential: state.updateCredential,
     checkReadiness: () => void state.checkReadiness(), saveCredential: () => void state.saveCredential(), saveSettings: () => void state.saveSettings(), loadUsageReport: () => void state.loadUsageReport(), copyReadiness: () => void state.copyReadiness(), onDelete: () => state.setConfirmDelete(true),
+    // Web patch 606: real change tracking, Discard Changes and Remove Saved Key.
+    hasUnsavedWork: state.hasUnsavedWork, discardChanges: state.discardChanges, onRemoveKey: () => state.setConfirmRemoveKey(true),
   }
   // Gemini model identifiers must use the Gemini editor even when an older row was saved with a provider label
   // instead of the normalized connection type.
@@ -110,6 +113,8 @@ export function GptUnavailableNotice({ unavailable, detail, onRetry }: { unavail
 export function GptModelGatewayPage({ initialData }: { initialData?: GptGatewayData }) {
   const state = useGptGateway(initialData)
   const { gateway, loadState } = state
+  // Web patch 606: unsaved work (a changed form or a typed key) makes the Settings tabs, Back and Log out ask first.
+  useReportUnsavedChanges('gpt-model-gateway', state.hasUnsavedWork)
 
   let body
   if (loadState === 'loading') {
@@ -213,6 +218,31 @@ export function GptModelGatewayPage({ initialData }: { initialData?: GptGatewayD
         onConfirm={() => void state.deleteSelected()}
         open={state.confirmDelete}
         title="Delete this connection?"
+      />
+      {/* Web patch 606: another model was chosen while the open one has unsaved work; it is not opened until this is answered. */}
+      <U6ConfirmationDialog
+        busy={state.busy === 'save' || state.busy === 'credential'}
+        busyLabel="Saving..."
+        cancelLabel="Stay"
+        confirmLabel="Save Changes"
+        description={state.selected && state.pendingRow ? `${state.selected.displayName} has changes that are not saved. Save them or discard them before opening ${state.pendingRow.displayName}.` : ''}
+        onCancel={state.stayOnPending}
+        onConfirm={() => void state.savePending()}
+        onSecondary={state.discardPending}
+        open={state.pendingRow !== null}
+        secondaryLabel="Discard Changes"
+        title="Save changes first?"
+      />
+      {/* Web patch 606: Remove Saved Key asks first. */}
+      <U6ConfirmationDialog
+        busy={state.busy === 'remove-key'}
+        busyLabel="Removing..."
+        confirmLabel="Remove Saved Key"
+        description={state.selected ? `Remove the key saved for ${state.selected.displayName}? The GPT Worker then calls the model through the Workers AI binding, with no key of ours. The key cannot be shown again; to use it later, enter and save it again.` : ''}
+        onCancel={() => state.setConfirmRemoveKey(false)}
+        onConfirm={() => void state.removeSavedKey()}
+        open={state.confirmRemoveKey}
+        title="Remove the saved key?"
       />
     </section>
   )

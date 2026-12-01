@@ -17,12 +17,23 @@
  *    show the new state (the old panel did not refresh them).
  *  - Saving a connection in the dialog clears that connection's editor drafts, so they start from the saved row.
  *  - The Worker set-up list ("Worker setup still needs: …") is gone; the API no longer reports missing settings.
+ *
+ * Web patch 606 (the requester, Dec 1, 2026; the Unsaved Changes Standard):
+ *  - **Changed means different from what was saved.** Each connection keeps the form it was saved with (`savedForms`:
+ *    the model id, the settings and the non-secret credential values); `settingsSaved` is true while the form equals
+ *    it, so a field set back to its saved value makes the form clean again. Before, any change marked it unsaved.
+ *  - **Discard Changes** (`discardChanges`) puts the form back to the saved one and clears a typed key.
+ *  - **Choosing another model with unsaved work** (a changed form or a typed key) does not switch: `pendingRow` holds
+ *    the choice, and the page asks Save Changes, Discard Changes or Stay (`savePending`, `discardPending`,
+ *    `stayOnPending`).
+ *  - **Remove Saved Key** (`removeSavedKey`, asked first through `confirmRemoveKey`): the saved key is removed
+ *    (DELETE /api/v1/gpt/credentials), so a Cloudflare AI Gateway connection uses the Workers AI binding again.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GptGatewayData, GptModelConnection, GptModelSettings, GptReadinessData } from '@krhomebase/contracts'
-import { checkGptReadiness, deleteGptConnection, fetchGptGateway, fetchGptUsage, GptApiError, gptErrorSentence, saveGptCredential, saveGptSettings } from '@/features/gpt/api.client'
-import { credentialDraftFor, credentialStatusFor, modelFromConnection, modelRows, readinessCopyText, settingsFor, type GptCredentialDraft, type GptEditorBusy, type GptModelRow } from '@/features/gpt/gptGatewayRows'
+import { checkGptReadiness, deleteGptConnection, fetchGptGateway, fetchGptUsage, GptApiError, gptErrorSentence, removeGptCredential, saveGptCredential, saveGptSettings } from '@/features/gpt/api.client'
+import { credentialDraftFor, credentialStatusFor, formChanged, formSnapshot, modelFromConnection, modelRows, readinessCopyText, renamedModelDisplayName, settingsFor, type GptCredentialDraft, type GptEditorBusy, type GptFormSnapshot, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 export type GptLoadState = 'loading' | 'ready' | 'unavailable' | 'error'
 export interface GptStatus {
@@ -44,7 +55,11 @@ export function useGptGateway(initialData?: GptGatewayData) {
   const [modelOverrides, setModelOverrides] = useState<Record<string, string>>({})
   const [settingsById, setSettingsById] = useState<Record<string, GptModelSettings>>({})
   const [credentialsById, setCredentialsById] = useState<Record<string, GptCredentialDraft>>({})
-  const [savedById, setSavedById] = useState<Record<string, boolean>>({})
+  // The form each connection was last saved with (web patch 606); a connection not saved in this session uses what
+  // the gateway reported (`storedForm`).
+  const [savedForms, setSavedForms] = useState<Record<string, GptFormSnapshot>>({})
+  const [pendingRow, setPendingRow] = useState<GptModelRow | null>(null)
+  const [confirmRemoveKey, setConfirmRemoveKey] = useState(false)
   const [busy, setBusy] = useState<GptEditorBusy>(null)
   const [status, setStatus] = useState<GptStatus>({ text: initialData ? 'Saved connections loaded. Select a model to configure its connection.' : 'Loading GPT Gateway catalog...', error: false })
   const [readiness, setReadiness] = useState<GptReadinessData | null>(null)
@@ -78,7 +93,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     () =>
       modelRows(gateway?.connections ?? []).map((row) => {
         const model = modelOverrides[row.id]
-        return model ? { ...row, model, displayName: model === 'gemini-3.7-flash' ? 'Gemini 3.7 Flash' : `Gemini · ${model}` } : row
+        return model ? { ...row, model, displayName: renamedModelDisplayName(row, model) } : row
       }),
     [gateway, modelOverrides],
   )
@@ -86,13 +101,36 @@ export function useGptGateway(initialData?: GptGatewayData) {
   const selectedConnection = gateway?.connections.find((item) => item.id === selectedId)
   const settings = selected ? (settingsById[selected.id] ?? settingsFor(gateway, selected).settings) : null
   const credential = selected ? (credentialsById[selected.id] ?? credentialDraftFor(gateway, selectedConnection, selected)) : null
-  const settingsSaved = selected ? (savedById[selected.id] ?? settingsFor(gateway, selected).saved) : false
   const credentialStatus = selected ? credentialStatusFor(gateway, selected, credential?.keyName) : null
+
+  /** The form a connection holds before any change: its stored model, the reported settings and credential values. */
+  function storedForm(id: string): GptFormSnapshot | null {
+    const row = modelRows(gateway?.connections ?? []).find((item) => item.id === id)
+    if (!row) return null
+    const connection = gateway?.connections.find((item) => item.id === id)
+    return formSnapshot(row.model, settingsFor(gateway, row).settings, credentialDraftFor(gateway, connection, row))
+  }
+  const savedForm = (id: string): GptFormSnapshot | null => savedForms[id] ?? storedForm(id)
+  const currentForm = selected && settings && credential ? formSnapshot(selected.model, settings, credential) : null
+  const baseline = selected ? savedForm(selected.id) : null
+  // Clean while the form equals what was saved; a typed key is unsaved work too, though Save Settings does not save it.
+  const settingsSaved = currentForm && baseline ? !formChanged(currentForm, baseline) : true
+  const hasUnsavedWork = !settingsSaved || Boolean(credential?.key)
 
   const modelRef = (row: GptModelRow) => ({ provider: row.provider, model: row.model, krGptConnectionId: row.krGptConnectionId, displayName: row.displayName })
   const credentialMeta = (draft: GptCredentialDraft) => ({ credentialName: draft.keyName.trim() || 'api-key', config1: draft.config1, config2: draft.config2, config3: draft.config3 })
 
+  /** Opens a connection's editor; with unsaved work in the open one, asks first (`pendingRow`) instead. */
   function selectRow(row: GptModelRow): void {
+    if (selected && row.id !== selected.id && hasUnsavedWork) {
+      setPendingRow(row)
+      return
+    }
+    openRow(row)
+  }
+
+  function openRow(row: GptModelRow): void {
+    setPendingRow(null)
     setSelectedId(row.id)
     setReadiness(null)
     setReadinessStatus('')
@@ -102,7 +140,6 @@ export function useGptGateway(initialData?: GptGatewayData) {
   function updateSetting<K extends keyof GptModelSettings>(key: K, value: GptModelSettings[K]): void {
     if (!selected || !settings) return
     setSettingsById((current) => ({ ...current, [selected.id]: { ...settings, [key]: value } }))
-    setSavedById((current) => ({ ...current, [selected.id]: false }))
   }
 
   function updateModel(nextModel: string): void {
@@ -110,16 +147,56 @@ export function useGptGateway(initialData?: GptGatewayData) {
     const normalized = nextModel.trim().slice(0, 160)
     if (!normalized) return
     setModelOverrides((current) => ({ ...current, [selected.id]: normalized }))
-    setSavedById((current) => ({ ...current, [selected.id]: false }))
   }
 
   function updateCredential<K extends keyof GptCredentialDraft>(key: K, value: GptCredentialDraft[K]): void {
     if (!selected || !credential) return
+    // The key name and Config 1 to 3 are saved with the settings (`credentialMeta`); whether the form is changed is
+    // worked out by comparing it with the saved one (web patch 606), so nothing is marked here.
     setCredentialsById((current) => ({ ...current, [selected.id]: { ...credential, [key]: value } }))
-    // The key name and Config 1 to 3 are saved with the settings (`credentialMeta`), so a change to one of them makes the
-    // settings unsaved again for every provider (web patch 603: the OpenAI / Cloudflare editor's save button now shows
-    // "Settings saved" too). The key itself has its own save.
-    if (key !== 'key') setSavedById((current) => ({ ...current, [selected.id]: false }))
+  }
+
+  /** Puts the open form back to its saved values and clears a typed key (web patch 606). */
+  function discardChanges(): void {
+    if (!selected) return
+    discardRow(selected.id)
+    say(`Changes to ${selected.displayName} discarded.`)
+  }
+
+  function discardRow(id: string): void {
+    const saved = savedForm(id)
+    if (!saved) return
+    const stored = modelRows(gateway?.connections ?? []).find((item) => item.id === id)
+    setSettingsById((current) => ({ ...current, [id]: saved.settings }))
+    setCredentialsById((current) => ({ ...current, [id]: { ...saved.credential, key: '' } }))
+    setModelOverrides((current) => {
+      const next = { ...current }
+      if (stored && saved.model === stored.model) delete next[id]
+      else next[id] = saved.model
+      return next
+    })
+  }
+
+  /** "Save Changes" in the switch dialog: saves the form (and a typed key), then opens the chosen connection. */
+  async function savePending(): Promise<void> {
+    const row = pendingRow
+    if (!row) return
+    if (!settingsSaved && !(await saveSettings())) return
+    if (credential?.key && !(await saveCredential())) return
+    openRow(row)
+  }
+
+  /** "Discard Changes" in the switch dialog: drops the open form's changes, then opens the chosen connection. */
+  function discardPending(): void {
+    const row = pendingRow
+    if (!row) return
+    if (selected) discardRow(selected.id)
+    openRow(row)
+  }
+
+  /** "Stay": keeps the open connection and its changes. */
+  function stayOnPending(): void {
+    setPendingRow(null)
   }
 
   /** Runs the exact readiness prompt through the selected provider. */
@@ -158,10 +235,10 @@ export function useGptGateway(initialData?: GptGatewayData) {
   }
 
   /** Saves the typed key (sealed by the Worker); the field is cleared after the save. */
-  async function saveCredential(): Promise<void> {
+  async function saveCredential(): Promise<boolean> {
     if (!selected || !credential?.key) {
       say('Enter a credential key before saving it.', true)
-      return
+      return false
     }
     setBusy('credential')
     say(`Saving ${selected.displayName} credential...`)
@@ -171,25 +248,53 @@ export function useGptGateway(initialData?: GptGatewayData) {
       setCredentialsById((current) => ({ ...current, [selected.id]: { ...credential, keyName: meta.credentialName, key: '' } }))
       setGateway((current) => (current ? { ...current, credentials: [...current.credentials.filter((item) => !(item.provider === stored.provider && item.llmModel === stored.llmModel && item.credential === stored.credential)), stored] } : current))
       say(stored.hasKey ? 'Credential saved encrypted in the GPT usage database.' : 'Credential save completed.')
+      return true
     } catch (error) {
       say(gptErrorSentence(error, 'GPT credential save failed.'), true)
+      return false
     } finally {
       setBusy(null)
     }
   }
 
+  /**
+   * Removes the saved key of the open connection (web patch 606, asked first through `confirmRemoveKey`). A Cloudflare
+   * AI Gateway connection then uses the Workers AI binding again.
+   */
+  async function removeSavedKey(): Promise<void> {
+    if (!selected || !credentialStatus?.hasKey) {
+      setConfirmRemoveKey(false)
+      return
+    }
+    setBusy('remove-key')
+    say(`Removing the saved key of ${selected.displayName}...`)
+    try {
+      const removed = await removeGptCredential({ model: modelRef(selected), credentialName: credentialStatus.credential })
+      setGateway((current) => (current ? { ...current, credentials: current.credentials.filter((item) => !(item.provider === removed.provider && item.llmModel === removed.llmModel && item.credential === removed.credential)) } : current))
+      say(removed.removed ? 'Saved key removed. The connection now uses the Workers AI binding.' : 'No saved key was found under that name; nothing was removed.')
+    } catch (error) {
+      say(gptErrorSentence(error, 'Removing the saved key failed.'), true)
+    } finally {
+      setConfirmRemoveKey(false)
+      setBusy(null)
+    }
+  }
+
   /** Saves non-secret model settings under the krhomebase application record. */
-  async function saveSettings(): Promise<void> {
-    if (!selected || !settings || !credential) return
+  async function saveSettings(): Promise<boolean> {
+    if (!selected || !settings || !credential) return false
     setBusy('save')
     say(`Saving ${selected.displayName} settings...`)
     try {
       const saved = await saveGptSettings({ model: modelRef(selected), settings, credential: credentialMeta(credential) })
       if (saved.connection) setGateway((current) => (current ? { ...current, connections: upsert(current.connections, saved.connection!) } : current))
-      setSavedById((current) => ({ ...current, [selected.id]: true }))
+      // What was saved is now the form to compare with (web patch 606).
+      setSavedForms((current) => ({ ...current, [selected.id]: formSnapshot(selected.model, settings, credential) }))
       say(`Settings and non-secret connection metadata saved for application ${saved.applicationId}.`)
+      return true
     } catch (error) {
       say(gptErrorSentence(error, 'GPT settings save failed.'), true)
+      return false
     } finally {
       setBusy(null)
     }
@@ -236,7 +341,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     const drop = <T,>(current: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(current).filter(([id]) => id !== connection.id))
     setSettingsById(drop)
     setCredentialsById(drop)
-    setSavedById(drop)
+    setSavedForms(drop)
     setModelOverrides(drop)
     if (!modelFromConnection(connection)) {
       say(`The saved ${connection.connection} connection does not yet have a supported editor.`, true)
@@ -257,9 +362,10 @@ export function useGptGateway(initialData?: GptGatewayData) {
   }
 
   return {
-    gateway, loadState, load, rows, selected, settings, credential, settingsSaved, credentialStatus, busy, status, readiness, readinessStatus,
-    dialog, setDialog, confirmDelete, setConfirmDelete,
+    gateway, loadState, load, rows, selected, settings, credential, settingsSaved, hasUnsavedWork, credentialStatus, busy, status, readiness, readinessStatus,
+    dialog, setDialog, confirmDelete, setConfirmDelete, pendingRow, confirmRemoveKey, setConfirmRemoveKey,
     selectRow, updateSetting, updateModel, updateCredential, checkReadiness, copyReadiness, saveCredential, saveSettings, loadUsageReport, deleteSelected, connectionSaved, connectionDeleted,
+    discardChanges, savePending, discardPending, stayOnPending, removeSavedKey,
   }
 }
 

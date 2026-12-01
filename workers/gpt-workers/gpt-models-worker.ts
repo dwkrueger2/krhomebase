@@ -55,6 +55,9 @@
  *  - **`GET /health-check`** answers the repository version (read from the root `package.json` when the Worker is
  *    bundled, never typed) and the deployment (`CF_VERSION_METADATA`), for the IT Overview, which reads it through
  *    the API's `GPT_WORKER` binding.
+ *  - **`REMOVE_CREDENTIAL`** (repository patch 85, the requester, Dec 1, 2026): removes one saved key of a model
+ *    (provider, model and credential name), so a Cloudflare AI Gateway connection goes back to the Workers AI binding.
+ *    It answers whether a row was removed; nothing else changes.
  *  - **OpenAI models through the binding** (repository patch 83, checked against Cloudflare's model page for
  *    `openai/gpt-6.2-sol`): a third-party model is sent `max_completion_tokens` and `reasoning_effort` (no Temperature
  *    or Top P), and its Responses-shaped reply (`output_text`, `input_tokens`) is read (`callAiBinding`,
@@ -68,7 +71,7 @@ const LEGACY_KEY_ALGORITHM = 'RSA-OAEP-256+A256GCM' as const
 const DEFAULT_APPLICATION_ID = 'krhomebase'
 const DEFAULT_MAX_OUTPUT_TOKENS = 1024
 const DEFAULT_READINESS_PROMPT = 'This is a test request to see if the model is listening. Respond with only a "YES" if you have received this'
-const COMMAND_ACTIONS = ['READINESS', 'GENERATE', 'SAVE_SETTINGS', 'SAVE_CREDENTIAL', 'REPORT_USAGE', 'SAVE_MODEL_CONNECTION', 'DELETE_MODEL_CONNECTION'] as const
+const COMMAND_ACTIONS = ['READINESS', 'GENERATE', 'SAVE_SETTINGS', 'SAVE_CREDENTIAL', 'REMOVE_CREDENTIAL', 'REPORT_USAGE', 'SAVE_MODEL_CONNECTION', 'DELETE_MODEL_CONNECTION'] as const
 /** What `GENERATE` may be used for. Keep equal to `GPT_GENERATE_PURPOSES` in `packages/contracts/src/gpt.ts`. */
 const GPT_GENERATE_PURPOSES = ['billing-note-suggestion'] as const
 /** Limits on a `GENERATE` request (the API checks them first). */
@@ -421,11 +424,11 @@ function validateCommand(command: GptWorkerCommand): void {
     if (command.model.model.length > 160) throw new Error('VALIDATION_MODEL_NAME_TOO_LONG')
     if (command.model.krGptConnectionId && command.model.krGptConnectionId.length > 96) throw new Error('VALIDATION_KR_GPT_CONNECTION_ID_TOO_LONG')
   }
-  if (command.action === 'SAVE_CREDENTIAL') {
+  if (command.action === 'SAVE_CREDENTIAL' || command.action === 'REMOVE_CREDENTIAL') {
     const credential = command.credential
     if (!credential || credential.provider !== command.model?.provider || credential.llmModel !== command.model?.model) throw new Error('VALIDATION_CREDENTIAL_MODEL_MISMATCH')
     if (!credential.credential || credential.credential.length > 120) throw new Error('VALIDATION_CREDENTIAL_TYPE_INVALID')
-    if (typeof credential.key !== 'string' || credential.key.trim().length < 2 || credential.key.length > 16000) throw new Error('VALIDATION_CREDENTIAL_KEY_REQUIRED')
+    if (command.action === 'SAVE_CREDENTIAL' && (typeof credential.key !== 'string' || credential.key.trim().length < 2 || credential.key.length > 16000)) throw new Error('VALIDATION_CREDENTIAL_KEY_REQUIRED')
   }
 }
 
@@ -1022,6 +1025,20 @@ async function writeUsageRecord(command: GptWorkerCommand, providerResult: GptPr
  * Changed from the old Worker: the key arrives in plain text over the service binding and is sealed here; the old API
  * sealed it for the Worker's RSA public key before sending.
  */
+/**
+ * Removes one saved key (repository patch 85): the `gpt_llm_credential` row of the command's provider, model and
+ * credential name. With no saved key a Cloudflare AI Gateway connection uses the Workers AI binding again.
+ */
+async function removeLlmCredential(command: GptWorkerCommand, env: GptWorkerEnv): Promise<JsonObject> {
+  const credential = command.credential
+  if (!credential || !credential.llmModel || !credential.credential) throw new Error('VALIDATION_CREDENTIAL_REQUIRED')
+  const result = await env.GPT_USAGE_DB.prepare('DELETE FROM gpt_llm_credential WHERE provider = ? AND llm_model = ? AND credential = ?')
+    .bind(credential.provider, credential.llmModel, credential.credential)
+    .run()
+  const removed = Number((result as { meta?: { changes?: number } }).meta?.changes ?? 0) > 0
+  return { provider: credential.provider, llmModel: credential.llmModel, credential: credential.credential, removed }
+}
+
 async function saveLlmCredential(command: GptWorkerCommand, env: GptWorkerEnv): Promise<JsonObject> {
   const credential = command.credential
   if (!credential || typeof credential.key !== 'string' || !credential.key.trim() || !credential.llmModel) {
@@ -1423,6 +1440,7 @@ async function executeCommand(given: GptWorkerCommand, env: GptWorkerEnv): Promi
   if (command.action === 'REPORT_USAGE') return reportUsage(command, env)
   if (command.action === 'SAVE_SETTINGS') return saveApprovedSettings(command, env)
   if (command.action === 'SAVE_CREDENTIAL') return saveLlmCredential(command, env)
+  if (command.action === 'REMOVE_CREDENTIAL') return removeLlmCredential(command, env)
   if (command.action === 'SAVE_MODEL_CONNECTION') return saveModelConnection(command, env)
   if (command.action === 'DELETE_MODEL_CONNECTION') return deleteModelConnection(command, env)
 

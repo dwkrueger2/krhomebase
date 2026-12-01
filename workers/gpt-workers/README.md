@@ -1,7 +1,7 @@
 # GPT Models Worker
 
-<small>Version 1.6</small><br>
-<small>Updated Dec 1, 2026 7:34am</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 1, 2026 8:48am</small>
 
 > **Copied from the old repository on Nov 4, 2026; transport changed on Nov 12, 2026** (the requester's decision "service binding, simplify", Settings plan stage 7). The Cloudflare name in this repository is `krhomebase-gpt-models-worker`. It was **deployed by the requester on Nov 14, 2026** (version `e4fa8c9a-35b6-435b-8b16-60e7739de93a`, with its three secrets), and the API's `GPT_WORKER` binding is on. It has no address of its own and no health address to call: only the API reaches it, so its check is the GPT Model Gateway page (`GET /v1/gpt/gateway`). Its database is `krhomebase_gpt_usage_dev` (`07ead470-24b3-4ad4-b5e6-6f2a90cc8d24`), the old Worker's database, chosen by the requester on Nov 14, 2026: it already holds the `gemini-3.7-flash` connection (state configured) and its key, which the old Worker sealed in its RSA form (checked read-only that day).
 
@@ -37,6 +37,8 @@ The requester's AI Gateway step (plan B, approved Nov 30 and Dec 1, 2026). Detai
 - **Usage metadata for review.** `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's values; never prompt, note or reply text), added by migration GPT002 (`docs/Schema_GPT_Usage_1.1/migrations/Migration_GPT002_12_01_usage_metadata.sql`, applied Dec 1, 2026). The GPT usage database's migrations are numbered and logged in its own `kr_schema_migration` (GPT003; `AGENTS_06`, "The migration log"). Until it is applied the Worker writes the row without them and logs `metadata_columns_missing`.
 - **`GET /health-check`** (no secret; nothing secret in the answer) answers `{ ok, status: 'ok', version, worker, schema, meta }`, with `meta` in the pay Worker's shape: the repository track from the root `package.json` (read when Wrangler bundles the Worker) and the deployment from the `CF_VERSION_METADATA` binding. The IT Overview reads it through the API's `GPT_WORKER` binding. `GET /health` is kept.
 - **New bindings:** `AI` (Workers AI) and `CF_VERSION_METADATA`. No new secret.
+
+- **`REMOVE_CREDENTIAL`** (repository patch 85, the requester, Dec 1, 2026): removes one saved key of a model (provider, model and credential name; the API's `DELETE /v1/gpt/credentials`). A Cloudflare AI Gateway connection with no saved key uses the Workers AI binding again. It answers `removed: true` or `false`.
 
 ### Putting it live (the requester runs these; Claude does not)
 

@@ -15,10 +15,11 @@ import { fetchGptGateway, GptApiError, gptErrorSentence, GPT_UNAVAILABLE_SENTENC
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
 import GptConnectionEditor from '@/features/gpt/components/GptConnectionEditor.client'
 import GptConnectionEditorV2 from '@/features/gpt/components/GptConnectionEditor_v2.client'
+import GptGatewayInfoDialog, { modelDocLinks } from '@/features/gpt/components/GptGatewayInfoDialog.client'
 import type { GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 import GptGeminiEditor from '@/features/gpt/components/GptGeminiEditor.client'
 import GptModelGatewayPage, { GptUnavailableNotice } from '@/features/gpt/components/GptModelGatewayPage.client'
-import { credentialDraftFor, credentialStatusText, defaultSettings, modelFromConnection, modelRows, providerLabel, readinessCopyText, settingsFor, type GptModelRow } from '@/features/gpt/gptGatewayRows'
+import { credentialDraftFor, credentialStatusText, defaultSettings, formChanged, formSnapshot, modelFromConnection, modelRows, providerLabel, readinessCopyText, renamedModelDisplayName, settingsFor, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 const connection = (id: string, type: GptModelConnection['connection'], provider: string, model: string, extra: Partial<GptModelConnection> = {}): GptModelConnection => ({
   id,
@@ -191,11 +192,13 @@ describe('first draws', () => {
     expect(gateway).not.toContain('<small')
     expect(gateway).toContain('aria-label="Optional for a @cf/... model (blank calls Workers AI directly); needed for every other model."')
     expect(gateway).toContain('Gateway ID')
+    expect(gateway).toContain('aria-label="Must be exactly the model id Cloudflare lists')
     expect(gateway).toContain('Cloudflare account ID')
     // An outside provider's model: Thinking level shown, Temperature and Top P greyed.
     expect(gateway).toContain('Thinking level')
     expect(gateway).toMatch(/disabled="" id="gpt-v2c-temperature"/)
-    expect(gateway).toContain('Settings saved')
+    // Nothing changed (web patch 606): Save Settings is greyed (disabled), Discard Changes has nothing to do.
+    expect(gateway).toMatch(/data-kr-action="gpt-save-settings" disabled=""/)
     expect(gateway).toContain('Save Credential')
     const workersAi = renderToStaticMarkup(<GptConnectionEditorV2 {...props(row('@cf/meta/llama-3.3-70b-instruct-fp8-fast', 'cloudflare-ai-gateway'))} providerKind="cloudflare-ai-gateway" />)
     expect(workersAi).not.toContain('Thinking level')
@@ -203,6 +206,83 @@ describe('first draws', () => {
     const direct = renderToStaticMarkup(<GptConnectionEditorV2 {...props(row('gpt-5', 'openai'))} providerKind="openai" />)
     expect(direct).toContain('Selected connection · OpenAI Direct')
     expect(direct).toContain('Config 1')
+    expect(direct).toContain('aria-label="Must be exactly the model id OpenAI lists')
     expect(direct).not.toContain('Thinking level')
+  })
+
+  it('greys the key fields while the binding is in use, and shows INFO for a gateway connection (web patch 605)', () => {
+    const [, openai] = modelRows(GATEWAY.connections)
+    const model = { ...openai!, model: 'openai/gpt-6.2-sol', provider: 'cloudflare-ai-gateway' as GptModelRow['provider'] }
+    const base: GptEditorProps = {
+      model, settings: defaultSettings(model), credential: { keyName: 'api-key', key: 'typed', config1: '', config2: 'krhomebase', config3: '' }, credentialStatus: null, readiness: null, readinessStatus: '', busy: null, settingsSaved: true,
+      updateSetting: () => undefined, updateModel: () => undefined, updateCredential: () => undefined, checkReadiness: () => undefined, saveCredential: () => undefined, saveSettings: () => undefined, loadUsageReport: () => undefined, copyReadiness: () => undefined, onDelete: () => undefined,
+    }
+    const binding = renderToStaticMarkup(<GptConnectionEditorV2 {...base} providerKind="cloudflare-ai-gateway" />)
+    expect(binding).toContain('data-kr-action="gpt-gateway-info"')
+    expect(binding).toContain('Off: the Workers AI binding, no key')
+    expect(binding).toMatch(/disabled="" id="gpt-v2c-key-name"/)
+    expect(binding).toMatch(/disabled="" id="gpt-v2c-key"/)
+    expect(binding).toMatch(/disabled="" id="gpt-v2c-config1"/)
+    expect(binding).not.toContain('value="typed"')
+    // A saved key: the switch is on and locked, the fields open.
+    const saved = renderToStaticMarkup(<GptConnectionEditorV2 {...base} credentialStatus={{ ...GATEWAY.credentials[0]!, hasKey: true }} providerKind="cloudflare-ai-gateway" />)
+    expect(saved).toMatch(/disabled="" id="gpt-v2c-own-key" type="checkbox" checked=""/)
+    expect(saved).not.toMatch(/disabled="" id="gpt-v2c-key-name"/)
+    // OpenAI Direct: no INFO, no switch.
+    const direct = renderToStaticMarkup(<GptConnectionEditorV2 {...base} model={{ ...model, model: 'gpt-5', provider: 'openai' }} providerKind="openai" />)
+    expect(direct).not.toContain('gpt-gateway-info')
+    expect(direct).not.toContain('gpt-v2c-own-key')
+  })
+
+  it('opens INFO with the docs first and the route in use (web patch 605)', () => {
+    const html = renderToStaticMarkup(<GptGatewayInfoDialog hasKey={false} model="openai/gpt-6.2-sol" onClose={() => undefined} open />)
+    expect(html.indexOf('gpt-gateway-info-docs')).toBeLessThan(html.indexOf('gpt-gateway-info-route'))
+    expect(html).toContain('href="https://developers.cloudflare.com/ai/models/openai/gpt-6.2-sol/"')
+    expect(html).toContain('href="https://platform.openai.com/docs/models"')
+    expect(html).toContain('This connection uses the Workers AI binding.')
+    expect(html).toContain('Credential type')
+    expect(renderToStaticMarkup(<GptGatewayInfoDialog hasKey model="openai/gpt-6.2-sol" onClose={() => undefined} open />)).toContain('This connection uses the gateway address with its saved key.')
+    expect(modelDocLinks('@cf/meta/llama-3.3-70b-instruct-fp8-fast')[0]!.href).toBe('https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/')
+    expect(modelDocLinks('workers-ai/@cf/cloudflare/clairic')[0]!.href).toBe('https://developers.cloudflare.com/workers-ai/models/clairic/')
+  })
+
+  it('counts a form as changed only while it differs from what was saved (web patch 606)', () => {
+    const [gemini] = modelRows(GATEWAY.connections)
+    const credential = { keyName: 'api-key', key: '', config1: '', config2: 'krhomebase', config3: '' }
+    const saved = formSnapshot(gemini!.model, defaultSettings(gemini!), credential)
+    const changed = formSnapshot(gemini!.model, { ...defaultSettings(gemini!), maxOutputTokens: 2048 }, credential)
+    expect(formChanged(changed, saved)).toBe(true)
+    // Set back to the saved value: clean again, whatever order the keys were written in.
+    const reordered = Object.fromEntries(Object.entries({ ...defaultSettings(gemini!) }).reverse()) as ReturnType<typeof defaultSettings>
+    expect(formChanged(formSnapshot(gemini!.model, reordered, credential), saved)).toBe(false)
+    // A typed key is not part of the form (it has its own save).
+    expect(formChanged(formSnapshot(gemini!.model, defaultSettings(gemini!), { ...credential, key: 'typed' }), saved)).toBe(false)
+    expect(formChanged(formSnapshot('openai/gpt-6.2-sol', defaultSettings(gemini!), credential), saved)).toBe(true)
+    expect(formChanged(formSnapshot(gemini!.model, defaultSettings(gemini!), { ...credential, config2: 'other' }), saved)).toBe(true)
+  })
+
+  it('shows Save in Signal Orange and Discard Changes once the form changed, INFO as the word only, and Remove Saved Key while a key is saved (web patch 606)', () => {
+    const [, openai] = modelRows(GATEWAY.connections)
+    const model = { ...openai!, model: 'openai/gpt-6.2-sol', provider: 'cloudflare-ai-gateway' as GptModelRow['provider'] }
+    const base: GptEditorProps = {
+      model, settings: defaultSettings(model), credential: { keyName: 'api-key', key: '', config1: '', config2: 'krhomebase', config3: '' }, credentialStatus: { ...GATEWAY.credentials[0]!, hasKey: true }, readiness: null, readinessStatus: '', busy: null, settingsSaved: false, hasUnsavedWork: true,
+      updateSetting: () => undefined, updateModel: () => undefined, updateCredential: () => undefined, checkReadiness: () => undefined, saveCredential: () => undefined, saveSettings: () => undefined, loadUsageReport: () => undefined, copyReadiness: () => undefined, onDelete: () => undefined,
+      discardChanges: () => undefined, onRemoveKey: () => undefined,
+    }
+    const html = renderToStaticMarkup(<GptConnectionEditorV2 {...base} providerKind="cloudflare-ai-gateway" />)
+    expect(html).not.toMatch(/data-kr-action="gpt-save-settings" disabled=""/)
+    expect(html).toMatch(/data-kr-action="gpt-discard-changes"/)
+    expect(html).not.toMatch(/data-kr-action="gpt-discard-changes" disabled=""/)
+    expect(html).toContain('data-kr-action="gpt-remove-saved-key"')
+    expect(html).toMatch(/data-kr-action="gpt-gateway-info"[^>]*>INFO<\/button>/)
+    const clean = renderToStaticMarkup(<GptConnectionEditorV2 {...base} hasUnsavedWork={false} settingsSaved credentialStatus={null} providerKind="cloudflare-ai-gateway" />)
+    expect(clean).toMatch(/data-kr-action="gpt-discard-changes" disabled=""/)
+    expect(clean).not.toContain('gpt-remove-saved-key')
+  })
+
+  it('names a model changed with the pencil by its own provider (web patch 604)', () => {
+    expect(renamedModelDisplayName({ displayName: 'Cloudflare AI Gateway · gpt-6.2-sol', provider: 'cloudflare-ai-gateway' }, 'openai/gpt-6.2-sol')).toBe('Cloudflare AI Gateway · openai/gpt-6.2-sol')
+    expect(renamedModelDisplayName({ displayName: 'Gemini 3.7 Flash', provider: 'gemini' }, 'gemini-3.8-pro')).toBe('Gemini · gemini-3.8-pro')
+    expect(renamedModelDisplayName({ displayName: 'Gemini · gemini-3.8-pro', provider: 'gemini' }, 'gemini-3.7-flash')).toBe('Gemini 3.7 Flash')
   })
 })

@@ -51,6 +51,12 @@ export const DENSE_LAYOUT_STYLES = {
   eye: 'size-[14px]',
   /** The storage switch row: the tick box beside its words. */
   checkRow: 'gap-[4px] inline-flex items-center',
+  /** The key switch and Remove Saved Key on one line (web patch 606). */
+  ownKeyRow: 'gap-x-[8px] gap-y-[2px] flex flex-wrap items-center',
+  /** The header's right side (web patch 605): Enabled, and INFO under it at the right. */
+  headerSide: 'gap-[4px] flex flex-col items-end',
+  /** The INFO button (web patch 605; the word only since web patch 606). */
+  infoButton: 'px-[8px] inline-flex items-center',
 } as const
 
 export const DENSE_STYLES = {
@@ -86,6 +92,17 @@ export const DENSE_STYLES = {
   secondary: 'border-[var(--kr-theme-brand-primary,#21394f)] bg-[var(--kr-theme-brand-primary,#21394f)] text-[var(--kr-theme-text-inverse,#fff)]',
   saved: 'cursor-default border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[var(--kr-theme-text-muted,#526172)] hover:shadow-none disabled:cursor-default disabled:opacity-100',
   ghost: 'border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-card-surface,#fff)] text-[var(--kr-theme-brand-primary,#21394f)]',
+  /**
+   * The INFO button: dark orange with white text (the requester, web patch 606): Signal Orange mixed with 22% black,
+   * lighter on hover.
+   */
+  infoButton:
+    'h-[22px] cursor-pointer rounded-[2px] border border-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_78%,black)] bg-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_78%,black)] text-[11px] font-[800] tracking-[0.06em] text-[var(--kr-theme-text-inverse,#fff)] hover:bg-[var(--kr-theme-orange,#e45e25)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_40%,transparent)]',
+  /** Remove Saved Key: an outlined small button in the danger color, beside the key switch (web patch 606). */
+  removeKeyButton:
+    'h-[20px] px-[6px] shrink-0 cursor-pointer whitespace-nowrap rounded-[2px] border border-[var(--kr-theme-danger,#b42318)] bg-[var(--kr-theme-card-surface,#fff)] text-[11px] font-extrabold text-[var(--kr-theme-danger,#b42318)] hover:bg-[color-mix(in_srgb,var(--kr-theme-danger,#b42318)_8%,transparent)] disabled:cursor-wait disabled:opacity-50',
+  /** Greyed buttons beside a greyed key box. */
+  buttonDisabled: 'disabled:cursor-not-allowed disabled:opacity-50',
 } as const
 
 /** One label of the ruled label column, with an optional info tooltip. */
@@ -129,7 +146,7 @@ export function InlineNumber({ id, label, info, value, onChange, min, max, step,
  * The key box with hold-to-show and Upload .txt (the Gemini editor's, now shared). The key is read in the browser and
  * sent only by the credential save; it is never returned.
  */
-export function SecretField({ id, label, note, value, hasKey, element, onChange }: { id: string; label: string; note: string; value: string; hasKey: boolean; element: string; onChange: (value: string) => void }) {
+export function SecretField({ id, label, note, value, hasKey, element, onChange, disabled = false, disabledPlaceholder }: { id: string; label: string; note: string; value: string; hasKey: boolean; element: string; onChange: (value: string) => void; disabled?: boolean; disabledPlaceholder?: string }) {
   const [show, setShow] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -146,16 +163,18 @@ export function SecretField({ id, label, note, value, hasKey, element, onChange 
       <input
         autoComplete="new-password"
         className={DENSE_STYLES.input}
+        disabled={disabled}
         id={id}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={hasKey ? 'Enter a replacement key to change it' : 'Enter or upload an API key'}
+        placeholder={disabled && disabledPlaceholder ? disabledPlaceholder : hasKey ? 'Enter a replacement key to change it' : 'Enter or upload an API key'}
         title={note}
         type={show ? 'text' : 'password'}
         value={value}
       />
       <button
         aria-label={`Hold to show ${label}`}
-        className={DENSE_STYLES.revealButton}
+        className={`${DENSE_STYLES.revealButton} ${DENSE_STYLES.buttonDisabled}`}
+        disabled={disabled}
         onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setShow(true) }}
         onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') setShow(false) }}
         onPointerCancel={() => setShow(false)}
@@ -168,7 +187,7 @@ export function SecretField({ id, label, note, value, hasKey, element, onChange 
         <KRHomebaseIcons.Eye className={DENSE_LAYOUT_STYLES.eye} />
       </button>
       {/* The file box is hidden; this button opens it. */}
-      <button className={DENSE_STYLES.fileButton} onClick={() => fileInput.current?.click()} title={note} type="button">Upload .txt</button>
+      <button className={`${DENSE_STYLES.fileButton} ${DENSE_STYLES.buttonDisabled}`} disabled={disabled} onClick={() => fileInput.current?.click()} title={note} type="button">Upload .txt</button>
       <input accept=".txt,text/plain" className="hidden" onChange={handleFile} ref={fileInput} type="file" />
     </span>
   )
@@ -196,24 +215,43 @@ const ACTION_WORDS = {
   },
 } as const
 
-/** The five actions, 24px tall: Check GPT Readiness, save settings (grey "Settings saved" while nothing changed), the credential, the usage report, Delete. */
-export function DenseEditorActions(props: GptEditorProps & { variant: 'gemini' | 'shared' }) {
+/**
+ * The actions, 24px tall: Check GPT Readiness, save settings, Discard Changes (web patch 606), the credential, the
+ * usage report, Delete. Save is greyed while the form equals what was saved and turns Signal Orange with white text
+ * once it differs (the Unsaved Changes Standard, rule 2; its words stay the editor's own, the requester, Dec 1, 2026);
+ * Discard Changes is live while there is anything to discard.
+ */
+export function DenseEditorActions(props: GptEditorProps & { variant: 'gemini' | 'shared'; credentialDisabled?: boolean }) {
   const { busy, settingsSaved, credential } = props
   const words = ACTION_WORDS[props.variant]
-  const settingsLabel = busy === 'save' ? words.saving : settingsSaved ? 'Settings saved' : words.save
+  const settingsLabel = busy === 'save' ? words.saving : words.save
+  const canDiscard = Boolean(props.discardChanges) && (props.hasUnsavedWork ?? !settingsSaved)
   return (
     <div className={DENSE_LAYOUT_STYLES.actions} data-kr-element={words.element}>
       <button className={`${DENSE_STYLES.button} ${DENSE_STYLES.primary}`} disabled={busy !== null} onClick={props.checkReadiness} type="button">{busy === 'readiness' ? 'Checking...' : 'Check GPT Readiness'}</button>
       <button
-        className={`${DENSE_STYLES.button} ${settingsSaved ? DENSE_STYLES.saved : DENSE_STYLES.secondary}`}
+        className={`${DENSE_STYLES.button} ${settingsSaved ? DENSE_STYLES.saved : DENSE_STYLES.primary}`}
+        data-kr-action="gpt-save-settings"
         disabled={busy !== null || settingsSaved}
         onClick={props.saveSettings}
-        title={words.saveTitle}
+        title={settingsSaved ? 'Nothing has changed since the last save.' : words.saveTitle}
         type="button"
       >
         {settingsLabel}
       </button>
-      <button className={`${DENSE_STYLES.button} ${DENSE_STYLES.secondary}`} disabled={busy !== null || !credential.key} onClick={props.saveCredential} title={words.credentialTitle} type="button">
+      {props.discardChanges ? (
+        <button
+          className={`${DENSE_STYLES.button} ${canDiscard ? DENSE_STYLES.ghost : DENSE_STYLES.saved}`}
+          data-kr-action="gpt-discard-changes"
+          disabled={busy !== null || !canDiscard}
+          onClick={props.discardChanges}
+          title="Put every field back to what was saved, and clear a typed key."
+          type="button"
+        >
+          Discard Changes
+        </button>
+      ) : null}
+      <button className={`${DENSE_STYLES.button} ${DENSE_STYLES.secondary}`} disabled={busy !== null || !credential.key || props.credentialDisabled === true} onClick={props.saveCredential} title={words.credentialTitle} type="button">
         {busy === 'credential' ? words.credentialBusy : words.credential}
       </button>
       <button className={`${DENSE_STYLES.button} ${DENSE_STYLES.ghost}`} disabled={busy !== null} onClick={props.loadUsageReport} type="button">{busy === 'report' ? 'Refreshing...' : 'Refresh Usage Report'}</button>

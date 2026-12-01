@@ -10,6 +10,7 @@
  *   POST   /api/v1/gpt/readiness                   send the fixed readiness prompt
  *   PUT    /api/v1/gpt/settings                    save the approved settings
  *   PUT    /api/v1/gpt/credentials                 save a provider key (write-only)
+ *   DELETE /api/v1/gpt/credentials                 remove a saved provider key (web patch 606)
  *   GET    /api/v1/gpt/usage                       the usage report
  *
  * Replaces the old `fetch` calls to `/krhomebase/api/kr-gpt` inside `GptModelsPanel` and `GptModelConnectionsCard`.
@@ -21,6 +22,7 @@ import {
   ErrorEnvelope,
   GptConnectionDeletedData,
   GptConnectionSavedData,
+  GptCredentialRemovedData,
   GptCredentialSavedData,
   GptGatewayData,
   GptReadinessData,
@@ -29,6 +31,7 @@ import {
   successEnvelope,
   type GptConnectionBody,
   type GptCredentialBody,
+  type GptCredentialRemoveBody,
   type GptReadinessBody,
   type GptSettingsBody,
 } from '@krhomebase/contracts'
@@ -127,3 +130,5 @@ export const checkGptReadiness = (body: GptReadinessBody) => send(GptReadinessDa
 export const saveGptSettings = (body: GptSettingsBody) => send(GptSettingsSavedData, 'PUT', `${base}/settings`, body)
 /** Saves a provider key. The reply says what is stored, never the key. */
 export const saveGptCredential = (body: GptCredentialBody) => send(GptCredentialSavedData, 'PUT', `${base}/credentials`, body)
+/** Removes a saved provider key (web patch 606); a gateway connection then uses the Workers AI binding again. */
+export const removeGptCredential = (body: GptCredentialRemoveBody) => send(GptCredentialRemovedData, 'DELETE', `${base}/credentials`, body)
