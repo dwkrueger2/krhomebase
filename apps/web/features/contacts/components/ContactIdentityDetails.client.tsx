@@ -12,8 +12,8 @@
  *    `?contactId=`.
  *  - Associated matters: the matters API is not ported yet (it comes with Billing, plan stage 3), so the list is empty
  *    and says so instead of "No matters linked".
- *  - The pencil and the client-state menu call `onEdit`; until editing arrives (stage 1d-3) `onEdit` is absent, so
- *    the pencil is not drawn and the pill's options do nothing.
+ *  - The pencil calls `onEdit`; without it the pencil is not drawn. The client-state pill was a menu that opened the
+ *    editor; since web patch 600 (FB-0028) it is a plain status.
  *
  * Nov 16, 2026 (the requester): a related contact shows the contact editor's hover card on hover
  *   (`useRelatedContactHover`, shared with `ContactEditCard`), and a related contact that is a client shows its number
@@ -33,7 +33,7 @@
  * Read-only: nothing here writes.
  */
 
-import { useEffect, useRef, useState, type FC, type ReactNode } from 'react'
+import type { FC, ReactNode } from 'react'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import KRCopyPreviewButton from '@/components/ui/KRCopyPreviewButton.client'
 import { contactCopyTexts } from '../contactCopyText'
@@ -61,9 +61,6 @@ const LAYOUT_STYLES = {
   phoneRow: 'gap-[1px] flex min-w-0 flex-col',
   phoneLine: 'gap-[6px] grid min-h-[18px] min-w-0 grid-cols-[15px_44px_minmax(0,1fr)] items-center',
   contactValue: 'gap-[4px] inline-flex min-w-0 items-center',
-  clientStateControl: 'relative inline-flex',
-  clientStateMenu: 'absolute left-0 top-[calc(100%+4px)] z-20 grid min-w-[140px] gap-[2px] p-[4px]',
-  clientStateOption: 'px-[8px] py-[6px] text-left',
   editButton: 'size-[24px] p-0 inline-flex items-center justify-center',
   associationBlock: 'pl-[10px] min-w-0 max-[1023px]:pl-0 max-[1023px]:pt-[8px]',
   associationTitle: 'm-0 mb-[4px]',
@@ -86,10 +83,7 @@ const STYLES = {
   pill: 'inline-flex rounded-full border border-(--kr-theme-line) bg-(--kr-theme-shell-surface) px-[8px] py-[3px] text-[11px] font-bold uppercase tracking-[0.04em] text-(color:--kr-theme-text)',
   pillClient: 'border-(--kr-theme-success)/[.3] bg-(--kr-theme-success)/[.12] text-(color:--kr-theme-success)',
   pillMuted: 'text-(color:--kr-theme-text-muted)',
-  pillButton: 'cursor-pointer',
   pillClientNumber: 'font-black',
-  clientStateMenu: 'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) shadow-[0_1px_3px_rgba(27,35,48,0.12)]',
-  clientStateOption: 'border-0 bg-transparent text-[12px] text-(color:--kr-theme-text) cursor-pointer hover:bg-(--kr-theme-table-row-hover)',
   editButton:
     'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[13px] text-(color:--kr-theme-text-muted) cursor-pointer hover:border-(--kr-theme-accent) hover:text-(color:--kr-theme-text)',
   identitySummary: 'border-t border-dashed border-(--kr-theme-line)',
@@ -185,54 +179,20 @@ export function currentClientState(contact: KRContactRecord): ContactClientState
   return 'non-client'
 }
 
-/** The client-state pill. Choosing a different state opens the editor, where the change is made. */
-function ClientStateControl({ contact, onEdit }: { contact: KRContactRecord; onEdit?: () => void }) {
-  const [open, setOpen] = useState(false)
-  const controlRef = useRef<HTMLSpanElement>(null)
+/**
+ * The client-state pill: a status, not a menu (FB-0028, web patch 600; the requester: the dropdown was a leftover).
+ * The state changes in the editor (the pencil), and a client account made by mistake is released in the Danger Zone.
+ */
+function ClientStateControl({ contact }: { contact: KRContactRecord }) {
   const current = currentClientState(contact)
   const currentLabel = CLIENT_STATE_OPTIONS.find((option) => option.value === current)?.label ?? 'Non Client'
-
-  useEffect(() => {
-    if (!open) return
-    function closeWhenClickedAway(event: PointerEvent): void {
-      const target = event.target
-      if (target instanceof Node && !controlRef.current?.contains(target)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', closeWhenClickedAway)
-    return () => document.removeEventListener('pointerdown', closeWhenClickedAway)
-  }, [open])
-
   return (
-    <span ref={controlRef} className={LAYOUT_STYLES.clientStateControl}>
-      <button
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        className={`${STYLES.pill} ${STYLES.pillButton} ${current === 'non-client' ? STYLES.pillMuted : STYLES.pillClient}`}
-        data-kr-element="contact-client-state"
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-      >
-        {currentLabel} <span aria-hidden="true">▾</span>
-      </button>
-      {open ? (
-        <span aria-label="Client state" className={`${LAYOUT_STYLES.clientStateMenu} ${STYLES.clientStateMenu}`} role="listbox">
-          {CLIENT_STATE_OPTIONS.map((option) => (
-            <button
-              aria-selected={option.value === current}
-              className={`${LAYOUT_STYLES.clientStateOption} ${STYLES.clientStateOption}`}
-              key={option.value}
-              role="option"
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                if (option.value !== current) onEdit?.()
-              }}
-            >
-              {option.label}
-            </button>
-          ))}
-        </span>
-      ) : null}
+    <span
+      className={`${STYLES.pill} ${current === 'non-client' ? STYLES.pillMuted : STYLES.pillClient}`}
+      data-kr-element="contact-client-state"
+      title="Client status. It changes in the contact editor."
+    >
+      {currentLabel}
     </span>
   )
 }
@@ -290,7 +250,7 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
           ) : null}
         </div>
         <div className={LAYOUT_STYLES.pills} aria-label="Contact client state">
-          <ClientStateControl contact={contact} onEdit={onEdit} />
+          <ClientStateControl contact={contact} />
           {contact.isClient && contact.clientNumber ? <span className={`${STYLES.pill} ${STYLES.pillClientNumber}`}>Client {contact.clientNumber}</span> : null}
         </div>
         <div className={`${LAYOUT_STYLES.identitySummary} ${STYLES.identitySummary}`} data-kr-element="contact-identity-summary">

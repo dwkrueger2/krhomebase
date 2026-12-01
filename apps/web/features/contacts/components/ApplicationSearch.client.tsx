@@ -32,6 +32,17 @@ import { contactFromApiRow } from '../contactsStore.client'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { openContact } from '../openContact'
 import type { KRContactRecord } from '../types'
+import { currentClientState } from './ContactIdentityDetails.client'
+
+/**
+ * The client words after a result's type (FB-0028, web patch 600): " · Client", " · Past client" (the number stays
+ * shown, but the account is closed) or " · Group client"; nothing for a Non Client. Before, a past client read as if
+ * the number were current.
+ */
+function clientStateWords(contact: KRContactRecord): string {
+  const state = currentClientState(contact)
+  return state === 'client' ? ' · Client' : state === 'past-client' ? ' · Past client' : state === 'group-client' ? ' · Group client' : ''
+}
 
 const LAYOUT_STYLES = {
   // Same box as the title bar's unconnected search (components/shell/TopTitleBar.client.tsx).
@@ -243,7 +254,7 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
                       <span className={STYLES.resultName}>{contact.displayName}</span>
                       <span className={STYLES.resultMeta}>
                         {' '}
-                        | {contact.typeLabel} {contact.isClient ? ' · Client' : ''}
+                        | {contact.typeLabel}{clientStateWords(contact)}
                       </span>
                     </div>
                   </button>

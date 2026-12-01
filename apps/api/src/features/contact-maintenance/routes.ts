@@ -9,12 +9,17 @@
  *   POST /v1/contact-maintenance/removal-preflight      can this contact be deleted, or only inactivated?
  *   POST /v1/contact-maintenance/delete                 delete it (nothing else refers to it)
  *   POST /v1/contact-maintenance/inactivate             hide it and close its client account
+ *   POST /v1/contact-maintenance/client-release-preflight   a client account's history (FB-0028, API patch 65)
+ *   POST /v1/contact-maintenance/client-release             remove an account with no history and free its number
  *
  * The two preflights write nothing (so they pass the maintenance gate); the others are paused by it.
  * Outside tools: closed.
  */
 
 import {
+  ClientReleaseBody,
+  ClientReleaseData,
+  ClientReleasePreflightData,
   ContactRemovalBody,
   ContactRemovalData,
   ContactRemovalPreflightData,
@@ -132,6 +137,32 @@ export const inactivateRoute = defineRoute({
   responses: { 200: { description: 'Inactivated.', content: json(successEnvelope(ContactRemovalData)) }, ...refusedResponses },
 })
 
+const CLIENT_RELEASE_ERRORS = ['CONTACT_MAINTENANCE_SOURCE_NOT_FOUND', 'CONTACT_MAINTENANCE_CLIENT_NOT_FOUND', 'CONTACTS_UNAVAILABLE']
+
+export const clientReleasePreflightRoute = defineRoute({
+  method: 'post',
+  path: '/v1/contact-maintenance/client-release-preflight',
+  feature: 'contact-maintenance',
+  summary: "List what ties a contact's client account to work (FB-0028); with nothing listed the account can be released. Writes nothing.",
+  access: SUPER_ADMIN,
+  errors: CLIENT_RELEASE_ERRORS,
+  sideEffects: ['None'],
+  request: { body: { required: true, content: json(ClientReleaseBody) } },
+  responses: { 200: { description: 'The account and its history.', content: json(successEnvelope(ClientReleasePreflightData)) }, ...refusedResponses },
+})
+
+export const clientReleaseRoute = defineRoute({
+  method: 'post',
+  path: '/v1/contact-maintenance/client-release',
+  feature: 'contact-maintenance',
+  summary: 'Remove a client account made by mistake (no history), with its General Matter, so the contact is a Non Client and the number can be used again.',
+  access: SUPER_ADMIN,
+  errors: [...CLIENT_RELEASE_ERRORS, 'CONTACT_MAINTENANCE_CLIENT_RELEASE_BLOCKED', 'CONTACT_MAINTENANCE_ELIGIBILITY_CHANGED', 'VALIDATION_MAINTENANCE_CONFIRMATION_MISMATCH'],
+  sideEffects: ['Deletes client, its client_member rows, its General Matter and that matter\'s matter_party rows', 'Writes audit_log (and clears client_id and matter_id on the account\'s earlier audit rows)'],
+  request: { body: { required: true, content: json(ClientReleaseBody) } },
+  responses: { 200: { description: 'Released.', content: json(successEnvelope(ClientReleaseData)) }, ...refusedResponses },
+})
+
 const unavailable = (c: Context<AppEnv>) => failure(c, 503, 'CONTACTS_UNAVAILABLE', 'Contacts are not available right now.')
 
 /** Answers a refusal with the old route's status for its code; anything else is a 500. */
@@ -211,4 +242,34 @@ export function registerContactMaintenance(app: OpenAPIHono<AppEnv>) {
       }
     })
   }
+
+  // FB-0028: a client account's history, then its release when it has none.
+  app.openapi(clientReleasePreflightRoute, async (c) => {
+    const queries = contactMaintenanceQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    const body = c.req.valid('json')
+    const actor = actorOf(c)
+    try {
+      const data = await queries.clientRelease({ operation: 'preflight', kind: body.sourceKind, id: body.sourceContactId, confirmationPhrase: null, actor })
+      if (!('releaseAllowed' in data)) throw new Error('CONTACT_MAINTENANCE_UNEXPECTED_RESULT')
+      return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
+
+  app.openapi(clientReleaseRoute, async (c) => {
+    const queries = contactMaintenanceQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    const body = c.req.valid('json')
+    const actor = actorOf(c)
+    try {
+      const data = await queries.clientRelease({ operation: 'release', kind: body.sourceKind, id: body.sourceContactId, confirmationPhrase: body.confirmationPhrase ?? null, actor })
+      if ('releaseAllowed' in data) throw new Error('CONTACT_MAINTENANCE_UNEXPECTED_RESULT')
+      logLine('CONTACT_MAINTENANCE:client-released', actor.requestId, { clientNumber: data.clientNumber })
+      return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
+    } catch (error) {
+      return refused(c, error)
+    }
+  })
 }

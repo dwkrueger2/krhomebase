@@ -5,6 +5,10 @@
  * a duplicate of another (merge, copy and inactivate). Super admin only. Ported Nov 9, 2026 (plan stage 1d-4) from the old `hb-components/modules/contacts/components/ContactMaintenanceCard.client.tsx`. 
  * Wording, steps and confirmation phrases unchanged. Changes: each operation calls its own route
  * (`contactEdits.client.ts`), and the target list comes from the data store instead of a second full load.
+ *
+ * Nov 30, 2026 (FB-0028, web patch 600): for a contact with a client account, the card starts with **Release client
+ * account** (`ClientReleaseSection`): an account made by mistake, with no history, is removed and its number freed.
+ * It comes first because such an account is what keeps "Delete or inactivate contact" from deleting the contact.
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -15,6 +19,7 @@ import { ContactApiError, removalPreflight as requestRemovalPreflight, removeCon
 import { contactFromApiRow } from '../contactsStore.client'
 import { buildContactFuzzyIndexes, findContactMatches } from '../contactSearchIndex'
 import type { KRContactRecord } from '../types'
+import ClientReleaseSection from './ClientReleaseSection.client'
 
 type MaintenanceOperation = 'merge' | 'copy_and_inactivate' | 'delete' | 'inactivate'
 
@@ -331,6 +336,9 @@ export default function ContactMaintenanceCard({ contact, onResolved }: ContactM
       <span className={`${LAYOUT_STYLES.superAdminBar} ${STYLES.superAdminBar}`} data-kr-element="contact-maintenance-super-admin-bar">
         Super Admin Only
       </span>
+      {/* Client account made by mistake (FB-0028): check its history, release it when it has none. */}
+      <ClientReleaseSection contact={contact} />
+
       {/* Standalone removal: inspect relationships without selecting a merge target. */}
       <div className={LAYOUT_STYLES.fieldRow} data-kr-element="contact-maintenance-removal">
         <h3 className={STYLES.title}>Delete or inactivate contact</h3>

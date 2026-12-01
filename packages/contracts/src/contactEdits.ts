@@ -245,3 +245,50 @@ export const ContactRemovalData = z.object({
   resolved: z.literal(true),
   sourceContactId: z.string(),
 })
+
+// ----------------------------------------------------------------------------------------------------------
+// Releasing a client account made by mistake (FB-0028, API patch 65; the requester, Nov 30, 2026)
+//
+//   POST /v1/contact-maintenance/client-release-preflight   the account's history; writes nothing
+//   POST /v1/contact-maintenance/client-release             remove an account with no history, freeing its number
+//
+// Staged: the preflight lists every record that ties the account to work (other matters, billing, WorkStream,
+// tasks, documents, other parties or members, a converted lead). With none, the release removes the account, its
+// General Matter (`<number>.0`) and that matter's client party, so the contact reads as Non Client and the number can
+// be used again. With history, nothing is removed: the screen lists it so it can be moved or removed first. (A forced
+// release over history is a later stage.) Super admin only.
+
+/** Body of both client release routes. */
+export const ClientReleaseBody = z
+  .object({
+    ...sourceFields,
+    /** Required by the release: `RELEASE <client number>`. */
+    confirmationPhrase: optionalText(200),
+  })
+  .strict()
+export type ClientReleaseBody = z.infer<typeof ClientReleaseBody>
+
+/** One kind of record that ties the account to work. */
+export const ClientReleaseHistoryItem = z.object({
+  code: z.string().describe('Stable code: the table, or `matter` for a matter of its own besides the General Matter.'),
+  label: z.string().describe('Plain words for the screen ("WorkStream activity", "Matter 308.1 Estate plan").'),
+  count: z.number().int().describe('How many rows.'),
+})
+export type ClientReleaseHistoryItem = z.infer<typeof ClientReleaseHistoryItem>
+
+export const ClientReleasePreflightData = z.object({
+  clientId: z.string(),
+  clientNumber: z.string(),
+  displayName: z.string(),
+  status: z.string().describe('`active` (Client) or `inactive` (Past Client).'),
+  history: z.array(ClientReleaseHistoryItem).describe('Empty: the account can be released.'),
+  releaseAllowed: z.boolean(),
+})
+export type ClientReleasePreflightData = z.infer<typeof ClientReleasePreflightData>
+
+export const ClientReleaseData = z.object({
+  released: z.literal(true),
+  sourceContactId: z.string(),
+  clientNumber: z.string().describe('The number now free to use again.'),
+})
+export type ClientReleaseData = z.infer<typeof ClientReleaseData>

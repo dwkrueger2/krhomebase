@@ -7,9 +7,18 @@
  *
  * Table and column names in the SQL come only from the fixed catalogs below, never from a request. Values are
  * always bound.
+ *
+ * Client release (FB-0028, API patch 65; the requester, Nov 30, 2026): `clientRelease` lists a client account's
+ * history (`CLIENT_HISTORY_TABLES`: every table that points at the account, and every table that points at its own
+ * matters, from `MATTER_RECORD_TABLES` plus `matter_access` and `matter_staff_assignment`), and with none removes the
+ * account, its General Matter and that matter's client party, freeing the number. The account's own audit rows stay:
+ * their `client_id` and `matter_id` are set to null in the same batch (the foreign keys would refuse the delete), and
+ * the new `client_release` audit row names the account and its number. The batch uses the removal guard below: the
+ * audit row is inserted only while no history exists, and every later statement runs only if that row exists.
  */
 
 import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
+import { MATTER_RECORD_TABLES } from '../matters/queries.ts'
 
 export type ContactKind = 'individual' | 'entity'
 
@@ -103,12 +112,62 @@ const ENTITY_RELATIONSHIPS: readonly KnownRelationship[] = [
   ['conflict_check_party', 'entity_id'],
 ].map(([sourceTable, sourceColumn]) => ({ sourceTable: sourceTable!, sourceColumn: sourceColumn! }))
 
+/**
+ * Tables whose rows tie a client account to work (FB-0028): the columns that point at the account, and whether rows
+ * on its own matters count too (`matter_id`). Every foreign key to `client` in Schema 8.0 is here, except `audit_log`
+ * (kept, see the file comment), `client_member` and `matter_party` (checked on their own in `clientRelease`).
+ */
+const CLIENT_HISTORY_TABLES: ReadonlyArray<{ table: string; label: string; clientColumns: readonly string[]; matterColumn: boolean }> = (() => {
+  const byClient: Array<[string, string, string[]]> = [
+    ['asset_ownership', 'Asset ownership', ['owner_client_id', 'co_owner_client_id']],
+    ['beneficiary_designation', 'Beneficiary designations', ['beneficiary_client_id']],
+    ['communication_log', 'Communications', ['client_id']],
+    ['conflict_check', 'Conflict checks', ['checked_against_client_id']],
+    ['conflict_check_party', 'Conflict check parties', ['client_id']],
+    ['document_record', 'Documents', ['client_id']],
+    ['event', 'Events', ['related_client_id']],
+    ['event_participant', 'Event participants', ['client_id']],
+    ['invoice', 'Invoices', ['billed_to_client_id']],
+    ['lead', 'A lead converted into this account', ['converted_client_id']],
+    ['ledger_entry', 'Ledger entries', ['client_id']],
+    ['matter_billing_profile', 'Billing profiles', ['billing_client_id', 'receivable_client_id']],
+    ['payment', 'Payments', ['client_id']],
+    ['payment_request', 'Pay links', ['client_id']],
+    ['requested_document', 'Requested documents', ['client_id', 'requested_from_client_id']],
+    ['trust_request', 'Trust requests', ['client_id']],
+    ['workstream_activity', 'WorkStream activity', ['client_id']],
+    ['task', 'Tasks', ['client_id']],
+    ['client_lead_profile_legacy_orphan', 'Old lead profile', ['client_id']],
+  ]
+  const matterTables: ReadonlyArray<readonly [string, string]> = [...MATTER_RECORD_TABLES, ['matter_access', 'Matter access rules'], ['matter_staff_assignment', 'Matter staff assignments']]
+  const rows = new Map<string, { table: string; label: string; clientColumns: readonly string[]; matterColumn: boolean }>()
+  for (const [table, label] of matterTables) if (table !== 'audit_log') rows.set(table, { table, label, clientColumns: [], matterColumn: true })
+  for (const [table, label, clientColumns] of byClient) {
+    const known = rows.get(table)
+    rows.set(table, { table, label: known?.label ?? label, clientColumns, matterColumn: Boolean(known) })
+  }
+  return [...rows.values()]
+})()
+
+/** One history check: a plain label, and the table and condition (with its values) that finds the rows. */
+type HistoryCheck = { code: string; label: string; table: string; where: string; binds: string[] }
+
 /** Quotes a name from the catalogs above (never from a request). */
 function quote(value: string): string {
   return `"${value.replace(/"/g, '""')}"`
 }
 
 export type Blocker = { code: string; label: string; count?: number; category?: string }
+
+/** A client account's history and the release answer (FB-0028). */
+export type ClientReleaseCheck = {
+  clientId: string
+  clientNumber: string
+  displayName: string
+  status: string
+  history: Array<{ code: string; label: string; count: number }>
+  releaseAllowed: boolean
+}
 
 export interface ContactMaintenanceQueries {
   audit(entry: AuditEntry): D1PreparedStatement
@@ -135,6 +194,17 @@ export interface ContactMaintenanceQueries {
     reason: string | null
     actor: { userId: string; email: string; requestId: string }
   }): Promise<{ deleteAllowed: boolean; inactivateAllowed: boolean; blockers: Blocker[] } | { operation: 'delete' | 'inactivate'; resolved: true; sourceContactId: string }>
+  /**
+   * FB-0028: a client account's history (`preflight`), or the release of an account with none (`release`, guarded as
+   * `removal` is; see the file comment).
+   */
+  clientRelease(input: {
+    operation: 'preflight' | 'release'
+    kind: ContactKind
+    id: string
+    confirmationPhrase: string | null
+    actor: { userId: string; email: string; requestId: string }
+  }): Promise<ClientReleaseCheck | { released: true; sourceContactId: string; clientNumber: string }>
 }
 
 /** Thrown with an error code the routes answer with. */
@@ -311,6 +381,90 @@ export function createContactMaintenanceQueries(db: D1Database): ContactMaintena
       const results = await db.batch(statements)
       if (Number(results[0]?.meta.changes) !== 1) throw new MaintenanceRefusal('CONTACT_MAINTENANCE_ELIGIBILITY_CHANGED')
       return { operation, resolved: true, sourceContactId: id }
+    },
+
+    async clientRelease({ operation, kind, id, confirmationPhrase, actor }) {
+      const identityColumn = kind === 'individual' ? 'individual_id' : 'entity_id'
+      if (!(await exists(kind, 'id', id))) throw new MaintenanceRefusal('CONTACT_MAINTENANCE_SOURCE_NOT_FOUND')
+      const client = await db.prepare(`SELECT * FROM client WHERE ${identityColumn} = ?1 ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END LIMIT 1`).bind(id).first<ClientRow>()
+      if (!client) throw new MaintenanceRefusal('CONTACT_MAINTENANCE_CLIENT_NOT_FOUND')
+
+      // Its own matters: those it is the primary client of. Any besides the General Matter is history in itself.
+      const matters = await db
+        .prepare('SELECT DISTINCT m.id, m.matter_number, m.title FROM matter_party mp JOIN matter m ON m.id = mp.matter_id WHERE mp.client_id = ?1 AND mp.is_primary_client = 1 ORDER BY m.matter_number')
+        .bind(client.id)
+        .all<{ id: string; matter_number: string; title: string }>()
+      const own = matters.results ?? []
+      const ownJson = JSON.stringify(own.map((matter) => matter.id))
+      const general = `${client.client_number}.0`
+      const history: ClientReleaseCheck['history'] = own
+        .filter((matter) => matter.matter_number !== general)
+        .map((matter) => ({ code: 'matter', label: `Matter ${matter.matter_number} ${matter.title}`.trim(), count: 1 }))
+
+      // Every table that points at the account or its own matters (only the tables this database has).
+      const present = await existingTables([...CLIENT_HISTORY_TABLES.map((entry) => entry.table), 'matter_party', 'client_member'])
+      const inOwn = 'matter_id IN (SELECT value FROM json_each(?))'
+      const checks: HistoryCheck[] = []
+      for (const entry of CLIENT_HISTORY_TABLES) {
+        if (!present.has(entry.table)) continue
+        const parts = entry.clientColumns.map((column) => `${quote(column)} = ?`)
+        const binds: string[] = entry.clientColumns.map(() => client.id)
+        if (entry.matterColumn) {
+          parts.push(inOwn)
+          binds.push(ownJson)
+        }
+        checks.push({ code: entry.table, label: entry.label, table: entry.table, where: parts.join(' OR '), binds })
+      }
+      if (present.has('matter_party')) {
+        checks.push({ code: 'matter_party_other_matters', label: 'A party on other matters', table: 'matter_party', where: 'client_id = ? AND matter_id NOT IN (SELECT value FROM json_each(?))', binds: [client.id, ownJson] })
+        checks.push({ code: 'matter_party_other_parties', label: 'Other parties on its matters', table: 'matter_party', where: `${inOwn} AND (client_id IS NULL OR client_id <> ?)`, binds: [ownJson, client.id] })
+      }
+      if (present.has('client_member')) {
+        checks.push({ code: 'client_member_others', label: 'Other members of the account', table: 'client_member', where: 'client_id = ? AND COALESCE(individual_id, entity_id) <> ?', binds: [client.id, id] })
+      }
+      const counts = await db.batch(checks.map((check) => db.prepare(`SELECT COUNT(*) AS n FROM ${quote(check.table)} WHERE ${check.where}`).bind(...check.binds)))
+      checks.forEach((check, index) => {
+        const count = Number((counts[index]?.results?.[0] as { n?: number } | undefined)?.n ?? 0)
+        if (count > 0) history.push({ code: check.code, label: check.label, count })
+      })
+
+      const answer: ClientReleaseCheck = {
+        clientId: client.id,
+        clientNumber: client.client_number,
+        displayName: client.display_name,
+        status: client.status,
+        history,
+        releaseAllowed: history.length === 0,
+      }
+      if (operation === 'preflight') return answer
+      if (confirmationPhrase !== `RELEASE ${client.client_number}`) throw new MaintenanceRefusal('VALIDATION_MAINTENANCE_CONFIRMATION_MISMATCH')
+      if (!answer.releaseAllowed) throw new MaintenanceRefusal('CONTACT_MAINTENANCE_CLIENT_RELEASE_BLOCKED')
+
+      // The release: the audit row only while the account still has no history; every later statement only if it exists.
+      const auditId = crypto.randomUUID()
+      const timestamp = new Date().toISOString()
+      const anyHistory = checks.map((check) => `EXISTS(SELECT 1 FROM ${quote(check.table)} WHERE ${check.where})`).join(' OR ') || '0'
+      const gate = 'EXISTS(SELECT 1 FROM audit_log WHERE id = ?)'
+      const record = { operation: 'client_release', clientNumber: client.client_number, displayName: client.display_name, generalMatters: own.map((matter) => matter.matter_number), contact: { kind, id } }
+      const statements: D1PreparedStatement[] = [
+        db
+          .prepare(
+            `INSERT INTO audit_log (id, action, target_table, target_id, actor_user_id, actor_email, actor_role, source, resource, request_id, new_json, success, created_at)
+             SELECT ?, 'client_release', 'client', ?, ?, ?, 'super_admin', 'krhomebase-api', 'contact-maintenance', ?, ?, 1, ? WHERE EXISTS(SELECT 1 FROM client WHERE id = ?) AND NOT (${anyHistory})`,
+          )
+          .bind(auditId, client.id, actor.userId, actor.email, actor.requestId, JSON.stringify(record), timestamp, client.id, ...checks.flatMap((check) => check.binds)),
+        db.prepare(`UPDATE audit_log SET client_id = NULL WHERE client_id = ? AND ${gate}`).bind(client.id, auditId),
+        db.prepare(`UPDATE audit_log SET matter_id = NULL WHERE ${inOwn} AND ${gate}`).bind(ownJson, auditId),
+        db.prepare(`DELETE FROM matter_party WHERE ${inOwn} AND ${gate}`).bind(ownJson, auditId),
+        db.prepare(`DELETE FROM matter WHERE id IN (SELECT value FROM json_each(?)) AND ${gate}`).bind(ownJson, auditId),
+      ]
+      if (present.has('client_member')) statements.push(db.prepare(`DELETE FROM client_member WHERE client_id = ? AND ${gate}`).bind(client.id, auditId))
+      statements.push(db.prepare(`DELETE FROM client WHERE id = ? AND ${gate}`).bind(client.id, auditId))
+      // The contact counts as changed, so every browser's contact list (a delta read) shows it as a Non Client.
+      statements.push(db.prepare(`UPDATE ${quote(kind)} SET updated_at = ? WHERE id = ? AND ${gate}`).bind(timestamp, id, auditId))
+      const results = await db.batch(statements)
+      if (Number(results[0]?.meta.changes) !== 1) throw new MaintenanceRefusal('CONTACT_MAINTENANCE_ELIGIBILITY_CHANGED')
+      return { released: true as const, sourceContactId: id, clientNumber: client.client_number }
     },
   }
 }

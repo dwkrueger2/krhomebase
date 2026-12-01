@@ -12,6 +12,9 @@
 
 import {
   ClientLookupData,
+  ClientReleaseData,
+  ClientReleasePreflightData,
+  type ClientReleaseBody,
   ClientStatusData,
   ContactCreateData,
   ContactDetailData,
@@ -168,4 +171,14 @@ export function removalPreflight(body: ContactRemovalBody) {
 
 export function removeContact(operation: 'delete' | 'inactivate', body: ContactRemovalBody) {
   return call(`/v1/contact-maintenance/${operation}`, ContactRemovalData, { method: 'POST', body })
+}
+
+/** FB-0028: what ties the contact's client account to work (writes nothing). */
+export function clientReleasePreflight(body: ClientReleaseBody) {
+  return call('/v1/contact-maintenance/client-release-preflight', ClientReleasePreflightData, { method: 'POST', body })
+}
+
+/** FB-0028: removes a client account with no history, freeing its number (`confirmationPhrase`: `RELEASE <number>`). */
+export function releaseClientAccount(body: ClientReleaseBody) {
+  return call('/v1/contact-maintenance/client-release', ClientReleaseData, { method: 'POST', body })
 }
