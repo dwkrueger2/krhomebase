@@ -3,7 +3,8 @@
 /**
  * Firm Settings → Billing Rates (FB-0008, the requester, Nov 17, 2026; web patch 565). The firm's billing rate classes:
  * the name and the hourly rate a new time entry starts with. Six are built in (KS and TX attorney Sr and Jr, KS and
- * TX paralegal): they may be renamed, repriced and turned off, never removed. The firm adds its own with Add class.
+ * TX paralegal): they keep their names (the requester, Nov 30, 2026) and may be repriced and turned off, never removed.
+ * The firm adds its own with Add class, and removes one with Remove in its Kind cell (web patch 601).
  *
  * Who uses them: each person's default class is set on Users (Edit Employee or Edit User, Individual tab, Default
  * rate), and the time entry dialog starts a new entry at that class's rate (Rate class list, with Custom rate). A
@@ -33,15 +34,18 @@ const LAYOUT_STYLES = {
 
 const STYLES = {
   table: 'w-full max-w-[720px] border-collapse rounded-[2px] border border-(--kr-theme-line) text-[10pt] leading-tight',
-  th: 'p-[1px] border-r border-b border-(--kr-theme-line) bg-(--kr-theme-muted-surface) text-left text-[10pt] font-semibold uppercase tracking-[0.04em] text-(color:--kr-theme-text-muted) last:border-r-0',
-  thNumber: 'text-center',
+  th: 'p-[1px] border-r border-b border-(--kr-theme-line) bg-(--kr-theme-muted-surface) text-center text-[10pt] font-semibold uppercase tracking-[0.04em] text-(color:--kr-theme-text-muted) last:border-r-0',
   row: 'border-b border-(--kr-theme-line) hover:bg-(--kr-theme-table-row-hover)',
   rowOff: 'border-b border-(--kr-theme-line) text-(color:--kr-theme-text-muted) hover:bg-(--kr-theme-table-row-hover)',
   td: 'p-[1px] border-r border-(--kr-theme-line) last:border-r-0 whitespace-nowrap',
   tdCenter: 'text-center',
   name: 'px-[3px] py-[1px] w-full min-w-[200px] rounded-[2px] border border-transparent bg-transparent text-[10pt] leading-tight text-(color:--kr-theme-text) outline-none hover:enabled:read-write:border-(--kr-theme-line) focus:read-write:border-(--kr-theme-brand-primary-active) focus:read-write:bg-(--kr-theme-card-surface)',
+  // An editable rate shows its box (rateEdit) so it reads as a field, not as text.
   rate: 'px-[3px] py-[1px] w-[96px] rounded-[2px] border border-transparent bg-transparent text-right text-[10pt] leading-tight tabular-nums text-(color:--kr-theme-text) outline-none hover:enabled:read-write:border-(--kr-theme-line) focus:read-write:border-(--kr-theme-brand-primary-active) focus:read-write:bg-(--kr-theme-card-surface)',
+  rateEdit: 'border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
+  nameFixed: 'cursor-default',
   kind: 'text-[11px] text-(color:--kr-theme-text-muted)',
+  kindCell: 'gap-[4px] flex items-center justify-between',
   ghostButton:
     'inline-flex min-h-[24px] cursor-pointer items-center rounded-[2px] border border-(--kr-theme-line) bg-transparent px-[8px] py-[2px] text-[12px] font-extrabold text-(color:--kr-theme-text) disabled:cursor-not-allowed disabled:opacity-[0.56] hover:enabled:border-(--kr-theme-brand-primary)',
   removeButton:
@@ -183,22 +187,22 @@ export default function BillingRatesCard() {
                 <thead>
                   <tr>
                     <th className={STYLES.th}>Class</th>
-                    <th className={`${STYLES.th} ${STYLES.thNumber}`}>Rate ($/hour)</th>
-                    <th className={`${STYLES.th} ${STYLES.thNumber}`} title="Offered for new time entries">On</th>
+                    <th className={STYLES.th}>Rate ($/hour)</th>
+                    <th className={STYLES.th} title="Offered for new time entries">On</th>
                     <th className={STYLES.th}>Kind</th>
-                    {canEdit ? <th className={STYLES.th} aria-label="Remove" /> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((row) => (
                     <tr className={row.active ? STYLES.row : STYLES.rowOff} data-kr-element="billing-rate-class-row" key={row.key}>
                       <td className={STYLES.td}>
-                        <input aria-label="Class name" className={STYLES.name} maxLength={60} onChange={(event) => patch(row.key, { label: event.target.value })} placeholder="Name of the class" readOnly={!canEdit} value={row.label} />
+                        {/* A built-in class keeps its name (the requester, Nov 30, 2026); its rate and On still change. */}
+                        <input aria-label="Class name" className={row.builtIn ? `${STYLES.name} ${STYLES.nameFixed}` : STYLES.name} maxLength={60} onChange={(event) => patch(row.key, { label: event.target.value })} placeholder="Name of the class" readOnly={!canEdit || row.builtIn} title={row.builtIn ? 'A built-in class keeps its name. Its rate can change.' : undefined} value={row.label} />
                       </td>
                       <td className={STYLES.td}>
                         <input
                           aria-label={`${row.label || 'New class'} rate`}
-                          className={STYLES.rate}
+                          className={canEdit ? `${STYLES.rate} ${STYLES.rateEdit}` : STYLES.rate}
                           inputMode="decimal"
                           min="0"
                           onBlur={() => setRateTexts((current) => ({ ...current, [row.key]: row.rate.toFixed(2) }))}
@@ -215,16 +219,17 @@ export default function BillingRatesCard() {
                       <td className={`${STYLES.td} ${STYLES.tdCenter}`}>
                         <input aria-label={`Offer ${row.label || 'this class'}`} checked={row.active} disabled={!canEdit} onChange={(event) => patch(row.key, { active: event.target.checked })} type="checkbox" />
                       </td>
-                      <td className={`${STYLES.td} ${STYLES.kind}`}>{row.builtIn ? 'Built in' : 'Firm'}</td>
-                      {canEdit ? (
-                        <td className={STYLES.td}>
-                          {row.builtIn ? null : (
+                      {/* Kind, with Remove beside a firm class (no column of its own, so built-in rows leave no empty cell) */}
+                      <td className={`${STYLES.td} ${STYLES.kind}`}>
+                        <span className={STYLES.kindCell}>
+                          {row.builtIn ? 'Built in' : 'Firm'}
+                          {canEdit && !row.builtIn ? (
                             <button className={STYLES.removeButton} disabled={busy} onClick={() => setRows((current) => current?.filter((item) => item.key !== row.key) ?? current)} title="Remove this class (turn it off to keep it but not offer it)" type="button">
                               Remove
                             </button>
-                          )}
-                        </td>
-                      ) : null}
+                          ) : null}
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

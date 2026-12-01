@@ -1,20 +1,44 @@
 'use client'
 // file: apps/web/features/communications/components/CommunicationAttributionPanel.client.tsx
 /**
- * The attribution side panel beside the thread: which entry is selected, and the "coming soon" notice for fuzzy and AI
- * attribution.
+ * Entry Context, the panel beside the WorkStream composer (`data-kr-id="communication-attribution-panel"`).
  *
- * Ported from the old `hb-components/KR-Communications/CommunicationAttributionPanel.client.tsx`. Unchanged: the
- * header with the selected WSID, the "Awaiting selection" state, and the "Coming soon" text (the old panel was always
- * given `comingSoon`). Changed: the branch that drew suggestions and the mock actions ("Open Client 120", "queued for
- * human review") is not ported; it was never shown and its data was sample data (apps/web/AGENTS.md, folder rule 7).
- * The props for suggestions and attributions go with it. Density Contract: 8px padding, 13px title, no 220px minimum.
+ * History: ported from the old `hb-components/KR-Communications/CommunicationAttributionPanel.client.tsx` (the
+ * selected WSID, "Awaiting selection" and a "Coming soon" notice for fuzzy and AI attribution), and removed from the
+ * screen in web patch 590 because it served no purpose.
+ *
+ * Nov 30, 2026 (web patch 601, the requester): brought back as **Entry Context**. It lists what the entry being
+ * written is about: the client chosen in the composer and the clients, matters and contacts tagged in the note
+ * (`workstreamEntryContext`), each with its people (the client's own contacts and their related contacts and
+ * businesses) and their phone, email and address. Nothing is read from the database: the rows come from the
+ * browser's contact list.
+ *
+ *  - **Copy** puts the row's text on the clipboard.
+ *  - **Insert** copies it too, and puts it into the note at the caret (`insertIntoWorkstreamEditor`): a name as a chip
+ *    that opens the record, a phone formatted, an email as a `mailto:` link, an address on one line.
+ *  - The client and matter codes are `KRCodeLink`s (apps/web/AGENTS.md, "Following a code").
+ *
+ * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
-import type { CommunicationEntry } from '../communicationTypes'
+import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
+import { useMemo, useState } from 'react'
+import KRCodeLink from '@/components/ui/KRCodeLink.client'
+import type { KRContactRecord } from '@/features/contacts/types'
+import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
+import { L } from '@/lib/KRUtilities'
+import { workstreamEntryContext, type EntryContextField, type EntryContextGroup, type WorkstreamInsertion } from '../workstreamEntryContext'
+import { insertIntoWorkstreamEditor } from '../workstreamInsert.client'
 
 interface CommunicationAttributionPanelProps {
-  message?: CommunicationEntry | null
+  /** The browser's contact list. */
+  contacts: readonly KRContactRecord[]
+  /** The client chosen in the composer (or the screen's own client), or null. */
+  clientId?: string | null
+  /** The matter chosen in the composer, or null. */
+  matterId?: string | null
+  /** The note's HTML as it is being written (its chips add context). */
+  noteHtml?: string | null
 }
 
 /** Reusable color, typography, border, and control treatments owned by this component. */
@@ -23,11 +47,18 @@ const STYLES = {
   header: 'border-b border-(--kr-theme-communication-line)',
   eyebrow: 'text-[10px] font-black uppercase tracking-[.08em] text-(color:--kr-theme-communication-accent)',
   heading: 'text-[13px] font-bold leading-tight text-(color:--kr-theme-communication-text)',
-  wsidBadge: 'px-[6px] py-[2px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-reaction-surface) font-mono text-[9px] text-(color:--kr-theme-communication-accent)',
-  comingSoon: 'text-center',
-  comingSoonBadge: 'px-[8px] py-[2px] inline-flex rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-reaction-surface) text-[9px] font-black uppercase tracking-[.08em] text-(color:--kr-theme-communication-accent)',
-  comingSoonTitle: 'text-[13px] font-bold leading-tight text-(color:--kr-theme-communication-text)',
-  comingSoonCopy: 'text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text-muted)',
+  empty: 'text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text-muted)',
+  group: 'border-b border-(--kr-theme-communication-line) last:border-b-0',
+  groupName: 'min-w-0 truncate text-[12px] font-bold text-(color:--kr-theme-communication-text)',
+  matterTitle: 'min-w-0 truncate text-[11px] text-(color:--kr-theme-communication-text-muted)',
+  person: 'border-t border-(--kr-theme-communication-line)',
+  personName: 'min-w-0 truncate text-[11px] font-bold text-(color:--kr-theme-communication-text)',
+  personMeta: 'shrink-0 text-[10px] text-(color:--kr-theme-communication-text-subtle)',
+  fieldLabel: 'text-[10px] font-bold text-(color:--kr-theme-communication-text-subtle)',
+  fieldValue: 'min-w-0 truncate text-[11px] text-(color:--kr-theme-communication-text)',
+  action:
+    'h-[18px] px-[4px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[10px] font-bold leading-none text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
+  status: 'text-[10px] text-(color:--kr-theme-communication-text-muted)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -41,40 +72,98 @@ const STYLES = {
 
 /** Structural spacing and alignment utilities kept separate from visual treatments. */
 const LAYOUT_STYLES = {
-  panel: 'lg:sticky lg:top-[40px]',
-  header: 'px-[8px] py-[4px] gap-[6px] flex items-center justify-between',
-  comingSoon: 'px-[8px] py-[8px] gap-[4px] grid justify-items-center',
-  comingSoonText: 'm-0',
+  panel: 'lg:sticky lg:top-[40px] lg:max-h-[calc(100vh-56px)] lg:overflow-y-auto',
+  header: 'px-[8px] py-[4px]',
+  empty: 'm-0 px-[8px] py-[6px]',
+  group: 'px-[8px] py-[4px] gap-[2px] grid',
+  line: 'gap-[4px] flex min-w-0 items-center',
+  grow: 'min-w-0 flex-1',
+  person: 'pt-[2px] gap-[1px] grid',
+  field: 'gap-[4px] grid grid-cols-[42px_minmax(0,1fr)_auto_auto] items-center',
+  status: 'm-0 px-[8px] py-[3px]',
 } as const
 
-/**
- * Shows the attribution seam for one entry. In production mode this can host
- * human-confirmed relationships; until fuzzy/AI matching and authorization
- * contracts are defined it shows the coming-soon notice for a selected entry.
- *
- * @param props.message - The entry selected in the thread (the parent owns the selection), or null.
- */
-export default function CommunicationAttributionPanel({ message }: CommunicationAttributionPanelProps) {
+/** Copy and Insert for one row. */
+function RowActions({ label, onCopy, onInsert }: { label: string; onCopy: () => void; onInsert: () => void }) {
+  return (
+    <>
+      {/* The mouse-down is kept from the panel, so the note keeps its caret */}
+      <button aria-label={`Copy ${label}`} className={STYLES.action} data-kr-action="entry-context-copy" onClick={onCopy} onMouseDown={(event) => event.preventDefault()} title={`Copy ${label}`} type="button">Copy</button>
+      <button aria-label={`Insert ${label} into the note`} className={STYLES.action} data-kr-action="entry-context-insert" onClick={onInsert} onMouseDown={(event) => event.preventDefault()} title={`Copy ${label} and insert it into the note at the cursor`} type="button">Insert</button>
+    </>
+  )
+}
+
+/** Entry Context: see the file comment. */
+export default function CommunicationAttributionPanel({ clientId = null, contacts, matterId = null, noteHtml = null }: CommunicationAttributionPanelProps) {
+  const prefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
+  const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
+  const [status, setStatus] = useState('')
+
+  function copy(text: string, label: string): void {
+    void navigator.clipboard?.writeText(text).then(
+      () => setStatus(`Copied ${label}.`),
+      () => setStatus('The browser refused the clipboard.'),
+    )
+  }
+
+  /** Copies the row and puts it into the note at the caret. */
+  function insert(text: string, insertion: WorkstreamInsertion, label: string): void {
+    void navigator.clipboard?.writeText(text).catch(() => undefined)
+    const done = insertIntoWorkstreamEditor(insertion)
+    setStatus(done ? `Inserted ${label}.` : `Copied ${label}. Click in the note, then Insert again.`)
+    L(`[ENTRY_CONTEXT:104] insert kind=${insertion.kind} done=${done}`)
+  }
+
+  const field = (person: string, row: EntryContextField) => (
+    <div className={LAYOUT_STYLES.field} data-kr-element="entry-context-field" key={row.kind + row.label}>
+      <span className={STYLES.fieldLabel}>{row.label}</span>
+      <span className={STYLES.fieldValue} title={row.text}>{row.text}</span>
+      <RowActions label={`${person} ${row.label.toLowerCase()}`} onCopy={() => copy(row.text, row.label.toLowerCase())} onInsert={() => insert(row.text, row.insert, row.label.toLowerCase())} />
+    </div>
+  )
+
   return (
     <aside className={`${LAYOUT_STYLES.panel} ${STYLES.panel}`} data-kr-id="communication-attribution-panel">
-      {/* Attribution header: which entry is selected */}
-      <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`}><div><span className={STYLES.eyebrow}>Entry context</span><h2 className={STYLES.heading}>{message ? 'Attribute this entry' : 'No entry selected'}</h2></div>{message ? <span className={STYLES.wsidBadge}>{message.wsid}</span> : null}</div>
-      {!message ? (
-        // Awaiting selection: nothing is chosen in the thread yet
-        <div className={`${LAYOUT_STYLES.comingSoon} ${STYLES.comingSoon}`} data-kr-element="communication-attribution-panel-empty">
-          <span className={STYLES.comingSoonBadge}>Awaiting selection</span>
-          <h3 className={`${LAYOUT_STYLES.comingSoonText} ${STYLES.comingSoonTitle}`}>Select a WorkStream activity</h3>
-          <p className={`${LAYOUT_STYLES.comingSoonText} ${STYLES.comingSoonCopy}`}>Select a `WorkStreamActivity-[wsid]` entry from the communications log to load its attribution context here.</p>
-        </div>
-      ) : (
-        // Coming soon: attribution suggestions wait for their data contract and authorization flow
-        <div className={`${LAYOUT_STYLES.comingSoon} ${STYLES.comingSoon}`} data-kr-element="communication-attribution-panel-coming-soon">
-          <span className={STYLES.comingSoonBadge}>Coming soon</span>
-          <h3 className={`${LAYOUT_STYLES.comingSoonText} ${STYLES.comingSoonTitle}`}>Fuzzy and AI attribution</h3>
-          <p className={`${LAYOUT_STYLES.comingSoonText} ${STYLES.comingSoonCopy}`}>This panel is reserved for permission-aware suggestions that can connect a communication to a client, matter, contact, or file. The data contract and authorization flow are not defined enough to safely demonstrate matching yet.</p>
-          <p className={`${LAYOUT_STYLES.comingSoonText} ${STYLES.comingSoonCopy}`}>Planned: search candidates · evidence · confidence · human confirmation · audit trail</p>
-        </div>
-      )}
+      {/* Header */}
+      <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
+        <span className={STYLES.eyebrow}>Entry context</span>
+        <h2 className={STYLES.heading}>{groups.length ? 'Copy or insert into the note' : 'Nothing tagged yet'}</h2>
+      </div>
+      {!groups.length ? (
+        // Empty: no client chosen and nothing tagged
+        <p className={`${LAYOUT_STYLES.empty} ${STYLES.empty}`} data-kr-element="entry-context-empty">
+          Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business). Its contacts show here to copy or insert.
+        </p>
+      ) : null}
+      {groups.map((group) => (
+        // One client (or one tagged contact) and the people around it
+        <section className={`${LAYOUT_STYLES.group} ${STYLES.group}`} data-kr-element="entry-context-group" key={group.key}>
+          <div className={LAYOUT_STYLES.line}>
+            {group.code && group.codeLabel ? <KRCodeLink {...group.code} title={`Open ${group.codeLabel} ${group.heading}`} tone="dark">{group.codeLabel}</KRCodeLink> : null}
+            <span className={`${LAYOUT_STYLES.grow} ${STYLES.groupName}`} title={group.heading}>{group.heading}</span>
+            {group.insert ? <RowActions label={group.codeLabel ?? group.heading} onCopy={() => copy(`${group.codeLabel ?? ''} ${group.heading}`.trim(), 'the client')} onInsert={() => insert(`${group.codeLabel ?? ''} ${group.heading}`.trim(), group.insert!, 'the client')} /> : null}
+          </div>
+          {group.matters.map((matter) => (
+            <div className={LAYOUT_STYLES.line} data-kr-element="entry-context-matter" key={matter.key}>
+              <KRCodeLink {...matter.code} title={`Open Matter ${matter.number} · ${matter.title}`} tone="dark">{matter.number}</KRCodeLink>
+              <span className={`${LAYOUT_STYLES.grow} ${STYLES.matterTitle}`} title={matter.title}>{matter.title}</span>
+              <RowActions label={`matter ${matter.number}`} onCopy={() => copy(`${matter.number} ${matter.title}`, `matter ${matter.number}`)} onInsert={() => insert(`${matter.number} ${matter.title}`, matter.insert, `matter ${matter.number}`)} />
+            </div>
+          ))}
+          {group.people.map((person) => (
+            <div className={`${LAYOUT_STYLES.person} ${STYLES.person}`} data-kr-element="entry-context-person" key={person.key}>
+              <div className={LAYOUT_STYLES.line}>
+                <span className={`${LAYOUT_STYLES.grow} ${STYLES.personName}`} title={person.name.text}>{person.name.text}</span>
+                <span className={STYLES.personMeta}>{person.meta}</span>
+                <RowActions label={person.name.text} onCopy={() => copy(person.name.text, 'the name')} onInsert={() => insert(person.name.text, person.name.insert, 'the name')} />
+              </div>
+              {person.fields.map((row) => field(person.name.text, row))}
+            </div>
+          ))}
+        </section>
+      ))}
+      {status ? <p className={`${LAYOUT_STYLES.status} ${STYLES.status}`} role="status">{status}</p> : null}
     </aside>
   )
 }

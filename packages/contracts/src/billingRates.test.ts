@@ -11,7 +11,7 @@ describe('readBillingRateSchedule', () => {
     expect(readBillingRateSchedule('not json').classes).toHaveLength(6)
   })
 
-  it('keeps stored changes, adds back a missing built-in class, and drops defaults to unknown classes', () => {
+  it('keeps stored rates, restores a built-in name, adds back a missing built-in class, and drops defaults to unknown classes', () => {
     const schedule = readBillingRateSchedule(
       JSON.stringify({
         classes: [
@@ -23,7 +23,7 @@ describe('readBillingRateSchedule', () => {
       }),
     )
     expect(schedule.savedClasses).toBe(true)
-    expect(schedule.classes[0]).toEqual({ id: 'ks_attorney_sr', label: 'KS Sr', rate: 400, active: false, builtIn: true })
+    expect(schedule.classes[0]).toEqual({ id: 'ks_attorney_sr', label: 'KS Attorney Rate Sr', rate: 400, active: false, builtIn: true })
     expect(schedule.classes.map((item) => item.id)).toEqual(['ks_attorney_sr', 'ks_attorney_jr', 'tx_attorney_sr', 'tx_attorney_jr', 'ks_paralegal', 'tx_paralegal', 'expert'])
     expect(schedule.defaults).toEqual({ 'u-1': 'expert' })
   })

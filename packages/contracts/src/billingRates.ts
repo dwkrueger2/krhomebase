@@ -12,7 +12,8 @@
  * `{ schema, classes, defaults }`, where `defaults` maps a user id to a class id. The classes and the defaults are
  * written by separate saves, each changing only its own part of the JSON (`json_set`), so neither overwrites the other.
  *
- * Six classes are built in: they always exist, may change name and rate, and may be turned off, but not removed. A
+ * Six classes are built in: they always exist, keep their built-in names (the requester, Nov 30, 2026; a stored name
+ * is read back as the built-in one), may change rate, and may be turned off, but not removed. A
  * class's rate fills new entries only: every time entry keeps the rate it was saved with.
  */
 
@@ -31,7 +32,7 @@ export const BillingRateClass = z.object({
   label: z.string().trim().min(1).max(60).describe('The name shown in the lists, for example "KS Attorney Rate Sr".'),
   rate: z.number().min(0).max(100000).describe('Dollars an hour.'),
   active: z.boolean().describe('False: kept, but not offered for new entries.'),
-  builtIn: z.boolean().describe('One of the six built-in classes: may be renamed, repriced and turned off, never removed.'),
+  builtIn: z.boolean().describe('One of the six built-in classes: keeps its name, may be repriced and turned off, never removed.'),
 })
 export type BillingRateClass = z.infer<typeof BillingRateClass>
 
@@ -90,7 +91,8 @@ export function readBillingRateSchedule(json: string | null | undefined): Billin
   }
   for (const builtIn of BUILT_IN_BILLING_RATE_CLASSES) {
     const found = classes.find((known) => known.id === builtIn.id)
-    if (found) found.builtIn = true
+    // A built-in class keeps its built-in name (the requester, Nov 30, 2026): only its rate and On change.
+    if (found) Object.assign(found, { builtIn: true, label: builtIn.label })
     else classes.push({ ...builtIn })
   }
   // Built-in classes first, in their own order; then the firm's own, as saved.

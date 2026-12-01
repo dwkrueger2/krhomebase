@@ -17811,7 +17811,7 @@
                               },
                               "builtIn": {
                                 "type": "boolean",
-                                "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                               }
                             },
                             "required": [
@@ -53826,7 +53826,7 @@
                               },
                               "builtIn": {
                                 "type": "boolean",
-                                "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                               }
                             },
                             "required": [
@@ -54647,7 +54647,7 @@
                                   },
                                   "builtIn": {
                                     "type": "boolean",
-                                    "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                    "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                                   }
                                 },
                                 "required": [
@@ -55632,7 +55632,7 @@
                                   },
                                   "builtIn": {
                                     "type": "boolean",
-                                    "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                    "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                                   }
                                 },
                                 "required": [
@@ -56527,7 +56527,7 @@
                                   },
                                   "builtIn": {
                                     "type": "boolean",
-                                    "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                    "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                                   }
                                 },
                                 "required": [
@@ -57441,7 +57441,7 @@
                                   },
                                   "builtIn": {
                                     "type": "boolean",
-                                    "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                    "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                                   }
                                 },
                                 "required": [
@@ -58336,7 +58336,7 @@
                                   },
                                   "builtIn": {
                                     "type": "boolean",
-                                    "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                    "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                                   }
                                 },
                                 "required": [
@@ -59231,7 +59231,7 @@
                                   },
                                   "builtIn": {
                                     "type": "boolean",
-                                    "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                    "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                                   }
                                 },
                                 "required": [
@@ -62766,7 +62766,7 @@
                               },
                               "builtIn": {
                                 "type": "boolean",
-                                "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                               }
                             },
                             "required": [
@@ -63026,7 +63026,7 @@
                         },
                         "builtIn": {
                           "type": "boolean",
-                          "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                          "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                         }
                       },
                       "required": [
@@ -63093,7 +63093,7 @@
                               },
                               "builtIn": {
                                 "type": "boolean",
-                                "description": "One of the six built-in classes: may be renamed, repriced and turned off, never removed."
+                                "description": "One of the six built-in classes: keeps its name, may be repriced and turned off, never removed."
                               }
                             },
                             "required": [

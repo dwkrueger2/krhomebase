@@ -36,9 +36,12 @@
  *   in the thread (`WorkstreamEntryDialog` with `inline`): its full view, the pencil straight to the editor, Save,
  *   Reassign and (super admin) Delete entry, with no pop-up. One entry at a time; opening another while the open one
  *   holds an unsaved change asks "Leave without saving?" first.
+ * - Nov 30, 2026 (web patch 601, the requester): **Entry Context** comes back beside the composer and the thread
+ *   (`CommunicationAttributionPanel`, 300px, on screens 1024px wide and more). It lists the chosen client and what the
+ *   note tags, with each person's details to copy or insert into the note; it reads the composer's HTML as it is typed.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
@@ -51,8 +54,10 @@ import { communicationEntryFromActivity, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIO
 import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
 import { useWorkstreamDraft } from '../useWorkstreamDraft.client'
 import { draftPlaceId, type WorkstreamDraft } from '../workstreamDrafts.client'
+import { workstreamNoteChipKey } from '../workstreamEntryContext'
 import { writerPhotosOf } from '../writerPhotos'
 import CommunicationActivityFilters from './CommunicationActivityFilters.client'
+import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 import CommunicationComposer from './CommunicationComposer.client'
 import CommunicationThread from './CommunicationThread.client'
 import { taskProblemSentence } from './ClientWorkstreamTab.client'
@@ -73,11 +78,13 @@ interface CommunicationsPanelProps {
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
 
-/** Structural layout: the scrolling section, the one column (the attribution panel was removed in web patch 590), and its stack. */
+/** Structural layout: the scrolling section, the two columns (Entry Context beside the composer since web patch 601), and the left column's stack. */
 const LAYOUT_STYLES = {
   panel: 'flex h-full min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto',
-  columns: 'p-[6px] gap-[6px] grid min-w-0 flex-1 items-start',
+  columns: 'p-[6px] gap-[6px] grid min-w-0 flex-1 items-start lg:grid-cols-[minmax(0,1fr)_300px]',
   main: 'gap-[6px] flex min-w-0 flex-col',
+  // Entry Context needs the note's caret beside it, so it shows only where both fit side by side.
+  aside: 'min-w-0 max-lg:hidden',
 } as const
 
 /** The dark chat surface and its text color. */
@@ -146,6 +153,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [composerMatter, setComposerMatter] = useState<WorkStreamRTEMatterOption | null>(null)
   const [assigneeOptions, setAssigneeOptions] = useState<WorkStreamRTEAssigneeOption[]>([])
   const [matterOptions, setMatterOptions] = useState<WorkStreamRTEMatterOption[]>([])
+  // The note's HTML for Entry Context (web patch 601), kept only when its chips change, so typing does not redraw the feed.
+  const [composerHtml, setComposerHtml] = useState('')
+  const composerChipKeyRef = useRef('')
 
   // FB-0026: the unsent entry, kept in this browser for this place and restored when the panel opens again.
   const restoreComposer = useCallback((draft: WorkstreamDraft | null): void => {
@@ -349,7 +359,14 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             onClientStateChange={handleComposerClientStateChange}
             onContextContactSelected={handleComposerContextSelected}
             tagClientId={ownerClientId}
-            onDraftChange={workstreamDraft.onDraftChange}
+            onDraftChange={(draft) => {
+              workstreamDraft.onDraftChange(draft)
+              const chipKey = workstreamNoteChipKey(draft.html)
+              if (chipKey !== composerChipKeyRef.current) {
+                composerChipKeyRef.current = chipKey
+                setComposerHtml(draft.html)
+              }
+            }}
             onMatterChange={setComposerMatter}
             onSubmit={handleDraftSubmit}
             selectedMatterNumber={selectedMatterNumber}
@@ -402,6 +419,10 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
               ) : null
             }
           />
+        </div>
+        {/* Entry Context (web patch 601): the chosen client and what the note tags, to copy or insert */}
+        <div className={LAYOUT_STYLES.aside}>
+          <CommunicationAttributionPanel clientId={ownerClientId} contacts={contacts} matterId={composerMatter?.id ?? context?.matterId ?? null} noteHtml={composerHtml} />
         </div>
       </div>
       {/* Reassign (D16): moves an entry, typically an Internal one on 050.1, to a client's matter */}

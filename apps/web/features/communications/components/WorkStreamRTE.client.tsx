@@ -41,6 +41,8 @@
  * - Nov 25, 2026 (web patch 595, the requester): Bold, Italic, Underline and Link are symbols (B, I, U and a link icon)
  *   with their names and keys as tips, which leaves room for the date chip; the chip opens a small calendar pop-up.
  *   `workDateLocked` shows the date of an entry KR Homebase wrote itself without the pop-up.
+ * - Nov 30, 2026 (web patch 601, Entry Context): the editor registers as a place to insert (`useWorkstreamInsertTarget`),
+ *   so the Entry Context panel's Insert puts a name chip, a phone, an email or an address at the caret.
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -50,6 +52,7 @@ import { detectCommunicationActivityTypeTrigger } from '../communicationActivity
 import { detectCommunicationContextCue, type CommunicationContextCueMatch } from '../communicationContextTriggers'
 import { sanitizeWorkstreamNoteHtml, type CommunicationClientState, type CommunicationUser, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { contextCandidateInsertText, contextCandidateLabel, rankContacts } from '../workStreamContacts'
+import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
 import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
 import { WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
 import WorkStreamEntrySelector, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
@@ -269,6 +272,12 @@ export default function WorkStreamRTE({
     setContextCue(nextCue)
     onDraftChange?.({ body: nextBody, html: nextHtml, contextCue: nextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds, activityAt: workAt })
   }
+
+  // Entry Context's Insert (web patch 601): what went in is read back as if typed.
+  useWorkstreamInsertTarget(editorRef, () => {
+    const element = editorRef.current
+    if (element) setEditorBody(element.innerText || element.textContent || '', element.innerHTML)
+  }, disabled || submitting)
 
   useEffect(() => {
     if (!editorRef.current) return
