@@ -18,6 +18,9 @@
  *    `CONFIG_MISSING_GPT_LLM_CREDENTIAL` or `PROVIDER_HTTP_401`). The route answers 502 with that code in `details`.
  *
  * Never log the secret, a provider key or a command body. Tests pass their own `fetcher` (a fake Worker).
+ *
+ * Dec 1, 2026 (API patch 67, the AI Gateway step): the `GENERATE` command, with `purpose`, `messages` and `metadata`.
+ * Application features use it only through `gptGenerate.ts`.
  */
 
 /** The bindings this client reads. Not in the generated `Env` until `pnpm types:cf` runs after the binding is added. */
@@ -36,7 +39,7 @@ export interface GptWorkerClientConfig {
 }
 
 /** Commands the Worker understands (`workers/gpt-workers/gpt-models-worker.ts`, `COMMAND_ACTIONS`). */
-export type GptWorkerAction = 'READINESS' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION'
+export type GptWorkerAction = 'READINESS' | 'GENERATE' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION'
 
 /** One command. The Worker checks the same shape and limits again. */
 export interface GptWorkerCommand {
@@ -69,6 +72,12 @@ export interface GptWorkerCommand {
     config3?: string
   }
   prompt?: string
+  /** GENERATE only: what the text is for (`GPT_GENERATE_PURPOSES` in the contracts). */
+  purpose?: string
+  /** GENERATE only: the chat messages, in order. */
+  messages?: { role: 'system' | 'user' | 'assistant'; content: string }[]
+  /** GENERATE only: flat values for the usage row and the gateway's logs; never prompt or note text. */
+  metadata?: Record<string, string | number | boolean>
   requestedBy?: { userId?: string; email?: string }
   limit?: number
 }

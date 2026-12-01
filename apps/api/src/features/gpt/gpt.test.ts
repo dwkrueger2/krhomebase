@@ -269,3 +269,150 @@ describe('settings', () => {
     expect(auditRows().at(-1)).toMatchObject({ action: 'UPDATE', target_table: 'gpt_approved_application', target_id: 'krhomebase' })
   })
 })
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The AI Gateway step (Dec 1, 2026; repository patch 82, API patch 67): a gateway connection routed by model and key,
+// GENERATE for an allowed purpose, the usage metadata, and the Worker's health check. The Workers AI binding is a
+// stand-in that records each call.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const GPT_METADATA_MIGRATION = join(dirname(GPT_SCHEMA), '_source', 'Migration_20261201_usage_metadata.sql')
+const ROOT_PACKAGE = JSON.parse(readFileSync(join(dirname(GPT_SCHEMA), '..', '..', 'package.json'), 'utf8')) as { version: string; patchNum: string; patchDate: string }
+const workersAiModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+const gatewayConnection = { connection: 'cloudflare-ai-gateway', provider: 'Cloudflare AI Gateway', model: workersAiModel } as const
+
+type AiCall = { model: string; inputs: Record<string, unknown>; options: Record<string, unknown> | undefined }
+
+/** The Workers AI binding: answers like a Workers AI text model, and keeps what it was asked. */
+function standInAi(reply: unknown = { response: 'Drafted note.', usage: { prompt_tokens: 40, completion_tokens: 6, total_tokens: 46 } }): AiCall[] {
+  const calls: AiCall[] = []
+  workerEnv.AI = {
+    run: async (model: string, inputs: Record<string, unknown>, options?: Record<string, unknown>) => {
+      calls.push({ model, inputs, options })
+      return reply
+    },
+  }
+  return calls
+}
+
+async function addGateway(model: string = workersAiModel) {
+  return (await data(await call('POST', '/v1/gpt/connections', { ...gatewayConnection, model }), GptConnectionSavedData)).connection
+}
+
+const workerConfig = () => ({ fetcher: realWorker(), secret: SECRET })
+const usageRow = () => gptDb.sqlite.prepare('SELECT * FROM gpt_usage ORDER BY rowid DESC LIMIT 1').get() as Record<string, unknown>
+
+describe('AI Gateway routes (repository patch 82)', () => {
+  it('runs a Workers AI model through the AI binding and the gateway in Config 2, with no key, and tags the request', async () => {
+    const calls = standInAi()
+    const connection = await addGateway()
+    const readiness = await data(
+      await call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model: workersAiModel, krGptConnectionId: connection.krGptConnectionId }, credential: { credentialName: 'api-key', config2: 'krhomebase' } }),
+      GptReadinessData,
+    )
+    expect(readiness).toMatchObject({ text: 'Drafted note.', provider: 'cloudflare-ai-gateway', model: workersAiModel, usage: { inputTokens: 40, outputTokens: 6, totalTokens: 46 } })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.model).toBe(workersAiModel)
+    expect(calls[0]!.inputs.messages).toEqual([{ role: 'user', content: GPT_READINESS_PROMPT }])
+    expect(calls[0]!.options).toMatchObject({ gateway: { id: 'krhomebase', metadata: { purpose: 'readiness', module: 'krhomebase/firm-settings/gpt-gateway' } } })
+    expect(providerCalls).toHaveLength(0)
+    // Before the metadata migration the row is written without the two new columns.
+    expect(usageRow()).toMatchObject({ model_provider: 'cloudflare-ai-gateway', request_kind: 'readiness', total_tokens: 46 })
+  })
+
+  it('calls Workers AI directly with no gateway id, and refuses a gateway model without one', async () => {
+    const calls = standInAi()
+    const connection = await addGateway()
+    await data(await call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model: workersAiModel, krGptConnectionId: connection.krGptConnectionId }, credential: { credentialName: 'api-key', config2: '' } }), GptReadinessData)
+    expect(calls[0]!.options).toBeUndefined()
+    const res = await call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model: 'openai/gpt-4.1-mini' }, credential: { credentialName: 'api-key', config2: '' } })
+    expect(await refusal(res, 502)).toMatchObject({ details: { workerError: 'CONFIG_MISSING_GPT_GATEWAY_ID' } })
+    delete workerEnv.AI
+    const missing = await call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model: workersAiModel }, credential: { credentialName: 'api-key', config2: '' } })
+    expect(await refusal(missing, 502)).toMatchObject({ details: { workerError: 'CONFIG_MISSING_AI_BINDING' } })
+  })
+
+  it('with a stored key, calls the gateway address built from the account id and gateway id, with the metadata header', async () => {
+    standInAi()
+    const sent: { url: string; metadata: string | null; auth: boolean }[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const headers = new Headers(init.headers)
+      sent.push({ url: String(url), metadata: headers.get('cf-aig-metadata'), auth: Boolean(headers.get('authorization')) })
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'YES' } }], usage: { prompt_tokens: 12, completion_tokens: 1, total_tokens: 13 } }))
+    })
+    const model = 'openai/gpt-4.1-mini'
+    const connection = await addGateway(model)
+    await call('PUT', '/v1/gpt/credentials', { model: { provider: 'cloudflare-ai-gateway', model }, credentialName: 'api-key', key: PROVIDER_KEY })
+    const readiness = await data(
+      await call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model, krGptConnectionId: connection.krGptConnectionId }, credential: { credentialName: 'api-key', config1: 'account-123', config2: 'krhomebase' } }),
+      GptReadinessData,
+    )
+    expect(readiness.text).toBe('YES')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ url: 'https://gateway.ai.cloudflare.com/v1/account-123/krhomebase/compat/chat/completions', auth: true })
+    expect(JSON.parse(sent[0]!.metadata ?? '{}')).toMatchObject({ purpose: 'readiness' })
+  })
+})
+
+describe('GENERATE (repository patch 82, API patch 67)', () => {
+  it('asks the model for an allowed purpose with the saved settings, and keeps the usage metadata for review', async () => {
+    gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))
+    const calls = standInAi()
+    const connection = await addGateway()
+    await call('PUT', '/v1/gpt/settings', { model: { provider: 'cloudflare-ai-gateway', model: workersAiModel, krGptConnectionId: connection.krGptConnectionId }, settings: { temperature: 0.6, systemInstruction: 'Firm style.' }, credential: { credentialName: 'api-key', config2: 'krhomebase' } })
+    const { generateGptText } = await import('../../platform/gptGenerate.ts')
+    const result = await generateGptText(workerConfig(), {
+      requestId: 'req-generate-1',
+      purpose: 'billing-note-suggestion',
+      moduleName: 'krhomebase/workstream/billing-note',
+      connection: { connection: 'cloudflare-ai-gateway', model: workersAiModel, krGptConnectionId: connection.krGptConnectionId },
+      messages: [{ role: 'system', content: 'Write a billing note.' }, { role: 'user', content: 'Called Ann about the formation.' }],
+      metadata: { clientId: 'cl-90', workstreamMonths: 3, pastBilling: true },
+      maxOutputTokens: 300,
+      requestedBy: { userId: 'user-test-1' },
+    })
+    expect(result).toMatchObject({ text: 'Drafted note.', route: 'ai-binding-gateway', gatewayId: 'krhomebase', usage: { totalTokens: 46 } })
+    expect(calls[0]!.inputs).toMatchObject({ max_tokens: 300, temperature: 0.6 })
+    expect(calls[0]!.inputs.messages).toEqual([
+      { role: 'system', content: 'Firm style.' },
+      { role: 'system', content: 'Write a billing note.' },
+      { role: 'user', content: 'Called Ann about the formation.' },
+    ])
+    expect(calls[0]!.options).toMatchObject({ gateway: { id: 'krhomebase', metadata: { purpose: 'billing-note-suggestion', requestId: 'req-generate-1', clientId: 'cl-90', workstreamMonths: 3, pastBilling: true } } })
+    const row = usageRow()
+    expect(row).toMatchObject({ request_id: 'req-generate-1', request_kind: 'billing-note-suggestion', module_name: 'krhomebase/workstream/billing-note', requested_by_user_id: 'user-test-1' })
+    expect(typeof row.latency_ms).toBe('number')
+    expect(JSON.parse(row.request_metadata as string)).toEqual({ purpose: 'billing-note-suggestion', route: 'ai-binding-gateway', gatewayId: 'krhomebase', clientId: 'cl-90', workstreamMonths: 3, pastBilling: true })
+    expect(String(row.request_metadata)).not.toContain('Called Ann')
+  })
+
+  it('refuses a purpose, a connection or metadata it does not allow, here and in the Worker', async () => {
+    const { generateGptText, generateRequestProblem } = await import('../../platform/gptGenerate.ts')
+    const { callGptWorker } = await import('../../platform/gptWorkerClient.ts')
+    const base = { requestId: 'req-2', purpose: 'billing-note-suggestion' as const, moduleName: 'm', connection: { connection: 'cloudflare-ai-gateway' as const, model: workersAiModel, krGptConnectionId: 'kr-gpt-x' }, messages: [{ role: 'user' as const, content: 'Hello' }] }
+    expect(generateRequestProblem(base)).toBeNull()
+    expect(generateRequestProblem({ ...base, purpose: 'anything' as never })).toBe('GENERATE_PURPOSE_NOT_ALLOWED')
+    expect(generateRequestProblem({ ...base, connection: { ...base.connection, connection: 'other' } })).toBe('GENERATE_CONNECTION_NOT_USABLE')
+    expect(generateRequestProblem({ ...base, messages: [{ role: 'system', content: 'Only instructions' }] })).toBe('GENERATE_USER_MESSAGE_REQUIRED')
+    expect(generateRequestProblem({ ...base, metadata: { 'bad key': 1 } })).toBe('GENERATE_METADATA_KEY_INVALID')
+    await expect(generateGptText(workerConfig(), { ...base, purpose: 'anything' as never })).rejects.toMatchObject({ code: 'GENERATE_PURPOSE_NOT_ALLOWED' })
+    await expect(callGptWorker(workerConfig(), { requestId: 'req-3', action: 'GENERATE', moduleName: 'm', model: { provider: 'cloudflare-ai-gateway', model: workersAiModel }, purpose: 'anything', messages: [{ role: 'user', content: 'Hi' }] })).rejects.toMatchObject({ code: 'VALIDATION_PURPOSE_NOT_ALLOWED' })
+    await expect(callGptWorker(workerConfig(), { requestId: 'req-4', action: 'GENERATE', moduleName: 'm', model: { provider: 'cloudflare-ai-gateway', model: workersAiModel }, purpose: 'billing-note-suggestion', messages: [{ role: 'user', content: 'Hi' }], metadata: { note: { nested: true } as never } })).rejects.toMatchObject({ code: 'VALIDATION_METADATA_VALUE_INVALID' })
+  })
+})
+
+describe('GPT models Worker health check (repository patch 82)', () => {
+  it('answers the repository version and the deployment, and the IT Overview reads it through the binding', async () => {
+    workerEnv.CF_VERSION_METADATA = { id: 'gpt-version-id', timestamp: '2026-12-01T06:00:00.000Z' }
+    const reply = await worker.default.fetch(new Request('https://gpt-models-worker.internal/health-check'), workerEnv)
+    expect(await reply.json()).toMatchObject({ ok: true, worker: 'krhomebase-gpt-models-worker', meta: { track: 'repository', version: ROOT_PACKAGE.version, patchNum: ROOT_PACKAGE.patchNum, deploymentId: 'gpt-version-id' } })
+    const { healthFetcherFor } = await import('../it/routes.ts')
+    const { readWorkerHealth } = await import('../../platform/workerHealth.ts')
+    const internet = (async () => {
+      throw new Error('the internet was used')
+    }) as unknown as typeof fetch
+    const address = 'https://gpt-models-worker.internal/health-check'
+    expect(await readWorkerHealth(address, healthFetcherFor(address, { GPT_WORKER: realWorker() }, internet))).toMatchObject({ ok: true, reading: { track: 'repository', version: ROOT_PACKAGE.version, deploymentId: 'gpt-version-id' } })
+    expect(await readWorkerHealth(address, healthFetcherFor(address, {}, internet))).toMatchObject({ ok: false })
+  })
+})

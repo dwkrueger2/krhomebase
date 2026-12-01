@@ -1,8 +1,8 @@
 {
   "name": "@krhomebase/api",
   "version": "1.2.0",
-  "patchNum": "66",
-  "patchDate": "11-30",
+  "patchNum": "67",
+  "patchDate": "12-01",
   "private": true,
   "type": "module",
   "description": "KR Homebase API Worker. All business rules; the only code that talks to D1.",

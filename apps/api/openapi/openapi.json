@@ -95384,9 +95384,10 @@
                                         "kv",
                                         "assets",
                                         "version",
-                                        "rate-limit"
+                                        "rate-limit",
+                                        "ai"
                                       ],
-                                      "description": "What the binding points to: another Worker, a D1 database, an R2 bucket, a KV key store, static files, the version binding or a rate limit."
+                                      "description": "What the binding points to: another Worker, a D1 database, an R2 bucket, a KV key store, static files, the version binding, a rate limit or Workers AI."
                                     },
                                     "target": {
                                       "type": "string",

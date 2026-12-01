@@ -18,12 +18,16 @@
  *    that opens the record, a phone formatted, an email as a `mailto:` link, an address on one line.
  *  - The client and matter codes are `KRCodeLink`s (apps/web/AGENTS.md, "Following a code").
  *
+ * Dec 1, 2026 (web patch 602, the requester): Copy and Insert are icons (`copy`, and `insert`, an arrow into a bar),
+ * named in their tips.
+ *
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
 import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
 import { useMemo, useState } from 'react'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
@@ -57,7 +61,8 @@ const STYLES = {
   fieldLabel: 'text-[10px] font-bold text-(color:--kr-theme-communication-text-subtle)',
   fieldValue: 'min-w-0 truncate text-[11px] text-(color:--kr-theme-communication-text)',
   action:
-    'h-[18px] px-[4px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[10px] font-bold leading-none text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
+    'size-[18px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
+  actionIcon: 'size-[11px]',
   status: 'text-[10px] text-(color:--kr-theme-communication-text-muted)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -81,6 +86,7 @@ const LAYOUT_STYLES = {
   person: 'pt-[2px] gap-[1px] grid',
   field: 'gap-[4px] grid grid-cols-[42px_minmax(0,1fr)_auto_auto] items-center',
   status: 'm-0 px-[8px] py-[3px]',
+  action: 'flex shrink-0 items-center justify-center',
 } as const
 
 /** Copy and Insert for one row. */
@@ -88,8 +94,12 @@ function RowActions({ label, onCopy, onInsert }: { label: string; onCopy: () => 
   return (
     <>
       {/* The mouse-down is kept from the panel, so the note keeps its caret */}
-      <button aria-label={`Copy ${label}`} className={STYLES.action} data-kr-action="entry-context-copy" onClick={onCopy} onMouseDown={(event) => event.preventDefault()} title={`Copy ${label}`} type="button">Copy</button>
-      <button aria-label={`Insert ${label} into the note`} className={STYLES.action} data-kr-action="entry-context-insert" onClick={onInsert} onMouseDown={(event) => event.preventDefault()} title={`Copy ${label} and insert it into the note at the cursor`} type="button">Insert</button>
+      <button aria-label={`Copy ${label}`} className={`${LAYOUT_STYLES.action} ${STYLES.action}`} data-kr-action="entry-context-copy" onClick={onCopy} onMouseDown={(event) => event.preventDefault()} title={`Copy ${label}`} type="button">
+        <KRHomebaseIcon className={STYLES.actionIcon} name="copy" />
+      </button>
+      <button aria-label={`Insert ${label} into the note`} className={`${LAYOUT_STYLES.action} ${STYLES.action}`} data-kr-action="entry-context-insert" onClick={onInsert} onMouseDown={(event) => event.preventDefault()} title={`Insert ${label} into the note at the cursor (also copies it)`} type="button">
+        <KRHomebaseIcon className={STYLES.actionIcon} name="insert" />
+      </button>
     </>
   )
 }

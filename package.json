@@ -1,8 +1,8 @@
 {
   "name": "krhomebase",
   "version": "1.2.0",
-  "patchNum": "81",
-  "patchDate": "11-25",
+  "patchNum": "82",
+  "patchDate": "12-01",
   "private": true,
   "description": "KR Homebase: web (Next.js on vinext) and api (Hono on Cloudflare Workers).",
   "type": "module",

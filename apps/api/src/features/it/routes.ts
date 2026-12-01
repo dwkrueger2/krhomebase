@@ -44,6 +44,28 @@ type ItEnv = CloudflareReadEnv & {
   ARTICLES?: BucketLister
   FEEDBACK_STORAGE?: BucketLister
   DOCUMENTS?: BucketLister
+  /** The GPT models Worker (service binding): its health route has no public address (repository patch 82). */
+  GPT_WORKER?: Fetcher
+}
+
+/** The stand-in host of the GPT models Worker's health route in the catalog (`IT_WORKERS`). */
+const GPT_WORKER_HEALTH_HOST = 'gpt-models-worker.internal'
+
+/**
+ * The fetch a health route is read with: the GPT models Worker's through its service binding (it has no public
+ * address; Dec 1, 2026), every other Worker's over the internet.
+ */
+export function healthFetcherFor(url: string, env: Pick<ItEnv, 'GPT_WORKER'>, internet: typeof fetch): typeof fetch {
+  let host = ''
+  try {
+    host = new URL(url).host
+  } catch {
+    return internet
+  }
+  const binding = env.GPT_WORKER
+  if (host !== GPT_WORKER_HEALTH_HOST) return internet
+  if (!binding || typeof binding.fetch !== 'function') return async () => { throw new Error('GPT_WORKER binding missing') }
+  return (input, init) => binding.fetch(input as RequestInfo, init)
 }
 
 export const itOverviewRoute = defineRoute({
@@ -101,7 +123,7 @@ export function registerIt(app: OpenAPIHono<AppEnv>) {
       queries: itQueriesFor(env),
       cloudflare: cloudflare.reader,
       cloudflareReason: cloudflare.reason,
-      readHealth: (url) => readWorkerHealth(url, fetcher),
+      readHealth: (url) => readWorkerHealth(url, healthFetcherFor(url, env, fetcher)),
       buckets: { EMPLOYEE_STORAGE: env.EMPLOYEE_STORAGE, ARTICLES: env.ARTICLES, FEEDBACK_STORAGE: env.FEEDBACK_STORAGE, DOCUMENTS: env.DOCUMENTS },
       log: (tag, meta) => logLine(tag, requestId, meta),
     })

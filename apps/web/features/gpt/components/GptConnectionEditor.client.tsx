@@ -18,6 +18,11 @@
  *
  * Changed from the old card: the readiness status line with Copy shows here too; "Credential type" edits the key name
  * the page keeps (the old card kept two copies of it).
+ *
+ * Dec 1, 2026 (web patch 602, the AI Gateway step): for a Cloudflare AI Gateway connection, Config 1 is the Cloudflare
+ * account id and Config 2 the gateway id, and the key may be left empty: the GPT Worker then calls the model through
+ * its Workers AI binding (a Workers AI model, `@cf/...`, or a gateway model such as `openai/...` with the keys stored
+ * in the gateway). `GATEWAY_FIELDS` holds the words.
  */
 
 import { GptEditorActions, GptEditorIdLines, GptEnabledSwitch, GptField, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
@@ -32,9 +37,20 @@ export interface GptConnectionEditorProps extends GptEditorProps {
 /** The old wrappers' provider labels. */
 const PROVIDER_LABELS = { openai: 'OpenAI Direct', 'cloudflare-ai-gateway': 'Cloudflare AI Gateway' } as const
 
+/** Labels, hints and help for the gateway's own fields (web patch 602); OpenAI keeps the old words. */
+const GATEWAY_FIELDS = {
+  keyHelp: 'Optional. Empty: the model runs through Workers AI (a @cf/... model, or a gateway model such as openai/... with keys stored in the gateway). Never returned after save.',
+  config1Label: 'Cloudflare account ID',
+  config1Placeholder: 'Only needed with a saved key',
+  config2Label: 'Gateway ID',
+  config2Placeholder: 'The AI Gateway name, for example krhomebase',
+  config2Help: 'Optional for a @cf/... model (blank calls Workers AI directly); needed for every other model.',
+} as const
+
 export default function GptConnectionEditor(props: GptConnectionEditorProps) {
   const { model, settings, credential, credentialStatus, providerKind, updateCredential, updateSetting } = props
   const isGemini37Flash = model.model === 'gemini-3.7-flash'
+  const isGateway = providerKind === 'cloudflare-ai-gateway'
   const numberSetting = (key: 'maxOutputTokens' | 'temperature' | 'topP' | 'topK' | 'inputRatePerMillion' | 'cachedRatePerMillion' | 'outputRatePerMillion', fallback: number) => (event: { target: { value: string } }) =>
     updateSetting(key, Number(event.target.value) || fallback)
 
@@ -70,7 +86,7 @@ export default function GptConnectionEditor(props: GptConnectionEditorProps) {
         <GptField help="Examples: api-key, account-id, project-id, gateway-auth-token." label="Credential type">
           <input className={STYLES.input} onChange={(event) => updateCredential('keyName', event.target.value)} placeholder="api-key" value={credential.keyName} />
         </GptField>
-        <GptField help="Never returned after save. Save it separately from model settings." label="Credential key or value">
+        <GptField help={isGateway ? GATEWAY_FIELDS.keyHelp : 'Never returned after save. Save it separately from model settings.'} label="Credential key or value">
           <input autoComplete="new-password" className={STYLES.input} onChange={(event) => updateCredential('key', event.target.value)} placeholder="Enter a new credential value" type="password" value={credential.key} />
         </GptField>
         <GptField help="Readiness uses 1024 tokens." label="Max output tokens">
@@ -97,11 +113,11 @@ export default function GptConnectionEditor(props: GptConnectionEditorProps) {
         <GptField className={LAYOUT_STYLES.wide} element="gpt-system-instruction-row" label="System instruction">
           <textarea className={STYLES.input} onChange={(event) => updateSetting('systemInstruction', event.target.value)} placeholder="Optional provider-side instruction" rows={3} value={settings.systemInstruction} />
         </GptField>
-        <GptField label="Config 1">
-          <input className={STYLES.input} onChange={(event) => updateCredential('config1', event.target.value)} placeholder="Gemini Google Cloud project ID" value={credential.config1} />
+        <GptField label={isGateway ? GATEWAY_FIELDS.config1Label : 'Config 1'}>
+          <input className={STYLES.input} onChange={(event) => updateCredential('config1', event.target.value)} placeholder={isGateway ? GATEWAY_FIELDS.config1Placeholder : 'Gemini Google Cloud project ID'} value={credential.config1} />
         </GptField>
-        <GptField label="Config 2">
-          <input className={STYLES.input} onChange={(event) => updateCredential('config2', event.target.value)} placeholder="Optional provider setting" value={credential.config2} />
+        <GptField help={isGateway ? GATEWAY_FIELDS.config2Help : undefined} label={isGateway ? GATEWAY_FIELDS.config2Label : 'Config 2'}>
+          <input className={STYLES.input} onChange={(event) => updateCredential('config2', event.target.value)} placeholder={isGateway ? GATEWAY_FIELDS.config2Placeholder : 'Optional provider setting'} value={credential.config2} />
         </GptField>
         <GptField label="Config 3">
           <input className={STYLES.input} onChange={(event) => updateCredential('config3', event.target.value)} placeholder="Optional provider setting" value={credential.config3} />

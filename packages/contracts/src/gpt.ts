@@ -19,6 +19,12 @@
  * single route chose its work by an `action` field; there is now one route per action. A provider key is accepted
  * by one route only and never appears in a reply. The readiness prompt is fixed by the API (the old route accepted
  * any prompt up to 4,000 characters, though the screen only ever sent the fixed one).
+ *
+ * Dec 1, 2026 (the AI Gateway step): a Cloudflare AI Gateway connection is routed by its model and key in the Worker:
+ * a stored key uses the gateway address (Config 1 the Cloudflare account id, Config 2 the gateway id); no key uses the
+ * Workers AI binding, for a Workers AI model (`@cf/...`) or a gateway model (`openai/...`) with the gateway's own keys.
+ * Application features ask for text with the Worker's `GENERATE` command, only for the purposes in
+ * `GPT_GENERATE_PURPOSES` (`apps/api/src/platform/gptGenerate.ts`); there is no public route for it.
  */
 
 import { z } from 'zod'
@@ -278,6 +284,21 @@ export const GPT_DEFAULT_RATE_SETTINGS = { inputRatePerMillion: 0, cachedRatePer
 
 /** Introductory Standard paid rates for Gemini 3.7 Flash through 2026-12-31 (old `GPT_GEMINI_37_FLASH_RATE_SETTINGS`). */
 export const GPT_GEMINI_37_FLASH_RATE_SETTINGS = { inputRatePerMillion: 0.75, cachedRatePerMillion: 0.075, outputRatePerMillion: 3.75 } as const
+
+/**
+ * What an application feature may ask a model for (Dec 1, 2026). The GPT models Worker keeps the same list
+ * (`GPT_GENERATE_PURPOSES` in `workers/gpt-workers/gpt-models-worker.ts`); a purpose is added to both together.
+ */
+export const GPT_GENERATE_PURPOSES = ['billing-note-suggestion'] as const
+export const GptGeneratePurpose = z.enum(GPT_GENERATE_PURPOSES).describe('What the text is for; the usage row keeps it as its request kind.')
+export type GptGeneratePurpose = z.infer<typeof GptGeneratePurpose>
+
+/** One chat message sent with a generate request. */
+export const GptChatMessage = z.object({
+  role: z.enum(['system', 'user', 'assistant']).describe('Who the message is from: the instructions, the person, or an earlier model reply.'),
+  content: z.string().trim().min(1).max(60000).describe('The message text.'),
+})
+export type GptChatMessage = z.infer<typeof GptChatMessage>
 
 /** Output tokens a readiness check may use (the old screen forced it; the API now does). */
 export const GPT_READINESS_MAX_OUTPUT_TOKENS = 1024

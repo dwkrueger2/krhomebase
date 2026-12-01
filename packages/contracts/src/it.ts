@@ -35,7 +35,7 @@ export const IT_VERSION_SOURCES = ['api', 'web', 'health-route', 'none'] as cons
 export type ItVersionSource = (typeof IT_VERSION_SOURCES)[number]
 
 /** What a binding points to. */
-export const IT_BINDING_KINDS = ['worker', 'd1', 'r2', 'kv', 'assets', 'version', 'rate-limit'] as const
+export const IT_BINDING_KINDS = ['worker', 'd1', 'r2', 'kv', 'assets', 'version', 'rate-limit', 'ai'] as const
 export type ItBindingKind = (typeof IT_BINDING_KINDS)[number]
 
 /** One binding of a Worker, as its configuration file declares it. */
@@ -172,10 +172,16 @@ export const IT_WORKERS: readonly ItCatalogWorker[] = [
     folder: 'workers/gpt-workers',
     configFile: 'workers/gpt-workers/gpt-models-worker.jsonc',
     publicAddress: null,
-    versionSource: 'none',
-    healthUrl: null,
-    versionNote: 'This Worker reports no version: its health route answers without one.',
-    bindings: [{ binding: 'GPT_USAGE_DB', kind: 'd1', target: 'krhomebase_gpt_usage_dev' }],
+    // Dec 1, 2026 (repository patch 82): GET /health-check reports the repository version. The Worker has no public
+    // address, so the API reads it through its GPT_WORKER binding (`.internal` is the binding's stand-in host).
+    versionSource: 'health-route',
+    healthUrl: 'https://gpt-models-worker.internal/health-check',
+    versionNote: null,
+    bindings: [
+      { binding: 'GPT_USAGE_DB', kind: 'd1', target: 'krhomebase_gpt_usage_dev' },
+      { binding: 'AI', kind: 'ai', target: 'Workers AI, and models through the AI Gateway' },
+      { binding: 'CF_VERSION_METADATA', kind: 'version', target: 'its deployed version' },
+    ],
   },
   {
     name: 'krhomebase-external-api',
@@ -326,7 +332,7 @@ export type ItDeployment = z.infer<typeof ItDeployment>
 
 const ItBinding = z.object({
   binding: z.string().describe("The binding's name in the Worker's code."),
-  kind: z.enum(IT_BINDING_KINDS).describe('What the binding points to: another Worker, a D1 database, an R2 bucket, a KV key store, static files, the version binding or a rate limit.'),
+  kind: z.enum(IT_BINDING_KINDS).describe('What the binding points to: another Worker, a D1 database, an R2 bucket, a KV key store, static files, the version binding, a rate limit or Workers AI.'),
   target: z.string().describe('The Cloudflare name of what it points to, or a few words.'),
 })
 

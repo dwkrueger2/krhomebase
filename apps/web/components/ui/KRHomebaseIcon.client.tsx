@@ -540,6 +540,23 @@ const ICONS = {
         ),
     },
 
+    /**
+     * An arrow running into a bar (-->]): put something into the note at the cursor (Entry Context's Insert, web
+     * patch 602). Pairs with `copy`.
+     */
+    insert: {
+        kind: 'line',
+        size: 12,
+        strokeWidth: 2,
+        body: (
+            <>
+                <path d="M3 12h13"/>
+                <path d="m12 7.5 4.5 4.5-4.5 4.5"/>
+                <path d="M20.5 5v14"/>
+            </>
+        ),
+    },
+
     /** A clipboard with a corner tag: the Leads menu item. */
     leads: {
         kind: 'line',
@@ -1051,6 +1068,7 @@ export const KRHomebaseIcons = {
     InfoLetter: legacyIcon('info-letter'),
     InfoDark: legacyIcon('info-dark'),
     InfoSquare: legacyIcon('info-square'),
+    Insert: legacyIcon('insert'),
     Lock: legacyIcon('lock'),
     Mail: legacyIcon('mail'),
     MapPin: legacyIcon('map-pin'),

@@ -1,7 +1,7 @@
 # GPT Models Worker
 
-<small>Version 1.3</small><br>
-<small>Updated Nov 14, 2026 1:35am</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 1, 2026 12:41am</small>
 
 > **Copied from the old repository on Nov 4, 2026; transport changed on Nov 12, 2026** (the requester's decision "service binding, simplify", Settings plan stage 7). The Cloudflare name in this repository is `krhomebase-gpt-models-worker`. It was **deployed by the requester on Nov 14, 2026** (version `e4fa8c9a-35b6-435b-8b16-60e7739de93a`, with its three secrets), and the API's `GPT_WORKER` binding is on. It has no address of its own and no health address to call: only the API reaches it, so its check is the GPT Model Gateway page (`GET /v1/gpt/gateway`). Its database is `krhomebase_gpt_usage_dev` (`07ead470-24b3-4ad4-b5e6-6f2a90cc8d24`), the old Worker's database, chosen by the requester on Nov 14, 2026: it already holds the `gemini-3.7-flash` connection (state configured) and its key, which the old Worker sealed in its RSA form (checked read-only that day).
 
@@ -16,6 +16,46 @@ The `gpt-models-worker` is the controlled provider, credential and usage boundar
 5. For a readiness check, the Worker opens the selected key only in memory, calls OpenAI, Gemini or the Cloudflare AI Gateway, and returns the reply, token counts and cost.
 6. The Worker writes token and cost usage to `gpt_usage`, approved application settings to `gpt_approved_application`, and model connections to `gpt_model_connection`.
 7. The reply is plain JSON: `{ ok: true, requestId, action, data }`, or `{ ok: false, error }` with a stable code.
+
+## AI Gateway, Workers AI and GENERATE (Dec 1, 2026, repository patch 82)
+
+The requester's AI Gateway step (plan B, approved Nov 30 and Dec 1, 2026). Details are in the file comment of `gpt-models-worker.ts`.
+
+- **One gateway connection, three routes.** A connection of type Cloudflare AI Gateway is routed by its model and key:
+
+  | Stored `api-key` | Model | Route |
+  |---|---|---|
+  | Yes | any | The gateway's OpenAI-compatible address: `GPT_CLOUDFLARE_GATEWAY_URL`, else `https://gateway.ai.cloudflare.com/v1/<Config 1>/<Config 2>/compat/chat/completions` (Config 1 the Cloudflare account id, Config 2 the gateway id). `cf-aig-authorization` from a stored `gateway-auth-token`, as before. |
+  | No | `@cf/...` (Workers AI) | The `AI` binding; through the gateway in Config 2 when one is set, else directly. No key at all. |
+  | No | `openai/...`, `workers-ai/@cf/...` and other gateway models | The `AI` binding through the gateway in Config 2 (required), which uses the keys stored in the gateway (only the `default` key alias on this path) or Cloudflare's Unified Billing. |
+
+  The connection type stays `cloudflare-ai-gateway` because `gpt_model_connection.connection_type` allows only its five values; a new type would mean rebuilding the table.
+- **`cf-aig-metadata`.** Every gateway call carries flat values for the gateway's logs: `purpose`, `module`, `requestId`, then the caller's own (at most 10 in all; text, numbers or true/false).
+- **`GENERATE`.** The command application features use (through `apps/api/src/platform/gptGenerate.ts`). Only the purposes in `GPT_GENERATE_PURPOSES` (now `billing-note-suggestion`; the contracts keep the same list). It takes chat messages (at most 20; 60,000 characters each; 200,000 in all; one from the person at least), uses the approved settings saved for that model on the GPT Model Gateway page, else the defaults (the caller may lower the output limit), and writes a usage row whose `request_kind` is the purpose.
+- **Usage metadata for review.** `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's values; never prompt, note or reply text), added by `docs/Schema_GPT_Usage_1.1/_source/Migration_20261201_usage_metadata.sql`. Until it is applied the Worker writes the row without them and logs `metadata_columns_missing`.
+- **`GET /health-check`** (no secret; nothing secret in the answer) answers `{ ok, status: 'ok', version, worker, schema, meta }`, with `meta` in the pay Worker's shape: the repository track from the root `package.json` (read when Wrangler bundles the Worker) and the deployment from the `CF_VERSION_METADATA` binding. The IT Overview reads it through the API's `GPT_WORKER` binding. `GET /health` is kept.
+- **New bindings:** `AI` (Workers AI) and `CF_VERSION_METADATA`. No new secret.
+
+### Putting it live (the requester runs these; Claude does not)
+
+1. **The migration** (the GPT usage database, not `krhomebase`; it may go before or after the Worker):
+
+   ```powershell
+   $Repo = "D:\Repos\krhomebase"
+   Set-Location $Repo
+   pnpm.cmd exec wrangler d1 execute krhomebase_gpt_usage_dev --remote --config workers/gpt-workers/gpt-models-worker.jsonc --file docs/Schema_GPT_Usage_1.1/_source/Migration_20261201_usage_metadata.sql
+   ```
+
+2. **The Worker** (its secrets are already set):
+
+   ```powershell
+   $Repo = "D:\Repos\krhomebase"
+   Set-Location $Repo
+   pnpm.cmd exec wrangler deploy --config workers/gpt-workers/gpt-models-worker.jsonc
+   ```
+
+3. **A gateway** in the Cloudflare dashboard (AI → AI Gateway → Create), for example named `krhomebase`. Optional settings there: logging, caching, rate limits, and provider keys (BYOK, under the `default` alias) for outside models without a key in KR Homebase.
+4. **A connection** on Firm Settings → GPT Model Gateway: Add connection, type Cloudflare AI Gateway, model `@cf/meta/llama-3.3-70b-instruct-fp8-fast` (or another Workers AI model); in the editor leave the key empty, set **Gateway ID** to the gateway's name, Save Settings, then Check GPT Readiness. Enter the rates from Cloudflare's Workers AI price list so the usage report shows costs.
 
 ## What changed on Nov 12, 2026
 

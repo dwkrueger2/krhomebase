@@ -39,6 +39,8 @@
  * - Nov 30, 2026 (web patch 601, the requester): **Entry Context** comes back beside the composer and the thread
  *   (`CommunicationAttributionPanel`, 300px, on screens 1024px wide and more). It lists the chosen client and what the
  *   note tags, with each person's details to copy or insert into the note; it reads the composer's HTML as it is typed.
+ * - Dec 1, 2026 (web patch 602, the requester): emptying the note by hand lets go of the client and matter it chose
+ *   (Cnt and Matter clear, Entry Context goes blank until something is tagged again); a send does not.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -156,6 +158,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   // The note's HTML for Entry Context (web patch 601), kept only when its chips change, so typing does not redraw the feed.
   const [composerHtml, setComposerHtml] = useState('')
   const composerChipKeyRef = useRef('')
+  // Web patch 602 (the requester, Dec 1, 2026): whether the person has written in the note since it was last empty or
+  // sent, so emptying it by hand lets go of the client and matter it chose, and a send does not.
+  const composerHadTextRef = useRef(false)
 
   // FB-0026: the unsent entry, kept in this browser for this place and restored when the panel opens again.
   const restoreComposer = useCallback((draft: WorkstreamDraft | null): void => {
@@ -255,6 +260,19 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     setComposerClientState(nextState)
   }
 
+  /**
+   * The note was emptied by hand (web patch 602, the requester, Dec 1, 2026): the client and matter its tags (or the
+   * lookup) chose are let go, so Cnt and Matter clear and Entry Context is blank until something is tagged again. A
+   * fixed context (a client's own tab, a lead) keeps its client; only the matter clears there.
+   */
+  function releaseComposerChoices(): void {
+    setComposerMatter(null)
+    if (fixedContext) return
+    setComposerOwner(null)
+    setComposerClientState((current) => (current === 'Client' ? 'Internal' : current))
+    L('[COMMUNICATIONS_PANEL:270] note emptied, client and matter released')
+  }
+
   /** Opens an entry in place (web patch 597; `reply`, web patch 598); another entry's unsaved change is asked about first. */
   function openInPlace(wsid: string, edit: boolean, reply = false): void {
     const open = () => {
@@ -292,6 +310,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     const savedActivityTypes = parsed.activityCommand ? [...new Set([...selectedActivityTypes, parsed.activityType])] : selectedActivityTypes
     const mainType = savedActivityTypes[0]
     if (!mainType) throw new Error('At least one WorkStream activity type is required.')
+    // A send empties the editor; that is not the person letting go of the client (web patch 602).
+    composerHadTextRef.current = false
     setSaving(true)
     setStatusOverride('Saving communication...')
     try {
@@ -362,6 +382,11 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             onDraftChange={(draft) => {
               workstreamDraft.onDraftChange(draft)
               const chipKey = workstreamNoteChipKey(draft.html)
+              if (draft.body.trim() || chipKey) composerHadTextRef.current = true
+              else if (composerHadTextRef.current) {
+                composerHadTextRef.current = false
+                releaseComposerChoices()
+              }
               if (chipKey !== composerChipKeyRef.current) {
                 composerChipKeyRef.current = chipKey
                 setComposerHtml(draft.html)

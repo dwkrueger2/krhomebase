@@ -30,14 +30,48 @@
  *
  * Everything else is unchanged: Gemini, OpenAI and Cloudflare AI Gateway calls, usage rows, approved application
  * settings, model connections and readiness.
+ *
+ * Dec 1, 2026 (the requester: the AI Gateway step; repository patch 82):
+ *
+ *  - **One gateway connection, three routes.** A Cloudflare AI Gateway connection keeps its connection type (the usage
+ *    database allows only the five it has) and is routed by its model and key (`callCloudflareGateway`):
+ *      1. a stored `api-key`: the OpenAI-compatible gateway address, `GPT_CLOUDFLARE_GATEWAY_URL`, or built from the
+ *         connection's Config 1 (Cloudflare account id) and Config 2 (gateway id); `cf-aig-authorization` from a stored
+ *         `gateway-auth-token` as before;
+ *      2. no key and a Workers AI model (`@cf/...`): the `AI` binding, through the gateway named in Config 2 when one
+ *         is set (no key at all; the request stays inside Cloudflare);
+ *      3. no key and a gateway model (`openai/...`, `workers-ai/@cf/...`): the `AI` binding through the gateway in
+ *         Config 2, which uses the keys stored in the gateway (BYOK) or Cloudflare's Unified Billing.
+ *    Every gateway call carries `cf-aig-metadata` (purpose, module, request id; at most 10 flat entries), so the
+ *    gateway's logs tell KR Homebase's requests apart.
+ *  - **`GENERATE`.** The command an application feature uses to ask a model for text. Only the purposes in
+ *    `GPT_GENERATE_PURPOSES` are allowed (the first: `billing-note-suggestion`). It takes chat messages, uses the
+ *    approved settings saved for that model (else the defaults), and writes a usage row whose `request_kind` is the
+ *    purpose.
+ *  - **Usage metadata for review.** Each usage row also stores `latency_ms` and `request_metadata` (JSON: the purpose,
+ *    the route, the gateway id and the caller's flat metadata such as the context options and the client and matter
+ *    ids; never prompt or note text). Until the migration that adds the two columns is applied
+ *    (`docs/Schema_GPT_Usage_1.1/_source/Migration_20261201_usage_metadata.sql`) the row is written without them.
+ *  - **`GET /health-check`** answers the repository version (read from the root `package.json` when the Worker is
+ *    bundled, never typed) and the deployment (`CF_VERSION_METADATA`), for the IT Overview, which reads it through
+ *    the API's `GPT_WORKER` binding.
  */
+
+import rootPackage from '../../package.json'
 
 const STORED_KEY_ALGORITHM = 'A256GCM' as const
 const LEGACY_KEY_ALGORITHM = 'RSA-OAEP-256+A256GCM' as const
 const DEFAULT_APPLICATION_ID = 'krhomebase'
 const DEFAULT_MAX_OUTPUT_TOKENS = 1024
 const DEFAULT_READINESS_PROMPT = 'This is a test request to see if the model is listening. Respond with only a "YES" if you have received this'
-const COMMAND_ACTIONS = ['READINESS', 'SAVE_SETTINGS', 'SAVE_CREDENTIAL', 'REPORT_USAGE', 'SAVE_MODEL_CONNECTION', 'DELETE_MODEL_CONNECTION'] as const
+const COMMAND_ACTIONS = ['READINESS', 'GENERATE', 'SAVE_SETTINGS', 'SAVE_CREDENTIAL', 'REPORT_USAGE', 'SAVE_MODEL_CONNECTION', 'DELETE_MODEL_CONNECTION'] as const
+/** What `GENERATE` may be used for. Keep equal to `GPT_GENERATE_PURPOSES` in `packages/contracts/src/gpt.ts`. */
+const GPT_GENERATE_PURPOSES = ['billing-note-suggestion'] as const
+/** Limits on a `GENERATE` request (the API checks them first). */
+const GENERATE_LIMITS = { messages: 20, messageChars: 60_000, totalChars: 200_000, metadataEntries: 10, metadataValueChars: 200 } as const
+const WORKER_NAME = 'krhomebase-gpt-models-worker'
+/** The Cloudflare AI Gateway's OpenAI-compatible address, built from the account id and gateway id. */
+const GATEWAY_COMPAT_URL = 'https://gateway.ai.cloudflare.com/v1/{account}/{gateway}/compat/chat/completions'
 
 /** Provider adapters supported by this prototype Worker. */
 type GptProvider = 'cloudflare-ai-gateway' | 'gemini' | 'openai'
@@ -100,12 +134,27 @@ type GptWorkerCommand = {
     config3?: string
   }
   prompt?: string
+  /** GENERATE only: what the text is for (`GPT_GENERATE_PURPOSES`). */
+  purpose?: string
+  /** GENERATE only: the chat messages, in order. */
+  messages?: GptChatMessage[]
+  /** GENERATE only: flat values kept on the usage row and sent to the gateway's logs (never prompt or note text). */
+  metadata?: Record<string, string | number | boolean>
   requestedBy?: {
     userId?: string
     email?: string
   }
   limit?: number
 }
+
+/** One chat message of a GENERATE request. */
+type GptChatMessage = {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+/** How a request reached its model (kept in the usage metadata). */
+type GptRoute = 'direct' | 'gateway-endpoint' | 'ai-binding' | 'ai-binding-gateway'
 
 /** A provider key sealed by this Worker (the current form of `gpt_llm_credential."key"`). */
 type StoredKeyEnvelope = {
@@ -138,6 +187,10 @@ type GptProviderResult = {
   provider: GptProvider
   model: string
   latencyMs: number
+  /** How the request went (Dec 1, 2026). */
+  route: GptRoute
+  /** The AI Gateway id used, when one was. */
+  gatewayId: string | null
 }
 
 /** D1-backed usage row values calculated by the Worker. */
@@ -161,6 +214,21 @@ type GptUsageRecord = GptUsageCounters & {
   requestedByEmail: string | null
   requestKind: string
   responseStatus: string
+  latencyMs: number
+  /** JSON kept in `request_metadata` (Dec 1, 2026). */
+  requestMetadata: string
+}
+
+/** The Workers AI binding (`"ai"` in gpt-models-worker.jsonc). Only the call this Worker makes is typed. */
+type WorkersAiBinding = {
+  run(model: string, inputs: JsonObject, options?: JsonObject): Promise<unknown>
+}
+
+/** Cloudflare's version_metadata binding: the deployment that is answering. */
+type CloudflareVersionMetadata = {
+  id: string
+  tag?: string
+  timestamp?: string
 }
 
 /** Bindings and secrets configured by gpt-models-worker.jsonc. */
@@ -178,6 +246,10 @@ type GptWorkerEnv = {
   GPT_GEMINI_PROJECT_ID?: string
   GPT_CLOUDFLARE_GATEWAY_URL?: string
   GPT_CLOUDFLARE_GATEWAY_AUTH_TOKEN?: string
+  /** Workers AI (Dec 1, 2026): Cloudflare's models, and gateway models without a key of ours. */
+  AI?: WorkersAiBinding
+  /** The deployment that is answering, for `/health-check`. */
+  CF_VERSION_METADATA?: CloudflareVersionMetadata
 }
 
 /** Generic JSON object used at provider boundaries. */
@@ -340,6 +412,7 @@ function validateCommand(command: GptWorkerCommand): void {
     if (connection.connection === 'other' && connection.provider.trim().length < 2) throw new Error('VALIDATION_OTHER_PROVIDER_REQUIRED')
   } else if (command.action !== 'REPORT_USAGE') {
     if (!command.model || !command.model.model || !command.model.provider) throw new Error('VALIDATION_MODEL_REQUIRED')
+    if (command.action === 'GENERATE') validateGenerate(command)
     if (!['cloudflare-ai-gateway', 'gemini', 'openai'].includes(command.model.provider)) throw new Error('VALIDATION_PROVIDER_NOT_ALLOWED')
     if (command.model.model.length > 160) throw new Error('VALIDATION_MODEL_NAME_TOO_LONG')
     if (command.model.krGptConnectionId && command.model.krGptConnectionId.length > 96) throw new Error('VALIDATION_KR_GPT_CONNECTION_ID_TOO_LONG')
@@ -349,6 +422,31 @@ function validateCommand(command: GptWorkerCommand): void {
     if (!credential || credential.provider !== command.model?.provider || credential.llmModel !== command.model?.model) throw new Error('VALIDATION_CREDENTIAL_MODEL_MISMATCH')
     if (!credential.credential || credential.credential.length > 120) throw new Error('VALIDATION_CREDENTIAL_TYPE_INVALID')
     if (typeof credential.key !== 'string' || credential.key.trim().length < 2 || credential.key.length > 16000) throw new Error('VALIDATION_CREDENTIAL_KEY_REQUIRED')
+  }
+}
+
+/** Checks a GENERATE request: an allowed purpose, the messages and their sizes, and flat metadata. */
+function validateGenerate(command: GptWorkerCommand): void {
+  if (!(GPT_GENERATE_PURPOSES as readonly string[]).includes(command.purpose ?? '')) throw new Error('VALIDATION_PURPOSE_NOT_ALLOWED')
+  const messages = command.messages
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > GENERATE_LIMITS.messages) throw new Error('VALIDATION_MESSAGES_REQUIRED')
+  let total = 0
+  for (const message of messages) {
+    if (!isRecord(message) || !['system', 'user', 'assistant'].includes(String(message.role))) throw new Error('VALIDATION_MESSAGE_ROLE_INVALID')
+    if (typeof message.content !== 'string' || !message.content.trim() || message.content.length > GENERATE_LIMITS.messageChars) throw new Error('VALIDATION_MESSAGE_CONTENT_INVALID')
+    total += message.content.length
+  }
+  if (total > GENERATE_LIMITS.totalChars) throw new Error('VALIDATION_MESSAGES_TOO_LONG')
+  if (!messages.some((message) => message.role === 'user')) throw new Error('VALIDATION_USER_MESSAGE_REQUIRED')
+  if (command.metadata !== undefined) {
+    if (!isRecord(command.metadata)) throw new Error('VALIDATION_METADATA_INVALID')
+    const entries = Object.entries(command.metadata)
+    if (entries.length > GENERATE_LIMITS.metadataEntries) throw new Error('VALIDATION_METADATA_TOO_MANY')
+    for (const [key, value] of entries) {
+      if (!/^[a-zA-Z][a-zA-Z0-9_]{0,40}$/.test(key)) throw new Error('VALIDATION_METADATA_KEY_INVALID')
+      const okValue = typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.length <= GENERATE_LIMITS.metadataValueChars)
+      if (!okValue) throw new Error('VALIDATION_METADATA_VALUE_INVALID')
+    }
   }
 }
 
@@ -483,11 +581,57 @@ async function fetchJson(url: string, init: RequestInit): Promise<JsonObject> {
   return body
 }
 
+/**
+ * The chat messages for a request: the saved system instruction first (when there is one), then a GENERATE request's
+ * own messages, or the readiness prompt.
+ */
+function chatMessages(command: GptWorkerCommand, settings: Required<GptGenerationSettings & GptRateSettings>): GptChatMessage[] {
+  const messages: GptChatMessage[] = []
+  if (settings.systemInstruction) messages.push({ role: 'system', content: settings.systemInstruction })
+  if (command.action === 'GENERATE' && command.messages?.length) {
+    for (const message of command.messages) messages.push({ role: message.role, content: message.content })
+  } else {
+    messages.push({ role: 'user', content: command.prompt || DEFAULT_READINESS_PROMPT })
+  }
+  return messages
+}
+
+/** Token counts from an OpenAI-shaped `usage` object (OpenAI, the gateway and most Workers AI models). */
+function openAiUsage(value: unknown): GptUsageCounters {
+  const usage = isRecord(value) ? value : {}
+  const promptDetails = isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : {}
+  const inputTokens = nonNegativeInteger(usage.prompt_tokens)
+  const cachedTokens = nonNegativeInteger(promptDetails.cached_tokens)
+  const outputTokens = nonNegativeInteger(usage.completion_tokens)
+  const totalTokens = nonNegativeInteger(usage.total_tokens) || inputTokens + outputTokens
+  return { inputTokens, cachedTokens, outputTokens, totalTokens }
+}
+
+/** The text of an OpenAI-shaped reply (`choices[0].message.content`). */
+function openAiText(body: JsonObject): string {
+  const choices = Array.isArray(body.choices) ? body.choices : []
+  const firstChoice = isRecord(choices[0]) ? choices[0] : {}
+  const message = isRecord(firstChoice.message) ? firstChoice.message : {}
+  return typeof message.content === 'string' ? message.content : ''
+}
+
+/**
+ * Flat values for the gateway's logs (`cf-aig-metadata`; the binding's `gateway.metadata`): at most 10 entries of
+ * text, numbers or true/false. The purpose, module and request id first, then the caller's own.
+ */
+function gatewayMetadata(command: GptWorkerCommand): Record<string, string | number | boolean> {
+  const entries: Array<[string, string | number | boolean]> = [
+    ['purpose', command.purpose || command.action.toLowerCase()],
+    ['module', command.moduleName.slice(0, 100)],
+    ['requestId', command.requestId],
+    ...Object.entries(command.metadata ?? {}),
+  ]
+  return Object.fromEntries(entries.slice(0, GENERATE_LIMITS.metadataEntries))
+}
+
 /** Builds the OpenAI-compatible request shared by direct OpenAI and AI Gateway. */
 function openAiRequestBody(command: GptWorkerCommand, settings: Required<GptGenerationSettings & GptRateSettings>): JsonObject {
-  const messages: Array<JsonObject> = []
-  if (settings.systemInstruction) messages.push({ role: 'system', content: settings.systemInstruction })
-  messages.push({ role: 'user', content: command.prompt || DEFAULT_READINESS_PROMPT })
+  const messages = chatMessages(command, settings)
   return {
     model: command.model?.model,
     messages,
@@ -497,14 +641,23 @@ function openAiRequestBody(command: GptWorkerCommand, settings: Required<GptGene
   }
 }
 
-/** Executes an OpenAI-compatible request and normalizes its response usage. */
-async function callOpenAiCompatible(command: GptWorkerCommand, env: GptWorkerEnv, settings: Required<GptGenerationSettings & GptRateSettings>, provider: 'openai' | 'cloudflare-ai-gateway'): Promise<GptProviderResult> {
-  const apiCredential = await loadCredential(command, env)
+/**
+ * Executes an OpenAI-compatible request and normalizes its response usage. For the gateway, `callCloudflareGateway`
+ * passes the address and the key it already read (Dec 1, 2026), and the request carries `cf-aig-metadata`.
+ */
+async function callOpenAiCompatible(
+  command: GptWorkerCommand,
+  env: GptWorkerEnv,
+  settings: Required<GptGenerationSettings & GptRateSettings>,
+  provider: 'openai' | 'cloudflare-ai-gateway',
+  gateway: { endpoint: string; gatewayId: string | null; credential: StoredGptCredential } | null = null,
+): Promise<GptProviderResult> {
+  const apiCredential = gateway?.credential ?? await loadCredential(command, env)
   if (!apiCredential) throw new Error('CONFIG_MISSING_GPT_LLM_CREDENTIAL')
 
   const endpoint = provider === 'openai'
     ? env.GPT_OPENAI_ENDPOINT || 'https://api.openai.com/v1/chat/completions'
-    : env.GPT_CLOUDFLARE_GATEWAY_URL
+    : gateway?.endpoint || env.GPT_CLOUDFLARE_GATEWAY_URL
   if (!endpoint) throw new Error('CONFIG_MISSING_GPT_CLOUDFLARE_GATEWAY_URL')
 
   const startedAt = Date.now()
@@ -518,23 +671,106 @@ async function callOpenAiCompatible(command: GptWorkerCommand, env: GptWorkerEnv
   if (gatewayAuthCredential?.key) {
     headers['cf-aig-authorization'] = `Bearer ${gatewayAuthCredential.key}`
   }
+  if (provider === 'cloudflare-ai-gateway') headers['cf-aig-metadata'] = JSON.stringify(gatewayMetadata(command))
   const body = await fetchJson(endpoint, { method: 'POST', headers, body: JSON.stringify(openAiRequestBody(command, settings)) })
-  const choices = Array.isArray(body.choices) ? body.choices : []
-  const firstChoice = isRecord(choices[0]) ? choices[0] : {}
-  const message = isRecord(firstChoice.message) ? firstChoice.message : {}
-  const text = typeof message.content === 'string' ? message.content : ''
-  const usage = isRecord(body.usage) ? body.usage : {}
-  const promptDetails = isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : {}
-  const inputTokens = nonNegativeInteger(usage.prompt_tokens)
-  const cachedTokens = nonNegativeInteger(promptDetails.cached_tokens)
-  const outputTokens = nonNegativeInteger(usage.completion_tokens)
-  const totalTokens = nonNegativeInteger(usage.total_tokens) || inputTokens + outputTokens
   return {
-    text,
-    usage: { inputTokens, cachedTokens, outputTokens, totalTokens },
+    text: openAiText(body),
+    usage: openAiUsage(body.usage),
     provider,
     model: command.model?.model || '',
     latencyMs: Date.now() - startedAt,
+    route: provider === 'openai' ? 'direct' : 'gateway-endpoint',
+    gatewayId: gateway?.gatewayId ?? null,
+  }
+}
+
+/**
+ * The non-secret values of the connection a request uses: those sent with the command (the editor's readiness check)
+ * win, else the saved connection's (a GENERATE request names only the connection).
+ */
+async function connectionConfig(command: GptWorkerCommand, env: GptWorkerEnv): Promise<{ config1: string | null; config2: string | null; config3: string | null }> {
+  const applicationId = command.applicationId || env.GPT_APPLICATION_ID || DEFAULT_APPLICATION_ID
+  const connectionId = command.model?.krGptConnectionId || null
+  const row = connectionId
+    ? await env.GPT_USAGE_DB.prepare(`
+        SELECT config1, config2, config3
+        FROM gpt_model_connection
+        WHERE application_id = ? AND kr_gpt_connection_id = ?
+        LIMIT 1
+      `).bind(applicationId, connectionId).first<JsonObject>()
+    : null
+  return {
+    config1: credentialConfigValue(command.credential, 'config1', row?.config1),
+    config2: credentialConfigValue(command.credential, 'config2', row?.config2),
+    config3: credentialConfigValue(command.credential, 'config3', row?.config3),
+  }
+}
+
+/**
+ * A Cloudflare AI Gateway connection (Dec 1, 2026; see the file comment): with a stored key, the OpenAI-compatible
+ * gateway address (the Worker variable, or built from Config 1, the account id, and Config 2, the gateway id); with
+ * none, the `AI` binding, through the gateway in Config 2 when one is set.
+ */
+async function callCloudflareGateway(command: GptWorkerCommand, env: GptWorkerEnv, settings: Required<GptGenerationSettings & GptRateSettings>): Promise<GptProviderResult> {
+  const config = await connectionConfig(command, env)
+  const gatewayId = config.config2?.trim() || null
+  const apiCredential = await loadCredential(command, env, undefined, false)
+  if (!apiCredential) return callAiBinding(command, env, settings, gatewayId)
+
+  const account = config.config1?.trim() || ''
+  const built = account && gatewayId
+    ? GATEWAY_COMPAT_URL.replace('{account}', encodeURIComponent(account)).replace('{gateway}', encodeURIComponent(gatewayId))
+    : ''
+  const endpoint = env.GPT_CLOUDFLARE_GATEWAY_URL || built
+  if (!endpoint) throw new Error('CONFIG_MISSING_GPT_CLOUDFLARE_GATEWAY_URL')
+  return callOpenAiCompatible(command, env, settings, 'cloudflare-ai-gateway', { endpoint, gatewayId, credential: apiCredential })
+}
+
+/** Reads a Workers AI (or gateway, OpenAI-shaped) reply from the `AI` binding: its text and token counts. */
+function readAiBindingReply(raw: unknown): { text: string; usage: GptUsageCounters } {
+  if (typeof raw === 'string') return { text: raw, usage: openAiUsage(null) }
+  const body = isRecord(raw) ? raw : {}
+  let text = ''
+  if (typeof body.response === 'string') text = body.response
+  else if (body.response !== undefined && body.response !== null) text = JSON.stringify(body.response)
+  else text = openAiText(body)
+  return { text, usage: openAiUsage(body.usage) }
+}
+
+/**
+ * Calls a model through the `AI` binding (Dec 1, 2026). A Workers AI model (`@cf/...`) may go without a gateway; any
+ * other model (`openai/...`) needs the gateway id, which then uses the gateway's stored keys or Unified Billing.
+ * Requests through the binding need no key of ours and no `cf-aig-authorization`.
+ */
+async function callAiBinding(command: GptWorkerCommand, env: GptWorkerEnv, settings: Required<GptGenerationSettings & GptRateSettings>, gatewayId: string | null): Promise<GptProviderResult> {
+  if (!env.AI || typeof env.AI.run !== 'function') throw new Error('CONFIG_MISSING_AI_BINDING')
+  const model = command.model?.model || ''
+  if (!model.startsWith('@cf/') && !gatewayId) throw new Error('CONFIG_MISSING_GPT_GATEWAY_ID')
+  const inputs: JsonObject = {
+    messages: chatMessages(command, settings),
+    max_tokens: settings.maxOutputTokens,
+    temperature: settings.temperature,
+    top_p: settings.topP,
+  }
+  const options: JsonObject | undefined = gatewayId ? { gateway: { id: gatewayId, metadata: gatewayMetadata(command) } } : undefined
+  const startedAt = Date.now()
+  let raw: unknown
+  try {
+    raw = await env.AI.run(model, inputs, options)
+  } catch (error) {
+    // The binding's message (for example an unknown model) is logged here; only a fixed code leaves.
+    console.error(JSON.stringify({ area: 'GPT_MODELS_WORKER', requestId: command.requestId, ai: 'run_failed', model: model.slice(0, 120), message: (error instanceof Error ? error.message : String(error)).slice(0, 300) }))
+    throw new Error('PROVIDER_AI_BINDING_FAILED')
+  }
+  const reply = readAiBindingReply(raw)
+  return {
+    text: reply.text,
+    usage: reply.usage,
+    provider: 'cloudflare-ai-gateway',
+    model,
+    latencyMs: Date.now() - startedAt,
+    route: gatewayId ? 'ai-binding-gateway' : 'ai-binding',
+    gatewayId,
   }
 }
 
@@ -546,7 +782,12 @@ async function callGemini(command: GptWorkerCommand, env: GptWorkerEnv, settings
   const template = settings.endpointUrl || env.GPT_GEMINI_ENDPOINT || 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
   const baseUrl = template.replace('{model}', encodeURIComponent(model))
   const url = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}key=${encodeURIComponent(apiCredential.key)}`
-  const contents = [{ role: 'user', parts: [{ text: command.prompt || DEFAULT_READINESS_PROMPT }] }]
+  // Messages in Gemini's form (Dec 1, 2026): system messages become the system instruction; an assistant is "model".
+  const messages = chatMessages(command, settings)
+  const systemText = messages.filter((message) => message.role === 'system').map((message) => message.content).join('\n\n')
+  const contents = messages
+    .filter((message) => message.role !== 'system')
+    .map((message) => ({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }] }))
   const generationConfig: JsonObject = {
     maxOutputTokens: settings.maxOutputTokens,
   }
@@ -560,7 +801,7 @@ async function callGemini(command: GptWorkerCommand, env: GptWorkerEnv, settings
   }
   if (model.startsWith('gemini-3')) generationConfig.thinkingConfig = { thinkingLevel: settings.thinkingLevel === 'minimal' ? 'low' : settings.thinkingLevel }
   const body: JsonObject = { contents, generationConfig }
-  if (settings.systemInstruction) body.systemInstruction = { parts: [{ text: settings.systemInstruction }] }
+  if (systemText) body.systemInstruction = { parts: [{ text: systemText }] }
 
   const startedAt = Date.now()
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -586,6 +827,8 @@ async function callGemini(command: GptWorkerCommand, env: GptWorkerEnv, settings
     provider: 'gemini',
     model,
     latencyMs: Date.now() - startedAt,
+    route: 'direct',
+    gatewayId: null,
   }
 }
 
@@ -594,7 +837,34 @@ async function executeProvider(command: GptWorkerCommand, env: GptWorkerEnv): Pr
   const settings = normalizeSettings(command.settings)
   if (command.model?.provider === 'gemini') return callGemini(command, env, settings)
   if (command.model?.provider === 'openai') return callOpenAiCompatible(command, env, settings, 'openai')
-  return callOpenAiCompatible(command, env, settings, 'cloudflare-ai-gateway')
+  return callCloudflareGateway(command, env, settings)
+}
+
+/**
+ * The settings a GENERATE request uses: the approved settings saved for this model (GPT Model Gateway page), else the
+ * defaults; the caller's own settings (for example a smaller output limit) go on top.
+ */
+async function approvedSettingsFor(command: GptWorkerCommand, env: GptWorkerEnv): Promise<GptWorkerCommand['settings']> {
+  const applicationId = command.applicationId || env.GPT_APPLICATION_ID || DEFAULT_APPLICATION_ID
+  const row = await env.GPT_USAGE_DB.prepare(`
+    SELECT settings_json AS settingsJson
+    FROM gpt_approved_application
+    WHERE application_id = ?
+    LIMIT 1
+  `).bind(applicationId).first()
+  let saved: GptWorkerCommand['settings'] = {}
+  if (isRecord(row) && typeof row.settingsJson === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(row.settingsJson)
+      if (isRecord(parsed) && isRecord(parsed.model) && isRecord(parsed.settings)
+        && parsed.model.provider === command.model?.provider && parsed.model.model === command.model?.model) {
+        saved = parsed.settings as GptWorkerCommand['settings']
+      }
+    } catch {
+      saved = {}
+    }
+  }
+  return { ...saved, ...(command.settings ?? {}) }
 }
 
 /** Writes one usage record after the provider response is available. */
@@ -622,20 +892,19 @@ async function writeUsageRecord(command: GptWorkerCommand, providerResult: GptPr
     moduleName: command.moduleName,
     requestedByUserId: command.requestedBy?.userId || null,
     requestedByEmail: command.requestedBy?.email || null,
-    requestKind: 'readiness',
+    requestKind: command.action === 'GENERATE' ? (command.purpose || 'generate') : 'readiness',
     responseStatus: 'success',
+    latencyMs: Math.max(0, Math.round(providerResult.latencyMs)),
+    // Usage metadata for review (Dec 1, 2026): how the request went and the caller's flat values; never text.
+    requestMetadata: JSON.stringify({
+      purpose: command.purpose || command.action.toLowerCase(),
+      route: providerResult.route,
+      gatewayId: providerResult.gatewayId,
+      ...(command.metadata ?? {}),
+    }),
   }
 
-  await env.GPT_USAGE_DB.prepare(`
-    INSERT INTO gpt_usage (
-      id, request_id, application_id, model_provider, model_name, kr_gpt_connection_id,
-      input_tokens, cached_tokens, output_tokens, total_tokens,
-      input_rate_per_million, cached_rate_per_million, output_rate_per_million,
-      input_cost, cached_cost, output_cost, total_cost,
-      requested_at, module_name, requested_by_user_id, requested_by_email,
-      request_kind, response_status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).bind(
+  const values = [
     record.id,
     record.requestId,
     record.applicationId,
@@ -659,7 +928,34 @@ async function writeUsageRecord(command: GptWorkerCommand, providerResult: GptPr
     record.requestedByEmail,
     record.requestKind,
     record.responseStatus,
-  ).run()
+  ]
+  try {
+    await env.GPT_USAGE_DB.prepare(`
+      INSERT INTO gpt_usage (
+        id, request_id, application_id, model_provider, model_name, kr_gpt_connection_id,
+        input_tokens, cached_tokens, output_tokens, total_tokens,
+        input_rate_per_million, cached_rate_per_million, output_rate_per_million,
+        input_cost, cached_cost, output_cost, total_cost,
+        requested_at, module_name, requested_by_user_id, requested_by_email,
+        request_kind, response_status, latency_ms, request_metadata
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(...values, record.latencyMs, record.requestMetadata).run()
+  } catch (error) {
+    // Until Migration_20261201_usage_metadata.sql is applied, the two columns do not exist: keep the row without them.
+    const message = error instanceof Error ? error.message : String(error)
+    if (!/no such column|has no column named/i.test(message)) throw error
+    console.error(JSON.stringify({ area: 'GPT_MODELS_WORKER', requestId: command.requestId, usage: 'metadata_columns_missing' }))
+    await env.GPT_USAGE_DB.prepare(`
+      INSERT INTO gpt_usage (
+        id, request_id, application_id, model_provider, model_name, kr_gpt_connection_id,
+        input_tokens, cached_tokens, output_tokens, total_tokens,
+        input_rate_per_million, cached_rate_per_million, output_rate_per_million,
+        input_cost, cached_cost, output_cost, total_cost,
+        requested_at, module_name, requested_by_user_id, requested_by_email,
+        request_kind, response_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).bind(...values).run()
+  }
 
   await env.GPT_USAGE_DB.prepare(`
     UPDATE gpt_model_connection
@@ -1080,13 +1376,16 @@ async function reportUsage(command: GptWorkerCommand, env: GptWorkerEnv): Promis
 }
 
 /** Executes an authenticated command and writes usage when a provider was called. */
-async function executeCommand(command: GptWorkerCommand, env: GptWorkerEnv): Promise<JsonObject> {
+async function executeCommand(given: GptWorkerCommand, env: GptWorkerEnv): Promise<JsonObject> {
+  let command = given
   if (command.action === 'REPORT_USAGE') return reportUsage(command, env)
   if (command.action === 'SAVE_SETTINGS') return saveApprovedSettings(command, env)
   if (command.action === 'SAVE_CREDENTIAL') return saveLlmCredential(command, env)
   if (command.action === 'SAVE_MODEL_CONNECTION') return saveModelConnection(command, env)
   if (command.action === 'DELETE_MODEL_CONNECTION') return deleteModelConnection(command, env)
 
+  // GENERATE uses the approved settings saved for the model (Dec 1, 2026); READINESS uses the settings it was sent.
+  if (command.action === 'GENERATE') command = { ...command, settings: await approvedSettingsFor(command, env) }
   const providerResult = await executeProvider(command, env)
   const usageRecord = await writeUsageRecord(command, providerResult, env)
   return {
@@ -1094,6 +1393,8 @@ async function executeCommand(command: GptWorkerCommand, env: GptWorkerEnv): Pro
     provider: providerResult.provider,
     model: providerResult.model,
     latencyMs: providerResult.latencyMs,
+    route: providerResult.route,
+    gatewayId: providerResult.gatewayId,
     usage: providerResult.usage,
     cost: {
       input: usageRecord.inputCost,
@@ -1116,6 +1417,23 @@ function safeErrorCode(error: unknown, fallback: string, requestId: string): str
 }
 
 /**
+ * The version this Worker reports (Dec 1, 2026): the repository track (AGENTS_01, section 5), read from the root
+ * package.json when Wrangler bundles the Worker, and the deployment that answers. The same shape as kr-pay-worker's
+ * `meta`, which the API's `readWorkerHealth` reads.
+ */
+function healthMeta(env: GptWorkerEnv): JsonObject {
+  return {
+    worker: WORKER_NAME,
+    track: 'repository',
+    version: String(rootPackage.version),
+    patchNum: String(rootPackage.patchNum),
+    patchDate: String(rootPackage.patchDate),
+    deploymentId: env.CF_VERSION_METADATA?.id ?? null,
+    deployedAt: env.CF_VERSION_METADATA?.timestamp ?? null,
+  }
+}
+
+/**
  * Handles Worker health, authentication, provider execution, and reporting.
  *
  * Replies: `{ ok: true, requestId, action, data }`, or `{ ok: false, error }` with 401 (wrong or missing shared
@@ -1124,6 +1442,10 @@ function safeErrorCode(error: unknown, fallback: string, requestId: string): str
  */
 async function handleRequest(request: Request, env: GptWorkerEnv): Promise<Response> {
   const url = new URL(request.url)
+  // The version and deployment (no secret needed: the Worker has no public address, and nothing secret is answered).
+  if (request.method === 'GET' && url.pathname.endsWith('/health-check')) {
+    return json({ ok: true, status: 'ok', version: String(rootPackage.version), worker: WORKER_NAME, schema: 'Schema_GPT_Usage_1.1', meta: healthMeta(env) })
+  }
   if (request.method === 'GET' && url.pathname.endsWith('/health')) {
     return json({ ok: true, worker: 'gpt-models-worker', schema: 'Schema_GPT_Usage_1.1' })
   }

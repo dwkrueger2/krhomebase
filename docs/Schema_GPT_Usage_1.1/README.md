@@ -1,4 +1,6 @@
 # KR GPT Usage Database Schema 1.1
+<small>Version 1.0</small><br>
+<small>Updated Dec 1, 2026 12:41am</small>
 
 A separate Cloudflare D1 database for the KR Homebase GPT Gateway. The gateway Worker (apps/shared/gpt-workers/gpt-models-worker.ts) owns provider calls, credential access, token and cost accounting, and model-connection storage for the krhomebase application. Homebase never sees a provider key: the Super Admin screen sends an encrypted credential envelope, and reports return only whether a key exists. Scope: development prototype.
 
@@ -15,7 +17,13 @@ A separate Cloudflare D1 database for the KR Homebase GPT Gateway. The gateway W
 | `table_<name>.html` | One page per table. |
 | `Schema_GPT_Usage_1.1.sql` | Canonical SQL, copied unchanged from the previous repository. |
 | `schema_gpt_usage_1.1_mermaid.md` | Mermaid ERD source. |
-| `_source/` | Original migration and notes copied unchanged. |
+| `_source/` | Original migration and notes copied unchanged, and the migrations added since (below). |
+
+## Migrations added since 1.1
+
+| File | What it does | State |
+|---|---|---|
+| `_source/Migration_20261201_usage_metadata.sql` | Adds `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's flat values; never text), for reviewing AI requests later (repository patch 82, the AI Gateway step). The Worker writes rows without them until it is applied. | Written Dec 1, 2026; applied by the requester. The table pages and `Schema_GPT_Usage_1.1.sql` do not show the two columns yet. |
 
 ## Confirm against the live database (read-only)
 
