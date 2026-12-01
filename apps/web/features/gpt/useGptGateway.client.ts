@@ -28,11 +28,21 @@
  *    `stayOnPending`).
  *  - **Remove Saved Key** (`removeSavedKey`, asked first through `confirmRemoveKey`): the saved key is removed
  *    (DELETE /api/v1/gpt/credentials), so a Cloudflare AI Gateway connection uses the Workers AI binding again.
+ *
+ * Web patch 607 (the requester, Dec 1, 2026): **the firm default model.** "Set as default" is part of the form
+ * (`isDefaultDraft`, `updateDefault`). Save Settings with the box newly ticked while another connection is the default
+ * does not save at once: `defaultPrompt` names the earlier default, and the page asks Yes (save and move the default),
+ * Save without Changing Default (save the rest, the box unticked), or Cancel save (`confirmDefaultChange`,
+ * `cancelDefaultChange`). With no earlier default, or the box unticked on the default, the change is saved with the
+ * settings (PUT /api/v1/gpt/default). The switch dialog's Save Changes goes through the same question first.
+ *
+ * Web patch 608 (the requester, Dec 1, 2026): **Close** hides the editor (`closeEditor`); with unsaved work the page
+ * asks "Leave without saving?" first (`confirmClose`; Leave discards the changes and closes, Stay keeps them).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GptGatewayData, GptModelConnection, GptModelSettings, GptReadinessData } from '@krhomebase/contracts'
-import { checkGptReadiness, deleteGptConnection, fetchGptGateway, fetchGptUsage, GptApiError, gptErrorSentence, removeGptCredential, saveGptCredential, saveGptSettings } from '@/features/gpt/api.client'
+import { checkGptReadiness, deleteGptConnection, fetchGptGateway, fetchGptUsage, GptApiError, gptErrorSentence, removeGptCredential, saveGptCredential, saveGptSettings, setGptDefault } from '@/features/gpt/api.client'
 import { credentialDraftFor, credentialStatusFor, formChanged, formSnapshot, modelFromConnection, modelRows, readinessCopyText, renamedModelDisplayName, settingsFor, type GptCredentialDraft, type GptEditorBusy, type GptFormSnapshot, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 export type GptLoadState = 'loading' | 'ready' | 'unavailable' | 'error'
@@ -60,6 +70,12 @@ export function useGptGateway(initialData?: GptGatewayData) {
   const [savedForms, setSavedForms] = useState<Record<string, GptFormSnapshot>>({})
   const [pendingRow, setPendingRow] = useState<GptModelRow | null>(null)
   const [confirmRemoveKey, setConfirmRemoveKey] = useState(false)
+  // Web patch 607: the "Set as default" box per connection, the change-default question and the row to open after it.
+  const [defaultById, setDefaultById] = useState<Record<string, boolean>>({})
+  const [defaultPrompt, setDefaultPrompt] = useState<{ previous: GptModelRow } | null>(null)
+  const [afterSaveRow, setAfterSaveRow] = useState<GptModelRow | null>(null)
+  // Web patch 608: Close asked "Leave without saving?" because the open form has unsaved work.
+  const [confirmClose, setConfirmClose] = useState(false)
   const [busy, setBusy] = useState<GptEditorBusy>(null)
   const [status, setStatus] = useState<GptStatus>({ text: initialData ? 'Saved connections loaded. Select a model to configure its connection.' : 'Loading GPT Gateway catalog...', error: false })
   const [readiness, setReadiness] = useState<GptReadinessData | null>(null)
@@ -108,10 +124,11 @@ export function useGptGateway(initialData?: GptGatewayData) {
     const row = modelRows(gateway?.connections ?? []).find((item) => item.id === id)
     if (!row) return null
     const connection = gateway?.connections.find((item) => item.id === id)
-    return formSnapshot(row.model, settingsFor(gateway, row).settings, credentialDraftFor(gateway, connection, row))
+    return formSnapshot(row.model, settingsFor(gateway, row).settings, credentialDraftFor(gateway, connection, row), row.isDefault)
   }
   const savedForm = (id: string): GptFormSnapshot | null => savedForms[id] ?? storedForm(id)
-  const currentForm = selected && settings && credential ? formSnapshot(selected.model, settings, credential) : null
+  const isDefaultDraft = selected ? (defaultById[selected.id] ?? selected.isDefault) : false
+  const currentForm = selected && settings && credential ? formSnapshot(selected.model, settings, credential, isDefaultDraft) : null
   const baseline = selected ? savedForm(selected.id) : null
   // Clean while the form equals what was saved; a typed key is unsaved work too, though Save Settings does not save it.
   const settingsSaved = currentForm && baseline ? !formChanged(currentForm, baseline) : true
@@ -156,6 +173,22 @@ export function useGptGateway(initialData?: GptGatewayData) {
     setCredentialsById((current) => ({ ...current, [selected.id]: { ...credential, [key]: value } }))
   }
 
+  /** Ticks or clears "Set as default" on the open connection (web patch 607; saved with Save Settings). */
+  function updateDefault(value: boolean): void {
+    if (!selected) return
+    setDefaultById((current) => ({ ...current, [selected.id]: value }))
+  }
+
+  /** The connection that is the default now, when it is another one than the open connection (web patch 607). */
+  function otherDefault(): GptModelRow | null {
+    return rows.find((row) => row.isDefault && row.id !== selected?.id) ?? null
+  }
+
+  /** True when saving would move the default from another connection to the open one: the page asks first. */
+  function needsDefaultQuestion(): boolean {
+    return isDefaultDraft && !(baseline?.isDefault ?? false) && otherDefault() !== null
+  }
+
   /** Puts the open form back to its saved values and clears a typed key (web patch 606). */
   function discardChanges(): void {
     if (!selected) return
@@ -169,6 +202,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     const stored = modelRows(gateway?.connections ?? []).find((item) => item.id === id)
     setSettingsById((current) => ({ ...current, [id]: saved.settings }))
     setCredentialsById((current) => ({ ...current, [id]: { ...saved.credential, key: '' } }))
+    setDefaultById((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)))
     setModelOverrides((current) => {
       const next = { ...current }
       if (stored && saved.model === stored.model) delete next[id]
@@ -181,7 +215,14 @@ export function useGptGateway(initialData?: GptGatewayData) {
   async function savePending(): Promise<void> {
     const row = pendingRow
     if (!row) return
-    if (!settingsSaved && !(await saveSettings())) return
+    // Moving the default asks its own question first; the chosen model opens after it is answered (web patch 607).
+    if (!settingsSaved && needsDefaultQuestion()) {
+      setPendingRow(null)
+      setAfterSaveRow(row)
+      setDefaultPrompt({ previous: otherDefault()! })
+      return
+    }
+    if (!settingsSaved && !(await commitSave(true))) return
     if (credential?.key && !(await saveCredential())) return
     openRow(row)
   }
@@ -192,6 +233,29 @@ export function useGptGateway(initialData?: GptGatewayData) {
     if (!row) return
     if (selected) discardRow(selected.id)
     openRow(row)
+  }
+
+  /** Close (web patch 608): hides the editor; with unsaved work, asks first. */
+  function closeEditor(): void {
+    if (!selected) return
+    if (hasUnsavedWork) {
+      setConfirmClose(true)
+      return
+    }
+    closeNow()
+  }
+
+  /** Leave in "Leave without saving?": drops the changes and closes the editor. */
+  function leaveAndClose(): void {
+    if (selected) discardRow(selected.id)
+    closeNow()
+  }
+
+  function closeNow(): void {
+    setConfirmClose(false)
+    setSelectedId(null)
+    setReadiness(null)
+    setReadinessStatus('')
   }
 
   /** "Stay": keeps the open connection and its changes. */
@@ -282,15 +346,60 @@ export function useGptGateway(initialData?: GptGatewayData) {
 
   /** Saves non-secret model settings under the krhomebase application record. */
   async function saveSettings(): Promise<boolean> {
+    if (!selected) return false
+    if (needsDefaultQuestion()) {
+      setDefaultPrompt({ previous: otherDefault()! })
+      return false
+    }
+    return commitSave(true)
+  }
+
+  /**
+   * The change-default question's answer (web patch 607): Yes (`true`) saves and moves the default; Save without
+   * Changing Default (`false`) saves the rest and leaves the default where it was. Then, when the question came from the
+   * switch dialog, the chosen model opens (after a typed key is saved too).
+   */
+  async function confirmDefaultChange(changeDefault: boolean): Promise<void> {
+    setDefaultPrompt(null)
+    const row = afterSaveRow
+    setAfterSaveRow(null)
+    if (!(await commitSave(changeDefault))) return
+    if (!row) return
+    if (credential?.key && !(await saveCredential())) return
+    openRow(row)
+  }
+
+  /** Cancel save: nothing is saved and the open connection keeps its changes. */
+  function cancelDefaultChange(): void {
+    setDefaultPrompt(null)
+    setAfterSaveRow(null)
+  }
+
+  /**
+   * Saves the settings and, when the "Set as default" box differs from what was saved, the default (web patch 607).
+   * `changeDefault` false keeps the default as it was saved and unticks the box.
+   */
+  async function commitSave(changeDefault: boolean): Promise<boolean> {
     if (!selected || !settings || !credential) return false
+    const savedDefault = baseline?.isDefault ?? false
+    const wantDefault = changeDefault ? isDefaultDraft : savedDefault
     setBusy('save')
     say(`Saving ${selected.displayName} settings...`)
     try {
       const saved = await saveGptSettings({ model: modelRef(selected), settings, credential: credentialMeta(credential) })
       if (saved.connection) setGateway((current) => (current ? { ...current, connections: upsert(current.connections, saved.connection!) } : current))
+      let defaultNote = ''
+      if (wantDefault !== savedDefault) {
+        const result = await setGptDefault({ model: { ...modelRef(selected), krGptConnectionId: selected.krGptConnectionId }, isDefault: wantDefault })
+        // The connection takes its new value; when it became the default, no other connection is the default any more.
+        setGateway((current) => (current ? { ...current, connections: current.connections.map((item) => (item.id === result.connection.id ? result.connection : wantDefault ? { ...item, isDefault: false } : item)) } : current))
+        if (wantDefault) setSavedForms((current) => Object.fromEntries(Object.entries(current).map(([id, form]) => [id, id === selected.id ? form : { ...form, isDefault: false }])))
+        defaultNote = wantDefault ? ` ${selected.displayName} is now the default model.` : ' No model is the default now.'
+      }
+      setDefaultById((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== selected.id)))
       // What was saved is now the form to compare with (web patch 606).
-      setSavedForms((current) => ({ ...current, [selected.id]: formSnapshot(selected.model, settings, credential) }))
-      say(`Settings and non-secret connection metadata saved for application ${saved.applicationId}.`)
+      setSavedForms((current) => ({ ...current, [selected.id]: formSnapshot(selected.model, settings, credential, wantDefault) }))
+      say(`Settings and non-secret connection metadata saved for application ${saved.applicationId}.${defaultNote}`)
       return true
     } catch (error) {
       say(gptErrorSentence(error, 'GPT settings save failed.'), true)
@@ -342,6 +451,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     setSettingsById(drop)
     setCredentialsById(drop)
     setSavedForms(drop)
+    setDefaultById(drop)
     setModelOverrides(drop)
     if (!modelFromConnection(connection)) {
       say(`The saved ${connection.connection} connection does not yet have a supported editor.`, true)
@@ -366,6 +476,8 @@ export function useGptGateway(initialData?: GptGatewayData) {
     dialog, setDialog, confirmDelete, setConfirmDelete, pendingRow, confirmRemoveKey, setConfirmRemoveKey,
     selectRow, updateSetting, updateModel, updateCredential, checkReadiness, copyReadiness, saveCredential, saveSettings, loadUsageReport, deleteSelected, connectionSaved, connectionDeleted,
     discardChanges, savePending, discardPending, stayOnPending, removeSavedKey,
+    isDefaultDraft, updateDefault, defaultPrompt, confirmDefaultChange, cancelDefaultChange,
+    closeEditor, confirmClose, setConfirmClose, leaveAndClose,
   }
 }
 

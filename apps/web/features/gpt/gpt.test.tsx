@@ -15,6 +15,8 @@ import { fetchGptGateway, GptApiError, gptErrorSentence, GPT_UNAVAILABLE_SENTENC
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
 import GptConnectionEditor from '@/features/gpt/components/GptConnectionEditor.client'
 import GptConnectionEditorV2 from '@/features/gpt/components/GptConnectionEditor_v2.client'
+import GptModelsLedger from '@/features/gpt/components/GptModelsLedger.client'
+import GptGeminiEditorV2 from '@/features/gpt/components/GptGeminiEditor_v2.client'
 import GptGatewayInfoDialog, { modelDocLinks } from '@/features/gpt/components/GptGatewayInfoDialog.client'
 import type { GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 import GptGeminiEditor from '@/features/gpt/components/GptGeminiEditor.client'
@@ -278,6 +280,49 @@ describe('first draws', () => {
     const clean = renderToStaticMarkup(<GptConnectionEditorV2 {...base} hasUnsavedWork={false} settingsSaved credentialStatus={null} providerKind="cloudflare-ai-gateway" />)
     expect(clean).toMatch(/data-kr-action="gpt-discard-changes" disabled=""/)
     expect(clean).not.toContain('gpt-remove-saved-key')
+  })
+
+  it('shows the firm default: a shield in the ledger, the code line and "Set as default" in the editor (web patch 607)', () => {
+    const [gemini, openai] = modelRows(GATEWAY.connections)
+    const rows = [{ ...gemini!, gptCode: 'K7P2QX4', isDefault: true }, { ...openai!, gptCode: 'M3Z8RT1', isDefault: false }]
+    const ledger = renderToStaticMarkup(<GptModelsLedger onEdit={() => undefined} onRowSelect={() => undefined} rows={rows} selectedRowId={null} />)
+    expect(ledger.match(/data-kr-element="gpt-models-ledger-default"/g)).toHaveLength(1)
+    expect(ledger).toContain('title="Firm default model"')
+    const props: GptEditorProps = {
+      model: rows[1]!, settings: defaultSettings(rows[1]!), credential: { keyName: 'api-key', key: '', config1: '', config2: 'krhomebase', config3: '' }, credentialStatus: null, readiness: null, readinessStatus: '', busy: null, settingsSaved: false, hasUnsavedWork: true,
+      updateSetting: () => undefined, updateModel: () => undefined, updateCredential: () => undefined, checkReadiness: () => undefined, saveCredential: () => undefined, saveSettings: () => undefined, loadUsageReport: () => undefined, copyReadiness: () => undefined, onDelete: () => undefined,
+      discardChanges: () => undefined, isDefault: true, updateDefault: () => undefined,
+    }
+    const editor = renderToStaticMarkup(<GptConnectionEditorV2 {...props} providerKind="openai" />)
+    expect(editor).toContain('data-kr-element="gpt-set-default"')
+    expect(editor).toMatch(/data-kr-element="gpt-set-default"[^>]*><input[^>]*checked=""/)
+    expect(editor).toContain('M3Z8RT1')
+    // The Enabled box comes first, then Set as default.
+    expect(editor.indexOf('Enabled for application modules')).toBeLessThan(editor.indexOf('Set as default'))
+    const gem = renderToStaticMarkup(<GptGeminiEditorV2 {...props} isDefault={false} model={rows[0]!} />)
+    expect(gem).toContain('Set as default')
+    expect(gem).toContain('· firm default')
+  })
+
+  it('counts "Set as default" as part of the form (web patch 607)', () => {
+    const [gemini] = modelRows(GATEWAY.connections)
+    const credential = { keyName: 'api-key', key: '', config1: '', config2: 'krhomebase', config3: '' }
+    expect(formChanged(formSnapshot(gemini!.model, defaultSettings(gemini!), credential, true), formSnapshot(gemini!.model, defaultSettings(gemini!), credential, false))).toBe(true)
+  })
+
+  it('draws Close at the top of both editors and the new Edit tip in the ledger (web patch 608)', () => {
+    const [gemini, openai] = modelRows(GATEWAY.connections)
+    const props: GptEditorProps = {
+      model: openai!, settings: defaultSettings(openai!), credential: { keyName: 'api-key', key: '', config1: '', config2: 'krhomebase', config3: '' }, credentialStatus: null, readiness: null, readinessStatus: '', busy: null, settingsSaved: true,
+      updateSetting: () => undefined, updateModel: () => undefined, updateCredential: () => undefined, checkReadiness: () => undefined, saveCredential: () => undefined, saveSettings: () => undefined, loadUsageReport: () => undefined, copyReadiness: () => undefined, onDelete: () => undefined,
+      onClose: () => undefined,
+    }
+    const editor = renderToStaticMarkup(<GptConnectionEditorV2 {...props} providerKind="openai" />)
+    expect(editor).toContain('data-kr-action="gpt-editor-close"')
+    expect(editor.indexOf('gpt-editor-close')).toBeLessThan(editor.indexOf('Enabled for application modules'))
+    expect(renderToStaticMarkup(<GptGeminiEditorV2 {...props} model={gemini!} />)).toContain('data-kr-action="gpt-editor-close"')
+    const ledger = renderToStaticMarkup(<GptModelsLedger onEdit={() => undefined} onRowSelect={() => undefined} rows={[gemini!]} selectedRowId={null} />)
+    expect(ledger).toContain('title="Edit Model Connection (changing the connection type deletes the old connection data)"')
   })
 
   it('names a model changed with the pencil by its own provider (web patch 604)', () => {

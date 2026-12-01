@@ -33,6 +33,10 @@ export interface GptModelRow {
   displayName: string
   state: 'configured' | 'unconfigured'
   enabled: boolean
+  /** Web patch 607 (migration GPT004): the seven-character code, or null before the migration. */
+  gptCode: string | null
+  /** Web patch 607: true on the firm's default model connection. */
+  isDefault: boolean
 }
 
 /** The credential fields the editors hold; `key` is sent once by Update API Credential and then cleared. */
@@ -55,6 +59,8 @@ export interface GptFormSnapshot {
   model: string
   settings: GptModelSettings
   credential: Omit<GptCredentialDraft, 'key'>
+  /** Web patch 607: "Set as default" is part of the form. */
+  isDefault: boolean
 }
 
 /** A value as JSON with its object keys sorted, so two snapshots compare by content, not by key order. */
@@ -74,10 +80,10 @@ export function formChanged(current: GptFormSnapshot, saved: GptFormSnapshot): b
   return stableJson(current) !== stableJson(saved)
 }
 
-/** The snapshot of a form: its model, settings and credential values without the key. */
-export function formSnapshot(model: string, settings: GptModelSettings, credential: GptCredentialDraft): GptFormSnapshot {
+/** The snapshot of a form: its model, settings, credential values without the key, and the default box. */
+export function formSnapshot(model: string, settings: GptModelSettings, credential: GptCredentialDraft, isDefault = false): GptFormSnapshot {
   const { key: _key, ...rest } = credential
-  return { model, settings, credential: rest }
+  return { model, settings, credential: rest, isDefault }
 }
 
 /** The old ledger's Connection column. */
@@ -120,6 +126,8 @@ export function modelFromConnection(connection: GptModelConnection): GptModelRow
     displayName: modelDisplayName(connection.provider, connection.model),
     state: connection.state,
     enabled: connection.enabled,
+    gptCode: connection.gptCode ?? null,
+    isDefault: connection.isDefault === true,
   }
 }
 

@@ -66,6 +66,9 @@ export const GptModelConnection = z.object({
   config3: z.string().nullable().describe('Provider-specific, non-secret value.'),
   state: GptConnectionState,
   enabled: z.boolean().describe('Whether the connection is offered to application modules (always true today).'),
+  // API patch 71 (the requester, Dec 1, 2026; migration GPT004 of the GPT usage database).
+  gptCode: z.string().regex(/^[A-Z0-9]{7}$/).nullable().optional().describe('Seven capital letters and digits, like a WSID: the short code that names this connection.'),
+  isDefault: z.boolean().optional().describe("True on the firm's default model connection (at most one)."),
 })
 export type GptModelConnection = z.infer<typeof GptModelConnection>
 
@@ -264,6 +267,22 @@ export const GptCredentialBody = z.object({
   config3: configValue('third'),
 })
 export type GptCredentialBody = z.infer<typeof GptCredentialBody>
+
+/**
+ * Make a connection the firm's default model, or clear it (API patch 71, the requester, Dec 1, 2026). Setting a new
+ * default clears the earlier one; the reply names it, so the screen can say what changed.
+ */
+export const GptDefaultBody = z.object({
+  model: GptModelRef.extend({ krGptConnectionId: z.string().trim().min(1).max(96).describe('The connection to change.') }),
+  isDefault: z.boolean().describe('True makes this connection the firm default; false clears it when it is the default.'),
+})
+export type GptDefaultBody = z.infer<typeof GptDefaultBody>
+
+export const GptDefaultSavedData = z.object({
+  connection: GptModelConnection.describe('The connection after the change.'),
+  previousDefaultCode: z.string().nullable().describe('The code of the connection that was the default before, when another one was.'),
+})
+export type GptDefaultSavedData = z.infer<typeof GptDefaultSavedData>
 
 export const GptCredentialSavedData = z.object({ credential: GptCredentialStatus.describe('What is now stored (never the key).') })
 export type GptCredentialSavedData = z.infer<typeof GptCredentialSavedData>

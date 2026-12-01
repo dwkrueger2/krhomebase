@@ -69966,6 +69966,18 @@
                               "enabled": {
                                 "type": "boolean",
                                 "description": "Whether the connection is offered to application modules (always true today)."
+                              },
+                              "gptCode": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^[A-Z0-9]{7}$",
+                                "description": "Seven capital letters and digits, like a WSID: the short code that names this connection."
+                              },
+                              "isDefault": {
+                                "type": "boolean",
+                                "description": "True on the firm's default model connection (at most one)."
                               }
                             },
                             "required": [
@@ -71170,6 +71182,18 @@
                             "enabled": {
                               "type": "boolean",
                               "description": "Whether the connection is offered to application modules (always true today)."
+                            },
+                            "gptCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[A-Z0-9]{7}$",
+                              "description": "Seven capital letters and digits, like a WSID: the short code that names this connection."
+                            },
+                            "isDefault": {
+                              "type": "boolean",
+                              "description": "True on the firm's default model connection (at most one)."
                             }
                           },
                           "required": [
@@ -71676,6 +71700,18 @@
                             "enabled": {
                               "type": "boolean",
                               "description": "Whether the connection is offered to application modules (always true today)."
+                            },
+                            "gptCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[A-Z0-9]{7}$",
+                              "description": "Seven capital letters and digits, like a WSID: the short code that names this connection."
+                            },
+                            "isDefault": {
+                              "type": "boolean",
+                              "description": "True on the firm's default model connection (at most one)."
                             }
                           },
                           "required": [
@@ -73191,6 +73227,18 @@
                             "enabled": {
                               "type": "boolean",
                               "description": "Whether the connection is offered to application modules (always true today)."
+                            },
+                            "gptCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[A-Z0-9]{7}$",
+                              "description": "Seven capital letters and digits, like a WSID: the short code that names this connection."
+                            },
+                            "isDefault": {
+                              "type": "boolean",
+                              "description": "True on the firm's default model connection (at most one)."
                             }
                           },
                           "required": [
@@ -74093,6 +74141,504 @@
           },
           "403": {
             "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Worker refused or failed the command (GPT_WORKER_REQUEST_FAILED; the Worker's code in details.workerError).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The GPT models Worker cannot be reached or is not set up (GPT_GATEWAY_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/gpt/default": {
+      "put": {
+        "summary": "Makes a model connection the firm's default model (clearing the earlier default), or clears it.",
+        "description": "Roles: super_admin.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER): writes gpt_model_connection.is_default; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, GPT_CONNECTION_NOT_FOUND, INTERNAL_ERROR.",
+        "tags": [
+          "gpt"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "cloudflare-ai-gateway",
+                          "gemini",
+                          "openai"
+                        ],
+                        "description": "Provider adapter: Cloudflare AI Gateway, Gemini or OpenAI."
+                      },
+                      "model": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160,
+                        "description": "Exact provider model identifier."
+                      },
+                      "krGptConnectionId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 96,
+                        "description": "The connection to change."
+                      },
+                      "displayName": {
+                        "type": "string",
+                        "maxLength": 160,
+                        "description": "Readable model label."
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model",
+                      "krGptConnectionId"
+                    ]
+                  },
+                  "isDefault": {
+                    "type": "boolean",
+                    "description": "True makes this connection the firm default; false clears it when it is the default."
+                  }
+                },
+                "required": [
+                  "model",
+                  "isDefault"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection after the change, and the earlier default.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "connection": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "Row id in gpt_model_connection."
+                            },
+                            "krGptConnectionId": {
+                              "type": "string",
+                              "description": "Short stable connection id used by application modules and display surfaces."
+                            },
+                            "connection": {
+                              "type": "string",
+                              "enum": [
+                                "cloudflare-ai-gateway",
+                                "gemini",
+                                "openai",
+                                "anthropic-claude",
+                                "other"
+                              ],
+                              "description": "Connection type: how the AI engine is reached."
+                            },
+                            "provider": {
+                              "type": "string",
+                              "description": "Provider name (the connection label, or the typed name for Other)."
+                            },
+                            "model": {
+                              "type": "string",
+                              "description": "Exact provider model identifier, for example gemini-3.7-flash."
+                            },
+                            "credentialName": {
+                              "type": "string",
+                              "description": "Name of the stored credential row this connection uses (non-secret)."
+                            },
+                            "config1": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Provider-specific, non-secret value (Gemini: Google Cloud project id)."
+                            },
+                            "config2": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Provider-specific, non-secret value (Gemini: Google Cloud project name)."
+                            },
+                            "config3": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Provider-specific, non-secret value."
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "unconfigured",
+                                "configured"
+                              ],
+                              "description": "Unconfigured until a readiness check has succeeded."
+                            },
+                            "enabled": {
+                              "type": "boolean",
+                              "description": "Whether the connection is offered to application modules (always true today)."
+                            },
+                            "gptCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[A-Z0-9]{7}$",
+                              "description": "Seven capital letters and digits, like a WSID: the short code that names this connection."
+                            },
+                            "isDefault": {
+                              "type": "boolean",
+                              "description": "True on the firm's default model connection (at most one)."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "krGptConnectionId",
+                            "connection",
+                            "provider",
+                            "model",
+                            "credentialName",
+                            "config1",
+                            "config2",
+                            "config3",
+                            "state",
+                            "enabled"
+                          ],
+                          "description": "The connection after the change."
+                        },
+                        "previousDefaultCode": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The code of the connection that was the default before, when another one was."
+                        }
+                      },
+                      "required": [
+                        "connection",
+                        "previousDefaultCode"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The connection no longer exists (GPT_CONNECTION_NOT_FOUND).",
             "content": {
               "application/json": {
                 "schema": {

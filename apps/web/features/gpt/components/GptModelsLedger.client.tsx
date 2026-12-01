@@ -29,6 +29,10 @@ import { providerLabel, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 /** Old `KRCompactLedger.module.css` layout values (compact density: 2px by 6px cells). */
 const LAYOUT_STYLES = {
+  /** The Actions cell's shield and pencil on one line (web patch 607). */
+  actions: 'gap-[4px] inline-flex items-center',
+  /** The shield's place: kept on every row so the pencils line up. */
+  shieldSlot: 'size-[18px] inline-flex shrink-0 items-center justify-center',
   /** Old `.ledgerHeader` with `.ledgerHeaderWithSettings`; a column below 768px. */
   header: 'py-[4px] px-[6px] gap-[10px] flex flex-wrap items-center justify-between min-h-[32px] max-[767px]:flex-col max-[767px]:items-start',
   captionBlock: 'min-w-0',
@@ -97,6 +101,11 @@ const STYLES = {
    */
   editButton:
     'py-[3px] px-[8px] min-h-[24px] inline-flex cursor-pointer items-center rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-transparent text-[16px] leading-none text-[var(--kr-theme-brand-primary,#21394f)] hover:border-[var(--kr-theme-orange,#e45e25)] hover:bg-[var(--kr-theme-muted-surface,#eef3f7)] hover:outline-2 hover:outline-solid hover:outline-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_18%,transparent)] focus-visible:border-[var(--kr-theme-orange,#e45e25)] focus-visible:bg-[var(--kr-theme-muted-surface,#eef3f7)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_18%,transparent)]',
+  /**
+   * The firm default's shield (web patch 607): Signal Orange, beside the pencil; a row that is not the default keeps the
+   * same space empty, so the pencils line up.
+   */
+  defaultShield: 'text-[var(--kr-theme-orange,#e45e25)]',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -108,6 +117,12 @@ const STYLES = {
 // const b3 = STYLES.b3
 // const b4 = STYLES.b4
 
+/**
+ * The pencil's tip (web patch 608, the requester, Dec 1, 2026). The Edit Model Connection dialog warns the same way:
+ * a changed connection type discards the previous connection settings when saved.
+ */
+const EDIT_TIP = 'Edit Model Connection (changing the connection type deletes the old connection data)'
+
 type SortKey = 'displayName' | 'provider' | 'model' | 'state'
 /** The old columns; `widthClass` is the old `<col>` width where it was a valid length (110px, 76px). */
 const COLUMNS: { key: SortKey | null; label: string; widthClass: string }[] = [
@@ -115,7 +130,7 @@ const COLUMNS: { key: SortKey | null; label: string; widthClass: string }[] = [
   { key: 'provider', label: 'Connection', widthClass: '' },
   { key: 'model', label: 'Provider model', widthClass: '' },
   { key: 'state', label: 'State', widthClass: 'w-[110px]' },
-  { key: null, label: 'Actions', widthClass: 'w-[76px]' },
+  { key: null, label: 'Actions', widthClass: 'w-[96px]' },
 ]
 
 export interface GptModelsLedgerProps {
@@ -220,18 +235,30 @@ export default function GptModelsLedger({ rows, selectedRowId, onRowSelect, onEd
                     <td className={cell} title={row.model}>{row.model}</td>
                     <td className={cell} title={row.state}>{row.state}</td>
                     <td className={`${LAYOUT_STYLES.cell} ${STYLES.cell} ${STYLES.cellMuted}`}>
+                      <span className={LAYOUT_STYLES.actions}>
+                      {/* The firm default (web patch 607): a shield, or the same space left empty. */}
+                      <span
+                        aria-label={row.isDefault ? 'Firm default model' : undefined}
+                        className={`${LAYOUT_STYLES.shieldSlot} ${STYLES.defaultShield}`}
+                        data-kr-element={row.isDefault ? 'gpt-models-ledger-default' : undefined}
+                        role={row.isDefault ? 'img' : undefined}
+                        title={row.isDefault ? 'Firm default model' : undefined}
+                      >
+                        {row.isDefault ? <KRHomebaseIcons.Shield className="h-[15px] w-[15px]" /> : null}
+                      </span>
                       <button
-                        aria-label={`Edit ${row.displayName}`}
+                        aria-label={`${EDIT_TIP}: ${row.displayName}`}
                         className={STYLES.editButton}
                         onClick={(event) => {
                           event.stopPropagation()
                           onEdit(row)
                         }}
-                        title={`Edit ${row.displayName}`}
+                        title={EDIT_TIP}
                         type="button"
                       >
                         <KRHomebaseIcons.Pencil className="h-[13px] w-[13px]" />
                       </button>
+                      </span>
                     </td>
                   </tr>
                 )

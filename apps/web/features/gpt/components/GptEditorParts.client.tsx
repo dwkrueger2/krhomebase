@@ -50,6 +50,12 @@ export interface GptEditorProps {
   discardChanges?: () => void
   /** Web patch 606: asks, then removes the connection's saved key (the dense editors show it while a key is saved). */
   onRemoveKey?: () => void
+  /** Web patch 607: the "Set as default" box as the form holds it (saved with Save Settings). */
+  isDefault?: boolean
+  /** Web patch 607: ticks or clears "Set as default". */
+  updateDefault?: (value: boolean) => void
+  /** Web patch 608: closes the editor (the page asks first when there is unsaved work). */
+  onClose?: () => void
 }
 
 /**
@@ -74,6 +80,15 @@ export function GptField({ label, info, help, children, className = '', element 
 export function GptEditorIdLines({ model, credentialStatus }: Pick<GptEditorProps, 'model' | 'credentialStatus'>) {
   return (
     <>
+      {/* Web patch 607: the seven-character code (migration GPT004), the short name to use for this connection. */}
+      {model.gptCode ? (
+        <div className={`${LAYOUT_STYLES.lineRow} ${STYLES.idLine}`} data-kr-element="gpt-code-display">
+          <span>GPT code:</span>
+          <code className={STYLES.code}>{model.gptCode}</code>
+          <KRCopyButton label="GPT code" title="Copy the GPT code" value={model.gptCode} />
+          {model.isDefault ? <span data-kr-element="gpt-code-default-note">· firm default</span> : null}
+        </div>
+      ) : null}
       {model.krGptConnectionId ? (
         <div className={`${LAYOUT_STYLES.lineRow} ${STYLES.idLine}`} data-kr-element="kr-gpt-connection-id-display">
           <span>kr-gpt-connection-id:</span>
@@ -92,6 +107,19 @@ export function GptEnabledSwitch({ settings, updateSetting }: Pick<GptEditorProp
     <label className={STYLES.switchField}>
       <input checked={settings.enabled} className={STYLES.check} onChange={(event) => updateSetting('enabled', event.target.checked)} type="checkbox" />
       <span>Enabled for application modules</span>
+    </label>
+  )
+}
+
+/**
+ * "Set as default" (web patch 607, the requester, Dec 1, 2026), drawn under "Enabled for application modules". Part of
+ * the form: Save Settings saves it, and moving the default from another connection asks first (the page).
+ */
+export function GptDefaultSwitch({ isDefault, updateDefault }: { isDefault: boolean; updateDefault: (value: boolean) => void }) {
+  return (
+    <label className={STYLES.switchField} data-kr-element="gpt-set-default" title="The firm default model: used where no other model is chosen. Saved with Save Settings.">
+      <input checked={isDefault} className={STYLES.check} onChange={(event) => updateDefault(event.target.checked)} type="checkbox" />
+      <span>Set as default</span>
     </label>
   )
 }

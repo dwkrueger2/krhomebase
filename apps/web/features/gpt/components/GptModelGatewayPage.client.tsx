@@ -32,6 +32,7 @@
 import type { GptGatewayData } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import { useUnloadWarning } from '@/components/shell/useUnloadWarning.client'
 import { GPT_UNAVAILABLE_SENTENCE } from '@/features/gpt/api.client'
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
 // The denser OpenAI / Cloudflare editor (the requester, Dec 1, 2026), laid out as the Gemini editor `_v2`. The original,
@@ -68,7 +69,7 @@ function AddConnectionButton({ state }: { state: GptGatewayState }) {
 }
 
 /** The status line (old `.status`, 3px left bar; orange when it reports a failure). */
-function StatusLine({ state, element = 'gpt-models-status' }: { state: GptGatewayState; element?: string }) {
+function StatusLine({ state, element = 'gpt-models-error' }: { state: GptGatewayState; element?: string }) {
   return (
     <p aria-live="polite" className={`${LAYOUT_STYLES.status} ${STYLES.status} ${state.status.error ? STYLES.statusError : ''}`} data-kr-element={element}>
       {state.status.text}
@@ -86,6 +87,10 @@ function SelectedEditor({ state }: { state: GptGatewayState }) {
     checkReadiness: () => void state.checkReadiness(), saveCredential: () => void state.saveCredential(), saveSettings: () => void state.saveSettings(), loadUsageReport: () => void state.loadUsageReport(), copyReadiness: () => void state.copyReadiness(), onDelete: () => state.setConfirmDelete(true),
     // Web patch 606: real change tracking, Discard Changes and Remove Saved Key.
     hasUnsavedWork: state.hasUnsavedWork, discardChanges: state.discardChanges, onRemoveKey: () => state.setConfirmRemoveKey(true),
+    // Web patch 607: "Set as default".
+    isDefault: state.isDefaultDraft, updateDefault: state.updateDefault,
+    // Web patch 608: Close.
+    onClose: state.closeEditor,
   }
   // Gemini model identifiers must use the Gemini editor even when an older row was saved with a provider label
   // instead of the normalized connection type.
@@ -115,6 +120,8 @@ export function GptModelGatewayPage({ initialData }: { initialData?: GptGatewayD
   const { gateway, loadState } = state
   // Web patch 606: unsaved work (a changed form or a typed key) makes the Settings tabs, Back and Log out ask first.
   useReportUnsavedChanges('gpt-model-gateway', state.hasUnsavedWork)
+  // Web patch 607: closing or reloading the browser tab with unsaved work shows the browser's own warning.
+  useUnloadWarning('gpt-model-gateway', state.hasUnsavedWork, () => [window])
 
   let body
   if (loadState === 'loading') {
@@ -192,7 +199,8 @@ export function GptModelGatewayPage({ initialData }: { initialData?: GptGatewayD
         />
         <SelectedEditor state={state} />
         <GptUsageReport report={gateway.usage} />
-        <StatusLine state={state} />
+        {/* Web patch 608 (the requester): the status line (`gpt-models-status`) is gone; only a failure is shown. */}
+        {state.status.error ? <StatusLine element="gpt-models-error" state={state} /> : null}
       </section>
     )
   }
@@ -232,6 +240,30 @@ export function GptModelGatewayPage({ initialData }: { initialData?: GptGatewayD
         open={state.pendingRow !== null}
         secondaryLabel="Discard Changes"
         title="Save changes first?"
+      />
+      {/* Web patch 607: Save Settings would move the firm default from another connection to this one. */}
+      <U6ConfirmationDialog
+        busy={state.busy === 'save'}
+        busyLabel="Saving..."
+        cancelLabel="Cancel save"
+        confirmLabel="Yes"
+        description={state.selected && state.defaultPrompt ? `${state.defaultPrompt.previous.displayName} is the default model now. Change the default from ${state.defaultPrompt.previous.displayName} to ${state.selected.displayName} and save?` : ''}
+        onCancel={state.cancelDefaultChange}
+        onConfirm={() => void state.confirmDefaultChange(true)}
+        onSecondary={() => void state.confirmDefaultChange(false)}
+        open={state.defaultPrompt !== null}
+        secondaryLabel="Save without Changing Default"
+        title="Change the default model?"
+      />
+      {/* Web patch 608: Close with unsaved work asks first (the Unsaved Changes Standard). */}
+      <U6ConfirmationDialog
+        cancelLabel="Stay"
+        confirmLabel="Leave"
+        description={state.selected ? `${state.selected.displayName} has changes that are not saved. Close the editor and discard them?` : ''}
+        onCancel={() => state.setConfirmClose(false)}
+        onConfirm={state.leaveAndClose}
+        open={state.confirmClose}
+        title="Leave without saving?"
       />
       {/* Web patch 606: Remove Saved Key asks first. */}
       <U6ConfirmationDialog

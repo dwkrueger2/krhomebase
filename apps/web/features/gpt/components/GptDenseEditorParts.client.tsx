@@ -53,6 +53,9 @@ export const DENSE_LAYOUT_STYLES = {
   checkRow: 'gap-[4px] inline-flex items-center',
   /** The key switch and Remove Saved Key on one line (web patch 606). */
   ownKeyRow: 'gap-x-[8px] gap-y-[2px] flex flex-wrap items-center',
+  /** The header's top right (web patch 608): the Close button, at the right above Enabled. */
+  closeRow: 'flex justify-end',
+  closeButton: 'px-[6px] gap-[3px] inline-flex items-center',
   /** The header's right side (web patch 605): Enabled, and INFO under it at the right. */
   headerSide: 'gap-[4px] flex flex-col items-end',
   /** The INFO button (web patch 605; the word only since web patch 606). */
@@ -101,6 +104,9 @@ export const DENSE_STYLES = {
   /** Remove Saved Key: an outlined small button in the danger color, beside the key switch (web patch 606). */
   removeKeyButton:
     'h-[20px] px-[6px] shrink-0 cursor-pointer whitespace-nowrap rounded-[2px] border border-[var(--kr-theme-danger,#b42318)] bg-[var(--kr-theme-card-surface,#fff)] text-[11px] font-extrabold text-[var(--kr-theme-danger,#b42318)] hover:bg-[color-mix(in_srgb,var(--kr-theme-danger,#b42318)_8%,transparent)] disabled:cursor-wait disabled:opacity-50',
+  /** Close (web patch 608): a small outlined button that hides the editor. */
+  closeButton:
+    'h-[20px] cursor-pointer rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-card-surface,#fff)] text-[11px] font-[800] text-[var(--kr-theme-brand-primary,#21394f)] hover:border-[var(--kr-theme-orange,#e45e25)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_40%,transparent)]',
   /** Greyed buttons beside a greyed key box. */
   buttonDisabled: 'disabled:cursor-not-allowed disabled:opacity-50',
 } as const
@@ -189,6 +195,18 @@ export function SecretField({ id, label, note, value, hasKey, element, onChange,
       {/* The file box is hidden; this button opens it. */}
       <button className={`${DENSE_STYLES.fileButton} ${DENSE_STYLES.buttonDisabled}`} disabled={disabled} onClick={() => fileInput.current?.click()} title={note} type="button">Upload .txt</button>
       <input accept=".txt,text/plain" className="hidden" onChange={handleFile} ref={fileInput} type="file" />
+    </span>
+  )
+}
+
+/** Close (web patch 608): hides the editor; the page asks "Leave without saving?" first when there is unsaved work. */
+export function EditorCloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <span className={DENSE_LAYOUT_STYLES.closeRow}>
+      <button aria-label="Close the editor" className={`${DENSE_LAYOUT_STYLES.closeButton} ${DENSE_STYLES.closeButton}`} data-kr-action="gpt-editor-close" onClick={onClose} title="Close the editor" type="button">
+        <KRHomebaseIcons.Close className="h-[9px] w-[9px]" />
+        Close
+      </button>
     </span>
   )
 }

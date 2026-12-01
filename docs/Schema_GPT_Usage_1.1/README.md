@@ -1,6 +1,6 @@
 # KR GPT Usage Database Schema 1.1
-<small>Version 1.1</small><br>
-<small>Updated Dec 1, 2026 7:34am</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 1, 2026 10:24am</small>
 
 A separate Cloudflare D1 database for the KR Homebase GPT Gateway. The gateway Worker (apps/shared/gpt-workers/gpt-models-worker.ts) owns provider calls, credential access, token and cost accounting, and model-connection storage for the krhomebase application. Homebase never sees a provider key: the Super Admin screen sends an encrypted credential envelope, and reports return only whether a key exists. Scope: development prototype.
 
@@ -35,6 +35,7 @@ pnpm.cmd exec wrangler d1 execute krhomebase_gpt_usage_dev --remote --config wor
 | `migrations/Migration_GPT001_09_04_kr_gpt_connection_id.sql` | `kr_gpt_connection_id` on `gpt_model_connection` and `gpt_usage`, and the connection's config columns. Was `_source/Migration_20260904_kr_gpt_connection_id.sql`. | Applied in the previous repository; recorded by GPT003. |
 | `migrations/Migration_GPT002_12_01_usage_metadata.sql` | Adds `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's flat values; never text), for reviewing AI requests later (repository patch 82, the AI Gateway step). Was `_source/Migration_20261201_usage_metadata.sql`. | Applied by the requester Dec 1, 2026 (both columns checked read-only); recorded by GPT003. The table pages and `Schema_GPT_Usage_1.1.sql` do not show the two columns yet. |
 | `migrations/Migration_GPT003_12_01_migration_log.sql` | Creates `kr_schema_migration` and records GPT001 to GPT003 (repository patch 84). Fails if applied twice. | Written Dec 1, 2026; for the requester to apply. |
+| `migrations/Migration_GPT004_12_01_connection_code_default.sql` | `gpt_model_connection.gpt_code` (seven capital letters and digits, like a WSID; unique per application) and `is_default` (the firm default model; one per application, partial unique index). Repository patch 86. | Written Dec 1, 2026; for the requester to apply before the GPT Worker of repository patch 86. |
 
 ## Confirm against the live database (read-only)
 

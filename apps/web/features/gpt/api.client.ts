@@ -11,6 +11,7 @@
  *   PUT    /api/v1/gpt/settings                    save the approved settings
  *   PUT    /api/v1/gpt/credentials                 save a provider key (write-only)
  *   DELETE /api/v1/gpt/credentials                 remove a saved provider key (web patch 606)
+ *   PUT    /api/v1/gpt/default                     make a connection the firm default model, or clear it (web patch 607)
  *   GET    /api/v1/gpt/usage                       the usage report
  *
  * Replaces the old `fetch` calls to `/krhomebase/api/kr-gpt` inside `GptModelsPanel` and `GptModelConnectionsCard`.
@@ -24,6 +25,7 @@ import {
   GptConnectionSavedData,
   GptCredentialRemovedData,
   GptCredentialSavedData,
+  GptDefaultSavedData,
   GptGatewayData,
   GptReadinessData,
   GptSettingsSavedData,
@@ -32,6 +34,7 @@ import {
   type GptConnectionBody,
   type GptCredentialBody,
   type GptCredentialRemoveBody,
+  type GptDefaultBody,
   type GptReadinessBody,
   type GptSettingsBody,
 } from '@krhomebase/contracts'
@@ -132,3 +135,5 @@ export const saveGptSettings = (body: GptSettingsBody) => send(GptSettingsSavedD
 export const saveGptCredential = (body: GptCredentialBody) => send(GptCredentialSavedData, 'PUT', `${base}/credentials`, body)
 /** Removes a saved provider key (web patch 606); a gateway connection then uses the Workers AI binding again. */
 export const removeGptCredential = (body: GptCredentialRemoveBody) => send(GptCredentialRemovedData, 'DELETE', `${base}/credentials`, body)
+/** Makes a connection the firm's default model (clearing the earlier default), or clears it (web patch 607). */
+export const setGptDefault = (body: GptDefaultBody) => send(GptDefaultSavedData, 'PUT', `${base}/default`, body)

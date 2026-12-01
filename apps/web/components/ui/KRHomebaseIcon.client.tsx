@@ -557,6 +557,21 @@ const ICONS = {
         ),
     },
 
+    /**
+     * A shield with a check mark: the firm's default (the GPT Model Gateway's default model, web patch 607).
+     */
+    shield: {
+        kind: 'line',
+        size: 12,
+        strokeWidth: 2,
+        body: (
+            <>
+                <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6L12 3Z"/>
+                <path d="m8.8 12 2.2 2.2 4.2-4.4"/>
+            </>
+        ),
+    },
+
     /** A clipboard with a corner tag: the Leads menu item. */
     leads: {
         kind: 'line',
@@ -1069,6 +1084,7 @@ export const KRHomebaseIcons = {
     InfoDark: legacyIcon('info-dark'),
     InfoSquare: legacyIcon('info-square'),
     Insert: legacyIcon('insert'),
+    Shield: legacyIcon('shield'),
     Lock: legacyIcon('lock'),
     Mail: legacyIcon('mail'),
     MapPin: legacyIcon('map-pin'),

@@ -55,6 +55,12 @@
  *  - **`GET /health-check`** answers the repository version (read from the root `package.json` when the Worker is
  *    bundled, never typed) and the deployment (`CF_VERSION_METADATA`), for the IT Overview, which reads it through
  *    the API's `GPT_WORKER` binding.
+ *  - **Connection codes and the firm default** (repository patch 86, the requester, Dec 1, 2026; migration GPT004):
+ *    every connection carries `gptCode`, seven capital letters and digits like a WSID (made with `generateGptCode`
+ *    when the connection is added), and `isDefault`. `SET_DEFAULT_CONNECTION` makes the named connection the firm's
+ *    default (the earlier default is cleared in the same batch; at most one per application) or, with `isDefault`
+ *    false, clears it, and answers the connection and the earlier default's code. Migration GPT004 must be applied
+ *    before this Worker is deployed: every connection read names the two columns.
  *  - **`REMOVE_CREDENTIAL`** (repository patch 85, the requester, Dec 1, 2026): removes one saved key of a model
  *    (provider, model and credential name), so a Cloudflare AI Gateway connection goes back to the Workers AI binding.
  *    It answers whether a row was removed; nothing else changes.
@@ -71,7 +77,11 @@ const LEGACY_KEY_ALGORITHM = 'RSA-OAEP-256+A256GCM' as const
 const DEFAULT_APPLICATION_ID = 'krhomebase'
 const DEFAULT_MAX_OUTPUT_TOKENS = 1024
 const DEFAULT_READINESS_PROMPT = 'This is a test request to see if the model is listening. Respond with only a "YES" if you have received this'
-const COMMAND_ACTIONS = ['READINESS', 'GENERATE', 'SAVE_SETTINGS', 'SAVE_CREDENTIAL', 'REMOVE_CREDENTIAL', 'REPORT_USAGE', 'SAVE_MODEL_CONNECTION', 'DELETE_MODEL_CONNECTION'] as const
+const COMMAND_ACTIONS = ['READINESS', 'GENERATE', 'SAVE_SETTINGS', 'SAVE_CREDENTIAL', 'REMOVE_CREDENTIAL', 'SET_DEFAULT_CONNECTION', 'REPORT_USAGE', 'SAVE_MODEL_CONNECTION', 'DELETE_MODEL_CONNECTION'] as const
+/** The seven-character connection code (repository patch 86): the WSID form, capital letters and digits. */
+const GPT_CODE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const GPT_CODE_DIGITS = '0123456789'
+const GPT_CODE_LENGTH = 7
 /** What `GENERATE` may be used for. Keep equal to `GPT_GENERATE_PURPOSES` in `packages/contracts/src/gpt.ts`. */
 const GPT_GENERATE_PURPOSES = ['billing-note-suggestion'] as const
 /** Limits on a `GENERATE` request (the API checks them first). */
@@ -152,6 +162,8 @@ type GptWorkerCommand = {
     email?: string
   }
   limit?: number
+  /** SET_DEFAULT_CONNECTION only: true makes the connection the firm default; false clears it (repository patch 86). */
+  isDefault?: boolean
 }
 
 /** One chat message of a GENERATE request. */
@@ -501,6 +513,29 @@ function connectionIdSegment(value: string): string {
 }
 
 /** Generates a short stable business-facing connection id without exposing the row UUID. */
+/**
+ * A seven-character connection code (repository patch 86): at least one letter and one digit, shuffled, from capital
+ * letters and digits; the rule of the API's `generatePublicCode` (WSIDs, task ids), written out here because a Worker
+ * outside the apps imports nothing from them.
+ */
+function generateGptCode(): string {
+  const pick = (alphabet: string): string => {
+    const random = new Uint32Array(1)
+    crypto.getRandomValues(random)
+    return alphabet[random[0]! % alphabet.length]!
+  }
+  const all = GPT_CODE_LETTERS + GPT_CODE_DIGITS
+  const characters = [pick(GPT_CODE_LETTERS), pick(GPT_CODE_DIGITS)]
+  while (characters.length < GPT_CODE_LENGTH) characters.push(pick(all))
+  for (let index = characters.length - 1; index > 0; index -= 1) {
+    const random = new Uint32Array(1)
+    crypto.getRandomValues(random)
+    const swap = random[0]! % (index + 1)
+    ;[characters[index], characters[swap]] = [characters[swap]!, characters[index]!]
+  }
+  return characters.join('')
+}
+
 function generateKrGptConnectionId(connection: NonNullable<GptWorkerCommand['modelConnection']>): string {
   const random = new Uint8Array(4)
   crypto.getRandomValues(random)
@@ -1095,6 +1130,9 @@ function modelConnectionRow(row: JsonObject): JsonObject {
     config3: typeof row.config3 === 'string' ? row.config3 : null,
     state: row.state === 'configured' ? 'configured' : 'unconfigured',
     enabled: true,
+    // Repository patch 86 (migration GPT004): the seven-character code and the firm default.
+    gptCode: typeof row.gptCode === 'string' ? row.gptCode : null,
+    isDefault: row.isDefault === 1 || row.isDefault === true,
   }
 }
 
@@ -1144,7 +1182,9 @@ async function updateModelConnectionMetadata(command: GptWorkerCommand, env: Gpt
       config1,
       config2,
       config3,
-      state
+      state,
+      gpt_code AS gptCode,
+      is_default AS isDefault
     FROM gpt_model_connection
     WHERE application_id = ?
       AND (
@@ -1260,7 +1300,9 @@ async function saveModelConnection(command: GptWorkerCommand, env: GptWorkerEnv)
           config1,
           config2,
           config3,
-          state
+          state,
+          gpt_code AS gptCode,
+          is_default AS isDefault
         FROM gpt_model_connection
         WHERE application_id = ?
           AND (
@@ -1277,27 +1319,37 @@ async function saveModelConnection(command: GptWorkerCommand, env: GptWorkerEnv)
 
   const id = `gptmc_${crypto.randomUUID()}`
   const krGptConnectionId = connection.krGptConnectionId?.trim().slice(0, 96) || generateKrGptConnectionId(connection)
-  await env.GPT_USAGE_DB.prepare(`
-    INSERT INTO gpt_model_connection (
-      id, kr_gpt_connection_id, application_id, connection_type, provider, llm_model,
-      credential_name, config1, config2, config3, state,
-      created_by_user_id, created_by_email, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unconfigured', ?, ?, ?)
-  `).bind(
-    id,
-    krGptConnectionId,
-    applicationId,
-    connection.connection,
-    provider,
-    model,
-    credentialName,
-    nullableConfigValue(connection.config1),
-    nullableConfigValue(connection.config2),
-    nullableConfigValue(connection.config3),
-    command.requestedBy?.userId || null,
-    command.requestedBy?.email || null,
-    now,
-  ).run()
+  // Repository patch 86: a seven-character code, tried again (up to eight times) on the rare clash of the code index.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await env.GPT_USAGE_DB.prepare(`
+        INSERT INTO gpt_model_connection (
+          id, kr_gpt_connection_id, gpt_code, application_id, connection_type, provider, llm_model,
+          credential_name, config1, config2, config3, state,
+          created_by_user_id, created_by_email, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unconfigured', ?, ?, ?)
+      `).bind(
+        id,
+        krGptConnectionId,
+        generateGptCode(),
+        applicationId,
+        connection.connection,
+        provider,
+        model,
+        credentialName,
+        nullableConfigValue(connection.config1),
+        nullableConfigValue(connection.config2),
+        nullableConfigValue(connection.config3),
+        command.requestedBy?.userId || null,
+        command.requestedBy?.email || null,
+        now,
+      ).run()
+      break
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (attempt >= 8 || !message.includes('gpt_code')) throw error
+    }
+  }
   const row = await env.GPT_USAGE_DB.prepare(`
     SELECT
       id,
@@ -1309,12 +1361,59 @@ async function saveModelConnection(command: GptWorkerCommand, env: GptWorkerEnv)
       config1,
       config2,
       config3,
-      state
+      state,
+      gpt_code AS gptCode,
+      is_default AS isDefault
     FROM gpt_model_connection
     WHERE application_id = ? AND kr_gpt_connection_id = ?
     LIMIT 1
   `).bind(applicationId, krGptConnectionId).first<JsonObject>()
   return { connection: row ? modelConnectionRow(row) : { id, krGptConnectionId, connection: connection.connection, provider, model, credentialName, config1: nullableConfigValue(connection.config1), config2: nullableConfigValue(connection.config2), config3: nullableConfigValue(connection.config3), state: 'unconfigured', enabled: true } }
+}
+
+/**
+ * Makes the named connection the firm's default model, or clears it (repository patch 86). Setting it clears the
+ * earlier default in the same batch (D1 runs a batch as one transaction; the partial unique index allows one default
+ * per application). Answers the connection and the earlier default's code, if another one was the default.
+ */
+async function setDefaultConnection(command: GptWorkerCommand, env: GptWorkerEnv): Promise<JsonObject> {
+  const applicationId = command.applicationId || env.GPT_APPLICATION_ID || DEFAULT_APPLICATION_ID
+  const connectionId = command.model?.krGptConnectionId
+  if (!connectionId) throw new Error('VALIDATION_KR_GPT_CONNECTION_ID_REQUIRED')
+  const db = env.GPT_USAGE_DB
+  const target = await db.prepare('SELECT id FROM gpt_model_connection WHERE application_id = ? AND kr_gpt_connection_id = ? LIMIT 1').bind(applicationId, connectionId).first<JsonObject>()
+  if (!target) throw new Error('MODEL_CONNECTION_NOT_FOUND')
+  const earlier = await db.prepare('SELECT id, gpt_code AS gptCode FROM gpt_model_connection WHERE application_id = ? AND is_default = 1 LIMIT 1').bind(applicationId).first<JsonObject>()
+  const now = new Date().toISOString()
+  const who = [command.requestedBy?.userId || null, command.requestedBy?.email || null] as const
+  if (command.isDefault === false) {
+    await db.prepare('UPDATE gpt_model_connection SET is_default = 0, updated_by_user_id = ?, updated_by_email = ?, updated_at = ? WHERE id = ? AND is_default = 1').bind(...who, now, target.id).run()
+  } else {
+    await db.batch([
+      db.prepare('UPDATE gpt_model_connection SET is_default = 0, updated_by_user_id = ?, updated_by_email = ?, updated_at = ? WHERE application_id = ? AND is_default = 1 AND id <> ?').bind(...who, now, applicationId, target.id),
+      db.prepare('UPDATE gpt_model_connection SET is_default = 1, updated_by_user_id = ?, updated_by_email = ?, updated_at = ? WHERE id = ?').bind(...who, now, target.id),
+    ])
+  }
+  const row = await db.prepare(`
+    SELECT
+      id,
+      kr_gpt_connection_id AS krGptConnectionId,
+      connection_type AS connection,
+      provider,
+      llm_model AS model,
+      credential_name AS credentialName,
+      config1,
+      config2,
+      config3,
+      state,
+      gpt_code AS gptCode,
+      is_default AS isDefault
+    FROM gpt_model_connection
+    WHERE id = ?
+    LIMIT 1
+  `).bind(target.id).first<JsonObject>()
+  const previousDefaultCode = earlier && earlier.id !== target.id && command.isDefault !== false && typeof earlier.gptCode === 'string' ? earlier.gptCode : null
+  return { connection: row ? modelConnectionRow(row) : null, previousDefaultCode }
 }
 
 /** Deletes one model connection and its matching credential records. */
@@ -1425,7 +1524,9 @@ async function reportUsage(command: GptWorkerCommand, env: GptWorkerEnv): Promis
       config1,
       config2,
       config3,
-      state
+      state,
+      gpt_code AS gptCode,
+      is_default AS isDefault
     FROM gpt_model_connection
     WHERE application_id = ?
     ORDER BY provider, llm_model
@@ -1441,6 +1542,7 @@ async function executeCommand(given: GptWorkerCommand, env: GptWorkerEnv): Promi
   if (command.action === 'SAVE_SETTINGS') return saveApprovedSettings(command, env)
   if (command.action === 'SAVE_CREDENTIAL') return saveLlmCredential(command, env)
   if (command.action === 'REMOVE_CREDENTIAL') return removeLlmCredential(command, env)
+  if (command.action === 'SET_DEFAULT_CONNECTION') return setDefaultConnection(command, env)
   if (command.action === 'SAVE_MODEL_CONNECTION') return saveModelConnection(command, env)
   if (command.action === 'DELETE_MODEL_CONNECTION') return deleteModelConnection(command, env)
 

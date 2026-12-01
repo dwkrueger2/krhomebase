@@ -18,7 +18,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { DatabaseSync } from 'node:sqlite'
-import { ErrorEnvelope, GptConnectionDeletedData, GptConnectionSavedData, GptCredentialRemovedData, GptCredentialSavedData, GptGatewayData, GptReadinessData, GptSettingsSavedData, GptUsageData } from '@krhomebase/contracts'
+import { ErrorEnvelope, GptConnectionDeletedData, GptConnectionSavedData, GptCredentialRemovedData, GptCredentialSavedData, GptDefaultSavedData, GptGatewayData, GptReadinessData, GptSettingsSavedData, GptUsageData } from '@krhomebase/contracts'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../app.ts'
 import { toBase64 } from '../../platform/crypto.ts'
@@ -55,6 +55,8 @@ beforeEach(() => {
   api.sqlite.prepare(`INSERT INTO user (id, email, password_hash, role) VALUES ('user-test-1', 'test.person@example.com', 'x', 'super_admin')`).run()
   gptDb = createTestD1()
   gptDb.sqlite.exec(readFileSync(GPT_SCHEMA, 'utf8'))
+  // The live database's migrations since the schema file (GPT002 on; GPT001 is in it), as applied (repository patch 86).
+  for (const name of readdirSync(GPT_MIGRATIONS).filter((file) => file.endsWith('.sql')).sort().slice(1)) gptDb.sqlite.exec(readFileSync(join(GPT_MIGRATIONS, name), 'utf8'))
   workerEnv = { GPT_USAGE_DB: gptDb.db, GPT_WORKER_SHARED_SECRET: SECRET, GPT_CREDENTIAL_ENCRYPTION_KEY: toBase64(crypto.getRandomValues(new Uint8Array(32))), GPT_APPLICATION_ID: 'krhomebase' }
   providerCalls = []
   // The AI provider: answers like Gemini's generateContent.
@@ -134,7 +136,7 @@ describe('reaching the Worker', () => {
   })
 
   it('refuses a caller who is not signed in, on every route (as test/contract.test.ts will once registered)', async () => {
-    const routes: [string, string][] = [['GET', '/v1/gpt/gateway'], ['GET', '/v1/gpt/usage'], ['POST', '/v1/gpt/connections'], ['PUT', '/v1/gpt/connections/x'], ['DELETE', '/v1/gpt/connections/x'], ['POST', '/v1/gpt/readiness'], ['PUT', '/v1/gpt/settings'], ['PUT', '/v1/gpt/credentials'], ['DELETE', '/v1/gpt/credentials']]
+    const routes: [string, string][] = [['GET', '/v1/gpt/gateway'], ['GET', '/v1/gpt/usage'], ['POST', '/v1/gpt/connections'], ['PUT', '/v1/gpt/connections/x'], ['DELETE', '/v1/gpt/connections/x'], ['POST', '/v1/gpt/readiness'], ['PUT', '/v1/gpt/settings'], ['PUT', '/v1/gpt/credentials'], ['DELETE', '/v1/gpt/credentials'], ['PUT', '/v1/gpt/default']]
     for (const [method, path] of routes) expect((await refusal(await app.request(path, { method }), 401)).code).toBe('UNAUTHENTICATED')
     for (const [method, path] of routes.filter(([method]) => method === 'POST' || method === 'PUT')) expect((await refusal(await call(method as 'POST', path, { nonsense: true }), 422)).code).toBe('VALIDATION_FAILED')
   })
@@ -357,7 +359,6 @@ describe('AI Gateway routes (repository patch 82)', () => {
 
 describe('GENERATE (repository patch 82, API patch 67)', () => {
   it('asks the model for an allowed purpose with the saved settings, and keeps the usage metadata for review', async () => {
-    gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))
     const calls = standInAi()
     const connection = await addGateway()
     await call('PUT', '/v1/gpt/settings', { model: { provider: 'cloudflare-ai-gateway', model: workersAiModel, krGptConnectionId: connection.krGptConnectionId }, settings: { temperature: 0.6, systemInstruction: 'Firm style.' }, credential: { credentialName: 'api-key', config2: 'krhomebase' } })
@@ -458,22 +459,21 @@ describe('OpenAI models through the AI binding (Dec 1, 2026)', () => {
 const GPT_LOG_MIGRATION = join(GPT_MIGRATIONS, 'Migration_GPT003_12_01_migration_log.sql')
 
 describe('GPT usage migration log (repository patch 84)', () => {
-  it('records GPT001 to GPT003, and a second run of GPT003 fails and changes nothing', () => {
-    gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))
-    gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))
+  it('records every migration, and a second run of any of them fails and changes nothing', () => {
+    // The test database has every migration applied (beforeEach), as the live one does.
     const ids = () => (gptDb.sqlite.prepare('SELECT id FROM kr_schema_migration ORDER BY id').all() as { id: string }[]).map((row) => row.id)
-    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003'])
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004'])
     expect(() => gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))).toThrow(/already exists/)
     expect(() => gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))).toThrow(/duplicate column/)
-    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003'])
+    expect(() => gptDb.sqlite.exec(readFileSync(join(GPT_MIGRATIONS, 'Migration_GPT004_12_01_connection_code_default.sql'), 'utf8'))).toThrow(/UNIQUE constraint failed: kr_schema_migration.id/)
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004'])
   })
 
   it('refuses an id or file name outside the numbering', () => {
-    gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))
     const insert = (id: string, fileName: string) =>
       gptDb.sqlite.prepare(`INSERT INTO kr_schema_migration (id, file_name, recorded_at, applied_by, summary) VALUES (?, ?, 'now', 'test', 'test')`).run(id, fileName)
-    expect(() => insert('004', 'Migration_GPT004_12_02_x.sql')).toThrow(/CHECK/)
-    expect(() => insert('GPT004', 'Migration_20261202_x.sql')).toThrow(/CHECK/)
+    expect(() => insert('005', 'Migration_GPT005_12_02_x.sql')).toThrow(/CHECK/)
+    expect(() => insert('GPT005', 'Migration_20261202_x.sql')).toThrow(/CHECK/)
     expect(() => insert('GPT003', 'Migration_GPT003_12_01_migration_log.sql')).toThrow(/UNIQUE/)
   })
 
@@ -528,5 +528,51 @@ describe('removing a saved key (API patch 70)', () => {
   it('refuses a body without a credential name, and anyone but a super admin', async () => {
     expect((await refusal(await call('DELETE', '/v1/gpt/credentials', { model: { provider: 'cloudflare-ai-gateway', model: 'm' } }), 422)).code).toBe('VALIDATION_FAILED')
     expect((await refusal(await call('DELETE', '/v1/gpt/credentials', { model: { provider: 'cloudflare-ai-gateway', model: 'm' }, credentialName: 'api-key' }, { role: 'admin' }), 403)).code).toBe('FORBIDDEN')
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Connection codes and the firm default (API patch 71, repository patch 86, migration GPT004; the requester, Dec 1,
+// 2026): every connection has a seven-character code; PUT /v1/gpt/default makes one the default and clears the other.
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('connection codes and the firm default (API patch 71)', () => {
+  it('gives each new connection a seven-character code', async () => {
+    const first = await addGemini()
+    const second = await addGateway('openai/gpt-6.2-sol')
+    for (const connection of [first, second]) {
+      expect(connection.gptCode).toMatch(/^[A-Z0-9]{7}$/)
+      expect(connection.gptCode).toMatch(/[A-Z]/)
+      expect(connection.gptCode).toMatch(/[0-9]/)
+      expect(connection.isDefault).toBe(false)
+    }
+    expect(first.gptCode).not.toBe(second.gptCode)
+  })
+
+  it('makes one connection the default, moves it to another (naming the earlier one), and clears it', async () => {
+    const first = await addGemini()
+    const second = await addGateway('openai/gpt-6.2-sol')
+    const ref = (connection: typeof first, provider: string) => ({ provider, model: connection.model, krGptConnectionId: connection.krGptConnectionId })
+
+    const one = await data(await call('PUT', '/v1/gpt/default', { model: ref(first, 'gemini'), isDefault: true }), GptDefaultSavedData)
+    expect(one).toMatchObject({ connection: { id: first.id, isDefault: true }, previousDefaultCode: null })
+
+    const two = await data(await call('PUT', '/v1/gpt/default', { model: ref(second, 'cloudflare-ai-gateway'), isDefault: true }), GptDefaultSavedData)
+    expect(two).toMatchObject({ connection: { id: second.id, isDefault: true }, previousDefaultCode: first.gptCode })
+    const gateway = await data(await call('GET', '/v1/gpt/gateway'), GptGatewayData)
+    expect(gateway.connections.filter((item) => item.isDefault).map((item) => item.id)).toEqual([second.id])
+
+    const audit = auditRows().filter((row) => row.target_table === 'gpt_model_connection')
+    expect(JSON.parse(audit.at(-1)!.new_json)).toMatchObject({ isDefault: true, previousDefaultCode: first.gptCode })
+
+    const cleared = await data(await call('PUT', '/v1/gpt/default', { model: ref(second, 'cloudflare-ai-gateway'), isDefault: false }), GptDefaultSavedData)
+    expect(cleared).toMatchObject({ connection: { isDefault: false }, previousDefaultCode: null })
+    expect((await data(await call('GET', '/v1/gpt/gateway'), GptGatewayData)).connections.some((item) => item.isDefault)).toBe(false)
+  })
+
+  it('answers 404 for a connection that does not exist, and 403 to anyone but a super admin', async () => {
+    const body = { model: { provider: 'gemini', model: 'gemini-3.7-flash', krGptConnectionId: 'kr-gpt-missing' }, isDefault: true }
+    expect((await refusal(await call('PUT', '/v1/gpt/default', body), 404)).code).toBe('GPT_CONNECTION_NOT_FOUND')
+    expect((await refusal(await call('PUT', '/v1/gpt/default', body, { role: 'admin' }), 403)).code).toBe('FORBIDDEN')
   })
 })

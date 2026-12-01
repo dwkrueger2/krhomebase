@@ -37,12 +37,15 @@
  * Web patch 606 (the requester, Dec 1, 2026): INFO is the word alone, white on dark orange; **Remove Saved Key** sits
  * beside the switch while a key is saved (the page asks first), and afterwards the connection uses the binding again;
  * Save Settings is greyed until the form differs from what was saved, and Discard Changes puts it back.
+ *
+ * Web patch 607: "Set as default" under Enabled (`GptDefaultSwitch`), and the GPT code line in the header.
+ * Web patch 608: Close at the top right (`EditorCloseButton`).
  */
 
 import { useState, type ReactNode } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
-import { DENSE_LAYOUT_STYLES as LAYOUT_STYLES, DENSE_STYLES as STYLES, DenseEditorActions, FieldLabel, InlineNumber, Rate, SecretField } from '@/features/gpt/components/GptDenseEditorParts.client'
-import { GptEditorIdLines, GptEnabledSwitch, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
+import { DENSE_LAYOUT_STYLES as LAYOUT_STYLES, DENSE_STYLES as STYLES, DenseEditorActions, EditorCloseButton, FieldLabel, InlineNumber, Rate, SecretField } from '@/features/gpt/components/GptDenseEditorParts.client'
+import { GptDefaultSwitch, GptEditorIdLines, GptEnabledSwitch, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 import GptGatewayInfoDialog from '@/features/gpt/components/GptGatewayInfoDialog.client'
 import GptInfoTip from '@/features/gpt/components/GptInfoTip.client'
 import { LAYOUT_STYLES as HEADER_LAYOUT, STYLES as HEADER_STYLES } from '@/features/gpt/components/gptPanelStyles'
@@ -263,7 +266,10 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
         </div>
         {/* Enabled at the right; for a gateway connection the INFO button under it (web patch 605). */}
         <div className={LAYOUT_STYLES.headerSide}>
+          {/* Web patch 608: Close, at the top right. */}
+          {props.onClose ? <EditorCloseButton onClose={props.onClose} /> : null}
           <GptEnabledSwitch settings={settings} updateSetting={updateSetting} />
+          {props.updateDefault ? <GptDefaultSwitch isDefault={props.isDefault === true} updateDefault={props.updateDefault} /> : null}
           {isGateway ? (
             <button
               aria-haspopup="dialog"

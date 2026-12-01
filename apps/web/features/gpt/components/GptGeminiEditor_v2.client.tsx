@@ -28,12 +28,15 @@
  *
  * Dec 1, 2026 (web patch 603): its style maps, `FieldLabel`, `Rate`, the key box and the action row moved, unchanged,
  * to `GptDenseEditorParts.client.tsx`, which the OpenAI / Cloudflare editor `_v2` draws with too.
+ *
+ * Web patch 607: "Set as default" under Enabled (`GptDefaultSwitch`), and the GPT code line in the header.
+ * Web patch 608: Close at the top right (`EditorCloseButton`).
  */
 
 import { useState } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
-import { DENSE_LAYOUT_STYLES as LAYOUT_STYLES, DENSE_STYLES as STYLES, DenseEditorActions, FieldLabel, Rate, SecretField } from '@/features/gpt/components/GptDenseEditorParts.client'
-import { GptEditorIdLines, GptEnabledSwitch, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
+import { DENSE_LAYOUT_STYLES as LAYOUT_STYLES, DENSE_STYLES as STYLES, DenseEditorActions, EditorCloseButton, FieldLabel, Rate, SecretField } from '@/features/gpt/components/GptDenseEditorParts.client'
+import { GptDefaultSwitch, GptEditorIdLines, GptEnabledSwitch, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 import { LAYOUT_STYLES as HEADER_LAYOUT, STYLES as HEADER_STYLES } from '@/features/gpt/components/gptPanelStyles'
 import { numericInput } from '@/features/gpt/gptGatewayRows'
 
@@ -111,7 +114,13 @@ export default function GptGeminiEditorV2(props: GptEditorProps) {
           </div>
           <GptEditorIdLines credentialStatus={credentialStatus} model={model} />
         </div>
-        <GptEnabledSwitch settings={settings} updateSetting={updateSetting} />
+        {/* Enabled, and "Set as default" under it (web patch 607). */}
+        <div className={LAYOUT_STYLES.headerSide}>
+          {/* Web patch 608: Close, at the top right. */}
+          {props.onClose ? <EditorCloseButton onClose={props.onClose} /> : null}
+          <GptEnabledSwitch settings={settings} updateSetting={updateSetting} />
+          {props.updateDefault ? <GptDefaultSwitch isDefault={props.isDefault === true} updateDefault={props.updateDefault} /> : null}
+        </div>
       </div>
 
       {/* Settings: label beside field, two pairs a row from 1024px */}

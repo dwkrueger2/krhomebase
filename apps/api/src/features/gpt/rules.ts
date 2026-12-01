@@ -36,6 +36,8 @@ import {
   type GptConnectionType,
   type GptCredentialBody,
   type GptCredentialRemoveBody,
+  type GptDefaultBody,
+  type GptDefaultSavedData,
   type GptCredentialRemovedData,
   type GptCredentialMetadata,
   type GptCredentialSavedData,
@@ -122,6 +124,9 @@ export function toConnection(raw: unknown): GptModelConnection | null {
     config3: textOrNull(raw.config3),
     state: raw.state === 'configured' ? 'configured' : 'unconfigured',
     enabled: raw.enabled !== false,
+    // API patch 71: the seven-character code and the firm default (migration GPT004).
+    gptCode: typeof raw.gptCode === 'string' && /^[A-Z0-9]{7}$/.test(raw.gptCode) ? raw.gptCode : null,
+    isDefault: raw.isDefault === true,
   }
 }
 
@@ -296,6 +301,19 @@ export async function saveSettings(q: GptQueries, actor: GptActor, body: GptSett
   const data: GptSettingsSavedData = { applicationId: text(reply.applicationId) || GPT_APPLICATION_ID, approvedApiKey: text(reply.approvedApiKey) || settings.approvedApiKey, connection: toConnection(reply.connection) }
   await q.audit({ requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'gpt', action: 'UPDATE', targetTable: 'gpt_approved_application', targetId: data.applicationId, newJson: { provider: body.model.provider, model: body.model.model, approvedApiKey: data.approvedApiKey } })
   return data
+}
+
+/**
+ * Makes a connection the firm's default model, or clears it (API patch 71). The Worker clears the earlier default in the
+ * same batch. The audit row names the connection, the new value and the earlier default's code.
+ */
+export async function setDefaultConnection(q: GptQueries, actor: GptActor, body: GptDefaultBody): Promise<GptDefaultSavedData> {
+  const reply = await q.command<Raw>({ ...base(actor), action: 'SET_DEFAULT_CONNECTION', model: modelOf(body.model), isDefault: body.isDefault })
+  const connection = toConnection(reply.connection)
+  if (!connection) throw new GptError('GPT_CONNECTION_NOT_FOUND', 'That model connection no longer exists.', 404)
+  const previousDefaultCode = text(reply.previousDefaultCode) || null
+  await q.audit({ requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'gpt', action: 'UPDATE', targetTable: 'gpt_model_connection', targetId: connection.krGptConnectionId, newJson: { isDefault: connection.isDefault === true, gptCode: connection.gptCode ?? null, previousDefaultCode } })
+  return { connection, previousDefaultCode }
 }
 
 /**

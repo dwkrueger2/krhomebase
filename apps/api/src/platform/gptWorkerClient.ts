@@ -39,7 +39,7 @@ export interface GptWorkerClientConfig {
 }
 
 /** Commands the Worker understands (`workers/gpt-workers/gpt-models-worker.ts`, `COMMAND_ACTIONS`). */
-export type GptWorkerAction = 'READINESS' | 'GENERATE' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REMOVE_CREDENTIAL' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION'
+export type GptWorkerAction = 'READINESS' | 'GENERATE' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REMOVE_CREDENTIAL' | 'SET_DEFAULT_CONNECTION' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION'
 
 /** One command. The Worker checks the same shape and limits again. */
 export interface GptWorkerCommand {
@@ -78,6 +78,8 @@ export interface GptWorkerCommand {
   messages?: { role: 'system' | 'user' | 'assistant'; content: string }[]
   /** GENERATE only: flat values for the usage row and the gateway's logs; never prompt or note text. */
   metadata?: Record<string, string | number | boolean>
+  /** SET_DEFAULT_CONNECTION only (API patch 71): true makes the connection the firm default; false clears it. */
+  isDefault?: boolean
   requestedBy?: { userId?: string; email?: string }
   limit?: number
 }
