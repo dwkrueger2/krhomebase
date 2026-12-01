@@ -1,3 +1,11 @@
+-- file: docs/Schema_GPT_Usage_1.1/migrations/Migration_GPT001_09_04_kr_gpt_connection_id.sql
+-- Migration GPT001 (Sep 4, 2026). Database: krhomebase_gpt_usage_dev (the GPT models Worker's GPT_USAGE_DB).
+--
+-- Numbered on Dec 1, 2026 (the requester; repository patch 84). It was _source/Migration_20260904_kr_gpt_connection_id.sql,
+-- copied from the previous repository and applied there before this database had a migration log. Migration GPT003
+-- records it in kr_schema_migration (applied_at NULL). Its SQL below is unchanged, so it does not write its own row and
+-- does not refuse a second run on its own; never run it again on the live database.
+--
 -- Adds short business-facing GPT connection IDs and non-secret connection
 -- metadata to the GPT usage database. Run after Schema_GPT_Usage_1.1 and
 -- before deploying Worker code that reads kr_gpt_connection_id.

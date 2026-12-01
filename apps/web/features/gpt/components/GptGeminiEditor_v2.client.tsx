@@ -25,105 +25,20 @@
  *  - The key's note and the info texts are tooltips (`GptInfoTip`) instead of lines of their own.
  *  - The three rates share one row; System instruction is one line (it is disabled: "not implemented at this time").
  *  - Fields 22px, buttons 24px, 8px card padding, 3px label-to-field gap, 6px between groups.
+ *
+ * Dec 1, 2026 (web patch 603): its style maps, `FieldLabel`, `Rate`, the key box and the action row moved, unchanged,
+ * to `GptDenseEditorParts.client.tsx`, which the OpenAI / Cloudflare editor `_v2` draws with too.
  */
 
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useState } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import { DENSE_LAYOUT_STYLES as LAYOUT_STYLES, DENSE_STYLES as STYLES, DenseEditorActions, FieldLabel, Rate, SecretField } from '@/features/gpt/components/GptDenseEditorParts.client'
 import { GptEditorIdLines, GptEnabledSwitch, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
-import GptInfoTip from '@/features/gpt/components/GptInfoTip.client'
 import { LAYOUT_STYLES as HEADER_LAYOUT, STYLES as HEADER_STYLES } from '@/features/gpt/components/gptPanelStyles'
 import { numericInput } from '@/features/gpt/gptGatewayRows'
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 const KEY_NOTE = 'Key text is read in the browser and sent only through the encrypted save path.'
-
-const LAYOUT_STYLES = {
-  /** The editor card: 8px padding, 6px between its groups. */
-  section: 'p-[8px] gap-[6px] grid',
-  /** Field pairs: label column and field column, twice from 1024px. */
-  fieldGrid:
-    'gap-x-[3px] gap-y-[3px] grid grid-cols-[max-content_minmax(0,1fr)] lg:grid-cols-[max-content_minmax(0,1fr)_max-content_minmax(0,1fr)] items-center',
-  /** A field pair spanning the whole grid width (label plus a field across the rest). */
-  pairWide: 'lg:col-span-3',
-  /** The second pair's label gets a little room after the first pair's field. */
-  secondLabel: 'lg:pl-[10px]',
-  label: 'pr-[4px] gap-[3px] inline-flex items-center',
-  /** Key box, eye and Upload .txt on one line. */
-  secretRow: 'gap-[3px] flex items-center',
-  /** The three rates on one line. */
-  ratesRow: 'gap-x-[10px] gap-y-[3px] flex flex-wrap items-center',
-  rate: 'gap-[3px] inline-flex items-center',
-  currency: 'relative inline-flex w-[76px] items-center',
-  currencySign: 'absolute left-[5px]',
-  /** Advanced settings: one line closed; endpoint and link when open. */
-  advanced: 'pt-[4px]',
-  advancedBody: 'mt-[4px] gap-x-[3px] gap-y-[3px] grid grid-cols-[max-content_minmax(0,1fr)] items-center',
-  actions: 'gap-[4px] flex flex-wrap items-center',
-  eye: 'size-[14px]',
-} as const
-
-const STYLES = {
-  /** The bar on the left (kept), as the original's section. */
-  section: 'border border-[var(--kr-theme-line,#d7dee5)] border-l-4 border-l-[var(--kr-theme-orange,#e45e25)] bg-[var(--kr-theme-card-surface,#fff)] text-[var(--kr-theme-text,#1f3040)]',
-  /** The ruled label column (rows of a register), 12px labels. */
-  label: 'min-h-[22px] border-b border-[var(--kr-theme-line,#d7dee5)] text-[11px] font-[800] leading-[14px] whitespace-nowrap text-[var(--kr-theme-brand-primary,#21394f)]',
-  input:
-    'py-[2px] px-[4px] h-[22px] w-full min-w-0 rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-card-surface,#fff)] font-[inherit] text-[12px] leading-[16px] text-[var(--kr-theme-text,#1f3040)] focus:border-[var(--kr-theme-orange,#e45e25)] focus:outline-2 focus:outline-solid focus:outline-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_18%,transparent)] disabled:cursor-not-allowed disabled:bg-[var(--kr-theme-muted-surface,#eef3f7)] disabled:text-[var(--kr-theme-text-muted,#526172)] disabled:opacity-70',
-  currencySign: 'pointer-events-none z-[1] text-[12px] text-[var(--kr-theme-text-muted,#526172)]',
-  currencyInput: 'pl-[14px] tabular-nums text-right',
-  revealButton:
-    'h-[22px] w-[24px] p-0 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[var(--kr-theme-brand-primary,#21394f)] hover:border-[var(--kr-theme-orange,#e45e25)] focus-visible:border-[var(--kr-theme-orange,#e45e25)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_18%,transparent)]',
-  fileButton:
-    'h-[22px] px-[6px] shrink-0 cursor-pointer whitespace-nowrap rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[11px] font-extrabold text-[var(--kr-theme-brand-primary,#21394f)] hover:border-[var(--kr-theme-orange,#e45e25)]',
-  /** A rate's short name: the label look without the ruled line. */
-  rateLabel: 'text-[11px] font-[800] leading-[14px] whitespace-nowrap text-[var(--kr-theme-brand-primary,#21394f)]',
-  /** Figures right-aligned with even-width digits (DESIGN.md D4). */
-  number: 'tabular-nums text-right',
-  rateUnit: 'text-[10px] text-[var(--kr-theme-text-muted,#526172)]',
-  advanced: 'border-t border-[var(--kr-theme-line,#d7dee5)]',
-  summary: 'cursor-pointer text-[11px] font-[800] leading-[16px] text-[var(--kr-theme-brand-primary,#21394f)]',
-  link: 'text-[11px] text-[var(--kr-theme-brand-primary-active,#0a4f9c)] underline underline-offset-2',
-  /** 24px buttons; the same colors as the original's (orange primary, navy secondary, outlined ghost). */
-  button:
-    'py-[3px] px-[8px] h-[24px] cursor-pointer rounded-[2px] border font-[inherit] text-[11px] font-[800] leading-[16px] whitespace-nowrap hover:shadow-[0_0_0_2px_color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_22%,transparent)] focus-visible:shadow-[0_0_0_2px_color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_22%,transparent)] focus-visible:outline-none disabled:cursor-wait disabled:opacity-[.55]',
-  primary: 'border-[var(--kr-theme-orange,#e45e25)] bg-[var(--kr-theme-orange,#e45e25)] text-[var(--kr-theme-text-inverse,#fff)]',
-  secondary: 'border-[var(--kr-theme-brand-primary,#21394f)] bg-[var(--kr-theme-brand-primary,#21394f)] text-[var(--kr-theme-text-inverse,#fff)]',
-  saved: 'cursor-default border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[var(--kr-theme-text-muted,#526172)] hover:shadow-none disabled:cursor-default disabled:opacity-100',
-  ghost: 'border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-card-surface,#fff)] text-[var(--kr-theme-brand-primary,#21394f)]',
-  // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-  // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-  // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-  // b4: ' border-purple-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-} as const
-
-// const b1 = STYLES.b1
-// const b2 = STYLES.b2
-// const b3 = STYLES.b3
-// const b4 = STYLES.b4
-
-/** One label of the ruled label column, with an optional info tooltip. */
-function FieldLabel({ htmlFor, text, info, className = '' }: { htmlFor?: string; text: string; info?: string; className?: string }) {
-  return (
-    <label className={`${LAYOUT_STYLES.label} ${className} ${STYLES.label}`} htmlFor={htmlFor}>
-      {text}
-      {info ? <GptInfoTip label={info} panel /> : null}
-    </label>
-  )
-}
-
-/** One rate: its short name, the $ box and "/ 1M". */
-function Rate({ id, label, value, onChange }: { id: string; label: string; value: number; onChange: (value: number) => void }) {
-  return (
-    <span className={LAYOUT_STYLES.rate}>
-      <label className={STYLES.rateLabel} htmlFor={id}>{label}</label>
-      <span className={LAYOUT_STYLES.currency}>
-        <span aria-hidden="true" className={`${LAYOUT_STYLES.currencySign} ${STYLES.currencySign}`}>$</span>
-        <input className={`${STYLES.input} ${STYLES.currencyInput}`} id={id} min={0} onChange={(event) => onChange(Number(event.target.value) || 0)} step={0.001} type="number" value={numericInput(value)} />
-      </span>
-      <span className={STYLES.rateUnit}>/ 1M tokens</span>
-    </span>
-  )
-}
 
 /**
  * The denser Gemini Direct editor. The page owns every value and handler (`GptEditorProps`); this component owns only
@@ -133,19 +48,9 @@ function Rate({ id, label, value, onChange }: { id: string; label: string; value
  * @returns `<section data-kr-id="gpt-model-editor-<model>">` with the orange left bar.
  */
 export default function GptGeminiEditorV2(props: GptEditorProps) {
-  const { model, settings, credential, credentialStatus, updateCredential, updateModel, updateSetting, busy, settingsSaved } = props
-  const [showApiKey, setShowApiKey] = useState(false)
+  const { model, settings, credential, credentialStatus, updateCredential, updateModel, updateSetting, busy } = props
   const [editingModel, setEditingModel] = useState(false)
   const [modelDraft, setModelDraft] = useState(model.model)
-  const fileInput = useRef<HTMLInputElement>(null)
-
-  /** Reads a .txt file in the browser and puts its text in the key field (never sent until Update API Credential). */
-  function handleApiKeyFile(event: ChangeEvent<HTMLInputElement>): void {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    void file.text().then((value) => updateCredential('key', value.trim()))
-  }
 
   function commitModel(): void {
     const nextModel = modelDraft.trim()
@@ -155,7 +60,6 @@ export default function GptGeminiEditorV2(props: GptEditorProps) {
   }
 
   const endpoint = settings.endpointUrl || GEMINI_ENDPOINT
-  const settingsLabel = busy === 'save' ? 'Updating...' : settingsSaved ? 'Settings saved' : 'Update Settings'
   return (
     <section
       aria-label={`Configure ${model.displayName}`}
@@ -229,35 +133,7 @@ export default function GptGeminiEditorV2(props: GptEditorProps) {
         <FieldLabel htmlFor="gpt-v2-key-name" text="Key Name" />
         <input className={STYLES.input} data-kr-element="gpt-key-name-row" id="gpt-v2-key-name" onChange={(event) => updateCredential('keyName', event.target.value)} placeholder="krhomebase-gemini-key" value={credential.keyName} />
         <FieldLabel className={LAYOUT_STYLES.secondLabel} htmlFor="gpt-v2-api-key" info={KEY_NOTE} text="Gemini API key" />
-        <span className={LAYOUT_STYLES.secretRow} data-kr-element="gpt-api-key-row">
-          <input
-            autoComplete="new-password"
-            className={STYLES.input}
-            id="gpt-v2-api-key"
-            onChange={(event) => updateCredential('key', event.target.value)}
-            placeholder={credentialStatus?.hasKey ? 'Enter a replacement key to change it' : 'Enter or upload an API key'}
-            title={KEY_NOTE}
-            type={showApiKey ? 'text' : 'password'}
-            value={credential.key}
-          />
-          <button
-            aria-label="Hold to show Gemini API key"
-            className={STYLES.revealButton}
-            onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setShowApiKey(true) }}
-            onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') setShowApiKey(false) }}
-            onPointerCancel={() => setShowApiKey(false)}
-            onPointerDown={() => setShowApiKey(true)}
-            onPointerLeave={() => setShowApiKey(false)}
-            onPointerUp={() => setShowApiKey(false)}
-            title="Hold to show API key"
-            type="button"
-          >
-            <KRHomebaseIcons.Eye className={LAYOUT_STYLES.eye} />
-          </button>
-          {/* The file box is hidden; this button opens it. */}
-          <button className={STYLES.fileButton} onClick={() => fileInput.current?.click()} title={KEY_NOTE} type="button">Upload .txt</button>
-          <input accept=".txt,text/plain" className="hidden" onChange={handleApiKeyFile} ref={fileInput} type="file" />
-        </span>
+        <SecretField element="gpt-api-key-row" hasKey={Boolean(credentialStatus?.hasKey)} id="gpt-v2-api-key" label="Gemini API key" note={KEY_NOTE} onChange={(value) => updateCredential('key', value)} value={credential.key} />
 
         {/* Rates in dollars per one million tokens, on one line */}
         <FieldLabel text="Rates" />
@@ -292,29 +168,7 @@ export default function GptGeminiEditorV2(props: GptEditorProps) {
       </details>
 
       {/* Actions: the original's five buttons and words, 24px tall */}
-      <div className={LAYOUT_STYLES.actions} data-kr-element="gemini-model-actions">
-        <button className={`${STYLES.button} ${STYLES.primary}`} disabled={busy !== null} onClick={props.checkReadiness} type="button">{busy === 'readiness' ? 'Checking...' : 'Check GPT Readiness'}</button>
-        <button
-          className={`${STYLES.button} ${settingsSaved ? STYLES.saved : STYLES.secondary}`}
-          disabled={busy !== null || settingsSaved}
-          onClick={props.saveSettings}
-          title="Save non-secret Gemini settings such as key name, project metadata, token limit, endpoint, and usage rates."
-          type="button"
-        >
-          {settingsLabel}
-        </button>
-        <button
-          className={`${STYLES.button} ${STYLES.secondary}`}
-          disabled={busy !== null || !credential.key}
-          onClick={props.saveCredential}
-          title="Encrypt and save the Gemini API credential separately from model settings."
-          type="button"
-        >
-          {busy === 'credential' ? 'Updating Credential...' : 'Update API Credential'}
-        </button>
-        <button className={`${STYLES.button} ${STYLES.ghost}`} disabled={busy !== null} onClick={props.loadUsageReport} type="button">{busy === 'report' ? 'Refreshing...' : 'Refresh Usage Report'}</button>
-        <button className={`${STYLES.button} ${STYLES.ghost}`} data-kr-action="delete-gpt-connection" disabled={busy !== null} onClick={props.onDelete} type="button">{busy === 'delete' ? 'Deleting...' : 'Delete Connection'}</button>
-      </div>
+      <DenseEditorActions {...props} variant="gemini" />
 
       {/* Readiness feedback: the original's status line, spinner and orange result well */}
       <GptReadinessPanel busy={busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessStatus={props.readinessStatus} />

@@ -1,7 +1,7 @@
 # GPT Models Worker
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 1, 2026 12:41am</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 1, 2026 7:34am</small>
 
 > **Copied from the old repository on Nov 4, 2026; transport changed on Nov 12, 2026** (the requester's decision "service binding, simplify", Settings plan stage 7). The Cloudflare name in this repository is `krhomebase-gpt-models-worker`. It was **deployed by the requester on Nov 14, 2026** (version `e4fa8c9a-35b6-435b-8b16-60e7739de93a`, with its three secrets), and the API's `GPT_WORKER` binding is on. It has no address of its own and no health address to call: only the API reaches it, so its check is the GPT Model Gateway page (`GET /v1/gpt/gateway`). Its database is `krhomebase_gpt_usage_dev` (`07ead470-24b3-4ad4-b5e6-6f2a90cc8d24`), the old Worker's database, chosen by the requester on Nov 14, 2026: it already holds the `gemini-3.7-flash` connection (state configured) and its key, which the old Worker sealed in its RSA form (checked read-only that day).
 
@@ -30,9 +30,11 @@ The requester's AI Gateway step (plan B, approved Nov 30 and Dec 1, 2026). Detai
   | No | `openai/...`, `workers-ai/@cf/...` and other gateway models | The `AI` binding through the gateway in Config 2 (required), which uses the keys stored in the gateway (only the `default` key alias on this path) or Cloudflare's Unified Billing. |
 
   The connection type stays `cloudflare-ai-gateway` because `gpt_model_connection.connection_type` allows only its five values; a new type would mean rebuilding the table.
+- **OpenAI models through the binding (repository patch 83).** Checked against Cloudflare's model page for `openai/gpt-6.2-sol` (Dec 1, 2026). A third-party model (`openai/...`, `anthropic/...`) is sent `messages`, `max_completion_tokens` (the output limit) and `reasoning_effort` (the saved Thinking level; Minimal is sent as `low`), without Temperature and Top P. Its reply comes back in OpenAI's Responses shape (`output_text`, or `output[].content[]` parts of type `output_text`; usage `input_tokens`, `output_tokens`, `input_tokens_details.cached_tokens`), which the Worker reads as well as the Chat Completions shape. A Workers AI model (`@cf/...` or `workers-ai/@cf/...`) keeps `max_tokens`, `temperature` and `top_p`.
+- **Extraction models are not chat models.** `@cf/cloudflare/clairic` takes `state` and `fields` and answers typed values, not text; it cannot be called with `messages`, so the readiness check and `GENERATE` cannot use it. Supporting it needs a command of its own.
 - **`cf-aig-metadata`.** Every gateway call carries flat values for the gateway's logs: `purpose`, `module`, `requestId`, then the caller's own (at most 10 in all; text, numbers or true/false).
 - **`GENERATE`.** The command application features use (through `apps/api/src/platform/gptGenerate.ts`). Only the purposes in `GPT_GENERATE_PURPOSES` (now `billing-note-suggestion`; the contracts keep the same list). It takes chat messages (at most 20; 60,000 characters each; 200,000 in all; one from the person at least), uses the approved settings saved for that model on the GPT Model Gateway page, else the defaults (the caller may lower the output limit), and writes a usage row whose `request_kind` is the purpose.
-- **Usage metadata for review.** `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's values; never prompt, note or reply text), added by `docs/Schema_GPT_Usage_1.1/_source/Migration_20261201_usage_metadata.sql`. Until it is applied the Worker writes the row without them and logs `metadata_columns_missing`.
+- **Usage metadata for review.** `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's values; never prompt, note or reply text), added by migration GPT002 (`docs/Schema_GPT_Usage_1.1/migrations/Migration_GPT002_12_01_usage_metadata.sql`, applied Dec 1, 2026). The GPT usage database's migrations are numbered and logged in its own `kr_schema_migration` (GPT003; `AGENTS_06`, "The migration log"). Until it is applied the Worker writes the row without them and logs `metadata_columns_missing`.
 - **`GET /health-check`** (no secret; nothing secret in the answer) answers `{ ok, status: 'ok', version, worker, schema, meta }`, with `meta` in the pay Worker's shape: the repository track from the root `package.json` (read when Wrangler bundles the Worker) and the deployment from the `CF_VERSION_METADATA` binding. The IT Overview reads it through the API's `GPT_WORKER` binding. `GET /health` is kept.
 - **New bindings:** `AI` (Workers AI) and `CF_VERSION_METADATA`. No new secret.
 
@@ -43,7 +45,7 @@ The requester's AI Gateway step (plan B, approved Nov 30 and Dec 1, 2026). Detai
    ```powershell
    $Repo = "D:\Repos\krhomebase"
    Set-Location $Repo
-   pnpm.cmd exec wrangler d1 execute krhomebase_gpt_usage_dev --remote --config workers/gpt-workers/gpt-models-worker.jsonc --file docs/Schema_GPT_Usage_1.1/_source/Migration_20261201_usage_metadata.sql
+   pnpm.cmd exec wrangler d1 execute krhomebase_gpt_usage_dev --remote --config workers/gpt-workers/gpt-models-worker.jsonc --file docs/Schema_GPT_Usage_1.1/migrations/Migration_GPT002_12_01_usage_metadata.sql
    ```
 
 2. **The Worker** (its secrets are already set):

@@ -116,7 +116,10 @@ export function useGptGateway(initialData?: GptGatewayData) {
   function updateCredential<K extends keyof GptCredentialDraft>(key: K, value: GptCredentialDraft[K]): void {
     if (!selected || !credential) return
     setCredentialsById((current) => ({ ...current, [selected.id]: { ...credential, [key]: value } }))
-    if (selected.provider === 'gemini' && (key === 'keyName' || key === 'config1' || key === 'config2')) setSavedById((current) => ({ ...current, [selected.id]: false }))
+    // The key name and Config 1 to 3 are saved with the settings (`credentialMeta`), so a change to one of them makes the
+    // settings unsaved again for every provider (web patch 603: the OpenAI / Cloudflare editor's save button now shows
+    // "Settings saved" too). The key itself has its own save.
+    if (key !== 'key') setSavedById((current) => ({ ...current, [selected.id]: false }))
   }
 
   /** Runs the exact readiness prompt through the selected provider. */

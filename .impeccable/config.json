@@ -8,6 +8,15 @@
         "value": "arial",
         "createdAt": "2026-11-13T20:00:19.425Z",
         "reason": "Agent decision: email HTML (apps/api/src/platform/firmEmail.ts) must use web-safe fonts for mail clients; Arial stack ported unchanged from the old krWorkstreamEmail.ts and krEmailFooter.ts"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/web/features/gpt/components/GptDenseEditorParts.client.tsx"
+        ],
+        "createdAt": "2026-12-01T14:10:15.220Z",
+        "reason": "The requester (Nov 14, 2026): keep the 4px Signal Orange left bar on the GPT editors; DESIGN.md Feature variations (GPT Model Gateway) marks it intended; moved unchanged from GptGeminiEditor_v2"
       }
     ]
   }

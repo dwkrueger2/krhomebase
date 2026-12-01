@@ -14,10 +14,11 @@ import type { GptGatewayData, GptModelConnection } from '@krhomebase/contracts'
 import { fetchGptGateway, GptApiError, gptErrorSentence, GPT_UNAVAILABLE_SENTENCE, saveGptCredential } from '@/features/gpt/api.client'
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
 import GptConnectionEditor from '@/features/gpt/components/GptConnectionEditor.client'
+import GptConnectionEditorV2 from '@/features/gpt/components/GptConnectionEditor_v2.client'
 import type { GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 import GptGeminiEditor from '@/features/gpt/components/GptGeminiEditor.client'
 import GptModelGatewayPage, { GptUnavailableNotice } from '@/features/gpt/components/GptModelGatewayPage.client'
-import { credentialDraftFor, credentialStatusText, defaultSettings, modelFromConnection, modelRows, providerLabel, readinessCopyText, settingsFor } from '@/features/gpt/gptGatewayRows'
+import { credentialDraftFor, credentialStatusText, defaultSettings, modelFromConnection, modelRows, providerLabel, readinessCopyText, settingsFor, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 const connection = (id: string, type: GptModelConnection['connection'], provider: string, model: string, extra: Partial<GptModelConnection> = {}): GptModelConnection => ({
   id,
@@ -173,5 +174,35 @@ describe('first draws', () => {
     expect(openaiHtml).toContain('Approved API key reference')
     expect(openaiHtml).toContain('Save Credential')
     expect(openaiHtml).toContain('data-kr-gpt-provider="openai"')
+  })
+
+  it('lays the OpenAI and Cloudflare editor out as the Gemini editor, help in info tips (web patch 603)', () => {
+    const [, openai] = modelRows(GATEWAY.connections)
+    const row = (model: string, provider: GptModelRow['provider']) => ({ ...openai!, model, provider })
+    const props = (model: ReturnType<typeof row>): GptEditorProps => ({
+      model, settings: defaultSettings(model), credential: { keyName: 'api-key', key: '', config1: '', config2: 'krhomebase', config3: '' }, credentialStatus: null, readiness: null, readinessStatus: '', busy: null, settingsSaved: true,
+      updateSetting: () => undefined, updateModel: () => undefined, updateCredential: () => undefined, checkReadiness: () => undefined, saveCredential: () => undefined, saveSettings: () => undefined, loadUsageReport: () => undefined, copyReadiness: () => undefined, onDelete: () => undefined,
+    })
+    const gateway = renderToStaticMarkup(<GptConnectionEditorV2 {...props(row('openai/gpt-6.2-sol', 'cloudflare-ai-gateway'))} providerKind="cloudflare-ai-gateway" />)
+    expect(gateway).toContain('data-kr-element="gpt-model-editor"')
+    expect(gateway).toContain('Selected connection · Cloudflare AI Gateway')
+    expect(gateway).toContain('data-kr-element="gpt-editor-fields"')
+    // Help texts are tips, never lines beside the fields.
+    expect(gateway).not.toContain('<small')
+    expect(gateway).toContain('aria-label="Optional for a @cf/... model (blank calls Workers AI directly); needed for every other model."')
+    expect(gateway).toContain('Gateway ID')
+    expect(gateway).toContain('Cloudflare account ID')
+    // An outside provider's model: Thinking level shown, Temperature and Top P greyed.
+    expect(gateway).toContain('Thinking level')
+    expect(gateway).toMatch(/disabled="" id="gpt-v2c-temperature"/)
+    expect(gateway).toContain('Settings saved')
+    expect(gateway).toContain('Save Credential')
+    const workersAi = renderToStaticMarkup(<GptConnectionEditorV2 {...props(row('@cf/meta/llama-3.3-70b-instruct-fp8-fast', 'cloudflare-ai-gateway'))} providerKind="cloudflare-ai-gateway" />)
+    expect(workersAi).not.toContain('Thinking level')
+    expect(workersAi).not.toMatch(/disabled="" id="gpt-v2c-temperature"/)
+    const direct = renderToStaticMarkup(<GptConnectionEditorV2 {...props(row('gpt-5', 'openai'))} providerKind="openai" />)
+    expect(direct).toContain('Selected connection · OpenAI Direct')
+    expect(direct).toContain('Config 1')
+    expect(direct).not.toContain('Thinking level')
   })
 })

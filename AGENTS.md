@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.39</small><br>
-<small>Updated Nov 25, 2026 9:45am</small>
+<small>Version 2.40</small><br>
+<small>Updated Dec 1, 2026 7:34am</small>
 
 ## Agent Guide Index
 
@@ -11,7 +11,7 @@
 - Read and follow `AGENTS_03_documentation-standards.md` for Markdown document title, version, and updated-time requirements. It applies to every task that creates or changes a `.md` file.
 - Read and follow `AGENTS_04_coding-style.md` for descriptive comments, JSDoc, CSS documentation, and JSX/HTML section markers.
 - Read and follow `AGENTS_05_coding-style-tailwindcss.md` for Tailwind CSS, component-local style maps, CSS boundaries, and the existing-code preservation rule.
-- Read and follow `AGENTS_06_d1-migration-procedures.md` for Cloudflare D1 SQL compatibility, foreign-key ordering, migration verification, and owner-applied migration procedures.
+- Read and follow `AGENTS_06_d1-migration-procedures.md` for Cloudflare D1 SQL compatibility, foreign-key ordering, migration verification, and owner-applied migration procedures. **Every migration tracks itself** (the requester, Dec 1, 2026): on every database, a migration file opens with its own `kr_schema_migration` row as a plain `INSERT`, so it is recorded when it succeeds and fails when applied a second time (AGENTS_06, "The migration log").
 - Read the nearest local guide to the files you are changing as well:
   - `apps/api/AGENTS.md` for routes, tests and API documentation.
   - `apps/external-api/AGENTS.md` for the public door for outside tool servers.
@@ -206,7 +206,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 
 - `docs/Schema_8.0` is the canonical current KR Homebase database schema documentation (open `index.html`). Source of truth is the database; the raw export is `docs/Schema_8.0/_source/live_schema.json`.
 - `docs/Schema_Public_Inquiry_v2.0` is the canonical public inquiry schema documentation (database `kr_public_inquiry_06_2026`).
-- `docs/Schema_GPT_Usage_1.1` is the canonical GPT gateway schema documentation (database `krhomebase_gpt_usage_dev`).
+- `docs/Schema_GPT_Usage_1.1` is the canonical GPT gateway schema documentation (database `krhomebase_gpt_usage_dev`). Its migrations are in its `migrations/` folder, numbered `GPT001` upwards, and logged in that database's own `kr_schema_migration` (AGENTS_06).
 - `docs/06_Contacts_Billing_Port_Plan.md` is the plan and the requester's decisions for porting Contacts Manager and Billing, including the open single-database question.
 - `docs/10_WorkStream_Leads_Publishing_Plan.md` is the next port plan (Projects & Matters, WorkStream, Leads, Tasks, Front End Publishing, the Billing and Stripe checks, deploy). `docs/08_Settings_Dashboard_Plan.md` is the finished Settings port.
 - `docs/11_Deployment_PromptStart.md` starts a deployment session in a new chat: the project summary, what is live, what is waiting, and the deploy process in order. `docs/12_Homebase_Feedback_Plan.md` is the plan for feedback about KR Homebase itself, with the requester's decisions (section 7.1, Nov 13, 2026; decision 3 changed Nov 14, 2026); stages F1 to F6 are built and deployed (F3 the screenshots, F4 Dev View for Internal Developers in the deployed app and Pick from page, F5 the viewer as the registered outside tool "KRH FB Viewer"; checked Nov 16, 2026). How to ask Claude about a request: "Homebase Feedback: asking Claude" below.

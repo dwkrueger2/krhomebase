@@ -33,7 +33,9 @@ import type { GptGatewayData } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { GPT_UNAVAILABLE_SENTENCE } from '@/features/gpt/api.client'
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
-import GptConnectionEditor from '@/features/gpt/components/GptConnectionEditor.client'
+// The denser OpenAI / Cloudflare editor (the requester, Dec 1, 2026), laid out as the Gemini editor `_v2`. The original,
+// `GptConnectionEditor.client.tsx` (the old look, ported exactly), is kept unchanged; to go back, import it here instead.
+import GptConnectionEditor from '@/features/gpt/components/GptConnectionEditor_v2.client'
 import type { GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 // The proposed denser Gemini editor (the requester, Nov 14, 2026). The original, `GptGeminiEditor.client.tsx` (the old
 // look, ported exactly), is kept unchanged; to go back, import it here instead.

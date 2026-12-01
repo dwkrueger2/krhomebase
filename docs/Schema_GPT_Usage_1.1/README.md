@@ -1,6 +1,6 @@
 # KR GPT Usage Database Schema 1.1
-<small>Version 1.0</small><br>
-<small>Updated Dec 1, 2026 12:41am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 1, 2026 7:34am</small>
 
 A separate Cloudflare D1 database for the KR Homebase GPT Gateway. The gateway Worker (apps/shared/gpt-workers/gpt-models-worker.ts) owns provider calls, credential access, token and cost accounting, and model-connection storage for the krhomebase application. Homebase never sees a provider key: the Super Admin screen sends an encrypted credential envelope, and reports return only whether a key exists. Scope: development prototype.
 
@@ -17,13 +17,24 @@ A separate Cloudflare D1 database for the KR Homebase GPT Gateway. The gateway W
 | `table_<name>.html` | One page per table. |
 | `Schema_GPT_Usage_1.1.sql` | Canonical SQL, copied unchanged from the previous repository. |
 | `schema_gpt_usage_1.1_mermaid.md` | Mermaid ERD source. |
-| `_source/` | Original migration and notes copied unchanged, and the migrations added since (below). |
+| `_source/` | Notes copied unchanged from the previous repository. |
+| `migrations/` | The numbered migrations of this database (below). |
 
-## Migrations added since 1.1
+## Migrations
+
+Numbered `Migration_GPT<nnn>_<MM>_<DD>_<topic>.sql`, `GPT001` upwards (the requester, Dec 1, 2026; `AGENTS_06`, "The migration log"). Since GPT003 the database keeps a migration log, `kr_schema_migration`, with the same columns as the firm database's. Every migration from GPT004 on opens with its own row as a plain `INSERT`, so it is recorded when it succeeds and fails when applied a second time. Which are applied (read-only, from the repository root):
+
+```powershell
+$Repo = "D:\Repos\krhomebase"
+Set-Location $Repo
+pnpm.cmd exec wrangler d1 execute krhomebase_gpt_usage_dev --remote --config workers/gpt-workers/gpt-models-worker.jsonc --command "SELECT id, file_name, applied_at FROM kr_schema_migration ORDER BY id;"
+```
 
 | File | What it does | State |
 |---|---|---|
-| `_source/Migration_20261201_usage_metadata.sql` | Adds `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's flat values; never text), for reviewing AI requests later (repository patch 82, the AI Gateway step). The Worker writes rows without them until it is applied. | Written Dec 1, 2026; applied by the requester. The table pages and `Schema_GPT_Usage_1.1.sql` do not show the two columns yet. |
+| `migrations/Migration_GPT001_09_04_kr_gpt_connection_id.sql` | `kr_gpt_connection_id` on `gpt_model_connection` and `gpt_usage`, and the connection's config columns. Was `_source/Migration_20260904_kr_gpt_connection_id.sql`. | Applied in the previous repository; recorded by GPT003. |
+| `migrations/Migration_GPT002_12_01_usage_metadata.sql` | Adds `gpt_usage.latency_ms` and `gpt_usage.request_metadata` (JSON: purpose, route, gateway id, the caller's flat values; never text), for reviewing AI requests later (repository patch 82, the AI Gateway step). Was `_source/Migration_20261201_usage_metadata.sql`. | Applied by the requester Dec 1, 2026 (both columns checked read-only); recorded by GPT003. The table pages and `Schema_GPT_Usage_1.1.sql` do not show the two columns yet. |
+| `migrations/Migration_GPT003_12_01_migration_log.sql` | Creates `kr_schema_migration` and records GPT001 to GPT003 (repository patch 84). Fails if applied twice. | Written Dec 1, 2026; for the requester to apply. |
 
 ## Confirm against the live database (read-only)
 

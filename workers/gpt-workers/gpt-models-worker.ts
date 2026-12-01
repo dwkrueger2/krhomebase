@@ -51,10 +51,14 @@
  *  - **Usage metadata for review.** Each usage row also stores `latency_ms` and `request_metadata` (JSON: the purpose,
  *    the route, the gateway id and the caller's flat metadata such as the context options and the client and matter
  *    ids; never prompt or note text). Until the migration that adds the two columns is applied
- *    (`docs/Schema_GPT_Usage_1.1/_source/Migration_20261201_usage_metadata.sql`) the row is written without them.
+ *    (migration GPT002, `docs/Schema_GPT_Usage_1.1/migrations/Migration_GPT002_12_01_usage_metadata.sql`) the row is written without them.
  *  - **`GET /health-check`** answers the repository version (read from the root `package.json` when the Worker is
  *    bundled, never typed) and the deployment (`CF_VERSION_METADATA`), for the IT Overview, which reads it through
  *    the API's `GPT_WORKER` binding.
+ *  - **OpenAI models through the binding** (repository patch 83, checked against Cloudflare's model page for
+ *    `openai/gpt-6.2-sol`): a third-party model is sent `max_completion_tokens` and `reasoning_effort` (no Temperature
+ *    or Top P), and its Responses-shaped reply (`output_text`, `input_tokens`) is read (`callAiBinding`,
+ *    `responsesText`, `openAiUsage`).
  */
 
 import rootPackage from '../../package.json'
@@ -596,13 +600,17 @@ function chatMessages(command: GptWorkerCommand, settings: Required<GptGeneratio
   return messages
 }
 
-/** Token counts from an OpenAI-shaped `usage` object (OpenAI, the gateway and most Workers AI models). */
+/**
+ * Token counts from a `usage` object: the Chat Completions names (`prompt_tokens`, `completion_tokens`; OpenAI, the
+ * gateway address and most Workers AI models) or the Responses names (`input_tokens`, `output_tokens`; OpenAI models
+ * through the `AI` binding, per Cloudflare's model page for `openai/gpt-6.2-sol`, read Dec 1, 2026).
+ */
 function openAiUsage(value: unknown): GptUsageCounters {
   const usage = isRecord(value) ? value : {}
-  const promptDetails = isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : {}
-  const inputTokens = nonNegativeInteger(usage.prompt_tokens)
+  const promptDetails = isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : isRecord(usage.input_tokens_details) ? usage.input_tokens_details : {}
+  const inputTokens = nonNegativeInteger(usage.prompt_tokens ?? usage.input_tokens)
   const cachedTokens = nonNegativeInteger(promptDetails.cached_tokens)
-  const outputTokens = nonNegativeInteger(usage.completion_tokens)
+  const outputTokens = nonNegativeInteger(usage.completion_tokens ?? usage.output_tokens)
   const totalTokens = nonNegativeInteger(usage.total_tokens) || inputTokens + outputTokens
   return { inputTokens, cachedTokens, outputTokens, totalTokens }
 }
@@ -733,8 +741,32 @@ function readAiBindingReply(raw: unknown): { text: string; usage: GptUsageCounte
   let text = ''
   if (typeof body.response === 'string') text = body.response
   else if (body.response !== undefined && body.response !== null) text = JSON.stringify(body.response)
-  else text = openAiText(body)
+  else text = responsesText(body) || openAiText(body)
   return { text, usage: openAiUsage(body.usage) }
+}
+
+/**
+ * The text of an OpenAI "Responses" reply (Dec 1, 2026): `output_text` when given, else every `output_text` part of
+ * the `message` items in `output[]`. Cloudflare's model page for `openai/gpt-6.2-sol` shows this shape from the binding,
+ * also for a call sent with `messages`.
+ */
+function responsesText(body: JsonObject): string {
+  if (typeof body.output_text === 'string' && body.output_text) return body.output_text
+  const output = Array.isArray(body.output) ? body.output : []
+  const parts: string[] = []
+  for (const item of output) {
+    if (!isRecord(item) || item.type !== 'message' || !Array.isArray(item.content)) continue
+    for (const part of item.content) if (isRecord(part) && part.type === 'output_text' && typeof part.text === 'string') parts.push(part.text)
+  }
+  return parts.join('')
+}
+
+/**
+ * A model a provider outside Cloudflare runs (`openai/...`, `anthropic/...`), called through the binding. Workers AI
+ * models (`@cf/...`, and `workers-ai/@cf/...` through a gateway) are not.
+ */
+function isThirdPartyModel(model: string): boolean {
+  return !model.startsWith('@cf/') && !model.startsWith('workers-ai/')
 }
 
 /**
@@ -746,12 +778,22 @@ async function callAiBinding(command: GptWorkerCommand, env: GptWorkerEnv, setti
   if (!env.AI || typeof env.AI.run !== 'function') throw new Error('CONFIG_MISSING_AI_BINDING')
   const model = command.model?.model || ''
   if (!model.startsWith('@cf/') && !gatewayId) throw new Error('CONFIG_MISSING_GPT_GATEWAY_ID')
-  const inputs: JsonObject = {
-    messages: chatMessages(command, settings),
-    max_tokens: settings.maxOutputTokens,
-    temperature: settings.temperature,
-    top_p: settings.topP,
-  }
+  // Dec 1, 2026: a third-party model gets the fields Cloudflare's model page shows for Chat Completions through the
+  // binding (`messages`, `max_completion_tokens`, `reasoning_effort`; the saved Thinking level, Minimal sent as low).
+  // Temperature and Top P are left out for it: OpenAI's reasoning models refuse values other than their own. A Workers
+  // AI model keeps `max_tokens`, `temperature` and `top_p`.
+  const inputs: JsonObject = isThirdPartyModel(model)
+    ? {
+        messages: chatMessages(command, settings),
+        max_completion_tokens: settings.maxOutputTokens,
+        reasoning_effort: settings.thinkingLevel === 'minimal' ? 'low' : settings.thinkingLevel,
+      }
+    : {
+        messages: chatMessages(command, settings),
+        max_tokens: settings.maxOutputTokens,
+        temperature: settings.temperature,
+        top_p: settings.topP,
+      }
   const options: JsonObject | undefined = gatewayId ? { gateway: { id: gatewayId, metadata: gatewayMetadata(command) } } : undefined
   const startedAt = Date.now()
   let raw: unknown
@@ -941,7 +983,7 @@ async function writeUsageRecord(command: GptWorkerCommand, providerResult: GptPr
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(...values, record.latencyMs, record.requestMetadata).run()
   } catch (error) {
-    // Until Migration_20261201_usage_metadata.sql is applied, the two columns do not exist: keep the row without them.
+    // Until migration GPT002 (Migration_GPT002_12_01_usage_metadata.sql) is applied, the two columns do not exist: keep the row without them.
     const message = error instanceof Error ? error.message : String(error)
     if (!/no such column|has no column named/i.test(message)) throw error
     console.error(JSON.stringify({ area: 'GPT_MODELS_WORKER', requestId: command.requestId, usage: 'metadata_columns_missing' }))

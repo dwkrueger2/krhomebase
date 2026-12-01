@@ -14,7 +14,7 @@
  * Run: pnpm --dir apps/api exec vitest run src/features/gpt/gpt.test.ts
  */
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { DatabaseSync } from 'node:sqlite'
@@ -276,7 +276,8 @@ describe('settings', () => {
 // stand-in that records each call.
 // ---------------------------------------------------------------------------------------------------------------------
 
-const GPT_METADATA_MIGRATION = join(dirname(GPT_SCHEMA), '_source', 'Migration_20261201_usage_metadata.sql')
+const GPT_MIGRATIONS = join(dirname(GPT_SCHEMA), 'migrations')
+const GPT_METADATA_MIGRATION = join(GPT_MIGRATIONS, 'Migration_GPT002_12_01_usage_metadata.sql')
 const ROOT_PACKAGE = JSON.parse(readFileSync(join(dirname(GPT_SCHEMA), '..', '..', 'package.json'), 'utf8')) as { version: string; patchNum: string; patchDate: string }
 const workersAiModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 const gatewayConnection = { connection: 'cloudflare-ai-gateway', provider: 'Cloudflare AI Gateway', model: workersAiModel } as const
@@ -414,5 +415,83 @@ describe('GPT models Worker health check (repository patch 82)', () => {
     const address = 'https://gpt-models-worker.internal/health-check'
     expect(await readWorkerHealth(address, healthFetcherFor(address, { GPT_WORKER: realWorker() }, internet))).toMatchObject({ ok: true, reading: { track: 'repository', version: ROOT_PACKAGE.version, deploymentId: 'gpt-version-id' } })
     expect(await readWorkerHealth(address, healthFetcherFor(address, {}, internet))).toMatchObject({ ok: false })
+  })
+})
+
+describe('OpenAI models through the AI binding (Dec 1, 2026)', () => {
+  it('sends the Chat Completions fields Cloudflare documents and reads the Responses-shaped reply', async () => {
+    // The reply shape of Cloudflare's model page for openai/gpt-6.2-sol (made-up values).
+    const calls = standInAi({
+      object: 'response',
+      model: 'gpt-6.2-sol',
+      status: 'completed',
+      output: [{ type: 'reasoning', summary: [] }, { type: 'message', content: [{ type: 'output_text', text: 'YES' }] }],
+      usage: { input_tokens: 30, output_tokens: 7, total_tokens: 37, input_tokens_details: { cached_tokens: 4 }, output_tokens_details: { reasoning_tokens: 5 } },
+    })
+    const model = 'openai/gpt-6.2-sol'
+    const connection = await addGateway(model)
+    const readiness = await data(
+      await call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model, krGptConnectionId: connection.krGptConnectionId }, settings: { thinkingLevel: 'minimal', temperature: 0.4 }, credential: { credentialName: 'api-key', config2: 'krhomebase' } }),
+      GptReadinessData,
+    )
+    expect(readiness).toMatchObject({ text: 'YES', usage: { inputTokens: 30, cachedTokens: 4, outputTokens: 7, totalTokens: 37 } })
+    expect(calls[0]!.model).toBe(model)
+    expect(calls[0]!.inputs).toEqual({ messages: [{ role: 'user', content: GPT_READINESS_PROMPT }], max_completion_tokens: 1024, reasoning_effort: 'low' })
+    expect(calls[0]!.options).toMatchObject({ gateway: { id: 'krhomebase' } })
+  })
+
+  it('reads output_text when the reply gives it, and keeps max_tokens for a Workers AI model named through the gateway', async () => {
+    const calls = standInAi({ output_text: 'Drafted.', usage: { input_tokens: 3, output_tokens: 1 } })
+    const model = 'workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+    const connection = await addGateway(model)
+    const readiness = await data(await call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model, krGptConnectionId: connection.krGptConnectionId }, credential: { credentialName: 'api-key', config2: 'krhomebase' } }), GptReadinessData)
+    expect(readiness).toMatchObject({ text: 'Drafted.', usage: { inputTokens: 3, outputTokens: 1, totalTokens: 4 } })
+    expect(calls[0]!.inputs).toMatchObject({ max_tokens: 1024, temperature: 0.2, top_p: 0.95 })
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The GPT usage database's migration log (Dec 1, 2026; repository patch 84, API patch 69): numbered files, a
+// kr_schema_migration row for each, and a second run that fails.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const GPT_LOG_MIGRATION = join(GPT_MIGRATIONS, 'Migration_GPT003_12_01_migration_log.sql')
+
+describe('GPT usage migration log (repository patch 84)', () => {
+  it('records GPT001 to GPT003, and a second run of GPT003 fails and changes nothing', () => {
+    gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))
+    gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))
+    const ids = () => (gptDb.sqlite.prepare('SELECT id FROM kr_schema_migration ORDER BY id').all() as { id: string }[]).map((row) => row.id)
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003'])
+    expect(() => gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))).toThrow(/already exists/)
+    expect(() => gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))).toThrow(/duplicate column/)
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003'])
+  })
+
+  it('refuses an id or file name outside the numbering', () => {
+    gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))
+    const insert = (id: string, fileName: string) =>
+      gptDb.sqlite.prepare(`INSERT INTO kr_schema_migration (id, file_name, recorded_at, applied_by, summary) VALUES (?, ?, 'now', 'test', 'test')`).run(id, fileName)
+    expect(() => insert('004', 'Migration_GPT004_12_02_x.sql')).toThrow(/CHECK/)
+    expect(() => insert('GPT004', 'Migration_20261202_x.sql')).toThrow(/CHECK/)
+    expect(() => insert('GPT003', 'Migration_GPT003_12_01_migration_log.sql')).toThrow(/UNIQUE/)
+  })
+
+  it('numbers every file in order, and every migration from GPT004 on opens with its own plain INSERT', () => {
+    const files = readdirSync(GPT_MIGRATIONS).filter((name) => name.endsWith('.sql')).sort()
+    files.forEach((name, index) => {
+      expect(name).toMatch(/^Migration_GPT\d{3}_\d{2}_\d{2}_[a-z0-9_]+\.sql$/)
+      expect(Number(name.slice('Migration_GPT'.length, 'Migration_GPT'.length + 3))).toBe(index + 1)
+    })
+    for (const name of files.slice(3)) {
+      const id = name.slice('Migration_'.length, 'Migration_'.length + 6)
+      const statements = readFileSync(join(GPT_MIGRATIONS, name), 'utf8')
+        .split(/\r?\n/)
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim()
+      expect(statements, name).toMatch(new RegExp(`^INSERT INTO kr_schema_migration \\([^)]*\\) VALUES\\s*\\('${id}', '${name}'`))
+      expect(statements, name).not.toMatch(/INSERT OR IGNORE INTO kr_schema_migration/)
+    }
   })
 })
