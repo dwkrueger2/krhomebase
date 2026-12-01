@@ -15,18 +15,27 @@
  *   PATCH  /v1/workstream/{wsid}             change the fields sent (types, task assignees)
  *   POST   /v1/workstream/{wsid}/move        move an entry to another client's .0 matter
  *   DELETE /v1/workstream/{wsid}             delete an entry (super admin)
+ *   GET    /v1/workstream/{wsid}/comments    an entry's comments, oldest first (API patch 63)
+ *   POST   /v1/workstream/{wsid}/comments    add a comment (a reply) as the signed-in person
+ *   PATCH  /v1/workstream/{wsid}/comments/{commentId}  change one's own comment (API patch 64)
+ *   DELETE /v1/workstream/{wsid}/comments/{commentId}  delete one's own comment (API patch 64)
  *
  * Who: every staff role (D9); email the old send roles; delete super admin. Rules: `rules.ts`. Writes pass the write
  * gate and are audited (resource `workstream`). The approved list, feed and detail GET routes are open with
  * `workstream:read`; create, update, move, delete and send-email use frame-only `workstream:write` (approved Nov 21,
  * 2026). Frame calls retain the person's roles and signed-in audit identity; server tools cannot use these writes.
- * Other GETs and the email preview remain closed. The fixed paths are registered before `{wsid}` so they always win.
+ * Other GETs, the email preview and the comment routes (API patch 63) remain closed. The fixed paths are registered before `{wsid}` so they always win.
  */
 
 import {
   ErrorEnvelope,
   successEnvelope,
   WorkstreamAssigneesData,
+  WorkstreamCommentBody,
+  WorkstreamCommentDeletedData,
+  WorkstreamCommentParams,
+  WorkstreamCommentSavedData,
+  WorkstreamCommentsData,
   WorkstreamCreateBody,
   WorkstreamDeletedData,
   WorkstreamEmailBody,
@@ -53,17 +62,21 @@ import { taskQueriesFor } from '../tasks/queries.ts'
 import { createTask, replaceTaskAssignees, type TaskActor } from '../tasks/rules.ts'
 import { WorkstreamUnavailableError, workstreamQueriesFor, type WorkstreamQueries } from './queries.ts'
 import {
+  addComment,
   createActivity,
   deleteActivity,
+  deleteComment,
   emailRecipients,
   feedActivities,
   getActivity,
   listActivities,
   listAssignees,
+  listComments,
   moveActivity,
   previewEmail,
   sendEmail,
   updateActivity,
+  updateComment,
   WORKSTREAM_EMAIL_ROLES,
   WORKSTREAM_ROLES,
   WorkstreamError,
@@ -244,6 +257,73 @@ export const deleteWorkstreamRoute = defineRoute({
   responses: { 200: { description: 'Deleted.', content: json(successEnvelope(WorkstreamDeletedData)) }, 404: notFound404, 503: unavailable503 },
 })
 
+export const listWorkstreamCommentsRoute = defineRoute({
+  method: 'get',
+  path: '/v1/workstream/{wsid}/comments',
+  feature: 'workstream',
+  summary: "An entry's comments (the replies to it), oldest first, with each writer's name.",
+  access: STAFF,
+  errors: ['WORKSTREAM_NOT_FOUND', 'WORKSTREAM_UNAVAILABLE'],
+  sideEffects: ['None'],
+  request: { params: WorkstreamParams },
+  responses: { 200: { description: 'The comments.', content: json(successEnvelope(WorkstreamCommentsData)) }, 404: notFound404, 503: unavailable503 },
+})
+
+export const addWorkstreamCommentRoute = defineRoute({
+  method: 'post',
+  path: '/v1/workstream/{wsid}/comments',
+  feature: 'workstream',
+  summary: "Adds a comment (a reply) to an entry as the signed-in person; answers the comment and the entry's new comment count.",
+  access: STAFF,
+  errors: ['WORKSTREAM_NOT_FOUND', 'WORKSTREAM_COMMENT_REQUIRED', 'WORKSTREAM_UNAVAILABLE'],
+  sideEffects: ['Writes workstream_activity_comment', 'Writes audit_log'],
+  request: { params: WorkstreamParams, body: { content: json(WorkstreamCommentBody), required: true } },
+  responses: {
+    200: { description: 'The comment and the new count.', content: json(successEnvelope(WorkstreamCommentSavedData)) },
+    404: notFound404,
+    422: error('The comment is empty (WORKSTREAM_COMMENT_REQUIRED).'),
+    503: unavailable503,
+  },
+})
+
+const commentNotYours403 = error("Someone else wrote the comment; only its writer may change or delete it (WORKSTREAM_COMMENT_NOT_YOURS).")
+const commentNotFound404 = error('No entry with that id (WORKSTREAM_NOT_FOUND), or no such comment on it (WORKSTREAM_COMMENT_NOT_FOUND).')
+
+export const updateWorkstreamCommentRoute = defineRoute({
+  method: 'patch',
+  path: '/v1/workstream/{wsid}/comments/{commentId}',
+  feature: 'workstream',
+  summary: "Changes the text of one's own comment on an entry; nobody else's (API patch 64).",
+  access: STAFF,
+  errors: ['WORKSTREAM_NOT_FOUND', 'WORKSTREAM_COMMENT_NOT_FOUND', 'WORKSTREAM_COMMENT_NOT_YOURS', 'WORKSTREAM_COMMENT_REQUIRED', 'WORKSTREAM_UNAVAILABLE'],
+  sideEffects: ['Writes workstream_activity_comment', 'Writes audit_log'],
+  request: { params: WorkstreamCommentParams, body: { content: json(WorkstreamCommentBody), required: true } },
+  responses: {
+    200: { description: "The comment as changed and the entry's comment count.", content: json(successEnvelope(WorkstreamCommentSavedData)) },
+    403: commentNotYours403,
+    404: commentNotFound404,
+    422: error('The comment is empty (WORKSTREAM_COMMENT_REQUIRED).'),
+    503: unavailable503,
+  },
+})
+
+export const deleteWorkstreamCommentRoute = defineRoute({
+  method: 'delete',
+  path: '/v1/workstream/{wsid}/comments/{commentId}',
+  feature: 'workstream',
+  summary: "Deletes one's own comment on an entry; nobody else's (API patch 64).",
+  access: STAFF,
+  errors: ['WORKSTREAM_NOT_FOUND', 'WORKSTREAM_COMMENT_NOT_FOUND', 'WORKSTREAM_COMMENT_NOT_YOURS', 'WORKSTREAM_UNAVAILABLE'],
+  sideEffects: ['Deletes workstream_activity_comment', 'Writes audit_log'],
+  request: { params: WorkstreamCommentParams },
+  responses: {
+    200: { description: "Deleted, with the entry's new comment count.", content: json(successEnvelope(WorkstreamCommentDeletedData)) },
+    403: commentNotYours403,
+    404: commentNotFound404,
+    503: unavailable503,
+  },
+})
+
 /** Maps a WorkStream refusal or a database failure to its reply; anything else is thrown on. */
 function workstreamFailure(c: Context<AppEnv>, caught: unknown) {
   if (caught instanceof WorkstreamError) return failure(c, caught.status, caught.code, caught.message, caught.details)
@@ -315,4 +395,14 @@ export function registerWorkstream(app: OpenAPIHono<AppEnv>) {
   })
   handle(app, moveWorkstreamRoute, 'move', (q, actor, c) => moveActivity(q, actor, valid<WorkstreamParams>(c, 'param').wsid, valid<WorkstreamMoveBody>(c, 'json').clientId, now(), valid<WorkstreamMoveBody>(c, 'json').matterId))
   handle(app, deleteWorkstreamRoute, 'delete', (q, actor, c) => deleteActivity(q, actor, valid<WorkstreamParams>(c, 'param').wsid))
+  handle(app, listWorkstreamCommentsRoute, 'comments', (q, actor, c) => listComments(q, actor, valid<WorkstreamParams>(c, 'param').wsid))
+  handle(app, addWorkstreamCommentRoute, 'comment-add', (q, actor, c) => addComment(q, actor, valid<WorkstreamParams>(c, 'param').wsid, valid<WorkstreamCommentBody>(c, 'json').body, now()))
+  handle(app, updateWorkstreamCommentRoute, 'comment-edit', (q, actor, c) => {
+    const params = valid<WorkstreamCommentParams>(c, 'param')
+    return updateComment(q, actor, params.wsid, params.commentId, valid<WorkstreamCommentBody>(c, 'json').body, now())
+  })
+  handle(app, deleteWorkstreamCommentRoute, 'comment-delete', (q, actor, c) => {
+    const params = valid<WorkstreamCommentParams>(c, 'param')
+    return deleteComment(q, actor, params.wsid, params.commentId)
+  })
 }

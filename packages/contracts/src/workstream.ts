@@ -22,6 +22,10 @@
  *   PATCH  /v1/workstream/{wsid}             change one entry (only the fields sent)
  *   POST   /v1/workstream/{wsid}/move        move an entry to another client (its .0 matter)
  *   DELETE /v1/workstream/{wsid}             delete an entry (super admin)
+ *   GET    /v1/workstream/{wsid}/comments    an entry's comments, oldest first (API patch 63)
+ *   POST   /v1/workstream/{wsid}/comments    add a comment (a reply) to an entry
+ *   PATCH  /v1/workstream/{wsid}/comments/{commentId}  change one's own comment (API patch 64)
+ *   DELETE /v1/workstream/{wsid}/comments/{commentId}  delete one's own comment (API patch 64)
  *   GET    /v1/workstream/email/recipients   a client's email addresses
  *   POST   /v1/workstream/email/preview      the email as it will look; nothing is sent
  *   POST   /v1/workstream/email              send it and record an Emails entry
@@ -84,8 +88,62 @@ export const WorkstreamActivity = z.object({
   performedByLabel: z.string().nullable().describe('Their name.'),
   createdAt: z.string().describe('When it was recorded (ISO time).'),
   updatedAt: z.string().nullable().describe('When it last changed (ISO time).'),
+  commentCount: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe('How many comments (replies) the entry has (API patch 63); left out by older servers, which means none.'),
 })
 export type WorkstreamActivity = z.infer<typeof WorkstreamActivity>
+
+/**
+ * A comment on an entry: the reply to it (API patch 63, web patch 598, the requester, Nov 30, 2026). Stored in
+ * `workstream_activity_comment`, oldest first, plain text; the writer comes from the session. Since API patch 64 its
+ * writer may change or delete it (no one else may).
+ */
+export const WorkstreamComment = z.object({
+  id: z.string().describe('Row id (`wsc_<uuid>`).'),
+  userId: z.string().describe('Who wrote it.'),
+  authorLabel: z.string().describe('Their name.'),
+  body: z.string().describe('The comment as plain text.'),
+  createdAt: z.string().describe('When it was written (ISO time).'),
+  updatedAt: z.string().nullable().optional().describe('When its writer last changed it (ISO time), or null (API patch 64).'),
+  byViewer: z.boolean().optional().describe('True when the signed-in person wrote it, so they may change or delete it (API patch 64).'),
+})
+export type WorkstreamComment = z.infer<typeof WorkstreamComment>
+
+export const WorkstreamCommentParams = z.object({
+  wsid: wsid.describe('Public seven-character id of the entry.'),
+  commentId: z.string().regex(/^wsc_[A-Za-z0-9-]{1,80}$/, 'A comment id starts with wsc_.').describe('The comment (`wsc_<uuid>`).'),
+})
+export type WorkstreamCommentParams = z.infer<typeof WorkstreamCommentParams>
+
+export const WorkstreamCommentDeletedData = z.object({
+  wsid: z.string().describe('The entry.'),
+  commentId: z.string().describe('The deleted comment.'),
+  deleted: z.literal(true).describe('Always true.'),
+  commentCount: z.number().int().min(0).describe('How many comments the entry has now.'),
+})
+export type WorkstreamCommentDeletedData = z.infer<typeof WorkstreamCommentDeletedData>
+
+export const WorkstreamCommentsData = z.object({
+  wsid: z.string().describe('The entry.'),
+  comments: z.array(WorkstreamComment).describe('Every comment, oldest first.'),
+})
+export type WorkstreamCommentsData = z.infer<typeof WorkstreamCommentsData>
+
+export const WorkstreamCommentBody = z.object({
+  body: z.string().trim().min(1, 'Write the comment first.').max(5000).describe('The comment as plain text, 1 to 5,000 characters.'),
+})
+export type WorkstreamCommentBody = z.infer<typeof WorkstreamCommentBody>
+
+export const WorkstreamCommentSavedData = z.object({
+  wsid: z.string().describe('The entry.'),
+  comment: WorkstreamComment.describe('The comment as saved (new or changed).'),
+  commentCount: z.number().int().min(0).describe('How many comments the entry has now.'),
+})
+export type WorkstreamCommentSavedData = z.infer<typeof WorkstreamCommentSavedData>
 
 /**
  * True for an entry KR Homebase wrote itself, whose date may not change (API patch 62, web patch 595, the requester,

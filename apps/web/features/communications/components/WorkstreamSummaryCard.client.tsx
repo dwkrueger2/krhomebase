@@ -30,9 +30,13 @@
  *    in its own row of the list (`onShowInPlace`; the row expands and draws the full view in place, Edit note going
  *    straight to the editor). The card no longer opens the pop-up; the tab owns the in-place view, its Reassign and
  *    its Delete entry.
+ *  - Nov 30, 2026 (web patch 598, the requester: replies are comments, and "Next things to do" becomes Comments): the
+ *    card says how many comments the entry has, with Read comments, which opens the entry in its row where they are
+ *    listed and added. Next steps saved before stay shown ("Next steps") when an entry has some.
  */
 
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
+import { commentCountLabel } from './WorkstreamComments.client'
 import type { LedgerActivityRow } from '../workstreamLedgerRows'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
 import { matterLabel, NoteBody, updatedLine } from './WorkstreamEntryDialog.client'
@@ -75,6 +79,7 @@ const LAYOUT_STYLES = {
   list: 'm-0 pl-[16px]',
   links: 'gap-x-[10px] gap-y-[4px] flex flex-wrap',
   actions: 'mt-[2px] gap-[6px] flex flex-wrap',
+  comments: 'gap-[6px] flex flex-wrap items-center',
 } as const
 
 /** Renders the selected entry's card and, when asked, its dialog. */
@@ -107,8 +112,16 @@ export default function WorkstreamSummaryCard({ onShowInPlace, row }: Workstream
 
         {/* The narrative and what comes next. */}
         <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
-        <p className={STYLES.label}>Next things to do</p>
-        {nextSteps ?? <p className={STYLES.muted}>None recorded.</p>}
+        {nextSteps ? <p className={STYLES.label}>Next steps</p> : null}
+        {nextSteps}
+        {/* The replies (web patch 598): read and added in the entry's row. */}
+        <p className={STYLES.label}>Comments</p>
+        <div className={LAYOUT_STYLES.comments} data-kr-element="workstream-summary-comments">
+          <p className={STYLES.muted}>{activity.commentCount ? commentCountLabel(activity.commentCount) : 'No comments yet.'}</p>
+          <button className={STYLES.action} data-kr-element="workstream-read-comments" title="Show the entry in its row, with its comments" type="button" onClick={() => onShowInPlace(false)}>
+            {activity.commentCount ? 'Read comments' : 'Add a comment'}
+          </button>
+        </div>
         {activity.documentUrl ? (
           <div aria-label="WorkStream files and folders" className={LAYOUT_STYLES.links}>
             <a className={STYLES.link} href={activity.documentUrl} rel="noopener noreferrer" target="_blank">

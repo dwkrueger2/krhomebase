@@ -55,6 +55,16 @@
  *   matter box under it is gone from the full view.
  * - A note's client and matter chips get their descriptive tip from the contact list when drawn ("Open Client 090
  *   Best In Class · Matter 090.0 · ..."; `retitleWorkstreamTagChips`), also in notes saved before web patch 596.
+ *
+ * Changed Nov 30, 2026 (web patch 598, API patch 63, the requester: "make the reply to be a comment. And change the
+ * 'next things to do' to 'Comments'"):
+ * - The full view's "Next things to do" is now Comments (`WorkstreamComments`): the replies, oldest first, and the box
+ *   that adds one. Next steps saved before stay readable above them ("Next steps", only when an entry has some); the
+ *   editor no longer edits them, and a save keeps them as they are.
+ * - `focusComment` (Reply) opens the full view with the cursor in the comment box.
+ * - `onCommentsChange` hands the parent the entry with its new `commentCount`, so the rows and the feed show it.
+ * - A typed comment not yet added (or, since web patch 599, a comment being changed) is unsaved work: Close asks
+ *   "Leave without saving?" as an edit does.
  */
 
 import { workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup } from '@krhomebase/contracts'
@@ -70,6 +80,7 @@ import { communicationDateLabel, parseWorkstreamSlashCommands, sanitizeWorkstrea
 import { activityTypesOf, ledgerRowFromActivity, titleFromNote } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
+import WorkstreamComments from './WorkstreamComments.client'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
 import WorkstreamEditor, { type WorkstreamEditorAssigneeOption } from './WorkstreamEditor.client'
 import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
@@ -133,8 +144,12 @@ export interface WorkstreamEntryDialogProps {
   onReassigned?: (activity: WorkstreamActivity) => void
   /** Drawn in place (an expanded row) instead of as a pop-up (web patch 596). */
   inline?: boolean
-  /** Told while an add or an edit holds an unsaved change (web patch 596). */
+  /** Told while an add or an edit holds an unsaved change (web patch 596), or a typed comment is not added (598). */
   onDirtyChange?: (dirty: boolean) => void
+  /** Opens with the cursor in the comment box (Reply, web patch 598). */
+  focusComment?: boolean
+  /** The entry with its new `commentCount`, after a comment is added (web patch 598). */
+  onCommentsChange?: (activity: WorkstreamActivity) => void
 }
 
 /** Color, type, border, and general-esthetic utilities (Communication Colors). */
@@ -239,7 +254,7 @@ export function workstreamEntryChanged(state: {
 
 /** Draws the dialog for one entry, or for a new one. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, canDelete, clientNumber = null, contacts, defaultMatterId = null, inline = false, matters = [], onClose, onCreate, onDelete, onDirtyChange, onReassigned, onUpdate, startEditing = false } = props
+  const { activity, assigneeOptions, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onReassigned, onUpdate, startEditing = false } = props
   const adding = !activity
   const [editing, setEditing] = useState(adding || startEditing)
   const [title, setTitle] = useState(activity?.title ?? '')
@@ -252,6 +267,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   const [deleteError, setDeleteError] = useState('')
   const [reassignOpen, setReassignOpen] = useState(false)
   const [editorDirty, setEditorDirty] = useState(false)
+  // A typed comment not yet added (web patch 598); only the full view shows the comment box.
+  const [commentDirty, setCommentDirty] = useState(false)
   // What waits for "Leave without saving?": closing the dialog, or leaving edit for the full view.
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const row = activity ? ledgerRowFromActivity(activity, clientNumber) : null
@@ -260,7 +277,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   const titleId = `workstream-entry-${activity?.wsid ?? 'new'}-title`
 
   // Web patch 592: a change made while adding or editing is never thrown away without asking.
-  const dirty = workstreamEntryChanged({
+  const entryChanged = workstreamEntryChanged({
     editing,
     editorDirty,
     title,
@@ -270,6 +287,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     matterId: adding ? matterId : '',
     startMatterId: adding ? (defaultMatterId ?? matters[0]?.id ?? '') : '',
   })
+  const dirty = entryChanged || (!editing && commentDirty)
   useReportUnsavedChanges(`workstream-entry-${activity?.wsid ?? 'new'}`, dirty)
   // The parent of an in-place form asks before folding it while changed (web patch 596).
   useEffect(() => {
@@ -307,7 +325,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     return () => document.removeEventListener('keydown', closeOnEscape)
   }, [deleteOpen, dirty, inline, onClose, pendingLeave, reassignOpen])
 
-  /** Saves the edit, or the new entry. The editor shows a rejection and keeps the draft. */
+  /** Saves the edit, or the new entry. The editor shows a rejection and keeps the draft (next steps pass through unchanged). */
   async function save(note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[], activityAt?: string | null): Promise<void> {
     const withTask = (list: WorkstreamSubgroup[]) => (list.includes('Tasks') ? { assigneeUserIds: assigneeUserIds ?? activity?.assigneeUserIds ?? [] } : {})
     if (activity) {
@@ -374,7 +392,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
               </div>
               <div className={LAYOUT_STYLES.headerTools}>
                 {!editing && activity && onUpdate ? (
-                  <button aria-label="Edit this entry" className={`${LAYOUT_STYLES.pencil} ${STYLES.pencil}`} data-kr-element="workstream-edit-pencil" title="Edit this entry" type="button" onClick={() => setEditing(true)}>
+                  <button aria-label="Edit this entry" className={`${LAYOUT_STYLES.pencil} ${STYLES.pencil}`} data-kr-element="workstream-edit-pencil" title="Edit this entry" type="button" onClick={() => guardLeave(() => setEditing(true))}>
                     <KRHomebaseIcon className={LAYOUT_STYLES.pencilIcon} name="pencil" />
                   </button>
                 ) : null}
@@ -442,14 +460,23 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                 <>
                   {/* The matter is on the context line above (web patch 597: it was listed twice). */}
                   <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
-                  <p className={STYLES.eyebrow}>Next things to do</p>
-                  {nextSteps ?? <p className={STYLES.helper}>None recorded.</p>}
+                  {/* Next steps saved before web patch 598, still shown; new entries have none. */}
+                  {nextSteps ? <p className={STYLES.eyebrow}>Next steps</p> : null}
+                  {nextSteps}
                   {activity.documentUrl ? (
                     <a className={STYLES.link} href={activity.documentUrl} rel="noopener noreferrer" target="_blank">
                       {activity.documentLabel || activity.documentUrl}
                     </a>
                   ) : null}
                   <p className={STYLES.helper}>{updatedLine(activity)}</p>
+                  {/* The replies (web patch 598), where "Next things to do" was. */}
+                  <WorkstreamComments
+                    commentCount={activity.commentCount ?? 0}
+                    focusOnOpen={focusComment}
+                    wsid={activity.wsid}
+                    onCountChange={(count) => onCommentsChange?.({ ...activity, commentCount: count })}
+                    onDirtyChange={setCommentDirty}
+                  />
                 </>
               ) : null}
               {problem ? (
@@ -466,7 +493,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   </button>
                 ) : null}
                 {onUpdate ? (
-                  <button className={STYLES.primary} data-kr-element="workstream-edit" type="button" onClick={() => setEditing(true)}>
+                  <button className={STYLES.primary} data-kr-element="workstream-edit" type="button" onClick={() => guardLeave(() => setEditing(true))}>
                     Edit note
                   </button>
                 ) : null}
@@ -510,7 +537,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
               <U6ConfirmationDialog
                 cancelLabel="Stay"
                 confirmLabel="Leave"
-                description={adding ? 'This new activity has not been saved. Leaving throws it away.' : 'Your changes to this entry have not been saved. Leaving throws them away.'}
+                description={adding ? 'This new activity has not been saved. Leaving throws it away.' : !editing && commentDirty ? 'Your comment has not been saved. Leaving throws it away.' : 'Your changes to this entry have not been saved. Leaving throws them away.'}
                 open
                 title="Leave without saving?"
                 onCancel={() => setPendingLeave(null)}
@@ -518,6 +545,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   const leave = pendingLeave
                   setPendingLeave(null)
                   setEditorDirty(false)
+                  setCommentDirty(false)
                   leave()
                 }}
               />

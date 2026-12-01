@@ -11,6 +11,10 @@
  *   PATCH  /api/v1/workstream/{wsid}            change the fields sent
  *   POST   /api/v1/workstream/{wsid}/move       move to another client's .0 matter
  *   DELETE /api/v1/workstream/{wsid}            delete (super admin)
+ *   GET    /api/v1/workstream/{wsid}/comments   an entry's comments, oldest first (web patch 598, API patch 63)
+ *   POST   /api/v1/workstream/{wsid}/comments   add a comment (a reply) as the signed-in person
+ *   PATCH  /api/v1/workstream/{wsid}/comments/{commentId}  change one's own comment (web patch 599, API patch 64)
+ *   DELETE /api/v1/workstream/{wsid}/comments/{commentId}  delete one's own comment
  *   GET    /api/v1/workstream/email/recipients  a client's email addresses
  *   POST   /api/v1/workstream/email/preview     the email as it will look
  *   POST   /api/v1/workstream/email             send it and record an Emails entry
@@ -24,6 +28,9 @@ import {
   ErrorEnvelope,
   successEnvelope,
   WorkstreamAssigneesData,
+  WorkstreamCommentDeletedData,
+  WorkstreamCommentSavedData,
+  WorkstreamCommentsData,
   WorkstreamDeletedData,
   WorkstreamEmailPreviewData,
   WorkstreamEmailRecipientsData,
@@ -70,6 +77,9 @@ const ERROR_SENTENCES: Record<string, string> = {
   WORKSTREAM_EMAIL_MESSAGE_REQUIRED: 'The email needs a message.',
   WORKSTREAM_EMAIL_NOT_CONFIGURED: 'The firm mailbox is not set up on this server, so email cannot be sent.',
   WORKSTREAM_EMAIL_FAILED: 'Gmail did not accept the email.',
+  WORKSTREAM_COMMENT_REQUIRED: 'Write the comment first.',
+  WORKSTREAM_COMMENT_NOT_FOUND: 'That comment no longer exists. Open the entry again.',
+  WORKSTREAM_COMMENT_NOT_YOURS: 'Only the person who wrote a comment may change or delete it.',
   MAINTENANCE_LOCKED: 'Changes are paused for maintenance. Try again later.',
   UNAUTHENTICATED: 'Your session has ended. Sign in again.',
   FORBIDDEN: 'You may not do this.',
@@ -144,6 +154,26 @@ export function moveWorkstreamEntry(wsid: string, clientId: string, matterId?: s
 
 export function deleteWorkstreamEntry(wsid: string): Promise<WorkstreamDeletedData> {
   return send(WorkstreamDeletedData, 'DELETE', `/api/v1/workstream/${encodeURIComponent(wsid)}`)
+}
+
+/** An entry's comments, oldest first (web patch 598). */
+export function fetchWorkstreamComments(wsid: string): Promise<WorkstreamCommentsData> {
+  return send(WorkstreamCommentsData, 'GET', `/api/v1/workstream/${encodeURIComponent(wsid)}/comments`)
+}
+
+/** Adds a comment (a reply) to an entry; answers the comment and the entry's new count (web patch 598). */
+export function addWorkstreamComment(wsid: string, body: string): Promise<WorkstreamCommentSavedData> {
+  return send(WorkstreamCommentSavedData, 'POST', `/api/v1/workstream/${encodeURIComponent(wsid)}/comments`, { body })
+}
+
+/** Changes the text of one's own comment (web patch 599). */
+export function updateWorkstreamComment(wsid: string, commentId: string, body: string): Promise<WorkstreamCommentSavedData> {
+  return send(WorkstreamCommentSavedData, 'PATCH', `/api/v1/workstream/${encodeURIComponent(wsid)}/comments/${encodeURIComponent(commentId)}`, { body })
+}
+
+/** Deletes one's own comment; answers the entry's new count (web patch 599). */
+export function deleteWorkstreamComment(wsid: string, commentId: string): Promise<WorkstreamCommentDeletedData> {
+  return send(WorkstreamCommentDeletedData, 'DELETE', `/api/v1/workstream/${encodeURIComponent(wsid)}/comments/${encodeURIComponent(commentId)}`)
 }
 
 export function fetchEmailRecipients(clientId: string): Promise<WorkstreamEmailRecipientsData> {

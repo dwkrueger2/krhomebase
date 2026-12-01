@@ -317,6 +317,8 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
             onClose={() => fold(row.id)}
             onDelete={remove}
             onDirtyChange={(dirty) => markDirty(row.id, dirty)}
+            // Web patch 598: a comment added in the row updates the row's comment count.
+            onCommentsChange={(commented) => keep(commented, false)}
             onReassigned={(moved) => keep(moved, false)}
             onUpdate={update}
           />

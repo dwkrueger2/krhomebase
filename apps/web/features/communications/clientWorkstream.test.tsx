@@ -16,6 +16,7 @@ import WorkstreamContextLine from './components/WorkstreamContextLine.client'
 import { WorkstreamKindCell } from './components/WorkstreamTypeTags.client'
 import WorkstreamActivityLedger, { type WorkstreamActivityLedgerProps } from './components/WorkstreamActivityLedger.client'
 import WorkstreamSummaryCard from './components/WorkstreamSummaryCard.client'
+import WorkstreamComments, { commentTimeLabel } from './components/WorkstreamComments.client'
 import { taskProblemSentence } from './components/ClientWorkstreamTab.client'
 import WorkstreamEntryDialog, { workstreamEntryChanged } from './components/WorkstreamEntryDialog.client'
 import { generalMatterNumber, ledgerContextLine, ledgerRowFromActivity, mergeSavedActivity, nextStepsFromText, rowMatchesFilter, titleFromNote } from './workstreamLedgerRows'
@@ -207,6 +208,69 @@ describe('client WorkStream ledger', () => {
     )
     expect(inPlace).toContain('Matter 306.1 Estate plan')
     expect(inPlace.match(/306\.1/g)).toHaveLength(1)
+  })
+
+  it('shows Comments where "Next things to do" was, and keeps older next steps readable (web patch 598)', () => {
+    const fresh = renderToStaticMarkup(
+      <WorkstreamEntryDialog activity={activity({ nextSteps: [] })} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline onClose={noop} onUpdate={async () => undefined} />,
+    )
+    expect(fresh).not.toContain('Next things to do')
+    expect(fresh).not.toContain('Next steps')
+    expect(fresh).toContain('data-kr-element="workstream-comments"')
+    expect(fresh).toContain('No comments yet.')
+    expect(fresh).toContain('aria-label="Write a comment"')
+    expect(fresh).toContain('data-kr-element="workstream-comment-add"')
+    // An older entry's steps stay shown; an entry with comments reads them (the spinner while it does).
+    const older = renderToStaticMarkup(
+      <WorkstreamEntryDialog activity={activity({ commentCount: 2 })} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline onClose={noop} onUpdate={async () => undefined} />,
+    )
+    expect(older).toContain('>Next steps</p>')
+    expect(older).toContain('<li>Send the intake form</li>')
+    expect(older).toContain('Comments (2)')
+    expect(older).toContain('Loading comments...')
+    // The editor has no next steps field now.
+    const editing = renderToStaticMarkup(
+      <WorkstreamEntryDialog activity={activity()} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline startEditing onClose={noop} onUpdate={async () => undefined} />,
+    )
+    expect(editing).not.toContain('workstream-editor-next-steps-row')
+    expect(editing).not.toContain('data-kr-element="workstream-comments"')
+  })
+
+  it('indents the comments and gives only their writer the pencil and wastebasket (web patch 599)', () => {
+    const comments = [
+      { id: 'wsc_mine', userId: 'u-dan', authorLabel: 'Dan Krueger', body: 'Called back.', createdAt: '2026-11-30T15:00:00.000Z', updatedAt: '2026-11-30T15:05:00.000Z', byViewer: true },
+      { id: 'wsc_other', userId: 'u-sam', authorLabel: 'Sam Staff', body: 'Thanks.', createdAt: '2026-11-30T15:10:00.000Z', updatedAt: null, byViewer: false },
+    ]
+    const html = renderToStaticMarkup(<WorkstreamComments commentCount={2} initialComments={comments} wsid="AB12CD3" />)
+    // Indented under the note with a guide line, each comment on the raised surface.
+    expect(html).toContain('ml-[16px]')
+    expect(html).toContain('border-l-2')
+    expect(html).toContain('Comments (2)')
+    expect(html.match(/data-kr-element="workstream-comment"/g)).toHaveLength(2)
+    expect(html.match(/data-kr-element="workstream-comment-edit"/g)).toHaveLength(1)
+    expect(html.match(/data-kr-element="workstream-comment-delete"/g)).toHaveLength(1)
+    // The tools sit on the writer's own comment only.
+    const mine = html.slice(html.indexOf('data-kr-record-id="wsc_mine"'), html.indexOf('data-kr-record-id="wsc_other"'))
+    expect(mine).toContain('aria-label="Edit your comment"')
+    expect(mine).toContain('aria-label="Delete your comment"')
+    expect(commentTimeLabel(comments[0]!)).toContain('· edited')
+    expect(commentTimeLabel(comments[1]!)).not.toContain('edited')
+    expect(html).not.toContain('Loading comments...')
+  })
+
+  it('marks a row that has comments, folded or expanded, and the side card counts them (web patch 598)', () => {
+    const commented = ledgerRowFromActivity(activity({ commentCount: 3 }), '306')
+    const folded = renderToStaticMarkup(<WorkstreamActivityCards presentation="SingleLine" row={commented} onSelect={noop} onTogglePresentation={noop} />)
+    expect(folded).toContain('data-kr-element="workstream-comment-badge"')
+    expect(folded).toContain('title="3 comments"')
+    const expanded = renderToStaticMarkup(<WorkstreamActivityCards presentation="Expanded" row={commented} onSelect={noop} onTogglePresentation={noop} />)
+    expect(expanded).toContain('title="3 comments"')
+    const none = renderToStaticMarkup(<WorkstreamActivityCards presentation="SingleLine" row={ledgerRowFromActivity(activity(), '306')} onSelect={noop} onTogglePresentation={noop} />)
+    expect(none).not.toContain('workstream-comment-badge')
+    const card = renderToStaticMarkup(<WorkstreamSummaryCard row={commented} onShowInPlace={noop} />)
+    expect(card).toContain('3 comments')
+    expect(card).toContain('Read comments')
+    expect(renderToStaticMarkup(<WorkstreamSummaryCard row={ledgerRowFromActivity(activity(), '306')} onShowInPlace={noop} />)).toContain('Add a comment')
   })
 
   it('steps the side card aside while an entry is open in its row (web patch 597)', () => {

@@ -9,13 +9,15 @@
  * Since Nov 18, 2026 (FB-0016, FB-0017): one entry with several types (saved, listed under each, changed as a set,
  * kept through a move, removed with the entry), the task made for the Task type and its assignees, `taskError`, and
  * migration 002's repairs run on made-up rows with the live ids.
+ * Since Nov 30, 2026 (API patch 63): comments (replies): added as the signed-in person, listed oldest first, counted
+ * on every entry, audited without their text, refused when empty, and removed with the entry.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/workstream/workstream.test.ts
  */
 
 import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
-import { ErrorEnvelope, WorkstreamAssigneesData, WorkstreamEmailPreviewData, WorkstreamEmailRecipientsData, WorkstreamListData, WorkstreamSavedData } from '@krhomebase/contracts'
+import { ErrorEnvelope, WorkstreamAssigneesData, WorkstreamCommentSavedData, WorkstreamCommentsData, WorkstreamEmailPreviewData, WorkstreamEmailRecipientsData, WorkstreamListData, WorkstreamSavedData } from '@krhomebase/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../app.ts'
 import type { EmailInput, Mailer } from '../../platform/googleWorkspaceMailer.ts'
@@ -327,6 +329,68 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
     expect(saved.activity).toMatchObject({ title: 'Stands', taskId: null })
     const withoutTasks = await createActivity(queries, actor, { subgroup: 'Tasks', clientId: 'cl-55', title: 'No port' }, '2026-11-18T12:00:00.000Z')
     expect(withoutTasks.taskError).toBe('WORKSTREAM_TASK_UNAVAILABLE')
+  })
+})
+
+describe('comments: the replies to an entry (API patch 63)', () => {
+  it('adds comments as the signed-in person, lists them oldest first and counts them on every entry', async () => {
+    const entry = await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Call back' })
+    expect(entry.commentCount).toBe(0)
+    const first = await data(await call('POST', `/v1/workstream/${entry.wsid}/comments`, { body: '  Called, left a message.  ' }), WorkstreamCommentSavedData)
+    expect(first.comment).toMatchObject({ userId: 'u-admin', authorLabel: 'Ada Admin', body: 'Called, left a message.' })
+    expect(first.commentCount).toBe(1)
+    const second = await data(await call('POST', `/v1/workstream/${entry.wsid}/comments`, { body: 'She called back.' }, 'staff'), WorkstreamCommentSavedData)
+    expect(second.comment.authorLabel).toBe('Samuel Staff')
+    expect(second.commentCount).toBe(2)
+    run(`UPDATE workstream_activity_comment SET created_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`, first.comment.id)
+    const listed = await data(await call('GET', `/v1/workstream/${entry.wsid}/comments`), WorkstreamCommentsData)
+    expect(listed.comments.map((comment) => comment.body)).toEqual(['Called, left a message.', 'She called back.'])
+    const feed = await data(await call('GET', '/v1/workstream/feed'), WorkstreamListData)
+    expect(feed.activities.find((row) => row.wsid === entry.wsid)?.commentCount).toBe(2)
+    const one = await data(await call('GET', `/v1/workstream/${entry.wsid}`), WorkstreamSavedData)
+    expect(one.activity.commentCount).toBe(2)
+    const audit = env.sqlite.prepare(`SELECT new_json FROM audit_log WHERE action = 'COMMENT'`).all() as Array<{ new_json: string }>
+    expect(audit).toHaveLength(2)
+    expect(audit.map((row) => row.new_json).join(' ')).not.toContain('left a message')
+  })
+
+  it('refuses an empty comment and an unknown entry, and removes the comments with the entry', async () => {
+    const entry = await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Short' })
+    expect(await errorCode(await call('POST', `/v1/workstream/${entry.wsid}/comments`, { body: '   ' }), 422)).toBe('VALIDATION_FAILED')
+    expect(await errorCode(await call('POST', '/v1/workstream/ZZZZ999/comments', { body: 'Hi' }), 404)).toBe('WORKSTREAM_NOT_FOUND')
+    expect(await errorCode(await call('GET', '/v1/workstream/ZZZZ999/comments'), 404)).toBe('WORKSTREAM_NOT_FOUND')
+    await data(await call('POST', `/v1/workstream/${entry.wsid}/comments`, { body: 'Hi' }), WorkstreamCommentSavedData)
+    expect((await call('DELETE', `/v1/workstream/${entry.wsid}`)).status).toBe(200)
+    expect(one('SELECT COUNT(*) AS total FROM workstream_activity_comment')?.total).toBe(0)
+  })
+})
+
+describe('changing and deleting one\'s own comment (API patch 64)', () => {
+  it('lets the writer change and delete their comment, and refuses everyone else, a super admin too', async () => {
+    const entry = await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Follow up' })
+    const mine = await data(await call('POST', `/v1/workstream/${entry.wsid}/comments`, { body: 'First try' }, 'staff'), WorkstreamCommentSavedData)
+    const admins = await data(await call('POST', `/v1/workstream/${entry.wsid}/comments`, { body: 'Admin note' }), WorkstreamCommentSavedData)
+    const path = `/v1/workstream/${entry.wsid}/comments/${mine.comment.id}`
+    // Each comment says whether the signed-in person wrote it.
+    const asStaff = await data(await call('GET', `/v1/workstream/${entry.wsid}/comments`, undefined, 'staff'), WorkstreamCommentsData)
+    expect(asStaff.comments.map((comment) => comment.byViewer)).toEqual([true, false])
+    const changed = await data(await call('PATCH', path, { body: '  Second try  ' }, 'staff'), WorkstreamCommentSavedData)
+    expect(changed.comment).toMatchObject({ id: mine.comment.id, body: 'Second try', byViewer: true })
+    expect(changed.comment.updatedAt).toBeTruthy()
+    expect(changed.commentCount).toBe(2)
+    expect(one('SELECT note_body FROM workstream_activity_comment WHERE id = ?', mine.comment.id)?.note_body).toBe('Second try')
+    // The super admin did not write it: refused, and nothing was written.
+    expect(await errorCode(await call('PATCH', path, { body: 'Taken over' }), 403)).toBe('WORKSTREAM_COMMENT_NOT_YOURS')
+    expect(await errorCode(await call('DELETE', path), 403)).toBe('WORKSTREAM_COMMENT_NOT_YOURS')
+    expect(await errorCode(await call('PATCH', path, { body: '   ' }, 'staff'), 422)).toBe('VALIDATION_FAILED')
+    expect(await errorCode(await call('DELETE', `/v1/workstream/${entry.wsid}/comments/wsc_missing`, undefined, 'staff'), 404)).toBe('WORKSTREAM_COMMENT_NOT_FOUND')
+    const deleted = (await (await call('DELETE', path, undefined, 'staff')).json()) as { data: { deleted: boolean; commentCount: number } }
+    expect(deleted.data).toMatchObject({ deleted: true, commentCount: 1 })
+    const left = await data(await call('GET', `/v1/workstream/${entry.wsid}/comments`), WorkstreamCommentsData)
+    expect(left.comments.map((comment) => comment.id)).toEqual([admins.comment.id])
+    const audit = env.sqlite.prepare(`SELECT action, new_json FROM audit_log WHERE action IN ('COMMENT_EDIT', 'COMMENT_DELETE') ORDER BY created_at`).all() as Array<{ action: string; new_json: string }>
+    expect(audit.map((row) => row.action)).toEqual(['COMMENT_EDIT', 'COMMENT_DELETE'])
+    expect(audit.map((row) => row.new_json).join(' ')).not.toContain('try')
   })
 })
 

@@ -345,6 +345,13 @@ const ICONS = {
         ),
     },
 
+    /** A plain speech bubble: a WorkStream entry's comments (replies), beside their count (web patch 598). */
+    comment: {
+        kind: 'line',
+        size: 12,
+        body: <path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z"/>,
+    },
+
     /** A speech bubble with lines: the Communications menu item. */
     communications: {
         kind: 'line',

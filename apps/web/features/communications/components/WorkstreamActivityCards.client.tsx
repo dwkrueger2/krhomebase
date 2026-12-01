@@ -18,11 +18,15 @@
  *  - Nov 30, 2026 (web patch 596, the requester): an expanded row given `expandedContent` draws it under its line, the
  *    whole width of the row: the entry's full view in place, with the pencil that goes straight to the editor
  *    (`WorkstreamEntryDialog` with `inline`). The line then shows the title only; the full view carries the note.
+ *  - Nov 30, 2026 (web patch 598, the requester: "we need signifiers to have it indicate if there's a comment when the
+ *    row is collapsed"): an entry with comments shows a speech bubble and their count after its title
+ *    (`WorkstreamCommentBadge`), folded or expanded; expanding the row shows them.
  */
 
 import type { ReactNode } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import type { LedgerActivityRow, LedgerRowPresentation } from '../workstreamLedgerRows'
+import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import { WorkstreamKindCell } from './WorkstreamTypeTags.client'
 
 export interface WorkstreamActivityCardsProps {
@@ -70,6 +74,9 @@ const LAYOUT_STYLES = {
   chevron: 'size-[12px]',
   // Web patch 596: the full view in place, under the line, across both columns.
   expandedContent: 'col-span-2 min-w-0',
+  // Web patch 598: the title and its comment badge share the title column; the title gives way first.
+  titleCell: 'gap-[4px] flex min-w-0 items-center',
+  titleText: 'min-w-0 truncate',
 } as const
 
 /** Renders one ledger row, single line or expanded. */
@@ -77,6 +84,7 @@ export default function WorkstreamActivityCards({ expandedContent, onOpen, onSel
   const expanded = presentation === 'Expanded'
   // With the full view drawn in place, the line keeps to the title (the note is in the view under it).
   const inPlace = expanded && Boolean(expandedContent)
+  const commentCount = row.activity.commentCount ?? 0
   return (
     <article
       className={`${LAYOUT_STYLES.shell} ${STYLES.shell} ${selected ? STYLES.shellSelected : ''}`}
@@ -99,11 +107,17 @@ export default function WorkstreamActivityCards({ expandedContent, onOpen, onSel
           <span className={`${LAYOUT_STYLES.truncate} ${STYLES.matter}`}>{row.matterNumber}</span>
           {expanded && !inPlace ? (
             <span className={LAYOUT_STYLES.content}>
-              <span className={`block ${STYLES.title}`}>{row.title}</span>
+              <span className={LAYOUT_STYLES.titleCell}>
+                <span className={`block ${STYLES.title}`}>{row.title}</span>
+                <WorkstreamCommentBadge count={commentCount} />
+              </span>
               <span className={`${LAYOUT_STYLES.summary} ${STYLES.summary}`}>{row.summary}</span>
             </span>
           ) : (
-            <span className={`${LAYOUT_STYLES.truncate} ${STYLES.title}`}>{row.title}</span>
+            <span className={LAYOUT_STYLES.titleCell}>
+              <span className={`${LAYOUT_STYLES.titleText} ${STYLES.title}`}>{row.title}</span>
+              <WorkstreamCommentBadge count={commentCount} />
+            </span>
           )}
           <span className={`${LAYOUT_STYLES.truncate} ${LAYOUT_STYLES.hideOnMobile} ${STYLES.meta}`}>{row.occurredLabel}</span>
           <span className={`${LAYOUT_STYLES.truncate} ${LAYOUT_STYLES.hideOnMobile} ${STYLES.meta}`}>{row.actorLabel}</span>

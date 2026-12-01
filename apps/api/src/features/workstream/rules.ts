@@ -34,6 +34,17 @@
  * Changed Nov 25, 2026 (API patch 62, the requester): the date of an entry KR Homebase wrote itself (a billing
  * document it sent, an email sent from WorkStream; contracts `workstreamDateLocked`) cannot change: a change sending
  * another `activityAt` answers 409 `WORKSTREAM_DATE_LOCKED`. Sending the same time again is not a change.
+ *
+ * Added Nov 30, 2026 (API patch 63, the requester): comments. A reply to an entry is a comment in
+ * `workstream_activity_comment` (the table was in Schema 8.0 with no route): plain text, the writer from the session,
+ * listed oldest first, added and never changed, each with its audit row (`COMMENT`, carrying the comment's id and
+ * length, never its text). Every entry carries `commentCount`, so the screens can show that an entry has replies.
+ *
+ * Added Nov 30, 2026 (API patch 64, the requester: "edit and delete for own comments"): a comment's writer may change
+ * its text or delete it; anyone else is refused (403 `WORKSTREAM_COMMENT_NOT_YOURS`), a super admin too. Each comment
+ * says whether the signed-in person wrote it (`byViewer`) and when it was last changed (`updatedAt`). Each write has
+ * its audit row (`COMMENT_EDIT`, `COMMENT_DELETE`; id and length, never the text), inserted only while the comment is
+ * still the writer's.
  */
 
 import {
@@ -42,6 +53,10 @@ import {
   workstreamDateLocked,
   type WorkstreamActivity,
   type WorkstreamAssigneesData,
+  type WorkstreamComment,
+  type WorkstreamCommentDeletedData,
+  type WorkstreamCommentsData,
+  type WorkstreamCommentSavedData,
   type WorkstreamCreateBody,
   type WorkstreamDeletedData,
   type WorkstreamEmailBody,
@@ -59,7 +74,7 @@ import { buildFirmEmail, previewHtml } from '../../platform/firmEmail.ts'
 import type { Mailer } from '../../platform/googleWorkspaceMailer.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
-import type { ActivityCursor, ActivityRow, ClientRow, MatterRow, PersonRow, WorkstreamQueries } from './queries.ts'
+import type { ActivityCursor, ActivityRow, ClientRow, CommentRow, MatterRow, PersonRow, WorkstreamQueries } from './queries.ts'
 
 /** Staff roles that may read and write WorkStream (D9: every staff user; no client or outside accountant accounts). */
 export const WORKSTREAM_ROLES = ['super_admin', 'admin', 'attorney', 'paralegal', 'staff', 'employee', 'billing', 'office_manager', 'front_end_author'] as const
@@ -107,7 +122,7 @@ const EMAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export class WorkstreamError extends Error {
   constructor(
     readonly code: string,
-    readonly status: 404 | 409 | 422 | 502 | 503,
+    readonly status: 403 | 404 | 409 | 422 | 502 | 503,
     message: string,
     readonly details?: unknown,
   ) {
@@ -215,6 +230,20 @@ export function serializeActivity(row: ActivityRow): WorkstreamActivity {
       : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    commentCount: Number(row.comment_count ?? 0),
+  }
+}
+
+/** One comment as the wire shape (API patch 63); `byViewer` and `updatedAt` since API patch 64. */
+export function serializeComment(row: CommentRow, viewerUserId: string | null): WorkstreamComment {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    authorLabel: personName({ preferred_name: row.preferred_name, first_name: row.first_name, middle_name: null, last_name: row.last_name }, row.email ?? row.user_id),
+    body: row.note_body,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at ?? null,
+    byViewer: Boolean(viewerUserId) && row.user_id === viewerUserId,
   }
 }
 
@@ -539,6 +568,69 @@ export async function moveActivity(q: WorkstreamQueries, actor: WorkstreamActor,
     auditFor(actor, 'MOVE', { id: current.id, clientId: client.id }, { wsid, fromClientId: current.client_id, fromLeadId: current.lead_id, toClientId: client.id, toMatterId: matter.id }),
   )
   return getActivity(q, wsid)
+}
+
+/** An entry's comments, oldest first (API patch 63). Writes nothing. */
+export async function listComments(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string): Promise<WorkstreamCommentsData> {
+  const current = await requireActivity(q, wsid)
+  return { wsid: current.wsid, comments: (await q.comments(current.id)).map((row) => serializeComment(row, actor.userId || null)) }
+}
+
+/**
+ * Adds a comment (a reply) to an entry as the signed-in person (API patch 63). One batch with its audit row, which
+ * names the comment and its length, never its text. Answers the comment and the entry's new count.
+ */
+export async function addComment(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string, text: string, now: string): Promise<WorkstreamCommentSavedData> {
+  const body = text.trim()
+  if (!body) throw new WorkstreamError('WORKSTREAM_COMMENT_REQUIRED', 422, 'Write the comment first.')
+  if (!actor.userId) throw new WorkstreamError('WORKSTREAM_UNAVAILABLE', 503, 'A comment needs a signed-in person.')
+  const current = await requireActivity(q, wsid)
+  const id = `wsc_${crypto.randomUUID()}`
+  const commentCount = await q.addComment(
+    { id, activityId: current.id, userId: actor.userId, body, now },
+    auditFor(actor, 'COMMENT', { id: current.id, clientId: current.client_id }, { wsid: current.wsid, commentId: id, length: body.length }),
+  )
+  const writer = await q.person(actor.userId)
+  return {
+    wsid: current.wsid,
+    comment: { id, userId: actor.userId, authorLabel: personName(writer, actor.displayName), body, createdAt: now, updatedAt: null, byViewer: true },
+    commentCount,
+  }
+}
+
+/** The entry and one of its comments, refused unless the signed-in person wrote it (API patch 64). */
+async function ownComment(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string, commentId: string): Promise<{ current: ActivityRow; comment: CommentRow }> {
+  const current = await requireActivity(q, wsid)
+  const comment = await q.comment(current.id, commentId)
+  if (!comment) throw new WorkstreamError('WORKSTREAM_COMMENT_NOT_FOUND', 404, 'That comment no longer exists.')
+  if (!actor.userId || comment.user_id !== actor.userId) throw new WorkstreamError('WORKSTREAM_COMMENT_NOT_YOURS', 403, 'Only the person who wrote a comment may change or delete it.')
+  return { current, comment }
+}
+
+/** Changes the text of one's own comment (API patch 64). The same text again changes nothing and writes nothing. */
+export async function updateComment(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string, commentId: string, text: string, now: string): Promise<WorkstreamCommentSavedData> {
+  const body = text.trim()
+  if (!body) throw new WorkstreamError('WORKSTREAM_COMMENT_REQUIRED', 422, 'Write the comment first.')
+  const { current, comment } = await ownComment(q, actor, wsid, commentId)
+  const count = (await q.comments(current.id)).length
+  if (body === comment.note_body) return { wsid: current.wsid, comment: serializeComment(comment, actor.userId), commentCount: count }
+  const changed = await q.updateComment(
+    { id: comment.id, userId: actor.userId, body, now },
+    auditFor(actor, 'COMMENT_EDIT', { id: current.id, clientId: current.client_id }, { wsid: current.wsid, commentId: comment.id, length: body.length }),
+  )
+  if (!changed) throw new WorkstreamError('WORKSTREAM_COMMENT_NOT_FOUND', 404, 'That comment no longer exists.')
+  return { wsid: current.wsid, comment: serializeComment({ ...comment, note_body: body, updated_at: now }, actor.userId), commentCount: count }
+}
+
+/** Deletes one's own comment (API patch 64); answers the entry's new count. */
+export async function deleteComment(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string, commentId: string): Promise<WorkstreamCommentDeletedData> {
+  const { current, comment } = await ownComment(q, actor, wsid, commentId)
+  const { removed, count } = await q.removeComment(
+    { id: comment.id, activityId: current.id, userId: actor.userId },
+    auditFor(actor, 'COMMENT_DELETE', { id: current.id, clientId: current.client_id }, { wsid: current.wsid, commentId: comment.id, length: comment.note_body.length }),
+  )
+  if (!removed) throw new WorkstreamError('WORKSTREAM_COMMENT_NOT_FOUND', 404, 'That comment no longer exists.')
+  return { wsid: current.wsid, commentId: comment.id, deleted: true, commentCount: count }
 }
 
 /** Deletes an entry (the route allows only a super admin). */

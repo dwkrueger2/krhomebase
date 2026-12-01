@@ -27,6 +27,10 @@
  *   the full view, the pencil goes straight to the editor, and a double-click opens it too. No pop-up.
  * - Nov 30, 2026 (web patch 597): a note's client and matter chips get their descriptive tip from the contact list
  *   (`retitleWorkstreamTagChips`: "Open Client 090 Best In Class · Matter 090.0 · ..."), also in older notes.
+ * - Nov 30, 2026 (web patch 598, API patch 63, the requester): Reply works. It opens the entry in place with the cursor
+ *   in its comment box (a reply is a comment, `workstream_activity_comment`); before, it only selected the entry for
+ *   the attribution panel removed in web patch 590. An entry with comments shows their count beside its type
+ *   (`WorkstreamCommentBadge`), expanded or folded, and the badge opens the entry where they are listed.
  */
 
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
@@ -39,6 +43,7 @@ import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.clie
 import type { KRContactRecord } from '@/features/contacts/types'
 import { followWorkstreamTag, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { sanitizeWorkstreamNoteHtml, subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
+import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 
 interface CommunicationThreadProps {
   collapsedView: boolean
@@ -60,8 +65,11 @@ interface CommunicationThreadProps {
   /** The entry open in place (web patch 597), drawn by `renderInPlace` instead of its bubble. */
   inPlaceWsid?: string | null
   renderInPlace?: (message: CommunicationEntry) => ReactNode
-  /** Opens an entry in place: its full view, or (`edit`) straight to the editor. Absent: no Open or Edit tools. */
-  onOpenInPlace?: (wsid: string, edit: boolean) => void
+  /**
+   * Opens an entry in place: its full view, (`edit`) straight to the editor, or (`reply`, web patch 598) its full view
+   * with the cursor in the comment box. Absent: no Open or Edit tools, and Reply only selects.
+   */
+  onOpenInPlace?: (wsid: string, edit: boolean, reply?: boolean) => void
 }
 
 /** Stable empty list when the thread is drawn outside the data store. */
@@ -209,6 +217,8 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
           const inPlace = Boolean(renderInPlace) && inPlaceWsid === message.wsid
           const canOpen = Boolean(onOpenInPlace && message.activity)
           const expanded = inPlace || !collapsedView || expandedMessageIds.has(message.wsid)
+          // Web patch 598: the comment signifier, which opens the entry where its comments are listed.
+          const commentBadge = <WorkstreamCommentBadge count={message.activity?.commentCount ?? 0} onOpen={canOpen ? () => onOpenInPlace?.(message.wsid, false) : undefined} />
           return (
             <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${STYLES.row} ${selected ? STYLES.rowSelected : ''}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} data-kr-element="communication-entry" data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
               {(() => {
@@ -222,7 +232,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
               })()}
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
                 {/* Message identity stays above the bubble to match the reference communication layout. */}
-                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span><span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" /></code></div>
+                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" /></code></div>
                 {inPlace ? (
                   // The entry's full view in place (web patch 597); its own clicks never fold or select the row.
                   <div className={STYLES.inPlace} data-kr-element="communication-entry-in-place" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
@@ -232,7 +242,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
                 <div className={STYLES.bubble}>{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}{renderBody(message.body, message.bodyHtml, contacts)}</div>
                 {message.attachments.length ? <div className={LAYOUT_STYLES.attachments}>{message.attachments.map((attachment) => <a className={`${LAYOUT_STYLES.attachment} ${STYLES.attachment}`} href={attachment.url} key={attachment.url} rel="noopener noreferrer" target="_blank" onClick={(event) => event.stopPropagation()}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> {attachment.label}</a>)}</div> : null}
                 <div className={LAYOUT_STYLES.messageTools} onClick={(event) => event.stopPropagation()}>
-                  <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} type="button" onClick={() => onSelectMessage(message.wsid)}><KRHomebaseIcons.Reply className={STYLES.icon} /> Reply</button>
+                  <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-reply" title={canOpen ? 'Reply with a comment on this entry' : undefined} type="button" onClick={() => (canOpen ? onOpenInPlace?.(message.wsid, false, true) : onSelectMessage(message.wsid))}><KRHomebaseIcons.Reply className={STYLES.icon} /> Reply</button>
                   {/* Web patch 597: the entry in place, as on the client tab (full view, or straight to the editor) */}
                   {canOpen ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-open" title="Show the whole entry here" type="button" onClick={() => onOpenInPlace?.(message.wsid, false)}><KRHomebaseIcons.Chevron className={STYLES.icon} /> Open</button> : null}
                   {canOpen ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-edit" title="Edit this entry here" type="button" onClick={() => onOpenInPlace?.(message.wsid, true)}><KRHomebaseIcon className={STYLES.icon} name="pencil" /> Edit</button> : null}
@@ -240,7 +250,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
                 </div>
                 </>}
               </div> : <div className={LAYOUT_STYLES.collapsedContent}>
-                <div className={LAYOUT_STYLES.collapsedHeader}><button aria-expanded={false} aria-label={`Expand ${message.author.name} ${activityLabel}`} className={`${LAYOUT_STYLES.collapsedToggle} ${STYLES.collapsedToggle}`} onClick={(event) => { event.stopPropagation(); toggleMessage(message) }} title="Expand communication entry" type="button"><KRHomebaseIcons.Chevron className={STYLES.icon} /></button><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span className={STYLES.activityBadge}>{activityLabel}</span><span className={LAYOUT_STYLES.collapsedMeta}>{message.createdLabel}</span></div>
+                <div className={LAYOUT_STYLES.collapsedHeader}><button aria-expanded={false} aria-label={`Expand ${message.author.name} ${activityLabel}`} className={`${LAYOUT_STYLES.collapsedToggle} ${STYLES.collapsedToggle}`} onClick={(event) => { event.stopPropagation(); toggleMessage(message) }} title="Expand communication entry" type="button"><KRHomebaseIcons.Chevron className={STYLES.icon} /></button><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={LAYOUT_STYLES.collapsedMeta}>{message.createdLabel}</span></div>
                 <div className={STYLES.collapsedPreview}>{message.body || message.subject}</div>
               </div>}
             </article>

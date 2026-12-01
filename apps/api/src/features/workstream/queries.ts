@@ -9,6 +9,10 @@
  * - `workstream_activity_type` (migration 002, FB-0016): the entry's other activity types, one row each
  *   (`activity_id`, `subgroup`), removed with the entry. A type filter matches the main type or any of these.
  * - `task_assignee`: read only, the current assignees of an entry's task (`assigneeUserIds`).
+ * - `workstream_activity_comment`: the comments (replies) on an entry (API patch 63): read oldest first, added with
+ *   their audit row; since API patch 64 changed (`updated_at`) or deleted by their writer, each with its audit row and
+ *   guarded by the writer's id in the statement itself; removed with the entry (ON DELETE CASCADE). Each entry carries its count
+ *   (`comment_count`, read through the index `idx_workstream_activity_comment_history`).
  * - `client`, `lead`, `matter`, `matter_party`: the owner checks and the labels on each entry. A matter belongs to a
  *   client through its primary-client `matter_party` row; the `.0` matter is the client's General Matters.
  * - `user`, `individual`, `employee`: the assignee list and the "recorded by" name.
@@ -68,6 +72,21 @@ export interface ActivityRow {
   performer_email: string | null
   created_at: string
   updated_at: string | null
+  /** How many comments the entry has (API patch 63). */
+  comment_count: number | null
+}
+
+/** One comment with its writer's name pieces (API patch 63). */
+export interface CommentRow {
+  id: string
+  user_id: string
+  note_body: string
+  created_at: string
+  updated_at: string | null
+  preferred_name: string | null
+  first_name: string | null
+  last_name: string | null
+  email: string | null
 }
 
 export interface ClientRow {
@@ -186,12 +205,58 @@ export interface WorkstreamQueries {
   /** Keeps the task made for the entry's Task type (FB-0017). */
   linkTask(id: string, taskId: string, now: string, audit: AuditEntry): Promise<void>
   remove(id: string, audit: AuditEntry): Promise<void>
+  /** An entry's comments, oldest first (API patch 63). */
+  comments(activityId: string): Promise<CommentRow[]>
+  /** Adds one comment with its audit row in one batch; answers the entry's comment count after it. */
+  addComment(row: { id: string; activityId: string; userId: string; body: string; now: string }, audit: AuditEntry): Promise<number>
+  /** One comment of an entry, or null (API patch 64). */
+  comment(activityId: string, commentId: string): Promise<CommentRow | null>
+  /** Changes a comment's text, only while `userId` wrote it; false when nothing changed (API patch 64). */
+  updateComment(row: { id: string; userId: string; body: string; now: string }, audit: AuditEntry): Promise<boolean>
+  /** Deletes a comment, only while `userId` wrote it; answers whether it went and the entry's count after (API patch 64). */
+  removeComment(row: { id: string; activityId: string; userId: string }, audit: AuditEntry): Promise<{ removed: boolean; count: number }>
   /** Active staff users (no `client` or `external_cpa` accounts), with names and staff codes. */
   staffUsers(): Promise<PersonRow[]>
   /** One user's name pieces (for the "recorded by" label of a new entry). */
   person(userId: string): Promise<PersonRow | null>
   /** Current email addresses of the client's own individual or entity, or of each active member of a group. */
   clientEmailMethods(client: ClientRow): Promise<EmailMethodRow[]>
+}
+
+/** One comment with its writer's name pieces (API patch 63; `updated_at` since 64). */
+const COMMENT_SELECT = `SELECT wc.id, wc.user_id, wc.note_body, wc.created_at, wc.updated_at, i.preferred_name, i.first_name, i.last_name, u.email
+               FROM workstream_activity_comment wc
+               LEFT JOIN user u ON u.id = wc.user_id
+               LEFT JOIN individual i ON i.id = u.individual_id`
+
+/**
+ * The audit row of a comment's change or delete (API patch 64), inserted only while the comment exists and was
+ * written by `userId`, so a refused write leaves no audit row. Same columns as `auditStatement`.
+ */
+function commentAuditStatement(db: D1Database, entry: AuditEntry, commentId: string, userId: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO audit_log (id, request_id, actor_user_id, actor_email, actor_role, source, resource, action, target_table, target_id,
+         matter_id, client_id, previous_json, new_json, idempotency_key, success, error_message, created_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, 'krhomebase-api', ?6, ?7, ?8, ?9, NULL, ?10, NULL, ?11, NULL, 1, NULL, ?12
+        WHERE EXISTS (SELECT 1 FROM workstream_activity_comment WHERE id = ?13 AND user_id = ?14)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      entry.requestId,
+      entry.actorUserId,
+      entry.actorEmail,
+      entry.actorRole,
+      entry.resource,
+      entry.action,
+      entry.targetTable,
+      entry.targetId,
+      entry.clientId ?? null,
+      entry.newJson === undefined ? null : JSON.stringify(entry.newJson),
+      new Date().toISOString(),
+      commentId,
+      userId,
+    )
 }
 
 const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_number, c.display_name AS client_display_name,
@@ -206,7 +271,8 @@ const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_
             ORDER BY ta.user_id IS tk.assigned_to_user_id DESC, ta.assigned_at, ta.id) a) END AS task_assignee_ids_json,
        w.performed_by_user_id,
        pi.preferred_name AS performer_preferred_name, pi.first_name AS performer_first_name, pi.last_name AS performer_last_name,
-       pu.email AS performer_email, w.created_at, w.updated_at
+       pu.email AS performer_email, w.created_at, w.updated_at,
+       (SELECT COUNT(*) FROM workstream_activity_comment wc WHERE wc.workstream_activity_id = w.id) AS comment_count
   FROM workstream_activity w
   LEFT JOIN client c ON c.id = w.client_id
   LEFT JOIN lead l ON l.id = w.lead_id
@@ -388,6 +454,61 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
     async remove(id, audit) {
       // Comments go with the entry (ON DELETE CASCADE).
       await run(() => db.batch([db.prepare('DELETE FROM workstream_activity WHERE id = ?1').bind(id), auditStatement(db, audit)]))
+    },
+
+    comments: (activityId) =>
+      run(async () => {
+        const result = await db
+          .prepare(
+            `${COMMENT_SELECT}
+              WHERE wc.workstream_activity_id = ?1
+              ORDER BY wc.created_at, wc.id
+              LIMIT 500`,
+          )
+          .bind(activityId)
+          .all<CommentRow>()
+        return result.results ?? []
+      }),
+
+    async addComment(row, audit) {
+      const results = await run(() =>
+        db.batch([
+          db
+            .prepare('INSERT INTO workstream_activity_comment (id, workstream_activity_id, user_id, note_body, created_at) VALUES (?1, ?2, ?3, ?4, ?5)')
+            .bind(row.id, row.activityId, row.userId, row.body, row.now),
+          auditStatement(db, audit),
+          db.prepare('SELECT COUNT(*) AS total FROM workstream_activity_comment WHERE workstream_activity_id = ?1').bind(row.activityId),
+        ]),
+      )
+      const counted = results[2]?.results?.[0] as { total?: number } | undefined
+      return Number(counted?.total ?? 0)
+    },
+
+    comment: (activityId, commentId) =>
+      run(() => db.prepare(`${COMMENT_SELECT} WHERE wc.workstream_activity_id = ?1 AND wc.id = ?2 LIMIT 1`).bind(activityId, commentId).first<CommentRow>()),
+
+    async updateComment(row, audit) {
+      // The writer's id is in both statements: the audit row and the change happen only while the comment is theirs.
+      const results = await run(() =>
+        db.batch([
+          commentAuditStatement(db, audit, row.id, row.userId),
+          db.prepare('UPDATE workstream_activity_comment SET note_body = ?3, updated_at = ?4 WHERE id = ?1 AND user_id = ?2').bind(row.id, row.userId, row.body, row.now),
+        ]),
+      )
+      return Number(results[1]?.meta?.changes ?? 0) > 0
+    },
+
+    async removeComment(row, audit) {
+      // The audit row first (only while the comment is the writer's), then the delete, then the entry's new count.
+      const results = await run(() =>
+        db.batch([
+          commentAuditStatement(db, audit, row.id, row.userId),
+          db.prepare('DELETE FROM workstream_activity_comment WHERE id = ?1 AND user_id = ?2').bind(row.id, row.userId),
+          db.prepare('SELECT COUNT(*) AS total FROM workstream_activity_comment WHERE workstream_activity_id = ?1').bind(row.activityId),
+        ]),
+      )
+      const counted = results[2]?.results?.[0] as { total?: number } | undefined
+      return { removed: Number(results[1]?.meta?.changes ?? 0) > 0, count: Number(counted?.total ?? 0) }
     },
 
     staffUsers: () =>

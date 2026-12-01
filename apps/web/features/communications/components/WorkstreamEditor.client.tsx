@@ -2,7 +2,7 @@
 // file: apps/web/features/communications/components/WorkstreamEditor.client.tsx
 /**
  * The note editor of the client WorkStream ledger (plan 10, stage 4): the title, the shared rich-text editor
- * (`WorkStreamRTE`), the next steps, and Cancel / Save. The add dialog and the full-view edit use it. Ported from
+ * (`WorkStreamRTE`), and Cancel / Save (the next steps field was removed in web patch 598). The add dialog and the full-view edit use it. Ported from
  * `WorkstreamEditor` in the old `hb-components/KR-WorkStream/WorkstreamSummaryCard.client.tsx`.
  *
  * Unchanged: the shared editor is the only note surface (the old legacy toolbar stayed commented out and is not
@@ -29,6 +29,9 @@
  *    entry's time; Now when adding); a changed time makes the editor dirty and is handed to `onSave`.
  *  - Nov 25, 2026 (web patch 595): `workDateLocked` shows the date of an entry KR Homebase wrote itself without the
  *    picker (the API refuses a new date for it, API patch 62).
+ *  - Nov 30, 2026 (web patch 598, the requester: "change the 'next things to do' to 'Comments'"): the "Next things to
+ *    do" field is gone; replies are comments, added in the full view (`WorkstreamComments`). `nextSteps` are handed to
+ *    `onSave` unchanged, so the steps of an older entry are kept.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -36,7 +39,6 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { detectCommunicationActivityTypeTrigger } from '../communicationActivityTypeTriggers'
 import type { WorkstreamCommunicationActivityType } from '../communicationTypes'
-import { nextStepsFromText } from '../workstreamLedgerRows'
 import WorkStreamRTE, { type WorkStreamRTEDraftState } from './WorkStreamRTE.client'
 
 export interface WorkstreamEditorAssigneeOption {
@@ -48,6 +50,7 @@ export interface WorkstreamEditorProps {
   /** The saved note as plain text, and as HTML when it was written in the editor. */
   note: string
   noteHtml?: string | null
+  /** Next steps saved before web patch 598; passed to `onSave` unchanged (no field edits them now). */
   nextSteps: readonly string[]
   /** Title field; left out, no title field is drawn. */
   title?: string
@@ -87,8 +90,6 @@ const STYLES = {
   label: 'text-[11px] font-[700] text-(color:--kr-theme-communication-text-muted)',
   input:
     'min-h-[24px] px-[6px] py-[2px] rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) text-[12px] text-(color:--kr-theme-communication-text) outline-none focus:border-(--kr-theme-communication-accent-strong)',
-  steps:
-    'px-[6px] py-[4px] rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) text-[12px] leading-[1.3] text-(color:--kr-theme-communication-text) outline-none focus:border-(--kr-theme-communication-accent-strong)',
   error: 'm-0 text-[11px] font-[700] text-(color:--kr-theme-danger)',
   action:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-50',
@@ -101,13 +102,11 @@ const LAYOUT_STYLES = {
   shell: 'gap-[4px] grid',
   // A label beside its field (Density Contract: save height before width).
   fieldRow: 'gap-x-[3px] grid grid-cols-[84px_minmax(0,1fr)] items-center max-[767px]:grid-cols-1',
-  stepsRow: 'gap-x-[3px] grid grid-cols-[84px_minmax(0,1fr)] items-start max-[767px]:grid-cols-1',
-  steps: 'min-h-[52px] w-full resize-y',
   actions: 'mt-[2px] gap-[6px] flex flex-wrap items-center justify-end',
   action: 'gap-[4px] inline-flex items-center',
 } as const
 
-/** Edits one WorkStream note: title, rich text, next steps, and (when asked) the assignee. */
+/** Edits one WorkStream note: title, rich text, and (while Task is chosen) the task's people. */
 export default function WorkstreamEditor({
   activityAt = null,
   workDateLocked = false,
@@ -132,7 +131,6 @@ export default function WorkstreamEditor({
 }: WorkstreamEditorProps) {
   const [draftNote, setDraftNote] = useState(note)
   const [draftHtml, setDraftHtml] = useState(noteHtml ?? '')
-  const [draftSteps, setDraftSteps] = useState(nextSteps.join('\n'))
   const [draftAssignees, setDraftAssignees] = useState<string[]>(() => [...(assigneeUserIds ?? [])])
   const [draftActivityAt, setDraftActivityAt] = useState<string | null>(activityAt)
   const [saving, setSaving] = useState(false)
@@ -140,12 +138,10 @@ export default function WorkstreamEditor({
   const showTypes = Boolean(activityTypes && onActivityTypesChange)
   // The editor's first report is where it started: the HTML as the browser drew it, not as it was stored.
   const startHtmlRef = useRef<string | null>(null)
-  const startSteps = nextSteps.join('\n')
   const startAssignees = [...(assigneeUserIds ?? [])].sort().join('|')
   const dirty = draftNote.trim() !== note.trim()
     || draftActivityAt !== activityAt
     || (startHtmlRef.current !== null && draftHtml !== startHtmlRef.current)
-    || draftSteps.trim() !== startSteps.trim()
     || [...draftAssignees].sort().join('|') !== startAssignees
   const onDirtyChangeRef = useRef(onDirtyChange)
   onDirtyChangeRef.current = onDirtyChange
@@ -155,7 +151,7 @@ export default function WorkstreamEditor({
     setSaving(true)
     setSaveError('')
     try {
-      await onSave(draftNote.trim(), nextStepsFromText(draftSteps), draftHtml.trim() || undefined, draftAssignees, draftActivityAt)
+      await onSave(draftNote.trim(), [...nextSteps], draftHtml.trim() || undefined, draftAssignees, draftActivityAt)
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'The WorkStream entry was not saved.')
     } finally {
@@ -205,10 +201,6 @@ export default function WorkstreamEditor({
         showSendButton={false}
         tagClientId={tagClientId}
       />
-      <label className={LAYOUT_STYLES.stepsRow} data-kr-element="workstream-editor-next-steps-row">
-        <span className={STYLES.label}>Next things to do</span>
-        <textarea aria-label="WorkStream next things to do" className={`${LAYOUT_STYLES.steps} ${STYLES.steps}`} disabled={saving} placeholder="One per line" value={draftSteps} onChange={(event) => setDraftSteps(event.target.value)} />
-      </label>
       {saveError ? (
         <p className={STYLES.error} role="alert">
           {saveError}

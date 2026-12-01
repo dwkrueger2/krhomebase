@@ -132,7 +132,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [reassignWsid, setReassignWsid] = useState<string | null>(null)
   // Web patch 597: the entry open in place in the thread (one at a time), whether it holds an unsaved change, and what
   // waits for "Leave without saving?". `count` starts the form again when the same entry is asked for once more.
-  const [inPlace, setInPlace] = useState<{ wsid: string; edit: boolean; count: number } | null>(null)
+  // Web patch 598: `reply` opens it with the cursor in its comment box.
+  const [inPlace, setInPlace] = useState<{ wsid: string; edit: boolean; reply: boolean; count: number } | null>(null)
   const [inPlaceDirty, setInPlaceDirty] = useState(false)
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const [collapsedView, setCollapsedView] = useState(false)
@@ -244,12 +245,12 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     setComposerClientState(nextState)
   }
 
-  /** Opens an entry in place (web patch 597); another entry's unsaved change is asked about first. */
-  function openInPlace(wsid: string, edit: boolean): void {
+  /** Opens an entry in place (web patch 597; `reply`, web patch 598); another entry's unsaved change is asked about first. */
+  function openInPlace(wsid: string, edit: boolean, reply = false): void {
     const open = () => {
       setInPlaceDirty(false)
       setSelectedWsid(wsid)
-      setInPlace((current) => ({ wsid, edit, count: (current?.count ?? 0) + 1 }))
+      setInPlace((current) => ({ wsid, edit, reply, count: (current?.count ?? 0) + 1 }))
     }
     if (inPlaceDirty && inPlace && inPlace.wsid !== wsid) setPendingLeave(() => open)
     else if (!(inPlaceDirty && inPlace?.wsid === wsid)) open()
@@ -382,6 +383,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
                   contacts={contacts}
                   inline
                   startEditing={inPlace?.wsid === message.wsid && inPlace.edit}
+                  focusComment={inPlace?.wsid === message.wsid && inPlace.reply}
+                  // Web patch 598: a comment added here updates the entry's comment count in the thread.
+                  onCommentsChange={(commented) => feed.replace(communicationEntryFromActivity(commented, currentUser), true)}
                   onClose={() => {
                     setInPlaceDirty(false)
                     setInPlace(null)

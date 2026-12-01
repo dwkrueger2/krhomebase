@@ -299,6 +299,21 @@ describe('first draws', () => {
     expect(open.match(/data-kr-element="communication-entry-in-place"/g)).toHaveLength(1)
   })
 
+  it('makes Reply a comment and marks entries that have comments, expanded or folded (web patch 598)', () => {
+    const entries = [communicationEntryFromActivity(activity({ wsid: 'NEWEST1', commentCount: 2 }), me), communicationEntryFromActivity(activity({ wsid: 'OLDER01' }), me)]
+    const expanded = renderToStaticMarkup(<CommunicationThread collapsedView={false} messages={entries} onOpenInPlace={() => {}} onSelectMessage={() => {}} selectedWsid={null} />)
+    expect(expanded).toContain('data-kr-element="communication-entry-reply"')
+    expect(expanded).toContain('title="Reply with a comment on this entry"')
+    // Only the entry with comments has the badge, and in the feed it is a button that opens them.
+    expect(expanded.match(/data-kr-element="workstream-comment-badge"/g)).toHaveLength(1)
+    expect(expanded).toContain('aria-label="2 comments: show them"')
+    const folded = renderToStaticMarkup(<CommunicationThread collapsedView messages={entries} onOpenInPlace={() => {}} onSelectMessage={() => {}} selectedWsid={null} />)
+    expect(folded.match(/data-kr-element="workstream-comment-badge"/g)).toHaveLength(1)
+    // Without the in-place view the badge is a plain mark and Reply only selects.
+    const plain = renderToStaticMarkup(<CommunicationThread collapsedView={false} messages={entries} onSelectMessage={() => {}} selectedWsid={null} />)
+    expect(plain).toContain('role="img" title="2 comments"')
+  })
+
   it('draws stored HTML sanitized, and the collapsed view as one line', () => {
     const entry = communicationEntryFromActivity(activity({ noteHtml: '<b>Bold</b><script>alert(1)</script>', note: 'Bold' }), me)
     const html = renderToStaticMarkup(<CommunicationThread collapsedView={false} messages={[entry]} onSelectMessage={() => {}} selectedWsid={null} />)
