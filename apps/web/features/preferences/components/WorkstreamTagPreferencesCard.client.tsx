@@ -15,6 +15,7 @@
 import { DEFAULT_WORKSTREAM_TAG_PREFIXES, WORKSTREAM_TAG_SYMBOLS, WorkstreamTagPrefixesPreference } from '@krhomebase/contracts'
 import { useState } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
+import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { L } from '@/lib/KRUtilities'
@@ -84,6 +85,7 @@ export default function WorkstreamTagPreferencesCard() {
 
   return (
     <KRModuleCard
+      className={PREFERENCE_SECTION_BAR}
       krId="user-workstream-tag-preferences"
       note={`Type these at the start of a word in the WorkStream editor to tag a record; the pick becomes a link in the entry. One to three of ${WORKSTREAM_TAG_SYMBOLS.split('').join(' ')}.`}
       title="WorkStream tags"

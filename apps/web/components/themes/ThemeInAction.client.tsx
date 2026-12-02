@@ -75,6 +75,8 @@ const STYLES = {
   sampleText: 'text-[11px] leading-[1.35]',
   dark: 'bg-(--kr-theme-brand-secondary) text-(color:--kr-theme-text-inverse)',
   navRow: 'border border-white/20 text-[12px] hover:bg-(--kr-theme-brand-primary-active)',
+  // The Workstream row's own color (--kr-theme-nav-workstream)
+  navRowWorkstream: 'border border-white/20 text-[12px] font-bold bg-(--kr-theme-nav-workstream)',
   navRowActive: 'border border-white/20 text-[12px] bg-(--kr-theme-brand-primary-active)',
   light: 'border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text)',
   button: 'inline-flex min-h-[28px] items-center justify-center rounded-[2px] text-[12px] font-[850] leading-none [padding:var(--kr-theme-button-padding-regular)]',
@@ -121,14 +123,16 @@ export interface ThemeInActionProps {
   name: string
   /** The values in effect: the values beneath, with the theme's own on top. */
   values: ThemeValueMap
+  /** Extra classes for the outer element (Preferences adds its section bar). */
+  className?: string
 }
 
-export default function ThemeInAction({ name, values }: ThemeInActionProps) {
+export default function ThemeInAction({ name, values, className = '' }: ThemeInActionProps) {
   const style = { ...values, '--kr-theme-panel-accent-background': accentStripBackground(values) } as CSSProperties
   const stripOff = values['--kr-theme-panel-accent-strip'] === 'no'
 
   return (
-    <section aria-label="Theme in action" className={STYLES.root} data-kr-component="ThemeInAction" data-kr-element="theme-in-action" data-kr-id="ThemeInAction" style={style}>
+    <section aria-label="Theme in action" className={`${STYLES.root} ${className}`} data-kr-component="ThemeInAction" data-kr-element="theme-in-action" data-kr-id="ThemeInAction" style={style}>
       {/* Header: the theme's name and what the preview shows */}
       <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
         <div>
@@ -149,6 +153,9 @@ export default function ThemeInAction({ name, values }: ThemeInActionProps) {
           </div>
           <div className={`${LAYOUT_STYLES.navRow} ${STYLES.navRow}`} title={uses('--kr-theme-brand-primary-active', '--kr-theme-text-inverse')}>
             Hover target row
+          </div>
+          <div className={`${LAYOUT_STYLES.navRow} ${STYLES.navRowWorkstream}`} data-kr-element="theme-sample-nav-workstream" title={uses('--kr-theme-nav-workstream', '--kr-theme-text-inverse')}>
+            Workstream row
           </div>
         </aside>
 

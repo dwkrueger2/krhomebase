@@ -7,7 +7,7 @@ related_targets: ["features/timekeeping/components/AttendanceHeader.client.tsx",
 
 # Attendance (time card) surface brief
 
-Version 1.4, Nov 11, 2026 (1.1: the old header kept, hour boxes in the grid header, print report, audit trail; 1.2: print layouts, Notes column, darker notes; 1.3: stages 3 to 6, the clock, typed cells, approval, the employee picker and the design pass; 1.4: the employee picker moved into the card note). Plan: `docs/07_Attendance_Port_Plan.md` (sections 4 and 6). Old screen: `hb-components/modules/timekeeping/` (read-only reference).
+Version 1.5, Dec 2, 2026 (1.1: the old header kept, hour boxes in the grid header, print report, audit trail; 1.2: print layouts, Notes column, darker notes; 1.3: stages 3 to 6, the clock, typed cells, approval, the employee picker and the design pass; 1.4: the employee picker moved into the card note; 1.5: the print fits one page, FB-0029). Plan: `docs/07_Attendance_Port_Plan.md` (sections 4 and 6). Old screen: `hb-components/modules/timekeeping/` (read-only reference).
 
 ## Scope and mode
 
@@ -61,8 +61,9 @@ Version 1.4, Nov 11, 2026 (1.1: the old header kept, hour boxes in the grid head
 
 ## Print
 
-- Its own layout: the header titled "Time Card Report", a facts line (employee, card status), the problems, the grid with its hour boxes, and a "Report Summary" card (employee, period, pay date, status, approvals, lock, problems, printed time, and every hour column with the total). No buttons, landscape, one page. Rendered into a print-only copy attached to the document body; nothing else on the page prints.
+- Its own layout: the header titled "Time Card Report", the problems, the grid with its hour boxes, and a "Report Summary" card (employee, period, pay date, status, approvals, lock, problems, printed time, and every hour column with the total). No buttons, landscape, one page. Rendered into a print-only copy attached to the document body; nothing else on the page prints.
 - Layout: Chrome lays out a printed page at the portrait sheet width (about 720px) even when it prints landscape, which is under the tablet width. The header and the hour boxes therefore carry `print:` classes for their desktop layout (three context boxes in a row, four hour boxes in a row).
+- One page (FB-0029, web patch 618): print rows are 20px, the summary prints its short facts two to a line and the lock and problems across the whole width, and the grid prints no scroll bar. A normal card fits with up to five extra punch rows (measured in Chrome, Letter landscape); past that the whole summary moves to page 2, never one line.
 - Muted text prints in Firm Navy (`--kr-theme-brand-primary`), because the gray prints faintly.
 - File name: the window title is set while printing, so Chrome's "Save as PDF" suggests `YYYY-MM-DD Time Card Review-<Employee Name> Period <N>.pdf` (period end date).
 

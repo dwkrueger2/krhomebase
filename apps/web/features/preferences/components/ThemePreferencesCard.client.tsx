@@ -47,6 +47,7 @@ import ThemeInAction from '@/components/themes/ThemeInAction.client'
 import ThemeSelector, { type ThemeUpload } from '@/components/themes/ThemeSelector.client'
 import ThemeTokenLedger from '@/components/themes/ThemeTokenLedger.client'
 import { PreferencesApiError } from '@/features/preferences/api.client'
+import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 
 const PERSONAL_TOKENS = THEME_TOKEN_DEFINITIONS.filter((definition) => definition.personal)
@@ -186,6 +187,7 @@ export default function ThemePreferencesCard() {
     <div className={LAYOUT_STYLES.workspace} data-kr-element="user-theme-workspace">
       {/* Selector: firm theme, text size, and the commands */}
       <ThemeSelector
+        className={PREFERENCE_SECTION_BAR}
         canSave={dirty && !problems.length}
         error={error}
         extraActions={
@@ -224,7 +226,7 @@ export default function ThemePreferencesCard() {
       />
 
       {/* Theme in action: the chosen theme with the person's colors */}
-      <ThemeInAction name={chosenLabel} values={{ ...beneath, ...own }} />
+      <ThemeInAction className={PREFERENCE_SECTION_BAR} name={chosenLabel} values={{ ...beneath, ...own }} />
 
       {/* Readability: pairs the changes make too faint; Save Theme stays off until they are fixed */}
       {problems.length ? (
@@ -240,6 +242,7 @@ export default function ThemePreferencesCard() {
       {/* My colors: the colors a person may change, for the theme now in use */}
       <ThemeTokenLedger
         beneath={beneath}
+        className={PREFERENCE_SECTION_BAR}
         definitions={PERSONAL_TOKENS}
         description={`Your own colors for the ${mode} theme. A bold name is yours; × uses the theme's color again.`}
         disabled={saving}

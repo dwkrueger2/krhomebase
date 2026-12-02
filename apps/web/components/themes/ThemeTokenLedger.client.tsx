@@ -294,9 +294,11 @@ export interface ThemeTokenLedgerProps {
   description?: string
   /** Extra buttons in the banner, before Expand all. */
   headerActions?: ReactNode
+  /** Extra classes for the outer element (Preferences adds its section bar). */
+  className?: string
 }
 
-export default function ThemeTokenLedger({ definitions, values, beneath, onChange, disabled = false, title = 'Theme token ledger', description = 'Grouped rows are editable.', headerActions }: ThemeTokenLedgerProps) {
+export default function ThemeTokenLedger({ definitions, values, beneath, onChange, disabled = false, title = 'Theme token ledger', description = 'Grouped rows are editable.', headerActions, className = '' }: ThemeTokenLedgerProps) {
   const groups = useMemo(() => [...new Set(definitions.map((definition) => definition.group))], [definitions])
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(groups))
   const [collapsed, setCollapsed] = useState(false)
@@ -313,7 +315,7 @@ export default function ThemeTokenLedger({ definitions, values, beneath, onChang
   }
 
   return (
-    <section aria-label={title} className={STYLES.root} data-kr-component="ThemeTokenLedger" data-kr-element="theme-token-ledger" data-kr-id="ThemeTokenLedger">
+    <section aria-label={title} className={`${STYLES.root} ${className}`} data-kr-component="ThemeTokenLedger" data-kr-element="theme-token-ledger" data-kr-id="ThemeTokenLedger">
       {/* Banner: title, extra actions, Expand all, Collapse all and the caret that folds the ledger */}
       <div className={`${LAYOUT_STYLES.banner} ${STYLES.banner}`} data-kr-element="theme-token-ledger-collapse-bar">
         <div className={LAYOUT_STYLES.bannerText}>

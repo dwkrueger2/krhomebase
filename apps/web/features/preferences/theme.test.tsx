@@ -16,6 +16,7 @@ import ApplicationShell from '@/components/shell/ApplicationShell.client'
 import { SHELL_NAV_ITEMS, type ShellSectionId } from '@/components/shell/navigation'
 import { buildThemeStyleCss } from '@/components/shell/themeStyle'
 import PreferencesPage from '@/features/preferences/components/PreferencesPage.client'
+import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider.client'
 
 const FIRM: FirmThemesData = {
@@ -62,6 +63,9 @@ describe('Theme card', () => {
       </PreferencesProvider>,
     )
     expect(html).toContain('Firm default (Firm Blue)')
+    // Every section carries the left bar (web patch 617).
+    expect(html.split(PREFERENCE_SECTION_BAR).length - 1).toBe(8)
+    expect(html).toContain('data-kr-record-id="--kr-theme-nav-workstream"')
     expect(html).toContain('data-kr-id="ThemeSelector"')
     expect(html).toContain('data-kr-id="ThemeInAction"')
     expect(html).toContain('data-kr-id="ThemeTokenLedger"')

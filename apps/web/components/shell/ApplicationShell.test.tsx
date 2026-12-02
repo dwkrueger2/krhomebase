@@ -82,6 +82,15 @@ describe('LeftPanelNavList', () => {
     expect((html.match(/aria-current="page"/g) ?? []).length).toBe(1)
   })
 
+  it('fills only the Workstream row with its own color, and adds a pale left bar while it is open', () => {
+    const closed = renderToStaticMarkup(<LeftPanelNavList {...base} collapsed={false} settingsExpanded />)
+    expect((closed.match(/bg-\(--kr-theme-nav-workstream\)/g) ?? []).length).toBe(1)
+    expect(closed).not.toContain('inset_3px_0_0')
+    const open = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId="communications" collapsed={false} settingsExpanded />)
+    expect((open.match(/bg-\(--kr-theme-nav-workstream\)/g) ?? []).length).toBe(1)
+    expect((open.match(/inset_3px_0_0_var\(--kr-theme-text-inverse\)/g) ?? []).length).toBe(1)
+  })
+
   it('highlights Settings while one of its children is open', () => {
     const html = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId="firm-settings" collapsed={false} settingsExpanded />)
     expect(html).toContain('font-extrabold')

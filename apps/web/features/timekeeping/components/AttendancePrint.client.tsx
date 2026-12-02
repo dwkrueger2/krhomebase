@@ -13,6 +13,10 @@
  * window title is set for the print so Chrome's "Save as PDF" suggests
  * `YYYY-MM-DD Time Card Review-<Employee Name> Period <N>.pdf` (`timeCardPrintTitle`).
  *
+ * One page (FB-0029, web patch 618, the requester, Dec 2, 2026): the summary's last line used to print alone on page 2.
+ * The line above the grid with the employee and the card's status is gone (the summary has both), the summary prints in
+ * fewer lines, and the summary never splits: when a card has too many extra punch rows for one page, all of it moves.
+ *
  * The copy is outside the application frame, so it carries `data-kr-theme-scope="krhomebase"` for the theme tokens
  * (apps/web/AGENTS.md "Portals").
  */
@@ -20,7 +24,7 @@
 import type { TimeCardData } from '@krhomebase/contracts'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { cardStateLabel, timeCardPrintTitle, type TimeCardRow as TimeCardRowData } from '../timeCardRows'
+import { timeCardPrintTitle, type TimeCardRow as TimeCardRowData } from '../timeCardRows'
 import AttendanceHeader from './AttendanceHeader.client'
 import styles from './AttendancePrint.module.css'
 import TimeCardLedger from './TimeCardLedger.client'
@@ -31,14 +35,14 @@ export const ATTENDANCE_PRINT_CLASS = 'kr-print-attendance'
 
 const STYLES = {
   root: 'bg-(--kr-theme-card-surface) text-(color:--kr-theme-text) text-[11px] font-(family-name:--kr-theme-font-body)',
-  facts: 'text-[11px] font-[600] text-(color:--kr-theme-text)',
   problems: 'text-(color:--kr-theme-danger)',
 } as const
 
 const LAYOUT_STYLES = {
   root: 'gap-[6px] grid',
-  facts: 'm-0',
   problems: 'm-0',
+  /* The report summary stays whole: on a long card all of it moves to the next page */
+  summary: 'min-w-0 break-inside-avoid',
 } as const
 
 export interface AttendancePrintProps {
@@ -85,16 +89,15 @@ export default function AttendancePrint({ card, rows, problemSummary, targetDocu
     }
   }, [targetDocument, onDone, printTitle])
 
-  const facts = [`Employee: ${card.employee.name}`, `Time card: ${cardStateLabel(card.card?.status)}`].join(' · ')
-
   return createPortal(
-    /* Print copy: header, facts, problems, the grid with its hour boxes, then the report summary; hidden on screen */
+    /* Print copy: header, problems, the grid with its hour boxes, then the report summary; hidden on screen */
     <div className={`${styles.printRoot} ${LAYOUT_STYLES.root} ${STYLES.root}`} data-kr-id="AttendancePrint" data-kr-theme-scope="krhomebase">
       <AttendanceHeader card={card} title="Time Card Report" />
-      <p className={`${LAYOUT_STYLES.facts} ${STYLES.facts}`}>{facts}</p>
       {problemSummary ? <p className={`${LAYOUT_STYLES.problems} ${STYLES.problems}`}><strong>Time Entry Problems:</strong> {problemSummary}</p> : null}
       <TimeCardLedger card={card} rows={rows} />
-      <TimeCardReportSummary card={card} printedAt={printedAt} problemSummary={problemSummary} />
+      <div className={LAYOUT_STYLES.summary} data-kr-element="attendance-print-summary">
+        <TimeCardReportSummary card={card} printedAt={printedAt} problemSummary={problemSummary} />
+      </div>
     </div>,
     targetDocument.body,
   )

@@ -402,4 +402,18 @@ describe('printed report', () => {
     expect(html).toContain('11/04/2026 2:00 PM')
     expect(html).toMatch(/>10\.5<\/td><\/tr>/)
   })
+
+  it('prints the short facts two to a line, and the lock and the problems across the whole width (FB-0029)', () => {
+    const html = renderToStaticMarkup(<TimeCardReportSummary card={{ ...CARD, period: { ...CARD.period, payDate: '2026-11-20' } }} printedAt="2026-11-04T20:00:00.000Z" problemSummary="" />)
+    const terms = [...html.matchAll(/<dt[^>]*>([^<]+)<\/dt>/g)].map((match) => match[1])
+    expect(terms).toEqual(['Employee', 'Employee approved', 'Pay period', 'Manager approved', 'Time card', 'Printed', 'Pay date', 'Changes', 'Time entry problems'])
+    expect(html.match(/<dl/g)).toHaveLength(2)
+    expect(html).toContain('grid-cols-[auto_minmax(0,1fr)_auto_auto]')
+    expect(html).toContain('col-span-2')
+  })
+
+  it('prints the grid without a scroll bar', () => {
+    const html = renderToStaticMarkup(<TimeCardLedger card={CARD} rows={buildTimeCardRows(CARD)} />)
+    expect(html).toContain('print:overflow-visible')
+  })
 })

@@ -41,7 +41,7 @@
    * days fit one page.
    */
   .printRoot {
-    --TimeCardRowHeight: 22px;
+    --TimeCardRowHeight: 20px;
     display: grid;
     page: attendance;
     print-color-adjust: exact;

@@ -12,6 +12,7 @@
 import { WORKSTREAM_SUBGROUP_LABELS, WORKSTREAM_SUBGROUPS, type WorkstreamSubgroup } from '@krhomebase/contracts'
 import { useState } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
+import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { L } from '@/lib/KRUtilities'
 import { usePreferences } from '../PreferencesProvider.client'
@@ -69,7 +70,7 @@ export default function WorkstreamPreferencesCard() {
   }
 
   return (
-    <KRModuleCard krId="user-workstream-preferences" note="Which activity types WorkStream shows when it opens. The filter buttons in WorkStream change only the current view." title="WorkStream view">
+    <KRModuleCard className={PREFERENCE_SECTION_BAR} krId="user-workstream-preferences" note="Which activity types WorkStream shows when it opens. The filter buttons in WorkStream change only the current view." title="WorkStream view">
       {/* WorkStream view: All, or any of the seven activity types */}
       <div className={LAYOUT_STYLES.body}>
         <div className={LAYOUT_STYLES.choicesRow} data-kr-element="workstream-view-row">

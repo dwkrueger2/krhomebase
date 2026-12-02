@@ -52,13 +52,14 @@ const STYLES = {
 // const b4 = STYLES.b4
 
 const LAYOUT_STYLES = {
-  headCell: 'px-[8px] py-[6px]',
+  /* Print: a little less padding, so the widest rows (a problem pill) fit the page and no scroll bar is printed */
+  headCell: 'px-[8px] py-[6px] print:px-[6px] print:py-[3px]',
   lockGroup: 'gap-[6px] flex items-center',
   refreshing: 'gap-[5px] inline-flex items-center',
   /* Hour summary: 2 by 2 on a phone, 4 across from tablet width and in print; each label wraps to at most two lines */
   summary: 'gap-[6px] grid grid-cols-2 md:grid-cols-4 print:grid-cols-4',
   summaryBox: 'w-[100px] px-[7px] py-[5px] gap-0.5 grid content-between',
-  tableWrap: 'm-0 p-0 overflow-x-auto',
+  tableWrap: 'm-0 p-0 overflow-x-auto print:overflow-visible',
   table: 'w-full min-w-[980px] print:min-w-0',
 } as const
 

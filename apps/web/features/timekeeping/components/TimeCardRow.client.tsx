@@ -50,11 +50,11 @@ const STYLES = {
 const LAYOUT_STYLES = {
   /* LAYOUT USED BY TimeCardPrimaryRow AND TimeCardAdditionalRow */
   row: 'h-(--TimeCardRowHeight) group',
-  cell: 'px-[8px] py-[2px]',
+  cell: 'px-[8px] py-[2px] print:px-[6px]',
   dateCell: 'pl-[12px] relative',
   addRowButton: 'absolute left-[-1px] top-1/2 z-[2] inline-flex h-[14px] w-[14px] -translate-y-1/2 items-center justify-center',
   addRowIcon: 'size-[10px]',
-  additionalDateCell: 'pl-[17px]',
+  additionalDateCell: 'pl-[17px] print:pl-[11px]',
   pillGap: 'gap-[4px] flex flex-wrap',
 } as const
 

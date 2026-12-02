@@ -15,6 +15,10 @@
  * the items open there, newest first, at most five, each with a close button (×), as the old LeftPanel did.
  * Choosing one shows it and moves it to the top. The lists are hidden while the panel is collapsed.
  *
+ * The Workstream row (menu id `communications`) stands out (the requester, Dec 2, 2026, web patch 617): it is filled with
+ * the theme setting `--kr-theme-nav-workstream` (Signal Orange unless a person changes it). While it is open it keeps that
+ * fill, with bolder text and a pale bar on its left.
+ *
  * Collapsed (tablet and desktop): icons only, child rows hidden, labels in tooltips.
  * Phone (under 768px): the list becomes a strip that scrolls sideways, and `collapsed` is ignored.
  */
@@ -88,12 +92,23 @@ export function navLabelMarker(sectionId: string): string {
   return NAV_LABEL_SHORT[sectionId] ?? sectionId.replace(/[^a-z0-9-]+/gi, '-').toLowerCase()
 }
 
+/** The menu id of the row drawn in its own color. */
+const WORKSTREAM_SECTION_ID = 'communications'
+
 const STYLES = {
   // A thin pale scrollbar on a clear track when the menu is taller than the panel (web patch 575): the collapse square
   // sits over the list's top right corner, and its white chevron cannot be seen on the browser's default light scrollbar.
   list: 'm-0 list-none md:[scrollbar-width:thin] md:[scrollbar-color:rgba(255,255,255,.35)_transparent]',
   button:
-    'rounded-[2px] border-0 bg-transparent text-left text-[length:var(--kr-theme-font-size-base)] text-white/[.86] cursor-pointer hover:bg-white/[.12] hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/70',
+    'rounded-[2px] border-0 text-left text-[length:var(--kr-theme-font-size-base)] cursor-pointer hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/70',
+  /** Every row but the filled Workstream row: clear, lighter on hover. Kept apart so the two fills never compete. */
+  buttonPlain: 'bg-transparent text-white/[.86] hover:bg-white/[.12]',
+  /** The Workstream row, open or not: its own fill. */
+  buttonWorkstream: 'bg-(--kr-theme-nav-workstream) text-(color:--kr-theme-text-inverse) hover:brightness-110',
+  /** The Workstream row while another section is open. */
+  buttonWorkstreamClosed: 'font-bold',
+  /** The Workstream row while it is open: bolder, with a pale left bar (an inset shadow, so the icon does not move). */
+  buttonWorkstreamOpen: 'font-extrabold shadow-[inset_3px_0_0_var(--kr-theme-text-inverse)]',
   buttonActive: 'bg-(--kr-theme-brand-primary-active) font-extrabold text-white',
   subLabel: 'text-[12px]',
   openGroupLabel: 'text-[10px] font-extrabold tracking-[.12em] uppercase text-white/[.55]',
@@ -161,6 +176,7 @@ export default function LeftPanelNavList({
         const highlighted = active || activeParent
         const isSettingsRow = item.id === 'settings'
         const hideWhenCollapsed = item.isSubItem && collapsed
+        const isWorkstreamRow = item.id === WORKSTREAM_SECTION_ID
 
         return (
           <Fragment key={item.id}>
@@ -179,7 +195,8 @@ export default function LeftPanelNavList({
                   item.isSubItem ? LAYOUT_STYLES.subButton : LAYOUT_STYLES.mainButton,
                   collapsed ? LAYOUT_STYLES.buttonCollapsed : '',
                   STYLES.button,
-                  highlighted ? STYLES.buttonActive : '',
+                  isWorkstreamRow ? STYLES.buttonWorkstream : STYLES.buttonPlain,
+                  isWorkstreamRow ? (highlighted ? STYLES.buttonWorkstreamOpen : STYLES.buttonWorkstreamClosed) : highlighted ? STYLES.buttonActive : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -227,7 +244,7 @@ export default function LeftPanelNavList({
                         <button
                           type="button"
                           aria-current={openActive ? 'page' : undefined}
-                          className={`${LAYOUT_STYLES.openButton} ${STYLES.button} ${openActive ? STYLES.buttonActive : ''}`}
+                          className={`${LAYOUT_STYLES.openButton} ${STYLES.button} ${STYLES.buttonPlain} ${openActive ? STYLES.buttonActive : ''}`}
                           data-kr-action="select-open-item"
                           data-kr-element="left-nav-open-item"
                           data-kr-item-id={open.itemId}

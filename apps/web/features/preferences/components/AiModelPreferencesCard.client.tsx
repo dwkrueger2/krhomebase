@@ -19,6 +19,7 @@
 import { useEffect, useState } from 'react'
 import { chooseGptModel, type GptModelChoicesData } from '@krhomebase/contracts'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
+import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { fetchGptModels, gptErrorSentence } from '@/features/gpt/api.client'
 import { L } from '@/lib/KRUtilities'
@@ -98,7 +99,7 @@ export default function AiModelPreferencesCard() {
   ]
 
   return (
-    <KRModuleCard krId="user-ai-model-preferences" note="The AI model your requests use, such as the billing note." title="AI model">
+    <KRModuleCard className={PREFERENCE_SECTION_BAR} krId="user-ai-model-preferences" note="The AI model your requests use, such as the billing note." title="AI model">
       {/* AI model: the person's own, or the firm default (web patch 609) */}
       <div className={LAYOUT_STYLES.body}>
         <div className={LAYOUT_STYLES.row} data-kr-element="ai-model-row">

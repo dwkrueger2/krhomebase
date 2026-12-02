@@ -103,9 +103,11 @@ export interface ThemeSelectorProps {
   note?: string | null
   /** An error line (it wins over the others). */
   error?: string | null
+  /** Extra classes for the outer element (Preferences adds its section bar). */
+  className?: string
 }
 
-export default function ThemeSelector({ options, selectedId, onSelect, fields, extraActions, onDownload, onUpload, onCreate, onDelete, deleteLabel = 'Delete theme', onSave, canSave, saving, busy = false, status, note, error }: ThemeSelectorProps) {
+export default function ThemeSelector({ options, selectedId, onSelect, fields, extraActions, onDownload, onUpload, onCreate, onDelete, deleteLabel = 'Delete theme', onSave, canSave, saving, busy = false, status, note, error, className = '' }: ThemeSelectorProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const working = saving || busy
@@ -130,7 +132,7 @@ export default function ThemeSelector({ options, selectedId, onSelect, fields, e
 
   const message = uploadError ?? error
   return (
-    <section aria-label="KR Homebase theme selector" className={`${LAYOUT_STYLES.root} ${STYLES.root}`} data-kr-component="ThemeSelector" data-kr-element="theme-selector" data-kr-id="ThemeSelector">
+    <section aria-label="KR Homebase theme selector" className={`${LAYOUT_STYLES.root} ${STYLES.root} ${className}`} data-kr-component="ThemeSelector" data-kr-element="theme-selector" data-kr-id="ThemeSelector">
       <div className={LAYOUT_STYLES.grid}>
         {/* THEME list */}
         <label className={LAYOUT_STYLES.field}>

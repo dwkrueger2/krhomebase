@@ -32,6 +32,7 @@ import { findNavItem } from '@/components/shell/navigation'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import SaveButton from '@/components/ui/SaveButton.client'
 import { PreferencesApiError } from '@/features/preferences/api.client'
+import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import ThemePreferencesCard from '@/features/preferences/components/ThemePreferencesCard.client'
 import AiModelPreferencesCard from './AiModelPreferencesCard.client'
 import TaskPreferencesCard from './TaskPreferencesCard.client'
@@ -145,7 +146,7 @@ export default function PreferencesPage() {
 
   return (
     <div className={LAYOUT_STYLES.page}>
-    <KRModuleCard actions={actions} component="PreferencesPage" krId="user-preferences" note="Saved to your account, so they follow you to any computer." title="Preferences">
+    <KRModuleCard actions={actions} className={PREFERENCE_SECTION_BAR} component="PreferencesPage" krId="user-preferences" note="Saved to your account, so they follow you to any computer." title="Preferences">
       <div className={LAYOUT_STYLES.form} data-kr-element="user-preferences-form">
         {/* Theme row: light or dark, applied as soon as it is saved */}
         <div className={LAYOUT_STYLES.row} data-kr-element="user-preferences-theme-row">

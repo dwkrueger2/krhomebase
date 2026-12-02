@@ -12,6 +12,7 @@
 
 import { useState } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
+import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { L } from '@/lib/KRUtilities'
 import { usePreferences } from '../PreferencesProvider.client'
@@ -56,7 +57,7 @@ export default function TaskPreferencesCard() {
   }
 
   return (
-    <KRModuleCard krId="user-task-preferences" note="How new tasks you make are assigned." title="Task Settings">
+    <KRModuleCard className={PREFERENCE_SECTION_BAR} krId="user-task-preferences" note="How new tasks you make are assigned." title="Task Settings">
       {/* Task Settings: assign the creator by default (D20) */}
       <div className={LAYOUT_STYLES.body}>
         <label className={`${LAYOUT_STYLES.choice} ${STYLES.choice}`} data-kr-element="task-assign-creator-row">
