@@ -363,12 +363,13 @@ describe('routes', () => {
     const drafted = PrintPayLinkData.parse(await dataOf(await call('POST', `${base}/invoices/${draft}/print-pay-link`)))
     expect(drafted).toMatchObject({ issued: false, reason: expect.stringContaining('Draft invoices') })
 
-    const invoiceId = await lockedInvoice(300)
+    // Due far ahead: this route uses the real clock, and a past due date counts from today, so a near date goes stale.
+    const invoiceId = await lockedInvoice(300, '03/05/2026', '12/01/2099')
     const printed = PrintPayLinkData.parse(await dataOf(await call('POST', `${base}/invoices/${invoiceId}/print-pay-link`)))
     if (!printed.issued) throw new Error('expected a link')
     expect(printed.href).toMatch(new RegExp(`^${PAY_BASE}/p/[A-Za-z0-9_-]{43}$`))
     expect(printed.url).toBe(printed.href.replace('https://', ''))
-    expect(printed.urlNote).toBe('your secure link · expires December 31, 2026')
+    expect(printed.urlNote).toBe('your secure link · expires December 31, 2099')
     expect(printed.qrDataUri).toMatch(/^data:image\/svg\+xml;base64,/)
 
     // A reader may list; the paid link posts when a writer opens Billing.

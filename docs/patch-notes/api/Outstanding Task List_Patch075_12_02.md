@@ -1,7 +1,7 @@
 # Outstanding Task List: API Patch 75
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 2, 2026 10:24am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 2, 2026 10:31am</small>
 
 **Track:** API (`apps/api/package.json`)
 **Version:** 1.2.0  **Patch:** 75  **Patch date:** 12-02
@@ -19,16 +19,16 @@ Read-only checks: the one good check (Dec 1, 2026) used `openai/gpt-6.2-sol`. Th
 - `PUT /v1/gpt/settings` writes a changed model id onto its connection (`saveChangedModel`). Its GPT code and default stay; it goes back to Unconfigured until a readiness check succeeds.
 - `src/features/gpt/diagnosis.ts`: a failed readiness check or billing note test answers `details.diagnosis` (setup, provider, code or unclear; what to do; the provider's words). Super admin only.
 - A billing note suggestion answers `modelMs`.
+- **Pay-link test** (the requester, Dec 2, 2026): the test's invoice is now due in 2099, so its expected date no longer goes stale. Before, it was due Dec 1, 2026, and from Dec 2 the link counted 30 days from today. Only the test changed.
 - `openapi/openapi.json` rewritten. `apps/api/AGENTS.md` 1.75.
 
 ### Checks
 
 - `gpt.test.ts`, `billingNote.test.ts`: the diagnosis, no key in it, none in a suggestion, the model id kept.
-- `pnpm check` fails on one test not changed here: `payLinks.test.ts` line 371 (a fixed date; see Immediate).
+- `pnpm check`: passes.
 
 ## Immediate (the requester)
 
-- Decide the pay-link test fix. The test's invoice is due Dec 1, 2026. A link lasts 30 days from the due date, or from today once that date has passed, so from Dec 2 the answer changes every day and the fixed "December 31, 2026" fails. Only the test needs changing.
 - Enter `openai/gpt-6.2-sol` on connection `E6BW5DA` again, Save Settings, then Check GPT Readiness.
 
 ## Later
