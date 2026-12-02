@@ -1,7 +1,8 @@
 // file: apps/web/features/trainer/tours.test.ts
 /**
  * Checks every help tour in the list: ids, length, words, and that each part it lights up is a marker in the code, so
- * a renamed marker fails here and not in front of a person.
+ * a renamed marker fails here and not in front of a person. Also that each tour's files follow the shared design: they
+ * are in the list, named in the trainer's brief, and draw only with the shared picture pieces (web patch 623).
  * Run: pnpm --dir apps/web exec vitest run features/trainer
  */
 
@@ -21,6 +22,12 @@ const MARKERS = new Set(
       .flatMap((name) => [...readFileSync(root + name, 'utf8').matchAll(/data-kr-element="([^"]+)"/g)].map((match) => match[1]!))
   }),
 )
+/** Every tour file: `features/<area>/trainer/`, but not `features/trainer` itself, which keeps the progress. */
+const FEATURES = fileURLToPath(new URL('../', import.meta.url))
+const TOUR_FILES = readdirSync(FEATURES, { recursive: true })
+  .map((name) => String(name).replaceAll('\\', '/'))
+  .filter((name) => /^[^/]+\/trainer\/.+\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
 const words = (text: string): number => text.replaceAll('**', '').split(/\s+/).filter(Boolean).length
 const twice = (ids: readonly string[]): string[] => ids.filter((id, index) => ids.indexOf(id) !== index)
 
@@ -56,6 +63,25 @@ describe('help tours', () => {
       // Each ** opens and closes.
       expect((step.body ?? '').split('**').length % 2).toBe(1)
     }
+  })
+
+  it('are all in the list (app/trainerTours.ts)', () => {
+    expect(TOUR_FILES.length).toBeGreaterThan(0)
+    const list = read('../../app/trainerTours.ts')
+    const missing = TOUR_FILES.filter((name) => /Tour\.tsx?$/.test(name) && !list.includes(`@/features/${name.replace(/\.tsx?$/, '')}'`))
+    expect(missing).toEqual([])
+  })
+
+  it('are named in the trainer brief, so Impeccable uses the trainer design for them (Readme-trainer.md, step 4)', () => {
+    const brief = read('../../.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md')
+    expect(TOUR_FILES.filter((name) => !brief.includes(`"features/${name}"`))).toEqual([])
+  })
+
+  it.each(TOUR_FILES)('%s draws only with the shared picture pieces, in theme colors', (name) => {
+    const code = read(`../${name}`)
+    // No drawing, image, inline style, fixed color or classes of its own: TrainerPictureParts has them.
+    expect(code).not.toMatch(/<(svg|img|path|rect|circle|image|canvas)\b/)
+    expect(code).not.toMatch(/style=|className=|#[0-9a-f]{3,8}\b|rgba?\(/i)
   })
 
   it('teach staff nothing about markers or Pick in the Feedback tour', () => {

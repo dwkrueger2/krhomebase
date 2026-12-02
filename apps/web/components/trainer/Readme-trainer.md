@@ -1,17 +1,42 @@
 # Help Tours: how to write one
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 2, 2026 1:51pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 2, 2026 2:03pm</small>
 
 A help tour greys a window, lights up one part at a time and explains it. The plan is `docs/15_Trainer_Help_Tours_Plan.md`; the design is `DESIGN.md` in this folder.
+
+## The decisions (the requester, Dec 2, 2026)
+
+Every tour follows these. Changing one is the requester's decision.
+
+| Subject | Decision |
+|---|---|
+| Look | Look B, the folder tab, in the person's theme colors |
+| First time | Opens once for each person; on for everyone but Super Admins, who start off |
+| What is grey | Only the window being taught. Clicks do nothing; Pick can still see the page |
+| End | Always a summary: every part numbered, every note at once |
+| Skip | Does not open again by itself. One message, once, says where to turn tours back on |
+| Again | The **?** on the screen, or Preferences, Help tours |
+| Changed tour | Opens again only when its `version` is raised on purpose |
+| Markers and Pick | Taught to Internal Developers only. Staff rely on screenshots |
+| Promises | Say only what is true today. ("Detailed notes help us fix it sooner", not "moves you up the list") |
+| Pictures | Drawn with the shared pieces and made-up content. Never a screenshot |
+| Who writes it | An AI may write the file; a person reads it before a deploy |
+
+## When a screen needs a tour
+
+- **A new screen:** ask the requester. It gets a tour, or the requester says it does not need one; write which in the task list.
+- **A changed screen:** read its tour again in the same change. Fix words that are no longer true. Ask before raising `version`.
+- **A removed part:** take its step out. A renamed marker fails `pnpm check`.
 
 ## Add a tour to a screen
 
 1. Give each part you will teach a `data-kr-element` marker, if it has none.
 2. Write `apps/web/features/<area>/trainer/<area>Tour.tsx`: one `TrainerTour` (`trainerTypes.ts`).
 3. Add it to the list in `apps/web/app/trainerTours.ts`. The Feedback tour (`features/homebase-feedback/trainer/`) is the model.
-4. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` for the **?**.
-5. Run `pnpm check`.
+4. Add each new tour file to `related_targets` in `apps/web/.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`, so Impeccable uses this folder's design for it. `pnpm check` fails until you do.
+5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` for the **?**.
+6. Run `pnpm check`. Then look at every step and the summary, as staff and as a developer, in light and dark.
 
 ## Rules
 
@@ -19,7 +44,7 @@ A help tour greys a window, lights up one part at a time and explains it. The pl
 - **Steps:** 3 to 7, in the order a person works.
 - **Audience:** `developer` or `staff` on a step or a picture; left out means everyone. Do not teach a person something they cannot use.
 - **Summary note:** one short line and a place: `above`, `below`, or `{ inside: 'step-id' }` for the empty right side of a large part. Plan them together.
-- **Pictures:** drawn, 150 by 92, with made-up content. Never a screenshot.
+- **Pictures:** put together from `TrainerPictureParts.tsx` (150 by 92, made-up content). A tour file draws nothing of its own; add a missing piece there.
 - **Version:** raise it only when people who have seen the tour should see it again.
 - **Loaded and ready:** pass `loaded: false` until the screen's data is read and the right page shows; `ready: false` while it holds unsaved work.
 - **Opening from Preferences:** a screen that is not in the menu calls `useTrainer().registerOpener`, as `HomebaseFeedbackButton` does.
@@ -27,8 +52,9 @@ A help tour greys a window, lights up one part at a time and explains it. The pl
 ## A prompt to give an AI
 
 ```text
-Read apps/web/components/trainer/Readme-trainer.md and trainerTypes.ts. Write a help tour for <screen> in
+Read apps/web/components/trainer/Readme-trainer.md, DESIGN.md and trainerTypes.ts. Write a help tour for <screen> in
 apps/web/features/<area>/trainer/. Teach, in this order: <list>. Say why each part matters and how to use it.
+Follow every decision in the Readme. Draw pictures only with TrainerPictureParts. Say only what is true today.
 Use only markers that exist in the code, or add the missing ones and list them. Show me the steps and the
 summary notes in a table before you change any file.
 ```
@@ -40,6 +66,7 @@ summary notes in a table before you change any file.
 | `useTrainerTour.client.tsx` | A screen's tour: opens it and draws it |
 | `TrainerOverlay.client.tsx` | One open tour: measures, places, moves |
 | `TrainerCard`, `TrainerCascade`, `TrainerSummary`, `TrainerSkipNotice`, `TrainerBackdrop`, `TrainerParts`, `TrainerHelpButton` | What is drawn |
+| `TrainerPictureParts.tsx` | The pieces all pictures are drawn with |
 | `trainerSteps.ts`, `trainerPlacement.ts`, `trainerSummaryLayout.ts`, `trainerTargets.ts` | The rules |
 | `useTrainerFrame.client.ts`, `useTrainerFocus.client.ts` | Watching the window; the keyboard |
 | `trainerContext.ts` | What Preferences and the screens read; filled by `features/trainer/TrainerProvider` |

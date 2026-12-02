@@ -1,7 +1,7 @@
 # KR Homebase Web Agent Guide
 
-<small>Version 3.87</small><br>
-<small>Updated Dec 2, 2026 1:51pm</small>
+<small>Version 3.88</small><br>
+<small>Updated Dec 2, 2026 2:03pm</small>
 
 ## Purpose
 
@@ -145,6 +145,17 @@ Design and security model: `docs/05_Outside_Tools.md`. Guide for outside develop
 - `TOOL_FRAME_SANDBOX` in `ExternalToolFrame.client.tsx` is a security setting. The tool sandbox's host page copies it (`HOST_FRAME_SANDBOX` in `apps/sandbox-api/src/hostPage.ts`); change both together. Adding a permission to it (for example `allow-top-navigation` or `allow-modals`) needs the requester's approval and an update to `docs/05_Outside_Tools.md` and the kit's README.
 - `app/api/[...path]/route.ts` removes `x-kr-gateway` from every browser request. Keep it that way.
 
+## Help tours
+
+The requester's rule (Dec 2, 2026, web patch 623). The guide, with the decisions every tour follows, is `components/trainer/Readme-trainer.md`.
+
+1. **A new screen:** ask the requester whether it gets a help tour. It gets one, or the requester says it does not need one; the task list says which.
+2. **A changed screen that has a tour:** read the tour again in the same change and fix words that are no longer true. Raise its `version` (which shows it again) only when the requester says so.
+3. **The look is shared.** A tour file (`features/<area>/trainer/`) holds words and puts pictures together from `TrainerPictureParts.tsx`. It has no drawing, color or class of its own.
+4. **Impeccable:** each tour file is named in the trainer's brief, so design work on it uses `components/trainer/DESIGN.md`.
+
+`features/trainer/tours.test.ts` checks the parts a test can: the list, the brief, the pictures, the markers, and the number of steps and words. Rules 1 and 2 depend on the person or agent doing the work.
+
 ## Tooling notes
 
 - **Version tags in `<head>`** (web patch 535): `app/layout.tsx` renders `<meta name="kr-web-version">` from `package.json`, and `kr-deployment-id`, `kr-deployment-tag`, `kr-deployment-time` from the `CF_VERSION_METADATA` binding (`cloudflare.config.ts`, `bindings.versionMetadata()`); React hoists them into `<head>`. In development they read `local`.
@@ -225,5 +236,6 @@ The token list is in `styles/theme.css` (imported by `app/globals.css`), copied 
 - [ ] `pnpm check` passes and `pnpm build` succeeds.
 - [ ] The screen was opened in the browser and its layout inspected.
 - [ ] New logging uses `L` with `[AREA:line]`; no native `alert`, `confirm` or `prompt`.
+- [ ] Help tours: a new screen's tour was asked about; a changed screen's tour was read again ("Help tours").
 - [ ] Styling preflight done; comments, JSDoc and section markers follow `AGENTS_04` and `AGENTS_05`.
 - [ ] `apps/web/package.json` `patchNum` and `patchDate` were advanced once, and the task list was written (`AGENTS_01`).

@@ -2,7 +2,7 @@
 version: 1
 slug: "components-trainer-traineroverlay-client-tsx"
 primary_target: "components/trainer/TrainerOverlay.client.tsx"
-related_targets: ["components/trainer/TrainerBackdrop.client.tsx","components/trainer/TrainerCard.client.tsx","components/trainer/TrainerCascade.client.tsx","components/trainer/TrainerHelpButton.client.tsx","components/trainer/TrainerParts.client.tsx","components/trainer/TrainerSkipNotice.client.tsx","components/trainer/TrainerSummary.client.tsx","components/trainer/trainer.css","components/trainer/trainerContext.ts","components/trainer/trainerPlacement.ts","components/trainer/trainerSteps.ts","components/trainer/trainerSummaryLayout.ts","components/trainer/trainerTargets.ts","components/trainer/trainerTypes.ts","components/trainer/useTrainerFocus.client.ts","components/trainer/useTrainerFrame.client.ts","components/trainer/useTrainerTour.client.tsx"]
+related_targets: ["features/homebase-feedback/trainer/FeedbackTourPictures.tsx","features/homebase-feedback/trainer/feedbackTour.tsx","components/trainer/TrainerPictureParts.tsx","components/trainer/TrainerBackdrop.client.tsx","components/trainer/TrainerCard.client.tsx","components/trainer/TrainerCascade.client.tsx","components/trainer/TrainerHelpButton.client.tsx","components/trainer/TrainerParts.client.tsx","components/trainer/TrainerSkipNotice.client.tsx","components/trainer/TrainerSummary.client.tsx","components/trainer/trainer.css","components/trainer/trainerContext.ts","components/trainer/trainerPlacement.ts","components/trainer/trainerSteps.ts","components/trainer/trainerSummaryLayout.ts","components/trainer/trainerTargets.ts","components/trainer/trainerTypes.ts","components/trainer/useTrainerFocus.client.ts","components/trainer/useTrainerFrame.client.ts","components/trainer/useTrainerTour.client.tsx"]
 ---
 
 # Help tour overlay surface brief
@@ -16,7 +16,7 @@ Version 1.0, Dec 2, 2026. Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `c
 ## Scope and mode
 
 - Mode: **Read**, over an Operate screen. A person sees it once for each screen, and again only when they ask.
-- The overlay, card, pictures, summary, message after Skip and ? button. The screen under it is out of scope.
+- The overlay, card, pictures, summary, message after Skip and ? button, and every tour's own words and pictures (`features/<area>/trainer/`). The screen under it is out of scope.
 
 ## Direction contract
 

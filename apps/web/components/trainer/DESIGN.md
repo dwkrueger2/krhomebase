@@ -38,8 +38,8 @@ rounded:
 
 # Design System: KR Homebase help tours
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 2, 2026 1:39pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 2, 2026 2:03pm</small>
 
 This is the design of the help tours only (`apps/web/components/trainer/`). Impeccable loads one main design file for all of `apps/web`, so it reaches this file through the trainer's brief (`.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`), which it loads by itself for any file of this folder and which says to read this file first. Here this file comes before `apps/web/DESIGN.md`. Nothing here changes any other screen. The AGENTS files come first (root `AGENTS.md`, "Impeccable").
 
@@ -53,7 +53,7 @@ This is the design of the help tours only (`apps/web/components/trainer/`). Impe
 - **Tab** is the person's accent (Warm Camel): the tab, the part's outline, the main button, the numbers.
 - **Paper** is the card color with a touch of the accent. **Line** is the same, paler.
 - **Backdrop** is a dark grey that lets the screen show through. It is not a theme color.
-- No orange, red or green: those mean a state elsewhere.
+- No orange, red or green on the cards: those mean a state elsewhere. Inside a picture, a mark a person draws is orange, as in the real tool.
 - **Dark theme:** deeper grey, dark words on the pale tab.
 
 ## Typography
@@ -85,6 +85,7 @@ Sheet corners 4px. The tab's outer corner is 10px, which makes it read as a fold
 ## Components
 
 - **Card:** tab ("Step 2 of 5"), sheet with a 3px top line, title, words, drawing or pictures, then Skip tour (a quiet link), Back, Next. The last Next reads **See it all**.
+- **Pictures:** every tour draws with the shared pieces in `TrainerPictureParts.tsx`. A tour file has no drawing, color or class of its own (a test checks).
 - **Cascade:** two or three overlapping pictures, each 14px lower. The front one is full strength.
 - **Summary:** a number on the corner of each part, every note, and one last line with Back and Done.
 - **Message after Skip:** shown once. It says where to turn tours back on.
