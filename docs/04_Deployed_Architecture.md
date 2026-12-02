@@ -1,11 +1,11 @@
 # Deployed Architecture
 
-<small>Version 3.5</small><br>
-<small>Updated Dec 2, 2026 12:03pm</small>
+<small>Version 3.6</small><br>
+<small>Updated Dec 2, 2026 1:00pm</small>
 
 **Status:** live since Nov 6, 2026. Read this file before any work that touches a Worker, a binding, a web address, a secret or a deploy command. Update it in the same change as any of those.
 
-**Last deploy (Dec 2, 2026 11:58am; checked read-only with `wrangler deployments status` on Dec 2, 2026):** `krhomebase-api` version `de3d3bcf-9f84-4fb8-821b-e36e470e570b` and `krhomebase-web` version `b1fe9c55-a3f3-4c05-80e8-a2f74a352862`, each serving 100%, from commit `1a8fdf6` (repository patch 90, API patch 76, web patch 615). `krhomebase.com/login` reports `1.1.5 p615 (12-02)`. **Migration 080 is not applied** (section 7). `deploy-state\last.json` holds the last deploy the script made and the previous version ids (the rollback target). **The same facts are on screen** for a super admin: Settings → Firm IT → IT Overview (section 8).
+**Last deploy (Dec 2, 2026 12:32pm; checked read-only with `wrangler deployments status` on Dec 2, 2026):** `krhomebase-api` version `1dea41c0-431e-4c7d-ba3d-de30c7434667` and `krhomebase-web` version `e3b66338-bc08-41a6-992d-1ce2575819a3`, each serving 100%, from commit `e0e5046` (repository patch 91, API patch 77, web patch 618). `krhomebase.com/login` reports `1.1.5 p618 (12-02)`. `deploy-state\last.json` holds the last deploy the script made and the previous version ids (the rollback target). **The same facts are on screen** for a super admin: Settings → Firm IT → IT Overview (section 8).
 
 **Headline:** eleven Workers run this application. Five answer on the internet: `krhomebase-web` (`krhomebase.com`), `kr-pay-worker-live` (`pay.krhomebase.com`), and three on `workers.dev` addresses, `krhomebase-feedback-viewer` (an outside tool, framed by `krhomebase.com`), `krhomebase-public-article-worker` (the public site's article reader) and `krhomebase-sandbox-api` (made-up data for tool developers). The other six have no address of their own: another Worker reaches them through a service binding (`krhomebase-external-api` waits for a Custom Domain, section 7).
 
@@ -136,7 +136,6 @@ When an item goes live, move its line into sections 1 to 4.
 
 | Item | State | To go live |
 |---|---|---|
-| Migration 080 (`Migration_Patch080_11_23_tool_sandbox_only.sql`) | **Not applied** (checked Dec 2, 2026: no row in `kr_schema_migration`, no `sandbox_only` column in `workspace_tool`). The live API already writes that column, and the registration form always sends it, so saving a new or changed outside tool should fail (read from the code; not tried). The tools menu still works. | The requester applies it (command in the file) and checks its log row. |
 | Cloudflare AI Gateway for `krhomebase-gpt-models-worker` | The Worker's side is live (sections 1 and 4), and the usage database has migrations GPT001 to GPT005. Not checked here: whether a gateway has been created in the Cloudflare dashboard. | The requester creates the gateway (for example `krhomebase`) if it is wanted, then records it here. |
 | Custom Domain for `krhomebase-external-api` | The Worker is deployed (Nov 9, 2026); no domain is recorded here. The `workspace_tool*` tables exist (checked Nov 13, 2026) and the tool routes are in the deployed API. | The requester chooses a domain, adds it in the dashboard, and records it in section 2. |
 | The public site reading `krhomebase-public-article-worker` | The Worker is deployed (section 1). Not checked here: whether the public site's `KR_R2_PUBLIC_ARTICLE_WORKER_URL` points at it. Until it does, the public site reads the old `kr-r2-public-article-worker` (the old database), so nothing published from this app appears there. | The requester checks or changes the setting on the public site (`Readme-public-article-worker.md` in the Worker's folder), then records it in section 2. |
