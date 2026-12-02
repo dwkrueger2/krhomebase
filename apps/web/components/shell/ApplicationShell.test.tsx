@@ -82,18 +82,35 @@ describe('LeftPanelNavList', () => {
     expect((html.match(/aria-current="page"/g) ?? []).length).toBe(1)
   })
 
-  it('fills only the Workstream row with its own color, and adds a pale left bar while it is open', () => {
-    const closed = renderToStaticMarkup(<LeftPanelNavList {...base} collapsed={false} settingsExpanded />)
-    expect((closed.match(/bg-\(--kr-theme-nav-workstream\)/g) ?? []).length).toBe(1)
-    expect(closed).not.toContain('inset_3px_0_0')
-    const open = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId="communications" collapsed={false} settingsExpanded />)
-    expect((open.match(/bg-\(--kr-theme-nav-workstream\)/g) ?? []).length).toBe(1)
-    expect((open.match(/inset_3px_0_0_var\(--kr-theme-text-inverse\)/g) ?? []).length).toBe(1)
+  /** The classes of one menu row's button. */
+  const rowClasses = (html: string, id: string) => html.match(new RegExp(`<button[^>]*class="([^"]*)"[^>]*data-kr-section-id="${id}"`))?.[1] ?? ''
+
+  it('draws only Workstream and Tasks in the highlight color', () => {
+    const html = renderToStaticMarkup(<LeftPanelNavList {...base} collapsed={false} settingsExpanded />)
+    expect((html.match(/text-\(color:--kr-theme-nav-highlight\)/g) ?? []).length).toBe(2)
+    for (const id of ['communications', 'tasks']) expect(rowClasses(html, id)).toContain('--kr-theme-nav-highlight')
   })
 
-  it('highlights Settings while one of its children is open', () => {
-    const html = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId="firm-settings" collapsed={false} settingsExpanded />)
-    expect(html).toContain('font-extrabold')
+  it('shows one open row, blue with a left bar and no competing fill, Workstream and Tasks included', () => {
+    for (const id of ['dashboard', 'communications', 'tasks'] as ShellSectionId[]) {
+      const html = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId={id} collapsed={false} settingsExpanded={false} />)
+      expect((html.match(/inset_3px_0_0/g) ?? []).length).toBe(1)
+      const classes = rowClasses(html, id).split(' ')
+      expect(classes).toContain('bg-(--kr-theme-brand-primary-active)')
+      expect(classes).not.toContain('bg-transparent')
+      expect(classes.join(' ')).not.toContain('--kr-theme-nav-highlight')
+    }
+  })
+
+  it('keeps a parent bold only while its open child is listed, and shows it as the open row otherwise', () => {
+    const listed = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId="firm-settings" collapsed={false} settingsExpanded />)
+    expect(rowClasses(listed, 'settings')).toContain('md:bg-transparent')
+    expect(rowClasses(listed, 'settings')).toContain('font-extrabold')
+    expect(rowClasses(listed, 'firm-settings')).not.toContain('md:bg-transparent')
+    const folded = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId="firm-settings" collapsed={false} settingsExpanded={false} />)
+    expect(rowClasses(folded, 'settings')).not.toContain('md:bg-transparent')
+    const narrow = renderToStaticMarkup(<LeftPanelNavList {...base} activeSectionId="firm-settings" collapsed settingsExpanded />)
+    expect(rowClasses(narrow, 'settings')).not.toContain('md:bg-transparent')
   })
 
   it('gives each row a tooltip with its label when collapsed', () => {

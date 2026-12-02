@@ -54,12 +54,12 @@ describe('readability', () => {
   })
 })
 
-describe('the Workstream menu row', () => {
-  it('is a color a person may change, readable as built in, and refused when its label would be too faint', () => {
-    expect(cleanThemeValues({ '--kr-theme-nav-workstream': '#0A7F5A' }, { personalOnly: true })).toEqual({ '--kr-theme-nav-workstream': '#0a7f5a' })
+describe('the Workstream and Tasks menu text', () => {
+  it('is a color a person may change, readable on the menu as built in, and refused when too faint there', () => {
+    expect(cleanThemeValues({ '--kr-theme-nav-highlight': '#F2C94C' }, { personalOnly: true })).toEqual({ '--kr-theme-nav-highlight': '#f2c94c' })
     for (const base of [BUILT_IN_THEME.light, { ...BUILT_IN_THEME.light, ...BUILT_IN_THEME.dark }]) {
-      expect(contrastRatio(base['--kr-theme-text-inverse']!, base['--kr-theme-nav-workstream']!)).toBeGreaterThanOrEqual(3)
-      expect(themeContrastProblems(base, { '--kr-theme-nav-workstream': '#f2c94c' }).map((p) => p.background)).toEqual(['--kr-theme-nav-workstream'])
+      expect(contrastRatio(base['--kr-theme-nav-highlight']!, base['--kr-theme-brand-secondary']!)).toBeGreaterThanOrEqual(4.5)
+      expect(themeContrastProblems(base, { '--kr-theme-nav-highlight': '#203a5c' }).map((p) => p.text)).toEqual(['--kr-theme-nav-highlight'])
     }
   })
 })

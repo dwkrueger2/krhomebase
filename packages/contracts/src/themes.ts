@@ -64,8 +64,8 @@ export const THEME_TOKEN_DEFINITIONS: readonly ThemeTokenDefinition[] = [
   t('--kr-theme-brand-primary', 'brandPrimary', 'Core Colors', 'Title bar (brand primary)', 'color', true),
   t('--kr-theme-brand-secondary', 'brandSecondary', 'Core Colors', 'Left menu (brand secondary)', 'color', true),
   t('--kr-theme-brand-primary-active', 'brandPrimaryActive', 'Core Colors', 'Selected menu row', 'color', true),
-  // The Workstream row of the left menu stands out from the others (the requester, Dec 2, 2026, web patch 617).
-  t('--kr-theme-nav-workstream', null, 'Core Colors', 'Workstream menu row', 'color', true),
+  // Workstream and Tasks stand out in the left menu by the color of their icon and text (the requester, Dec 2, 2026).
+  t('--kr-theme-nav-highlight', null, 'Core Colors', 'Workstream and Tasks menu text', 'color', true),
   t('--kr-theme-line', 'lineColor', 'Core Colors', 'Lines and borders', 'color', true),
   t('--kr-theme-shell-surface', 'shellSurface', 'Surfaces', 'Workspace background', 'color', true),
   t('--kr-theme-card-surface', 'cardSurface', 'Surfaces', 'Cards and fields', 'color', true),
@@ -241,7 +241,7 @@ export const BUILT_IN_THEME: { light: ThemeValueMap; dark: ThemeValueMap } = {
     '--kr-theme-brand-primary': '#00305b',
     '--kr-theme-brand-secondary': '#001e3a',
     '--kr-theme-brand-primary-active': '#0a4f9c',
-    '--kr-theme-nav-workstream': '#e45e25',
+    '--kr-theme-nav-highlight': '#e45e25',
     '--kr-theme-shell-surface': '#f7f9fb',
     '--kr-theme-card-surface': '#ffffff',
     '--kr-theme-muted-surface': '#eef3f7',
@@ -380,8 +380,8 @@ export const THEME_CONTRAST_PAIRS: ReadonlyArray<{ text: ThemeTokenName; backgro
   { text: '--kr-theme-text-muted', background: '--kr-theme-card-surface', minimum: 3 },
   { text: '--kr-theme-text-inverse', background: '--kr-theme-brand-primary', minimum: 4.5 },
   { text: '--kr-theme-text-inverse', background: '--kr-theme-brand-secondary', minimum: 4.5 },
-  // 3, not 4.5: the row's label is bold, and Signal Orange with pale text is the pair Save Changes already uses.
-  { text: '--kr-theme-text-inverse', background: '--kr-theme-nav-workstream', minimum: 3 },
+  // 3, not 4.5: these two labels are bold, and a person may want a deeper color than plain text allows.
+  { text: '--kr-theme-nav-highlight', background: '--kr-theme-brand-secondary', minimum: 3 },
   { text: '--kr-theme-text-inverse', background: '--kr-theme-button-primary-background', minimum: 4.5 },
   { text: '--kr-theme-text-inverse', background: '--kr-theme-table-heading-dark', minimum: 4.5 },
 ]

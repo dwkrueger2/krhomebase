@@ -15,9 +15,13 @@
  * the items open there, newest first, at most five, each with a close button (×), as the old LeftPanel did.
  * Choosing one shows it and moves it to the top. The lists are hidden while the panel is collapsed.
  *
- * The Workstream row (menu id `communications`) stands out (the requester, Dec 2, 2026, web patch 617): it is filled with
- * the theme setting `--kr-theme-nav-workstream` (Signal Orange unless a person changes it). While it is open it keeps that
- * fill, with bolder text and a pale bar on its left.
+ * The open row (the requester, Dec 2, 2026, web patch 619): Active Blue, extra-bold white text and a pale bar on its
+ * left, the same for every row. A parent whose open child is listed under it (Settings, Clients & Contacts, Billing) is
+ * only bold, so one row says where the person is; where the child is not listed (collapsed, or an open item on a phone)
+ * the parent shows as the open row.
+ *
+ * Workstream and Tasks stand out by their icon and text, in `--kr-theme-nav-highlight` (Signal Orange unless a person
+ * changes it). Open, their text is white as any open row's: orange on Active Blue is too faint to read.
  *
  * Collapsed (tablet and desktop): icons only, child rows hidden, labels in tooltips.
  * Phone (under 768px): the list becomes a strip that scrolls sideways, and `collapsed` is ignored.
@@ -92,24 +96,25 @@ export function navLabelMarker(sectionId: string): string {
   return NAV_LABEL_SHORT[sectionId] ?? sectionId.replace(/[^a-z0-9-]+/gi, '-').toLowerCase()
 }
 
-/** The menu id of the row drawn in its own color. */
-const WORKSTREAM_SECTION_ID = 'communications'
+/** Menu ids of the rows with their own icon and text color: Workstream and Tasks. */
+const HIGHLIGHT_SECTION_IDS: readonly string[] = ['communications', 'tasks']
 
 const STYLES = {
   // A thin pale scrollbar on a clear track when the menu is taller than the panel (web patch 575): the collapse square
   // sits over the list's top right corner, and its white chevron cannot be seen on the browser's default light scrollbar.
   list: 'm-0 list-none md:[scrollbar-width:thin] md:[scrollbar-color:rgba(255,255,255,.35)_transparent]',
   button:
-    'rounded-[2px] border-0 text-left text-[length:var(--kr-theme-font-size-base)] cursor-pointer hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/70',
-  /** Every row but the filled Workstream row: clear, lighter on hover. Kept apart so the two fills never compete. */
-  buttonPlain: 'bg-transparent text-white/[.86] hover:bg-white/[.12]',
-  /** The Workstream row, open or not: its own fill. */
-  buttonWorkstream: 'bg-(--kr-theme-nav-workstream) text-(color:--kr-theme-text-inverse) hover:brightness-110',
-  /** The Workstream row while another section is open. */
-  buttonWorkstreamClosed: 'font-bold',
-  /** The Workstream row while it is open: bolder, with a pale left bar (an inset shadow, so the icon does not move). */
-  buttonWorkstreamOpen: 'font-extrabold shadow-[inset_3px_0_0_var(--kr-theme-text-inverse)]',
-  buttonActive: 'bg-(--kr-theme-brand-primary-active) font-extrabold text-white',
+    'rounded-[2px] border-0 text-left text-[length:var(--kr-theme-font-size-base)] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/70',
+  // Each row takes exactly one of the next four. They used to be added together, and `bg-transparent` comes after the
+  // Active Blue class in the built styles, so the open row was never blue (found and fixed in web patch 619).
+  buttonPlain: 'bg-transparent text-white/[.86] hover:bg-white/[.12] hover:text-white',
+  /** Workstream and Tasks while another section is open. */
+  buttonHighlight: 'bg-transparent font-bold text-(color:--kr-theme-nav-highlight) hover:bg-white/[.12]',
+  /** The open row. The left bar is an inset shadow, so the icon does not move. */
+  buttonActive: 'bg-(--kr-theme-brand-primary-active) font-extrabold text-white shadow-[inset_3px_0_0_var(--kr-theme-text-inverse)] hover:brightness-110',
+  /** The parent of an open row listed under it: bold only. On a phone open items are not listed, so it keeps the open look. */
+  buttonActiveParent:
+    'bg-(--kr-theme-brand-primary-active) font-extrabold text-white shadow-[inset_3px_0_0_var(--kr-theme-text-inverse)] md:bg-transparent md:shadow-none md:hover:bg-white/[.12]',
   subLabel: 'text-[12px]',
   openGroupLabel: 'text-[10px] font-extrabold tracking-[.12em] uppercase text-white/[.55]',
   // Wraps instead of cutting to "...": an active open item turns extra-bold and wider, and the end of its name was
@@ -173,10 +178,17 @@ export default function LeftPanelNavList({
         const active = item.id === activeSectionId
         const activeParent = (item.id === 'settings' && settingsChildActive) || item.id === activeItemParentId
         const childItems = openItems.filter((open) => open.parentId === item.id)
-        const highlighted = active || activeParent
         const isSettingsRow = item.id === 'settings'
         const hideWhenCollapsed = item.isSubItem && collapsed
-        const isWorkstreamRow = item.id === WORKSTREAM_SECTION_ID
+        // The open child is listed under its parent: the Settings group only while it is open, open items always.
+        const openChildListed = activeParent && !collapsed && (item.id !== 'settings' || settingsExpanded)
+        const rowLook = openChildListed
+          ? STYLES.buttonActiveParent
+          : active || activeParent
+            ? STYLES.buttonActive
+            : HIGHLIGHT_SECTION_IDS.includes(item.id)
+              ? STYLES.buttonHighlight
+              : STYLES.buttonPlain
 
         return (
           <Fragment key={item.id}>
@@ -195,8 +207,7 @@ export default function LeftPanelNavList({
                   item.isSubItem ? LAYOUT_STYLES.subButton : LAYOUT_STYLES.mainButton,
                   collapsed ? LAYOUT_STYLES.buttonCollapsed : '',
                   STYLES.button,
-                  isWorkstreamRow ? STYLES.buttonWorkstream : STYLES.buttonPlain,
-                  isWorkstreamRow ? (highlighted ? STYLES.buttonWorkstreamOpen : STYLES.buttonWorkstreamClosed) : highlighted ? STYLES.buttonActive : '',
+                  rowLook,
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -244,7 +255,7 @@ export default function LeftPanelNavList({
                         <button
                           type="button"
                           aria-current={openActive ? 'page' : undefined}
-                          className={`${LAYOUT_STYLES.openButton} ${STYLES.button} ${STYLES.buttonPlain} ${openActive ? STYLES.buttonActive : ''}`}
+                          className={`${LAYOUT_STYLES.openButton} ${STYLES.button} ${openActive ? STYLES.buttonActive : STYLES.buttonPlain}`}
                           data-kr-action="select-open-item"
                           data-kr-element="left-nav-open-item"
                           data-kr-item-id={open.itemId}

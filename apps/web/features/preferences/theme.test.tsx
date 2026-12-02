@@ -65,7 +65,7 @@ describe('Theme card', () => {
     expect(html).toContain('Firm default (Firm Blue)')
     // Every section carries the left bar (web patch 617).
     expect(html.split(PREFERENCE_SECTION_BAR).length - 1).toBe(8)
-    expect(html).toContain('data-kr-record-id="--kr-theme-nav-workstream"')
+    expect(html).toContain('data-kr-record-id="--kr-theme-nav-highlight"')
     expect(html).toContain('data-kr-id="ThemeSelector"')
     expect(html).toContain('data-kr-id="ThemeInAction"')
     expect(html).toContain('data-kr-id="ThemeTokenLedger"')

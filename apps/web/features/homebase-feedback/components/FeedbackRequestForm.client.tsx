@@ -20,7 +20,9 @@
  *   (`kr-dev-view:command` `pick`); the picked element's marker comes back (`kr-dev-view:picked`) and is put into the
  *   text where the cursor was. Dev View itself is allowed by the panel once the API says the person is a developer.
  *   Since web patch 585 (the requester, Nov 23, 2026) the marker is typed in as one undoable edit (`markerInsert.ts`),
- *   so Ctrl+Z takes it back.
+ *   so Ctrl+Z takes it back. Until the person puts the cursor elsewhere, it is on the line just below Problem Statement
+ *   (`feedbackInsertPoint`, web patch 620), when the form opens and after it starts again.
+ * - The suggested title may be sent as it is, or changed (web patch 620).
  * - Clear asks first in `U6ConfirmationDialog` when there is text or a screenshot. A sent request shows its number (`FB-0012`) and
  *   the form starts again. `disabledReason` (the migration not applied yet) keeps Send off and says why.
  *
@@ -48,7 +50,7 @@ import { captureSourceScreenshot } from '../screenshot'
 import { captureSourceContext, markerCaptures, markerPresence, readSourceArea } from '../sourcePage'
 import { useMarkerSelection } from '../useMarkerSelection.client'
 import { useSourcePageWatch } from '../useSourcePageWatch.client'
-import { feedbackDefaultTitle, feedbackTemplate, hasOwnText, hasOwnTitle } from '../feedbackTemplate'
+import { feedbackDefaultTitle, feedbackInsertPoint, feedbackReady, feedbackTemplate, hasOwnText, hasOwnTitle } from '../feedbackTemplate'
 import CapturedContextCard from './CapturedContextCard.client'
 import FeedbackScreenshotRow, { type FeedbackShot } from './FeedbackScreenshotRow.client'
 import MarkerChipRow from './MarkerChipRow.client'
@@ -149,9 +151,9 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
   const selection = useMarkerSelection(sourceWindow, markers, presence, pageVersion)
   // The template alone is not a request: some text of the person's own is needed to send.
   const ownText = hasOwnText(body, template)
-  // The default title alone is not a title: words of the person's own are needed to send.
+  // The suggested title may be sent as it is (web patch 620); words of the person's own count as unsent work.
   const ownTitle = hasOwnTitle(title, defaultTitle)
-  const canSend = !disabledReason && !sending && !capturing && ownTitle && ownText
+  const canSend = !disabledReason && !sending && !capturing && feedbackReady(title, body, template)
   // Unsent work (Nov 15, 2026): a title beyond the default, text beyond the template, or a screenshot. The pop-out asks
   // before closing.
   const dirty = Boolean(ownTitle || ownText || screenshots.length)
@@ -170,6 +172,17 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
     return () => window.clearTimeout(timer)
   }, [pickCopied])
   const textRef = useRef<HTMLTextAreaElement | null>(null)
+  // The cursor starts on the line just below Problem Statement, when the form opens and each time it starts again
+  // (`startCount`): setting the text moves the box's cursor to the end. The box takes the focus on opening only, so a
+  // sent or cleared form does not pull the focus away from its buttons.
+  const [startCount, setStartCount] = useState(0)
+  useEffect(() => {
+    const field = textRef.current
+    if (!field) return
+    const at = feedbackInsertPoint(field.value)
+    field.setSelectionRange(at, at)
+    if (startCount === 0) field.focus({ preventScroll: true })
+  }, [startCount])
 
   // Stage F4: a picked marker goes into the text at the cursor (or at the end), with a space on each side, as one
   // undoable edit (Ctrl+Z, web patch 585); where the browser refuses that, the text is set directly.
@@ -186,6 +199,8 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
         () => setPickCopied(true),
         () => L('[HOMEBASE_FEEDBACK_FORM:160] picked marker not copied: the clipboard refused'),
       )
+      // An untouched box whose cursor the browser left at the very start: the line below Problem Statement.
+      if (field && field.value === template && field.selectionEnd === 0) field.setSelectionRange(feedbackInsertPoint(template), feedbackInsertPoint(template))
       if (!field || !insertUndoably(field, picked.label)) {
         setBody((current) => markerInserted(current, field && field.selectionStart <= current.length ? field.selectionStart : current.length, picked.label))
       }
@@ -195,7 +210,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
     }
     sourceWindow.addEventListener(DEV_VIEW_PICKED_EVENT, onPicked)
     return () => sourceWindow.removeEventListener(DEV_VIEW_PICKED_EVENT, onPicked)
-  }, [picking, sourceWindow])
+  }, [picking, sourceWindow, template])
 
   /** Asks the main window's Dev View for one element; a second click stops waiting. */
   function pickFromPage(): void {
@@ -207,6 +222,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
   function startOver(): void {
     setTitle(defaultTitle)
     setBody(template)
+    setStartCount((count) => count + 1)
     setKind('issue')
     setError('')
     setScreenshots([])

@@ -75,9 +75,9 @@ const STYLES = {
   sampleText: 'text-[11px] leading-[1.35]',
   dark: 'bg-(--kr-theme-brand-secondary) text-(color:--kr-theme-text-inverse)',
   navRow: 'border border-white/20 text-[12px] hover:bg-(--kr-theme-brand-primary-active)',
-  // The Workstream row's own color (--kr-theme-nav-workstream)
-  navRowWorkstream: 'border border-white/20 text-[12px] font-bold bg-(--kr-theme-nav-workstream)',
-  navRowActive: 'border border-white/20 text-[12px] bg-(--kr-theme-brand-primary-active)',
+  // Workstream and Tasks: their own text color (--kr-theme-nav-highlight)
+  navRowHighlight: 'border border-white/20 text-[12px] font-bold text-(color:--kr-theme-nav-highlight)',
+  navRowActive: 'border border-white/20 text-[12px] font-extrabold bg-(--kr-theme-brand-primary-active) shadow-[inset_3px_0_0_var(--kr-theme-text-inverse)]',
   light: 'border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text)',
   button: 'inline-flex min-h-[28px] items-center justify-center rounded-[2px] text-[12px] font-[850] leading-none [padding:var(--kr-theme-button-padding-regular)]',
   ghostButton: 'border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text)',
@@ -154,8 +154,8 @@ export default function ThemeInAction({ name, values, className = '' }: ThemeInA
           <div className={`${LAYOUT_STYLES.navRow} ${STYLES.navRow}`} title={uses('--kr-theme-brand-primary-active', '--kr-theme-text-inverse')}>
             Hover target row
           </div>
-          <div className={`${LAYOUT_STYLES.navRow} ${STYLES.navRowWorkstream}`} data-kr-element="theme-sample-nav-workstream" title={uses('--kr-theme-nav-workstream', '--kr-theme-text-inverse')}>
-            Workstream row
+          <div className={`${LAYOUT_STYLES.navRow} ${STYLES.navRowHighlight}`} data-kr-element="theme-sample-nav-highlight" title={uses('--kr-theme-nav-highlight', '--kr-theme-brand-secondary')}>
+            Workstream and Tasks
           </div>
         </aside>
 

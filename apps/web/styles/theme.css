@@ -25,9 +25,9 @@
   --kr-theme-brand-primary: #00305b;
   --kr-theme-brand-secondary: #001e3a;
   --kr-theme-brand-primary-active: #0a4f9c;
-  /* The Workstream row of the left menu (the requester, Dec 2, 2026). Signal Orange in both sets; a setting of its own,
-     so changing it does not change the orange used for attention. */
-  --kr-theme-nav-workstream: #e45e25;
+  /* Icon and text of Workstream and Tasks in the left menu (the requester, Dec 2, 2026). Signal Orange in both sets; a
+     setting of its own, so changing it does not change the orange used for attention. */
+  --kr-theme-nav-highlight: #e45e25;
 
   /* Surfaces, text and lines. */
   --kr-theme-shell-surface: #f7f9fb;
