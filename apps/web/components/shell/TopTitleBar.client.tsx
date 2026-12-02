@@ -61,7 +61,7 @@ const LAYOUT_STYLES = {
   bar: 'h-full gap-x-[12px] gap-y-[2px] px-[12px] py-[8px] md:px-[20px] md:py-[6px] grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_clamp(140px,22vw,420px)_auto] items-center overflow-visible',
   titleCluster: 'min-w-0 gap-[2px] flex flex-col',
   breadcrumb: 'hidden md:flex md:col-span-3 md:row-start-2 min-w-0 gap-[4px] items-center overflow-hidden',
-  searchBox: 'hidden md:flex min-h-[40px] gap-[6px] px-[10px] items-center',
+  searchBox: 'hidden md:flex h-[32px] gap-[6px] px-[10px] items-center',
   actions: 'gap-[6px] flex items-center justify-self-end',
   iconButton: 'min-h-[32px] w-[34px] p-0 inline-flex items-center justify-center',
   bellWrap: 'relative',
@@ -83,7 +83,7 @@ const STYLES = {
   /* An earlier step that opens its section: looks like the trail text, underlines on hover */
   breadcrumbLink:
     'border-0 bg-transparent p-0 font-[inherit] text-[length:inherit] text-white/[.74] cursor-pointer hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-white/70',
-  searchBox: 'rounded-[2px] border border-white/[.12] bg-(--kr-theme-brand-secondary)/[.34] text-white focus-within:border-white/40',
+  searchBox: 'rounded-[2px] border border-l-[3px] border-white/[.12] border-l-(--kr-theme-orange) bg-(--kr-theme-brand-secondary)/[.34] text-white focus-within:border-white/40 focus-within:border-l-(--kr-theme-orange)',
   searchInput: 'min-w-0 flex-1 border-0 bg-transparent text-[length:var(--kr-theme-font-size-base)] text-white outline-none placeholder:text-white/60',
   button:
     'rounded-[2px] border border-white/[.12] bg-(--kr-theme-brand-secondary)/[.34] text-[12px] font-bold text-white cursor-pointer hover:bg-white/[.12] focus-visible:outline-2 focus-visible:outline-white/70',

@@ -21,6 +21,8 @@
  * Changed Nov 25, 2026 (web patch 595, the requester: "in the smaller view port we lose the search tool"):
  * `placement="row"` draws the same search for narrow screens (under 768px), the whole width of its own row under the
  * header (`ApplicationShell`'s `narrowSearch`); the title bar's copy (`placement="bar"`, the default) shows from 768px.
+ *
+ * Dec 2, 2026 (web patch 614, the requester): 32px tall, as the buttons beside it, with a 3px Signal Orange bar on the left.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
@@ -46,7 +48,7 @@ function clientStateWords(contact: KRContactRecord): string {
 
 const LAYOUT_STYLES = {
   // Same box as the title bar's unconnected search (components/shell/TopTitleBar.client.tsx).
-  searchRoot: 'relative hidden md:flex min-h-[40px] gap-[6px] px-[10px] items-center',
+  searchRoot: 'relative hidden md:flex h-[32px] gap-[6px] px-[10px] items-center',
   // Web patch 595: the narrow-screen copy, under 768px only, the whole width of its row.
   searchRootRow: 'relative flex md:hidden w-full min-h-[34px] gap-[6px] px-[10px] items-center',
   icon: 'size-[16px] shrink-0',
@@ -58,7 +60,7 @@ const LAYOUT_STYLES = {
 } as const
 
 const STYLES = {
-  searchRoot: 'rounded-[2px] border border-white/[.12] bg-(--kr-theme-brand-secondary)/[.34] text-white focus-within:border-white/40',
+  searchRoot: 'rounded-[2px] border border-l-[3px] border-white/[.12] border-l-(--kr-theme-orange) bg-(--kr-theme-brand-secondary)/[.34] text-white focus-within:border-white/40 focus-within:border-l-(--kr-theme-orange)',
   input: 'min-w-0 flex-1 border-0 bg-transparent text-[length:var(--kr-theme-font-size-base)] text-white outline-none placeholder:text-white/60',
   resultPopup: 'rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) shadow-[0_8px_22px_rgba(0,30,58,.22)]',
   resultButtonNormal:
