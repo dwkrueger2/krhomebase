@@ -144,6 +144,10 @@ export interface ApplicationShellProps {
    * When absent, the row is empty and has no height.
    */
   narrowSearch?: ReactNode
+  /** The timer and time-entry buttons (FB-0018). When absent, none. */
+  topBarTimers?: ReactNode
+  /** The Create new button (FB-0018). When absent, none. */
+  topBarCreateNew?: ReactNode
   /** A status mark in the top bar, before the bell (the data sync indicator). */
   topBarStatus?: ReactNode
   /** The Feedback button in the top bar, before the status mark (Homebase Feedback, plan 12). When absent, none. */
@@ -230,6 +234,8 @@ export default function ApplicationShell({
   topBarSearch,
   narrowSearch,
   topBarStatus,
+  topBarTimers,
+  topBarCreateNew,
   topBarFeedback,
   topNotice,
   overlays,
@@ -649,6 +655,8 @@ export default function ApplicationShell({
             userDisplayName={user.displayName}
             search={topBarSearch}
             status={topBarStatus}
+            timers={topBarTimers}
+            createNew={topBarCreateNew}
             feedback={topBarFeedback}
             recentItems={recentItems}
             onSelectRecent={(item) => openItemWithCheck(item)}

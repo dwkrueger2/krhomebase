@@ -38,7 +38,9 @@ import { createPayLinkQueries, type PayLinkQueries } from './queries.ts'
 import {
   issuePayLink,
   payLinkEnvironment,
+  chicagoEndOfDay,
   payLinkExpiresAt,
+  payLinkExpiryText,
   postPaidPayLink,
   revokePayLink,
   settleClientPayLinks,
@@ -191,7 +193,7 @@ describe('issuing and revoking', () => {
     const token = first.url.slice(`${PAY_BASE}/p/`.length)
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
     const stored = one<{ token_hash: string; token_hint: string; prid: string; expires_at: string; status: string; link_source: string; environment: string }>('SELECT token_hash, token_hint, prid, expires_at, status, link_source, environment FROM payment_request WHERE id = ?', first.id)
-    expect(stored).toMatchObject({ token_hash: await sha256Hex(token), token_hint: token.slice(0, 4), status: 'open', link_source: 'email', environment: 'sandbox', expires_at: '2026-12-31T23:59:59.000Z' })
+    expect(stored).toMatchObject({ token_hash: await sha256Hex(token), token_hint: token.slice(0, 4), status: 'open', link_source: 'email', environment: 'sandbox', expires_at: '2027-01-01T05:59:59.000Z' })
     expect(stored.prid).toMatch(/^[A-Z0-9]{7}$/)
     expect(JSON.stringify(rows('SELECT * FROM payment_request'))).not.toContain(token)
     expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'PAY_LINK_ISSUED'").n).toBe(1)
@@ -207,7 +209,15 @@ describe('issuing and revoking', () => {
     const statusOf = (id: string) => one<{ status: string }>('SELECT status FROM payment_request WHERE id = ?', id).status
     expect([statusOf(live.id), statusOf(second.id)]).toEqual(['open', 'revoked'])
     // A past due date counts from today.
-    expect(payLinkExpiresAt('2026-01-01', NOW)).toBe('2026-12-16T23:59:59.000Z')
+    expect(payLinkExpiresAt('2026-01-01', NOW)).toBe('2026-12-17T05:59:59.000Z')
+    // Midnight in Dallas, in summer time too, and "today" is the Dallas day (8pm on Nov 15 there).
+    expect(payLinkExpiresAt('2027-06-01', NOW)).toBe('2027-07-02T04:59:59.000Z')
+    expect(payLinkExpiresAt(null, new Date('2026-11-16T02:00:00.000Z'))).toBe('2026-12-16T05:59:59.000Z')
+    expect(chicagoEndOfDay('2027-03-14')).toBe('2027-03-15T04:59:59.000Z') // the day clocks go forward
+    expect(chicagoEndOfDay('2026-11-01')).toBe('2026-11-02T05:59:59.000Z') // the day clocks go back
+    // The date shown is the Dallas date, for a new link and for one issued before the change.
+    expect(payLinkExpiryText('2026-12-17T05:59:59.000Z')).toBe('December 16, 2026')
+    expect(payLinkExpiryText('2026-12-16T23:59:59.000Z')).toBe('December 16, 2026')
   })
 
   it('refuses a link while a paid link is unposted, under $0.50 due, without an ivid, on a void invoice, or without a pay address', async () => {

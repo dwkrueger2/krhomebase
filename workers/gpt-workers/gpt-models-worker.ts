@@ -995,32 +995,13 @@ async function connectionSettings(command: GptWorkerCommand, env: GptWorkerEnv, 
 
 /**
  * The settings a GENERATE request uses: the settings saved on the connection's own row (repository patch 87), else the
- * application's one saved row when it was saved for this model (before migration GPT005), else the defaults; the
- * caller's own settings (for example a smaller output limit) go on top.
+ * defaults; the caller's own settings (for example a smaller output limit) go on top. The one row every model shared
+ * before migration GPT005 (`gpt_approved_application`) is no longer read or written (repository patch 89).
  */
 async function approvedSettingsFor(command: GptWorkerCommand, env: GptWorkerEnv): Promise<GptWorkerCommand['settings']> {
   const applicationId = command.applicationId || env.GPT_APPLICATION_ID || DEFAULT_APPLICATION_ID
   const own = await connectionSettings(command, env, applicationId)
-  if (own) return { ...(own.settings as GptWorkerCommand['settings']), ...(command.settings ?? {}) }
-  const row = await env.GPT_USAGE_DB.prepare(`
-    SELECT settings_json AS settingsJson
-    FROM gpt_approved_application
-    WHERE application_id = ?
-    LIMIT 1
-  `).bind(applicationId).first()
-  let saved: GptWorkerCommand['settings'] = {}
-  if (isRecord(row) && typeof row.settingsJson === 'string') {
-    try {
-      const parsed: unknown = JSON.parse(row.settingsJson)
-      if (isRecord(parsed) && isRecord(parsed.model) && isRecord(parsed.settings)
-        && parsed.model.provider === command.model?.provider && parsed.model.model === command.model?.model) {
-        saved = parsed.settings as GptWorkerCommand['settings']
-      }
-    } catch {
-      saved = {}
-    }
-  }
-  return { ...saved, ...(command.settings ?? {}) }
+  return { ...((own?.settings ?? {}) as GptWorkerCommand['settings']), ...(command.settings ?? {}) }
 }
 
 /** Writes one usage record after the provider response is available. */
@@ -1121,11 +1102,6 @@ async function writeUsageRecord(command: GptWorkerCommand, providerResult: GptPr
         OR (? IS NULL AND connection_type = ? AND llm_model = ?)
       )
   `).bind(record.requestedAt, record.applicationId, record.krGptConnectionId, record.krGptConnectionId, record.modelProvider, record.modelName).run()
-  await env.GPT_USAGE_DB.prepare(`
-    UPDATE gpt_approved_application
-    SET state = 'configured', updated_at = ?
-    WHERE application_id = ?
-  `).bind(record.requestedAt, record.applicationId).run()
 
   return record
 }
@@ -1281,7 +1257,7 @@ async function updateModelConnectionMetadata(command: GptWorkerCommand, env: Gpt
   return row ? modelConnectionRow(row) : null
 }
 
-/** Saves the approved application/model settings without storing provider secrets. */
+/** Saves a model's settings on its own connection row, without storing provider secrets. */
 async function saveApprovedSettings(command: GptWorkerCommand, env: GptWorkerEnv): Promise<JsonObject> {
   if (!command.model) throw new Error('VALIDATION_MODEL_REQUIRED')
   const applicationId = command.applicationId || env.GPT_APPLICATION_ID || DEFAULT_APPLICATION_ID
@@ -1296,27 +1272,7 @@ async function saveApprovedSettings(command: GptWorkerCommand, env: GptWorkerEnv
     config3: nullableConfigValue(command.credential.config3) || '',
   } : undefined
   const settingsJson = JSON.stringify({ model: command.model, settings: normalizeSettings(command.settings), credentialMetadata })
-  await env.GPT_USAGE_DB.prepare(`
-    INSERT INTO gpt_approved_application (
-      application_id, approved_api_key, settings_json,
-      updated_by_user_id, updated_by_email, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(application_id) DO UPDATE SET
-      approved_api_key = excluded.approved_api_key,
-      settings_json = excluded.settings_json,
-      updated_by_user_id = excluded.updated_by_user_id,
-      updated_by_email = excluded.updated_by_email,
-      updated_at = excluded.updated_at
-  `).bind(
-    applicationId,
-    approvedApiKey.slice(0, 120),
-    settingsJson,
-    command.requestedBy?.userId || null,
-    command.requestedBy?.email || null,
-    now,
-  ).run()
-  // Repository patch 87 (migration GPT005): the settings are kept on the connection's own row too, so each model keeps
-  // its own. The application row above stays as it was (the settings saved last), read by the page before GPT005.
+  // Repository patch 87 (migration GPT005): each model keeps its own settings on its connection's row.
   try {
     await env.GPT_USAGE_DB.prepare(`
       UPDATE gpt_model_connection
@@ -1569,20 +1525,6 @@ async function reportUsage(command: GptWorkerCommand, env: GptWorkerEnv): Promis
     totalTokens: summary.totalTokens + nonNegativeInteger(row.totalTokens),
     totalCost: summary.totalCost + Number(row.totalCost || 0),
   }), { requestCount: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, totalTokens: 0, totalCost: 0 })
-  const savedRow = await env.GPT_USAGE_DB.prepare(`
-    SELECT settings_json AS settingsJson
-    FROM gpt_approved_application
-    WHERE application_id = ?
-    LIMIT 1
-  `).bind(applicationId).first()
-  let savedSettings: unknown = null
-  if (isRecord(savedRow) && typeof savedRow.settingsJson === 'string') {
-    try {
-      savedSettings = JSON.parse(savedRow.settingsJson)
-    } catch {
-      savedSettings = null
-    }
-  }
   const credentialResult = await env.GPT_USAGE_DB.prepare(`
     SELECT
       provider,
@@ -1640,7 +1582,7 @@ async function reportUsage(command: GptWorkerCommand, env: GptWorkerEnv): Promis
     connectionsResult = await env.GPT_USAGE_DB.prepare(connectionSelect('')).bind(applicationId).all()
   }
   const connections = (connectionsResult.results || []).map((row) => modelConnectionRow(row as JsonObject))
-  return { applicationId, rows, totals, credentials, savedSettings, connections }
+  return { applicationId, rows, totals, credentials, connections }
 }
 
 /** Executes an authenticated command and writes usage when a provider was called. */

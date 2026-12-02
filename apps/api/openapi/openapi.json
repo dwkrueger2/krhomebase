@@ -70324,161 +70324,6 @@
                           },
                           "description": "What is stored about each provider key (never the key)."
                         },
-                        "savedSettings": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "properties": {
-                            "model": {
-                              "type": "object",
-                              "properties": {
-                                "provider": {
-                                  "type": "string",
-                                  "enum": [
-                                    "cloudflare-ai-gateway",
-                                    "gemini",
-                                    "openai"
-                                  ],
-                                  "description": "Provider adapter: Cloudflare AI Gateway, Gemini or OpenAI."
-                                },
-                                "model": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 160,
-                                  "description": "Exact provider model identifier."
-                                },
-                                "krGptConnectionId": {
-                                  "type": "string",
-                                  "maxLength": 96,
-                                  "description": "The connection id, so usage and settings are tied to the right connection."
-                                },
-                                "displayName": {
-                                  "type": "string",
-                                  "maxLength": 160,
-                                  "description": "Readable model label."
-                                }
-                              },
-                              "required": [
-                                "provider",
-                                "model"
-                              ],
-                              "description": "The model the settings were saved for."
-                            },
-                            "settings": {
-                              "type": "object",
-                              "properties": {
-                                "maxOutputTokens": {
-                                  "type": "integer",
-                                  "minimum": 1,
-                                  "maximum": 65536,
-                                  "description": "Most tokens the model may write (readiness always uses 1,024)."
-                                },
-                                "temperature": {
-                                  "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 2,
-                                  "description": "Sampling temperature."
-                                },
-                                "topP": {
-                                  "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 1,
-                                  "description": "Nucleus sampling value."
-                                },
-                                "topK": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 100,
-                                  "description": "Gemini top-k; ignored by providers that do not use it."
-                                },
-                                "systemInstruction": {
-                                  "type": "string",
-                                  "maxLength": 4000,
-                                  "description": "Optional provider-side system instruction."
-                                },
-                                "endpointUrl": {
-                                  "type": "string",
-                                  "maxLength": 500,
-                                  "description": "Gemini endpoint template ({model} is replaced); an https address or empty."
-                                },
-                                "thinkingLevel": {
-                                  "type": "string",
-                                  "enum": [
-                                    "minimal",
-                                    "low",
-                                    "medium",
-                                    "high"
-                                  ],
-                                  "description": "Gemini thinking level."
-                                },
-                                "inputRatePerMillion": {
-                                  "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 100000,
-                                  "description": "Input token rate in dollars per one million tokens."
-                                },
-                                "cachedRatePerMillion": {
-                                  "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 100000,
-                                  "description": "Cached input token rate in dollars per one million tokens."
-                                },
-                                "outputRatePerMillion": {
-                                  "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 100000,
-                                  "description": "Output token rate in dollars per one million tokens."
-                                },
-                                "approvedApiKey": {
-                                  "type": "string",
-                                  "maxLength": 120,
-                                  "description": "Non-secret reference to the approved key, for example gemini-primary."
-                                },
-                                "enabled": {
-                                  "type": "boolean",
-                                  "description": "Whether the connection is enabled for application modules (kept in the screen only, as before)."
-                                },
-                                "storePromptAndResponse": {
-                                  "type": "boolean",
-                                  "description": "Whether future content storage is allowed (not stored by the usage schema)."
-                                }
-                              },
-                              "description": "The saved generation settings and rates."
-                            },
-                            "credentialMetadata": {
-                              "type": "object",
-                              "properties": {
-                                "keyName": {
-                                  "type": "string",
-                                  "description": "Credential name saved with the settings."
-                                },
-                                "credential": {
-                                  "type": "string",
-                                  "description": "Credential name (old duplicate of keyName)."
-                                },
-                                "config1": {
-                                  "type": "string",
-                                  "description": "Non-secret value 1."
-                                },
-                                "config2": {
-                                  "type": "string",
-                                  "description": "Non-secret value 2."
-                                },
-                                "config3": {
-                                  "type": "string",
-                                  "description": "Non-secret value 3."
-                                }
-                              },
-                              "description": "Non-secret credential details saved with the settings."
-                            }
-                          },
-                          "required": [
-                            "model",
-                            "settings"
-                          ],
-                          "description": "The approved application settings saved last, if any."
-                        },
                         "usage": {
                           "type": "object",
                           "properties": {
@@ -70616,7 +70461,6 @@
                         "applicationId",
                         "connections",
                         "credentials",
-                        "savedSettings",
                         "usage"
                       ]
                     },
@@ -73292,7 +73136,7 @@
     "/v1/gpt/readiness": {
       "post": {
         "summary": "Sends the fixed readiness prompt to a model through its stored key (1,024 output tokens); success marks the connection configured.",
-        "description": "Roles: super_admin.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER): calls the AI provider (Gemini, OpenAI or Cloudflare AI Gateway), writes gpt_usage, updates gpt_model_connection and gpt_approved_application state.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, INTERNAL_ERROR.",
+        "description": "Roles: super_admin.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER): calls the AI provider (Gemini, OpenAI or Cloudflare AI Gateway), writes gpt_usage, updates gpt_model_connection state.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, INTERNAL_ERROR.",
         "tags": [
           "gpt"
         ],
@@ -73849,7 +73693,7 @@
     "/v1/gpt/settings": {
       "put": {
         "summary": "Saves the approved application settings (generation controls and rates) and the connection's non-secret credential values.",
-        "description": "Roles: super_admin.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER): writes gpt_approved_application and gpt_model_connection; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, INTERNAL_ERROR.",
+        "description": "Roles: super_admin.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER): writes gpt_model_connection; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, INTERNAL_ERROR.",
         "tags": [
           "gpt"
         ],

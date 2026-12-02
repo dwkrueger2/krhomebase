@@ -266,6 +266,13 @@ function longDate(value: string | null): string {
   return rVal
 }
 
+/** The Dallas date of a time, for the link's end: since Dec 2, 2026 a link ends at midnight in Dallas, which is the next day in UTC. */
+function dallasDate(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return longDate(iso)
+  return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })
+}
+
 function toCents(amount: number): number {
   const rVal = Math.round(amount * 100)
   return rVal
@@ -888,7 +895,7 @@ function invoicePage(env: PayWorkerEnv, config: StripeConfig, request: PayReques
       <div id="pay-applies" class="muted" aria-live="polite"></div>
       <div id="pay-error" class="error" role="alert"></div>
       <button id="pay-button" type="submit">Pay ${money(account.due)}</button>
-      <p class="note" style="margin:6px 0 0">This link expires ${escapeHtml(longDate(request.expires_at))}. Need a copy of your invoice? Reply to your invoice email or call our office${phone ? ` at ${escapeHtml(phone)}` : ''}.</p>
+      <p class="note" style="margin:6px 0 0">This link expires ${escapeHtml(dallasDate(request.expires_at))}. Need a copy of your invoice? Reply to your invoice email or call our office${phone ? ` at ${escapeHtml(phone)}` : ''}.</p>
     </form>
     <div id="pay-result" hidden></div>
     <noscript><p class="error">Card payment needs JavaScript. Please enable it, or call our office to pay by phone.</p></noscript>`

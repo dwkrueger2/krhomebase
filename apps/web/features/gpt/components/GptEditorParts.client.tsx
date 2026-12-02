@@ -2,10 +2,9 @@
 // file: apps/web/features/gpt/components/GptEditorParts.client.tsx
 /**
  * Pieces both GPT connection editors draw (the Gemini editor and the shared OpenAI / Cloudflare editor), moved out of
- * the old `M0_GeminiEditSettingsCard` and `GptSelectedConnectionCard`, which repeated them: the editor props, a
- * field (the old `.field` label: label text, then the field, then any help, flowing inline), the connection id line
- * with Copy, the credential status line, the Enabled switch, the action row, and the readiness status, spinner and
- * result well.
+ * the old `M0_GeminiEditSettingsCard` and `GptSelectedConnectionCard`, which repeated them: the editor props, the
+ * connection id line with Copy, the credential status line, the Enabled switch, and the readiness status, spinner and
+ * result well. (The field and action row of the two old editors went with them, web patch 613.)
  *
  * Exact old look, a stated exception (the requester, Nov 14, 2026: 'make exception for the style of this feature and
  * bring it over exactly as it is implemented in the old project'); see DESIGN.md Feature variations.
@@ -18,11 +17,9 @@
  * provider: what was sent, the kind of problem, what to do, the provider's words and the code, with the same button.
  */
 
-import type { ReactNode } from 'react'
 import type { GptCredentialStatus, GptModelSettings, GptReadinessData } from '@krhomebase/contracts'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
-import GptInfoTip from '@/features/gpt/components/GptInfoTip.client'
 import { LAYOUT_STYLES, STYLES } from '@/features/gpt/components/gptPanelStyles'
 import { diagnosisLabel, diagnosisLines, type GptProblem } from '@/features/gpt/gptDiagnosis'
 import { credentialStatusText, readinessJson, readinessQuote, type GptCredentialDraft, type GptEditorBusy, type GptModelRow } from '@/features/gpt/gptGatewayRows'
@@ -63,24 +60,6 @@ export interface GptEditorProps {
   updateDefault?: (value: boolean) => void
   /** Web patch 608: closes the editor (the page asks first when there is unsaved work). */
   onClose?: () => void
-}
-
-/**
- * One field of an editor grid (old `<label className={styles.field}>`): the label text (with a space and the help
- * badge when `info` is given), then the field, then optional help text. The old `.field` is a block, so the three flow
- * inline and the field wraps under its label when the column is too narrow for both.
- */
-export function GptField({ label, info, help, children, className = '', element }: { label: string; info?: string; help?: ReactNode; children: ReactNode; className?: string; element?: string }) {
-  return (
-    <label className={`${LAYOUT_STYLES.field} ${className}`} data-kr-element={element}>
-      <span className={STYLES.fieldLabel}>
-        {label}
-        {info ? <>{' '}<GptInfoTip label={info} panel /></> : null}
-      </span>
-      {children}
-      {help ? <small className={STYLES.help}>{help}</small> : null}
-    </label>
-  )
 }
 
 /** The connection id line with Copy, and the credential status line (both editors' header). */
@@ -128,39 +107,6 @@ export function GptDefaultSwitch({ isDefault, updateDefault }: { isDefault: bool
       <input checked={isDefault} className={STYLES.check} onChange={(event) => updateDefault(event.target.checked)} type="checkbox" />
       <span>Set as default</span>
     </label>
-  )
-}
-
-/** The action row. `gemini` uses the Gemini editor's words (Update Settings, Settings saved, Update API Credential). */
-export function GptEditorActions(props: GptEditorProps & { variant: 'gemini' | 'shared' }) {
-  const { busy, variant, settingsSaved, credential } = props
-  const gemini = variant === 'gemini'
-  const settingsLabel = gemini ? (busy === 'save' ? 'Updating...' : settingsSaved ? 'Settings saved' : 'Update Settings') : busy === 'save' ? 'Saving...' : 'Save Settings'
-  const credentialLabel = gemini ? (busy === 'credential' ? 'Updating Credential...' : 'Update API Credential') : busy === 'credential' ? 'Saving Credential...' : 'Save Credential'
-  return (
-    <div className={LAYOUT_STYLES.actions} data-kr-element={gemini ? 'gemini-model-actions' : 'gpt-model-actions'}>
-      <button className={`${STYLES.button} ${STYLES.primary}`} disabled={busy !== null} onClick={props.checkReadiness} type="button">{busy === 'readiness' ? 'Checking...' : 'Check GPT Readiness'}</button>
-      <button
-        className={`${STYLES.button} ${gemini && settingsSaved ? STYLES.saved : STYLES.secondary}`}
-        disabled={busy !== null || (gemini && settingsSaved)}
-        onClick={props.saveSettings}
-        title={gemini ? 'Save non-secret Gemini settings such as key name, project metadata, token limit, endpoint, and usage rates.' : undefined}
-        type="button"
-      >
-        {settingsLabel}
-      </button>
-      <button
-        className={`${STYLES.button} ${STYLES.secondary}`}
-        disabled={busy !== null || !credential.key}
-        onClick={props.saveCredential}
-        title={gemini ? 'Encrypt and save the Gemini API credential separately from model settings.' : 'Encrypt and save the credential separately from model settings.'}
-        type="button"
-      >
-        {credentialLabel}
-      </button>
-      <button className={`${STYLES.button} ${STYLES.ghost}`} disabled={busy !== null} onClick={props.loadUsageReport} type="button">{busy === 'report' ? 'Refreshing...' : 'Refresh Usage Report'}</button>
-      <button className={`${STYLES.button} ${STYLES.ghost}`} data-kr-action="delete-gpt-connection" disabled={busy !== null} onClick={props.onDelete} type="button">{busy === 'delete' ? 'Deleting...' : 'Delete Connection'}</button>
-    </div>
   )
 }
 

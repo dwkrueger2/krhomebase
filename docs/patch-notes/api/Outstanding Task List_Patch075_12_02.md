@@ -34,5 +34,4 @@ Read-only checks: the one good check (Dec 1, 2026) used `openai/gpt-6.2-sol`. Th
 ## Later
 
 - A pay link ends at 23:59 UTC, which is 5:59pm in Dallas in winter (6:59pm in summer) on the day it names. Found while reading; not changed.
-- The GPT usage report could show each request's time (`gpt_usage.latency_ms` is already stored).
 - The items in `Outstanding Task List_Patch074_12_02.md`, "Later".

@@ -13,14 +13,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GptGatewayData, GptModelConnection } from '@krhomebase/contracts'
 import { fetchGptGateway, GptApiError, gptErrorSentence, GPT_UNAVAILABLE_SENTENCE, saveGptCredential } from '@/features/gpt/api.client'
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
-import GptConnectionEditor from '@/features/gpt/components/GptConnectionEditor.client'
 import GptConnectionEditorV2 from '@/features/gpt/components/GptConnectionEditor_v2.client'
 import GptModelsLedger from '@/features/gpt/components/GptModelsLedger.client'
 import GptGeminiEditorV2 from '@/features/gpt/components/GptGeminiEditor_v2.client'
 import GptGatewayInfoDialog, { modelDocLinks } from '@/features/gpt/components/GptGatewayInfoDialog.client'
 import { readDiagnosis } from '@/features/gpt/gptDiagnosis'
 import { GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
-import GptGeminiEditor from '@/features/gpt/components/GptGeminiEditor.client'
 import GptModelGatewayPage, { GptUnavailableNotice } from '@/features/gpt/components/GptModelGatewayPage.client'
 import { credentialDraftFor, credentialStatusText, defaultSettings, formChanged, formSnapshot, modelFromConnection, modelRows, providerLabel, readinessCopyText, readinessJson, renamedModelDisplayName, settingsFor, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
@@ -42,12 +40,11 @@ const connection = (id: string, type: GptModelConnection['connection'], provider
 const GATEWAY: GptGatewayData = {
   applicationId: 'krhomebase',
   connections: [
-    connection('c-gem', 'gemini', 'Gemini', 'gemini-3.7-flash', { state: 'configured', credentialName: 'krhomebase-gemini-key', config1: 'project-id-1' }),
+    connection('c-gem', 'gemini', 'Gemini', 'gemini-3.7-flash', { state: 'configured', credentialName: 'krhomebase-gemini-key', config1: 'project-id-1', savedSettings: { model: { provider: 'gemini', model: 'gemini-3.7-flash' }, settings: { maxOutputTokens: 4096, thinkingLevel: 'high' }, credentialMetadata: { keyName: 'krhomebase-gemini-key' } } as GptModelConnection['savedSettings'] }),
     connection('c-oai', 'openai', 'Open AI', 'gpt-4.1'),
     connection('c-other', 'other', 'Mistral', 'm-1'),
   ],
   credentials: [{ provider: 'gemini', llmModel: 'gemini-3.7-flash', credential: 'krhomebase-gemini-key', hasKey: true, isKeyEncrypted: true, keyFormat: 'current', config1: 'project-id-1', config2: 'krhomebase', config3: null }],
-  savedSettings: { model: { provider: 'gemini', model: 'gemini-3.7-flash' }, settings: { maxOutputTokens: 4096, thinkingLevel: 'high' }, credentialMetadata: { keyName: 'krhomebase-gemini-key' } },
   usage: {
     applicationId: 'krhomebase',
     rows: [{ modelProvider: 'gemini', modelName: 'gemini-3.7-flash', krGptConnectionId: 'kr-gpt-c-gem', requestCount: 2, inputTokens: 40, cachedTokens: 0, outputTokens: 2, totalTokens: 42, totalCost: 0.0000375, lastRequestedAt: '2026-11-12T10:00:00Z' }],
@@ -187,19 +184,19 @@ describe('first draws', () => {
     expect(edit).toContain('value="gemini-3.7-flash"')
   })
 
-  it('draws both editors with the old texts, never a key', () => {
+  it('draws both editors, never a key', () => {
     const [gemini, openai] = modelRows(GATEWAY.connections)
     const props = (row: NonNullable<typeof gemini>): GptEditorProps => ({
       model: row, settings: defaultSettings(row), credential: { keyName: 'api-key', key: '', config1: '', config2: 'krhomebase', config3: '' }, credentialStatus: GATEWAY.credentials[0]!, readiness: null, readinessStatus: '', busy: null, settingsSaved: false,
       updateSetting: () => undefined, updateModel: () => undefined, updateCredential: () => undefined, checkReadiness: () => undefined, saveCredential: () => undefined, saveSettings: () => undefined, loadUsageReport: () => undefined, copyReadiness: () => undefined, onDelete: () => undefined,
     })
-    const geminiHtml = renderToStaticMarkup(<GptGeminiEditor {...props(gemini!)} />)
+    const geminiHtml = renderToStaticMarkup(<GptGeminiEditorV2 {...props(gemini!)} />)
     expect(geminiHtml).toContain('Selected connection · Gemini Direct')
     expect(geminiHtml).toContain('kr-gpt-connection-id:')
     expect(geminiHtml).toContain('Credential status: configured and Worker-encrypted')
     expect(geminiHtml).toContain('Update API Credential')
     expect(geminiHtml).toContain('data-kr-id="gpt-model-editor-gemini-3.7-flash"')
-    const openaiHtml = renderToStaticMarkup(<GptConnectionEditor {...props(openai!)} providerKind="openai" />)
+    const openaiHtml = renderToStaticMarkup(<GptConnectionEditorV2 {...props(openai!)} providerKind="openai" />)
     expect(openaiHtml).toContain('OpenAI Direct')
     expect(openaiHtml).toContain('Approved API key reference')
     expect(openaiHtml).toContain('Save Credential')

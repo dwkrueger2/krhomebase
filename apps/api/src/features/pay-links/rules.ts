@@ -154,21 +154,30 @@ export function payLinkBaseUrl(ctx: Pick<PayLinkContext, 'baseUrls'>, environmen
   return value
 }
 
-/**
- * Expiry for a new link: end of the day {@link PAY_LINK_DAYS_AFTER_DUE} days after the due date, counted from today
- * when the due date is past or missing.
- */
-export function payLinkExpiresAt(dueDate: string | null | undefined, now: Date): string {
-  const today = now.toISOString().slice(0, 10)
-  const base = dueDate && /^\d{4}-\d{2}-\d{2}/.test(dueDate) && dueDate.slice(0, 10) > today ? dueDate.slice(0, 10) : today
-  const expires = new Date(`${base}T23:59:59.000Z`)
-  expires.setUTCDate(expires.getUTCDate() + PAY_LINK_DAYS_AFTER_DUE)
-  return expires.toISOString()
+/** The last second of a day (YYYY-MM-DD) in Dallas, winter or summer time, as an ISO time. */
+export function chicagoEndOfDay(day: string): string {
+  const winter = new Date(`${day}T23:59:59.000-06:00`)
+  const summer = new Date(`${day}T23:59:59.000-05:00`)
+  // In summer time the winter reading falls past midnight, on the next day.
+  return (chicagoDate(winter.toISOString()) === day ? winter : summer).toISOString()
 }
 
-/** "December 15, 2026" from an ISO time (UTC, as the old routes printed it). */
+/**
+ * Expiry for a new link: midnight in Dallas at the end of the day {@link PAY_LINK_DAYS_AFTER_DUE} days after the due
+ * date, counted from today (in Dallas) when the due date is past or missing. Before Dec 2, 2026 (API patch 76) it was
+ * 23:59 UTC, about 6pm in Dallas; a link issued then keeps that end.
+ */
+export function payLinkExpiresAt(dueDate: string | null | undefined, now: Date): string {
+  const today = chicagoDate(now.toISOString())
+  const base = dueDate && /^\d{4}-\d{2}-\d{2}/.test(dueDate) && dueDate.slice(0, 10) > today ? dueDate.slice(0, 10) : today
+  const day = new Date(`${base}T00:00:00.000Z`)
+  day.setUTCDate(day.getUTCDate() + PAY_LINK_DAYS_AFTER_DUE)
+  return chicagoEndOfDay(day.toISOString().slice(0, 10))
+}
+
+/** "December 15, 2026" from an ISO time (the date in Dallas). */
 export function payLinkExpiryText(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  return new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })
 }
 
 /** A row as the browser sees it (no token, no hash). */

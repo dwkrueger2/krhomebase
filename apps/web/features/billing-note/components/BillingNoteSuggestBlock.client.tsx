@@ -35,6 +35,7 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { createTimeEntry, loadBilling } from '@/features/billing/api.client'
 import type { BillingTimeEntry as DialogTimeEntry } from '@/features/billing/types'
 import EditTimeAndFeeDialog from '@/features/billing/components/EditTimeAndFeeDialog.client'
+import { newTimeEntryBody } from '@/features/billing/newTimeEntryBody'
 import { fetchGptModels } from '@/features/gpt/api.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
@@ -204,19 +205,7 @@ export default function BillingNoteSuggestBlock({ clientId, matterId, readNote, 
 
   async function saveEntry(entry: DialogTimeEntry): Promise<void> {
     if (!entryRecord) return
-    await createTimeEntry(clientId, {
-      matterId: entryRecord.matters.find((matter) => matter.matterNumber === entry.matterNumber)?.id ?? entry.matterId,
-      date: entry.date,
-      description: entry.description,
-      activityCategory: entry.activityCategory,
-      kind: entry.kind,
-      hours: entry.hours,
-      rate: entry.rate,
-      amount: entry.amount,
-      billingStatus: entry.billingStatus,
-      ...(entry.staffId ? { staffId: entry.staffId } : {}),
-      internalTimeTracked: Boolean(entry.internalTimeTracked),
-    })
+    await createTimeEntry(clientId, newTimeEntryBody(entryRecord, entry))
     setEntryRecord(null)
     setStatus(`Billing entry saved on ${entry.matterNumber}.`)
   }

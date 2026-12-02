@@ -120,7 +120,7 @@ export const gptReadinessRoute = defineRoute({
   summary: 'Sends the fixed readiness prompt to a model through its stored key (1,024 output tokens); success marks the connection configured.',
   access: SUPER_ADMIN,
   errors: [...COMMON_ERRORS],
-  sideEffects: [`${WORKER}: calls the AI provider (Gemini, OpenAI or Cloudflare AI Gateway), writes gpt_usage, updates gpt_model_connection and gpt_approved_application state`],
+  sideEffects: [`${WORKER}: calls the AI provider (Gemini, OpenAI or Cloudflare AI Gateway), writes gpt_usage, updates gpt_model_connection state`],
   request: { body: { content: json(GptReadinessBody), required: true } },
   responses: { 200: { description: "The model's reply, token counts and cost.", content: json(successEnvelope(GptReadinessData)) }, 502: failed502, 503: unavailable503 },
 })
@@ -132,7 +132,7 @@ export const gptSettingsRoute = defineRoute({
   summary: "Saves the approved application settings (generation controls and rates) and the connection's non-secret credential values.",
   access: SUPER_ADMIN,
   errors: [...COMMON_ERRORS],
-  sideEffects: [`${WORKER}: writes gpt_approved_application and gpt_model_connection`, AUDIT],
+  sideEffects: [`${WORKER}: writes gpt_model_connection`, AUDIT],
   request: { body: { content: json(GptSettingsBody), required: true } },
   responses: { 200: { description: 'The saved settings.', content: json(successEnvelope(GptSettingsSavedData)) }, 502: failed502, 503: unavailable503 },
 })

@@ -117,9 +117,8 @@ describe('rules', () => {
   })
 
   it('leaves out report rows it cannot read instead of failing', () => {
-    const gateway = toGateway({ connections: [{ id: 'a', connection: 'gemini', model: 'm' }, { id: '', connection: 'gemini' }, 'junk'], savedSettings: { model: 'bad' } })
+    const gateway = toGateway({ connections: [{ id: 'a', connection: 'gemini', model: 'm' }, { id: '', connection: 'gemini' }, 'junk'] })
     expect(gateway.connections.map((row) => row.id)).toEqual(['a'])
-    expect(gateway.savedSettings).toBeNull()
     expect(gateway.usage.totals.totalTokens).toBe(0)
   })
 })
@@ -147,7 +146,7 @@ describe('reaching the Worker', () => {
 
   it('reads an empty gateway', async () => {
     const gateway = await data(await call('GET', '/v1/gpt/gateway'), GptGatewayData)
-    expect(gateway).toMatchObject({ applicationId: 'krhomebase', connections: [], credentials: [], savedSettings: null })
+    expect(gateway).toMatchObject({ applicationId: 'krhomebase', connections: [], credentials: [] })
     expect(gateway.usage.rows).toEqual([])
   })
 })
@@ -267,8 +266,10 @@ describe('settings', () => {
     )
     expect(saved).toMatchObject({ applicationId: 'krhomebase', approvedApiKey: 'gemini-primary', connection: { id: connection.id, credentialName: 'krhomebase-gemini-key', config1: 'project-id-1', config2: 'krhomebase' } })
     const gateway = await data(await call('GET', '/v1/gpt/gateway'), GptGatewayData)
-    expect(gateway.savedSettings).toMatchObject({ model: { provider: 'gemini', model: 'gemini-3.7-flash' }, settings: { maxOutputTokens: 65536, thinkingLevel: 'high' }, credentialMetadata: { keyName: 'krhomebase-gemini-key' } })
-    expect(auditRows().at(-1)).toMatchObject({ action: 'UPDATE', target_table: 'gpt_approved_application', target_id: 'krhomebase' })
+    expect(gateway.connections[0]!.savedSettings).toMatchObject({ model: { provider: 'gemini', model: 'gemini-3.7-flash' }, settings: { maxOutputTokens: 65536, thinkingLevel: 'high' }, credentialMetadata: { keyName: 'krhomebase-gemini-key' } })
+    expect(auditRows().at(-1)).toMatchObject({ action: 'UPDATE', target_table: 'gpt_model_connection', target_id: connection.id })
+    // The row every model once shared is no longer written.
+    expect(gptDb.sqlite.prepare('SELECT settings_json FROM gpt_approved_application').all().filter((row) => String((row as { settings_json: string }).settings_json).includes('65536'))).toEqual([])
   })
 })
 

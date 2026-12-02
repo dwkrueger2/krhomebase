@@ -188,12 +188,10 @@ export function toUsage(raw: unknown): GptUsageData {
 /** The whole Worker report in the contract's shape. Rows that cannot be read are left out, not fatal. */
 export function toGateway(raw: unknown): GptGatewayData {
   const report = isRecord(raw) ? raw : {}
-  const saved = GptSavedSettings.safeParse(report.savedSettings)
   return {
     applicationId: text(report.applicationId) || GPT_APPLICATION_ID,
     connections: (Array.isArray(report.connections) ? report.connections : []).map(toConnection).filter((row): row is GptModelConnection => row !== null),
     credentials: (Array.isArray(report.credentials) ? report.credentials : []).map(toCredential).filter((row): row is GptCredentialStatus => row !== null),
-    savedSettings: saved.success ? saved.data : null,
     usage: toUsage(report),
   }
 }
@@ -358,7 +356,7 @@ export async function saveSettings(q: GptQueries, actor: GptActor, body: GptSett
     ...(body.credential ? { credential: credentialOf(body.model, body.credential) } : {}),
   })
   const data: GptSettingsSavedData = { applicationId: text(reply.applicationId) || GPT_APPLICATION_ID, approvedApiKey: text(reply.approvedApiKey) || settings.approvedApiKey, connection: toConnection(reply.connection) }
-  await q.audit({ requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'gpt', action: 'UPDATE', targetTable: 'gpt_approved_application', targetId: data.applicationId, newJson: { provider: body.model.provider, model: body.model.model, approvedApiKey: data.approvedApiKey } })
+  await q.audit({ requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'gpt', action: 'UPDATE', targetTable: 'gpt_model_connection', targetId: data.connection?.id ?? data.applicationId, newJson: { provider: body.model.provider, model: body.model.model, approvedApiKey: data.approvedApiKey } })
   return data
 }
 

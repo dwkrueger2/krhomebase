@@ -72,6 +72,10 @@ export interface TaskClientPickerProps {
   /** The saved matter's label ("306.1 · Estate plan"), shown until the client's matters arrive. */
   savedMatter?: { id: string; label: string } | null
   disabled?: boolean
+  /** Leaves the Matter row out (choosing the client of a new matter, web patch 613). */
+  clientOnly?: boolean
+  /** The empty search box's words. */
+  placeholder?: string
 }
 
 /** "306 Ann Example" for a client contact. */
@@ -84,7 +88,7 @@ function clientLabelOf(contact: KRContactRecord): string {
  *
  * @param props - The current client and matter, the change handler, the saved matter's label and whether saving.
  */
-export default function TaskClientPicker({ disabled = false, onChange, savedMatter = null, value }: TaskClientPickerProps) {
+export default function TaskClientPicker({ clientOnly = false, disabled = false, onChange, placeholder = 'Search clients (none: a firm task)', savedMatter = null, value }: TaskClientPickerProps) {
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   const [query, setQuery] = useState(value.clientLabel)
   const [open, setOpen] = useState(false)
@@ -146,7 +150,7 @@ export default function TaskClientPicker({ disabled = false, onChange, savedMatt
             className={STYLES.input}
             disabled={disabled}
             id="task-edit-client"
-            placeholder="Search clients (none: a firm task)"
+            placeholder={placeholder}
             role="combobox"
             value={query}
             onBlur={() => {
@@ -206,7 +210,7 @@ export default function TaskClientPicker({ disabled = false, onChange, savedMatt
       </div>
 
       {/* Matter row: the chosen client's matters, .0 first; optional. */}
-      <div className={LAYOUT_STYLES.fieldRow} data-kr-element="task-edit-matter-row">
+      {clientOnly ? null : <div className={LAYOUT_STYLES.fieldRow} data-kr-element="task-edit-matter-row">
         <label className={STYLES.label} htmlFor="task-edit-matter">Matter</label>
         <div className={LAYOUT_STYLES.matterControl}>
           <select
@@ -228,7 +232,7 @@ export default function TaskClientPicker({ disabled = false, onChange, savedMatt
           {mattersLoading ? <RainbowBusySpinner ariaLabel="Loading matters" busy size={12} /> : null}
           {mattersError ? <span className={STYLES.hint} role="alert">Not loaded</span> : null}
         </div>
-      </div>
+      </div>}
     </>
   )
 }

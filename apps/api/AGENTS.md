@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 1.75</small><br>
-<small>Updated Dec 2, 2026 10:24am</small>
+<small>Version 1.76</small><br>
+<small>Updated Dec 2, 2026 11:21am</small>
 
 ## Purpose
 
@@ -290,6 +290,7 @@ Articles and answers (plan 10, stage 6; old `api/front-end-publishing` and its `
 - **Writes:** one audit row (resource `workstream`, `BILLING_NOTE_SUGGEST`, target the client) with the choices and counts, never the text; the per-person hourly limit counts these rows (429 `BILLING_NOTE_LIMIT`). No time entry is written: the person creates it in the billing area's dialog.
 - **Test (API patch 73, the requester, Dec 1, 2026):** `POST /v1/firm/billing-note-ai/test` (super admin) sends an editable sample note (`BILLING_NOTE_TEST_SAMPLE_NOTE`) to a chosen model, or the firm default, with the firm's instructions and, if asked, made-up past entries (`BILLING_NOTE_TEST_PAST_ENTRIES`, client `999`); no client's records are read. It answers the reply as written (and read, or `suggestion: null`), the messages sent, tokens, cost and times; an audit row `BILLING_NOTE_TEST` (resource `firm_details`), not counted by the hourly limit.
 - **Output limit and wait (API patch 73):** both calls allow 4,096 output tokens (`BILLING_NOTE_MAX_OUTPUT_TOKENS`; a thinking model counts its thinking in it, so 1,024 could leave no answer) and wait 90 seconds for the GPT Worker (`BILLING_NOTE_TIMEOUT_MS`; the client's default is 30). A model failure's message and `details` carry the Worker's code (`reason`, for example `GPT_WORKER_TIMEOUT`, or `workerError`).
+- **One settings row per model (API patch 76):** the gateway reply no longer carries the shared `savedSettings`; each connection has its own, and a settings save is audited on `gpt_model_connection`.
 - **Why a request failed (API patch 75, the requester, Dec 2, 2026):** `src/features/gpt/diagnosis.ts` (`diagnoseGptFailure`) reads the GPT Worker's code and the provider's words and answers `details.diagnosis` (contracts `GptDiagnosis`: setup, provider, code or unclear; what to do). Only the readiness check and the billing note test (super admin) carry it; a suggestion never does, and the provider's words are never logged by the API.
 - **The model id (API patch 75):** `PUT /v1/gpt/settings` writes a changed model id onto its connection (`saveChangedModel`, through `SAVE_MODEL_CONNECTION`). Before, `SAVE_SETTINGS` left the old id there, so `openai/gpt-6.2-sol` went back to `gpt-6.2-sol` on the next load. Keys are stored per model, so a key is saved again after a change.
 - **The response time (API patch 75):** a suggestion answers `modelMs`.

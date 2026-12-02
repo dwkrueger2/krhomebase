@@ -2,9 +2,8 @@
 // file: apps/web/features/gpt/components/GptConnectionEditor_v2.client.tsx
 /**
  * The denser OpenAI Direct and Cloudflare AI Gateway connection editor (`_v2`; the requester, Dec 1, 2026: "fix the
- * layout issues ... modeling the first", the Gemini editor `GptGeminiEditor_v2.client.tsx`). The original,
- * `GptConnectionEditor.client.tsx` (the old look, ported exactly), is kept unchanged; `GptModelGatewayPage` draws this
- * one instead, and switching back is one import there.
+ * layout issues ... modeling the first", the Gemini editor `GptGeminiEditor_v2.client.tsx`). The original it replaced,
+ * `GptConnectionEditor.client.tsx`, was removed on Dec 2, 2026 (web patch 613, the requester).
  *
  * Same props and behavior and every value of the original: "Selected connection", the title, the model, the connection
  * id with Copy, the credential status, Enabled; Approved API key reference, Credential type, Credential key or value

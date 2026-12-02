@@ -35,12 +35,10 @@ import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { useUnloadWarning } from '@/components/shell/useUnloadWarning.client'
 import { GPT_UNAVAILABLE_SENTENCE } from '@/features/gpt/api.client'
 import GptConnectionDialog from '@/features/gpt/components/GptConnectionDialog.client'
-// The denser OpenAI / Cloudflare editor (the requester, Dec 1, 2026), laid out as the Gemini editor `_v2`. The original,
-// `GptConnectionEditor.client.tsx` (the old look, ported exactly), is kept unchanged; to go back, import it here instead.
+// The OpenAI / Cloudflare editor (the requester, Dec 1, 2026), laid out as the Gemini editor. The two old editors were
+// removed on Dec 2, 2026 (web patch 613).
 import GptConnectionEditor from '@/features/gpt/components/GptConnectionEditor_v2.client'
 import type { GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
-// The proposed denser Gemini editor (the requester, Nov 14, 2026). The original, `GptGeminiEditor.client.tsx` (the old
-// look, ported exactly), is kept unchanged; to go back, import it here instead.
 import GptGeminiEditor from '@/features/gpt/components/GptGeminiEditor_v2.client'
 import GptModelsLedger from '@/features/gpt/components/GptModelsLedger.client'
 import GptUsageReport from '@/features/gpt/components/GptUsageReport.client'

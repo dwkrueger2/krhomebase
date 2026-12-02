@@ -1,10 +1,8 @@
 'use client'
 // file: apps/web/features/gpt/components/GptGeminiEditor_v2.client.tsx
 /**
- * A proposed denser Gemini Direct connection editor (`_v2`; the requester, Nov 14, 2026: "propose an alternative
- * style ... keep [the original] exactly as is ... more vertically dense but still aesthetic"). The original
- * `GptGeminiEditor.client.tsx` (the old look, ported exactly) is untouched; `GptModelGatewayPage` draws this one
- * instead, and switching back is one import there.
+ * The Gemini Direct connection editor (`_v2`; the requester, Nov 14, 2026: "more vertically dense but still aesthetic").
+ * The original it replaced, `GptGeminiEditor.client.tsx`, was removed on Dec 2, 2026 (web patch 613, the requester).
  *
  * Same props, same behavior, every element and `data-kr-*` marker of the original: "Selected connection · Gemini
  * Direct", the title, "Gemini Model:" with the pencil, the connection id with Copy, the credential status, Enabled,

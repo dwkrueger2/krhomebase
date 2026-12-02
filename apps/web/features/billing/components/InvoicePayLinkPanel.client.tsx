@@ -56,7 +56,7 @@ export interface InvoicePayLinkPanelProps {
 function shortDate(iso: string | null): string {
   if (!iso) return ''
   const date = new Date(iso)
-  const rVal = Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+  const rVal = Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', timeZone: 'America/Chicago' })
   return rVal
 }
 

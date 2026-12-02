@@ -4,8 +4,8 @@
  * Top title bar of KR Homebase: application label, page title, breadcrumb trail, search box, the
  * timer and "Create new" buttons, and the notification bell.
  *
- * It is the right column of the HeaderBar. The timer, create-new and time-entries controls are visual
- * placeholders until their data is connected (the old app also marked them TBD). The search box and the data
+ * It is the right column of the HeaderBar. The timer and time-entry buttons and Create new come from the timers area
+ * through `timers` and `createNew` (FB-0018, web patch 613). The search box and the data
  * sync indicator come from the contacts area through the `search` and `status` props, and the Feedback button from
  * the homebase-feedback area through `feedback` (plan 12, stage F2), so this file stays free of feature code. The
  * bell opens a small list that says there is nothing to show, because the notification summary
@@ -14,6 +14,9 @@
  * The "recently accessed" menu (a clock button beside the bell; plan decision 6 and item 8) lists the last five items
  * the person opened (contacts now, Billing clients from stage 2), newest first. Choosing one opens it again. It
  * closes on a click outside, Escape, or 5 seconds without pointer movement over it (`useDismissablePopup`).
+ *
+ * FB-0018 (web patch 613, the requester): the title, the search and the actions share one row, the title taking the room
+ * that is left; the breadcrumb has the row below to itself.
  *
  * Phone (under 768px): only the page title and the bell show. Tablet (768px and up): adds the search
  * box and "Create new". Desktop (1024px and up): adds the timer and time-entries buttons. The search
@@ -42,6 +45,10 @@ export interface TopTitleBarProps {
   search?: ReactNode
   /** A status mark before the bell (the data sync indicator). */
   status?: ReactNode
+  /** The timer and time-entry buttons (the timers area's `TopBarTimers`). When absent, none. */
+  timers?: ReactNode
+  /** The Create new button and its menu (the timers area's `CreateNewMenu`). When absent, none. */
+  createNew?: ReactNode
   /** The Feedback button, drawn before the status mark (Homebase Feedback, plan 12). */
   feedback?: ReactNode
   /** Recently accessed items, newest first (at most five). */
@@ -51,15 +58,12 @@ export interface TopTitleBarProps {
 }
 
 const LAYOUT_STYLES = {
-  bar: 'h-full gap-x-[12px] gap-y-[8px] px-[12px] py-[8px] md:px-[20px] md:pb-[10px] grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_clamp(140px,22vw,420px)_auto] items-center overflow-visible',
+  bar: 'h-full gap-x-[12px] gap-y-[2px] px-[12px] py-[8px] md:px-[20px] md:py-[6px] grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_clamp(140px,22vw,420px)_auto] items-center overflow-visible',
   titleCluster: 'min-w-0 gap-[2px] flex flex-col',
-  breadcrumb: 'hidden md:flex min-w-0 gap-[4px] items-center overflow-hidden',
+  breadcrumb: 'hidden md:flex md:col-span-3 md:row-start-2 min-w-0 gap-[4px] items-center overflow-hidden',
   searchBox: 'hidden md:flex min-h-[40px] gap-[6px] px-[10px] items-center',
   actions: 'gap-[6px] flex items-center justify-self-end',
-  topButton: 'hidden md:inline-flex min-h-[32px] gap-[6px] px-[10px] items-center',
-  topButtonDesktopOnly: 'hidden lg:inline-flex min-h-[32px] gap-[6px] px-[10px] items-center',
   iconButton: 'min-h-[32px] w-[34px] p-0 inline-flex items-center justify-center',
-  iconButtonDesktopOnly: 'hidden lg:inline-flex min-h-[32px] w-[34px] p-0 items-center justify-center',
   bellWrap: 'relative',
   bellIcon: 'size-[16px]',
   bellDot: 'absolute top-[5px] right-[7px] size-[7px]',
@@ -130,6 +134,8 @@ export default function TopTitleBar({
   notificationCount = 0,
   search,
   status,
+  timers,
+  createNew,
   feedback,
   recentItems = [],
   onSelectRecent,
@@ -144,37 +150,10 @@ export default function TopTitleBar({
 
   return (
     <header className={`${LAYOUT_STYLES.bar} ${STYLES.bar}`} aria-label="KR Homebase application bar" data-kr-id="TopTitleBar">
-      {/* Title cluster: application label, page title and breadcrumb trail */}
+      {/* Title cluster: application label and page title */}
       <div className={LAYOUT_STYLES.titleCluster} data-kr-element="application-title-cluster">
         <div className={STYLES.appLabel}>KR Homebase</div>
         <h1 className={STYLES.appTitle}>{title}</h1>
-        {breadcrumbItems.length > 0 && (
-          <nav className={`${LAYOUT_STYLES.breadcrumb} ${STYLES.breadcrumb}`} aria-label="Application breadcrumb" data-kr-element="application-breadcrumb">
-            {breadcrumbItems.map((item, index) => {
-              const current = index === breadcrumbItems.length - 1
-              const sectionId = item.sectionId
-              return (
-                <span className={current ? STYLES.breadcrumbCurrent : undefined} key={`${item.label}-${index}`}>
-                  {index > 0 && <span aria-hidden="true"> / </span>}
-                  {/* Earlier steps open their section; the last step is the current page */}
-                  {!current && sectionId && onSelectBreadcrumb ? (
-                    <button
-                      className={STYLES.breadcrumbLink}
-                      data-kr-action="select-breadcrumb-section"
-                      data-kr-section-id={sectionId}
-                      onClick={() => onSelectBreadcrumb(sectionId)}
-                      type="button"
-                    >
-                      {item.label}
-                    </button>
-                  ) : (
-                    item.label
-                  )}
-                </span>
-              )
-            })}
-          </nav>
-        )}
       </div>
 
       {/* Search box: the contacts search when given, otherwise an unconnected box; tablet and desktop only */}
@@ -195,18 +174,10 @@ export default function TopTitleBar({
       </label>
       )}
 
-      {/* Application actions: timer, time entries, create new (placeholders) and the notification bell */}
+      {/* Application actions: timer, time entry, create new, feedback, status, recent items and the notification bell */}
       <div className={LAYOUT_STYLES.actions} aria-label="Application actions" data-kr-element="application-actions">
-        <button type="button" className={`${LAYOUT_STYLES.topButtonDesktopOnly} ${STYLES.button}`} aria-label="Start timekeeper" title="TBD - connect timer/timekeeper start action">
-          <span aria-hidden="true">▶</span>
-          <span>00:00:00</span>
-        </button>
-        <button type="button" className={`${LAYOUT_STYLES.iconButtonDesktopOnly} ${STYLES.button}`} aria-label="Time entries" title="TBD - open time entries panel">
-          <span aria-hidden="true">◷</span>
-        </button>
-        <button type="button" className={`${LAYOUT_STYLES.topButton} ${STYLES.button}`} title="TBD - open create-new menu">
-          Create new <span aria-hidden="true">+</span>
-        </button>
+        {timers}
+        {createNew}
 
         {/* Feedback about KR Homebase (a feature's button), then the status mark */}
         {feedback}
@@ -284,6 +255,35 @@ export default function TopTitleBar({
           ) : null}
         </div>
       </div>
+
+      {/* Breadcrumb trail: the row below (FB-0018) */}
+      {breadcrumbItems.length > 0 && (
+        <nav className={`${LAYOUT_STYLES.breadcrumb} ${STYLES.breadcrumb}`} aria-label="Application breadcrumb" data-kr-element="application-breadcrumb">
+          {breadcrumbItems.map((item, index) => {
+            const current = index === breadcrumbItems.length - 1
+            const sectionId = item.sectionId
+            return (
+              <span className={current ? STYLES.breadcrumbCurrent : undefined} key={`${item.label}-${index}`}>
+                {index > 0 && <span aria-hidden="true"> / </span>}
+                {/* Earlier steps open their section; the last step is the current page */}
+                {!current && sectionId && onSelectBreadcrumb ? (
+                  <button
+                    className={STYLES.breadcrumbLink}
+                    data-kr-action="select-breadcrumb-section"
+                    data-kr-section-id={sectionId}
+                    onClick={() => onSelectBreadcrumb(sectionId)}
+                    type="button"
+                  >
+                    {item.label}
+                  </button>
+                ) : (
+                  item.label
+                )}
+              </span>
+            )
+          })}
+        </nav>
+      )}
     </header>
   )
 }

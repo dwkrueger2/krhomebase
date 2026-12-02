@@ -184,7 +184,6 @@ export const GptGatewayData = z.object({
   applicationId: z.string().describe('Application the settings belong to (krhomebase).'),
   connections: z.array(GptModelConnection).describe('Saved model connections.'),
   credentials: z.array(GptCredentialStatus).describe('What is stored about each provider key (never the key).'),
-  savedSettings: GptSavedSettings.nullable().describe('The approved application settings saved last, if any.'),
   usage: GptUsageData.describe('The token usage report (latest 50 rows).'),
 })
 export type GptGatewayData = z.infer<typeof GptGatewayData>

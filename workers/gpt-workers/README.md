@@ -1,7 +1,7 @@
 # GPT Models Worker
 
-<small>Version 2.0</small><br>
-<small>Updated Dec 2, 2026 10:24am</small>
+<small>Version 2.1</small><br>
+<small>Updated Dec 2, 2026 11:21am</small>
 
 > **Copied from the old repository on Nov 4, 2026; transport changed on Nov 12, 2026** (the requester's decision "service binding, simplify", Settings plan stage 7). The Cloudflare name in this repository is `krhomebase-gpt-models-worker`. It was **deployed by the requester on Nov 14, 2026** (version `e4fa8c9a-35b6-435b-8b16-60e7739de93a`, with its three secrets), and the API's `GPT_WORKER` binding is on. It has no address of its own and no health address to call: only the API reaches it, so its check is the GPT Model Gateway page (`GET /v1/gpt/gateway`). Its database is `krhomebase_gpt_usage_dev` (`07ead470-24b3-4ad4-b5e6-6f2a90cc8d24`), the old Worker's database, chosen by the requester on Nov 14, 2026: it already holds the `gemini-3.7-flash` connection (state configured) and its key, which the old Worker sealed in its RSA form (checked read-only that day).
 
@@ -41,6 +41,7 @@ The requester's AI Gateway step (plan B, approved Nov 30 and Dec 1, 2026). Detai
 - **`REMOVE_CREDENTIAL`** (repository patch 85, the requester, Dec 1, 2026): removes one saved key of a model (provider, model and credential name; the API's `DELETE /v1/gpt/credentials`). A Cloudflare AI Gateway connection with no saved key uses the Workers AI binding again. It answers `removed: true` or `false`.
 
 - **Connection codes and the firm default** (repository patch 86, migration GPT004): every connection answers `gptCode` (seven capital letters and digits, like a WSID; new connections get one from `generateGptCode`) and `isDefault`. `SET_DEFAULT_CONNECTION` makes a connection the firm default, clearing the earlier one in the same batch, or clears it (`isDefault: false`); it answers the connection and `previousDefaultCode`. **Apply migration GPT004 before deploying this Worker:** every connection read names the two columns.
+- **No shared settings row** (repository patch 89, the requester, Dec 2, 2026): `gpt_approved_application` is no longer read or written; each model has only its own settings. The table and its one old row stay in the database, unused.
 - **Settings per model** (repository patch 87, migration GPT005; the requester's billing note plan, Dec 1, 2026): `SAVE_SETTINGS` also writes the settings onto the connection's own row (`gpt_model_connection.settings_json`), and every connection read answers `savedSettings`. `GENERATE` uses the connection's own settings first, then the application's one saved row when it was saved for that model, then the defaults. Before GPT005 is applied the Worker reads and writes the application row only (a missing column is caught), so the Worker and the migration may go in either order.
 - **Failure detail** (repository patch 88, the requester, Dec 2, 2026): a refused request answers the provider's own words in `detail`, beside the fixed code (one line, 300 characters, keys and tokens removed). The API shows it only to a super admin. Provider messages from before this version are in the Worker's log only.
 - **First `GENERATE` caller:** the API's AI billing note (`POST /v1/workstream/billing-note-suggestion`, API patch 72), purpose `billing-note-suggestion`, module `krhomebase/workstream/billing-note`, with the client and matter numbers, the context choices and the counts sent as metadata (never the text).

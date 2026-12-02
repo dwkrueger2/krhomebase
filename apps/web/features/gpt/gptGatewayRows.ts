@@ -158,15 +158,9 @@ export function credentialStatusFor(gateway: Pick<GptGatewayData, 'credentials'>
   return forModel.find((item) => !keyName || item.credential === keyName) ?? forModel[0] ?? null
 }
 
-/**
- * The settings saved for a row (web patch 609, migration GPT005): the connection's own, else the application's one
- * saved row when it was saved for this model (before GPT005 every model shared that row).
- */
-export function savedSettingsFor(gateway: GptGatewayData | null, row: GptModelRow): GptGatewayData['savedSettings'] {
-  const own = gateway?.connections.find((connection) => connection.id === row.id)?.savedSettings
-  if (own) return own
-  const shared = gateway?.savedSettings
-  return shared && shared.model.provider === row.provider && shared.model.model === row.model ? shared : null
+/** The settings saved for a row: the connection's own (web patch 609, migration GPT005), or null. */
+export function savedSettingsFor(gateway: GptGatewayData | null, row: GptModelRow): GptModelConnection['savedSettings'] {
+  return gateway?.connections.find((connection) => connection.id === row.id)?.savedSettings ?? null
 }
 
 /** The editor's credential fields from the saved connection, the saved settings and the stored key (old load). */

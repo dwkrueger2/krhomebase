@@ -59,6 +59,8 @@ import ItOverviewPage from '@/features/it/components/ItOverviewPage.client'
 import { readWebBuild } from '@/features/it/webBuild.server'
 import LeadsPanel from '@/features/leads/components/LeadsPanel.client'
 import MaintenanceBanner from '@/features/maintenance/components/MaintenanceBanner.client'
+import CreateNewMenu from '@/features/timers/components/CreateNewMenu.client'
+import TopBarTimers from '@/features/timers/components/TopBarTimers.client'
 import CodeLinkHost from '@/features/code-links/CodeLinkHost.client'
 import DashboardPreferencesPage from '@/features/preferences/components/DashboardPreferencesPage.client'
 import PreferencesPage from '@/features/preferences/components/PreferencesPage.client'
@@ -218,6 +220,8 @@ export default async function HomePage() {
         topBarSearch={<ApplicationSearch />}
         narrowSearch={<ApplicationSearch placement="row" />}
         topBarStatus={<DataSyncIndicator />}
+        topBarTimers={<TopBarTimers userId={session.userId} />}
+        topBarCreateNew={<CreateNewMenu />}
         topBarFeedback={<HomebaseFeedbackButton submitterName={session.displayName} />}
         topNotice={<MaintenanceBanner />}
         overlays={<CodeLinkHost viewer={viewer} />}
