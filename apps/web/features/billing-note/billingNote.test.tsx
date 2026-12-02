@@ -9,7 +9,7 @@ import { aiModelHint } from '@/features/preferences/components/AiModelPreference
 import { listPlace, nextOption, withCodeChips } from '@/features/preferences/components/AiModelPicker.client'
 import { BillingNoteApiError } from './api.client'
 import { instructionsStatus } from './components/BillingNoteAiCard.client'
-import { responseTimeText, secondsText } from './billingNoteText'
+import { billingNoteOffer, responseTimeText, secondsText } from './billingNoteText'
 import BillingNoteTestDialog, { costText, testFailureText } from './components/BillingNoteTestDialog.client'
 import { dialogDate, entryMatterNumber, workDateOf } from './components/BillingNoteSuggestBlock.client'
 
@@ -78,6 +78,16 @@ describe('the model picker and the response time (web patch 612)', () => {
   it('keeps the response time, and says when the request failed', () => {
     expect(responseTimeText({ totalMs: 7420, modelMs: 6907 })).toBe('7.4 s (model 6.9 s)')
     expect(responseTimeText({ totalMs: 31000, modelMs: null })).toBe('Failed after 31.0 s')
+  })
+})
+
+describe('when a WorkStream entry offers the billing note (web patch 615)', () => {
+  it('needs a note, and never a billing document KR Homebase sent', () => {
+    expect(billingNoteOffer({ documentRecordId: null }, false, 'Called Pat.')).toBe('on')
+    expect(billingNoteOffer({ documentRecordId: null }, false, '  ')).toBe('hidden')
+    expect(billingNoteOffer({ documentRecordId: 'doc-1' }, false, 'Invoice sent.')).toBe('hidden')
+    expect(billingNoteOffer(null, true, '')).toBe('off')
+    expect(billingNoteOffer(null, true, 'Called Pat.')).toBe('on')
   })
 })
 

@@ -24,6 +24,8 @@
  * Teal bar on the left marks the section (the clients below have a blue one); and the time entry dialog is drawn into the
  * page body, because Entry Context's sticky panel held it under the "Filter by activity" bar.
  *
+ * Web patch 615: the client's WorkStream tab draws this same block in a pop-out (`BillingNotePopOut`).
+ *
  * Kept thin for the 300px sidebar. Density Contract; Communication Colors (the dark chat surface).
  */
 

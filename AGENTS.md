@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.41</small><br>
-<small>Updated Dec 1, 2026 1:57pm</small>
+<small>Version 2.42</small><br>
+<small>Updated Dec 2, 2026 11:43am</small>
 
 ## Agent Guide Index
 
@@ -49,6 +49,19 @@ Response time: <date and time of this response, for example Nov 25, 2026 9:45am>
 For example, a Claude Code session shows `Git branch: impeccable-11-09` and `Working directory: D:\Repos\krhomebase`; a GPT session shows `Git branch: GPTWork1` and `Working directory: D:\Repos\KrhomebaseGPT`.
 
 This replaces the old `Location:` and `Branch:` wording. The lines are plain text at the top of the response. `docs/00_PromptMemoryStart.md` section 1 is the source of truth for the header and for the PowerShell command format (every command block starts with `Set-Location` and uses `$SetLocation` for the working path).
+
+## Closing a Chat or Fork
+
+The requester (Dec 2, 2026) may close a chat or a fork, so that nobody keeps typing in it by mistake.
+
+1. **When.** The requester says to close this chat, session or fork ("close", "close this chat", "close the fork"), or says that the work of this fork or chat is completed. "Close" about something else (a dialog, a file, a pull request) is not this. When it is not clear, ask.
+2. **What to answer.** After the four header lines, a bullet summary in plain language of the work done in this chat or fork, then bullets for anything not finished: not committed, not deployed, not tested, or set aside. Nothing new is started. The response ends with this line, in bold, with nothing after it:
+
+   **THIS CHAT FORK IS CLOSED / CONCLUDED. DO NOT TYPE HERE. CONTINUE IN THE ORIGINAL SESSION.**
+
+   A chat that is not a fork has no original session, so its line is: **THIS CHAT IS CLOSED / CONCLUDED. DO NOT TYPE HERE. START A NEW CHAT.**
+3. **While closed.** Do no work and read or change no files. Answer any further message with the four header lines, one sentence saying the chat is closed and how to re-open it, and the same bold line. The one exception is the clock and the branch, read for the header.
+4. **Re-opening.** Work starts again only when the requester says to re-open the chat, session or fork.
 
 ## Project Boundaries
 

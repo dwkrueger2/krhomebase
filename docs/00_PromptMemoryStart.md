@@ -1,7 +1,7 @@
 # 00_PromptMemoryStart
 
-<small>Version 2.3</small><br>
-<small>Updated Nov 25, 2026 9:45am</small>
+<small>Version 2.4</small><br>
+<small>Updated Dec 2, 2026 11:43am</small>
 
 **Purpose:** Read and follow this file at the start of every new prompt in this repository.
 
@@ -38,6 +38,10 @@ Set-Location $SetLocation
 git branch --show-current
 (Get-Location).Path
 ```
+
+---
+
+**Closing a chat or fork:** the closing summary, the bold closing line and how a closed chat is re-opened are in `AGENTS.md`, "Closing a Chat or Fork".
 
 ---
 

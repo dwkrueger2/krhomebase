@@ -33,11 +33,16 @@
  *  - Nov 30, 2026 (web patch 598, the requester: replies are comments, and "Next things to do" becomes Comments): the
  *    card says how many comments the entry has, with Read comments, which opens the entry in its row where they are
  *    listed and added. Next steps saved before stay shown ("Next steps") when an entry has some.
+ *  - Dec 2, 2026 (web patch 615, the requester): **Billing note** beside Edit note, while `billingNoteClientId` is given,
+ *    opens the AI billing note for this entry in a pop-out (`BillingNotePopOut`), as the entry's own row does.
  */
 
+import { useState } from 'react'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
+import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
+import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
 import { commentCountLabel } from './WorkstreamComments.client'
-import type { LedgerActivityRow } from '../workstreamLedgerRows'
+import { activityTypesOf, type LedgerActivityRow } from '../workstreamLedgerRows'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
 import { matterLabel, NoteBody, updatedLine } from './WorkstreamEntryDialog.client'
 
@@ -47,6 +52,8 @@ export interface WorkstreamSummaryCardProps {
   row: LedgerActivityRow
   /** Opens the entry in its row of the list: the full view, or (`edit`) straight to the editor (web patch 596). */
   onShowInPlace: (edit: boolean) => void
+  /** The client the AI billing note is for (web patch 615); left out, no Billing note button. */
+  billingNoteClientId?: string | null
 }
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -83,7 +90,8 @@ const LAYOUT_STYLES = {
 } as const
 
 /** Renders the selected entry's card and, when asked, its dialog. */
-export default function WorkstreamSummaryCard({ onShowInPlace, row }: WorkstreamSummaryCardProps) {
+export default function WorkstreamSummaryCard({ billingNoteClientId = null, onShowInPlace, row }: WorkstreamSummaryCardProps) {
+  const [billingNoteOpen, setBillingNoteOpen] = useState(false)
   const { activity } = row
 
   const nextSteps = activity.nextSteps.length ? (
@@ -131,6 +139,11 @@ export default function WorkstreamSummaryCard({ onShowInPlace, row }: Workstream
         ) : null}
         <span className={STYLES.updated}>{updatedLine(activity)}</span>
         <div className={LAYOUT_STYLES.actions}>
+          {billingNoteClientId && billingNoteOffer(activity, false, activity.note) === 'on' ? (
+            <button className={STYLES.action} data-kr-action="workstream-billing-note" title="Suggest a billing description from this note" type="button" onClick={() => setBillingNoteOpen(true)}>
+              Billing note
+            </button>
+          ) : null}
           {/* In the entry's own row of the list (web patch 596), not a pop-up */}
           <button className={STYLES.action} data-kr-element="workstream-open-full-view" title="Show the whole entry in its row" type="button" onClick={() => onShowInPlace(false)}>
             Open full view
@@ -139,6 +152,16 @@ export default function WorkstreamSummaryCard({ onShowInPlace, row }: Workstream
             Edit note
           </button>
         </div>
+        {/* The AI billing note, floating beside the note (web patch 615) */}
+        {billingNoteOpen && billingNoteClientId ? (
+          <BillingNotePopOut
+            clientId={billingNoteClientId}
+            matterId={activity.matterId ?? null}
+            readNote={() => ({ text: activity.note, activityAt: activity.activityAt })}
+            types={activityTypesOf(activity)}
+            onClose={() => setBillingNoteOpen(false)}
+          />
+        ) : null}
       </article>
   )
 }

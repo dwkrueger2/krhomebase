@@ -63,16 +63,21 @@
  *   editor no longer edits them, and a save keeps them as they are.
  * - `focusComment` (Reply) opens the full view with the cursor in the comment box.
  * - `onCommentsChange` hands the parent the entry with its new `commentCount`, so the rows and the feed show it.
+ * - Web patch 615 (Dec 2, 2026, the requester): **Billing note** in the header, while `billingNoteClientId` is given (the
+ *   client's WorkStream tab), opens the AI billing note in a pop-out (`BillingNotePopOut`), from the saved note or the one
+ *   being written. It is offered only where there is a note to bill from (`billingNoteOffer`).
  * - A typed comment not yet added (or, since web patch 599, a comment being changed) is unsaved work: Close asks
  *   "Leave without saving?" as an edit does.
  */
 
 import { workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup } from '@krhomebase/contracts'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
+import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { followWorkstreamTag, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
@@ -146,6 +151,8 @@ export interface WorkstreamEntryDialogProps {
   inline?: boolean
   /** Told while an add or an edit holds an unsaved change (web patch 596), or a typed comment is not added (598). */
   onDirtyChange?: (dirty: boolean) => void
+  /** The client the AI billing note is for (web patch 615); left out, no Billing note button. */
+  billingNoteClientId?: string | null
   /** Opens with the cursor in the comment box (Reply, web patch 598). */
   focusComment?: boolean
   /** The entry with its new `commentCount`, after a comment is added (web patch 598). */
@@ -168,7 +175,7 @@ const STYLES = {
     'min-h-[24px] min-w-0 px-[6px] py-[2px] rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) text-[12px] text-(color:--kr-theme-communication-text) outline-none focus:border-(--kr-theme-communication-accent-strong)',
   error: 'm-0 text-[11px] font-[700] text-(color:--kr-theme-danger)',
   action:
-    'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
+    'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-50',
   primary:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-[11px] font-[800] text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
   danger:
@@ -254,7 +261,7 @@ export function workstreamEntryChanged(state: {
 
 /** Draws the dialog for one entry, or for a new one. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onReassigned, onUpdate, startEditing = false } = props
+  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onReassigned, onUpdate, startEditing = false } = props
   const adding = !activity
   const [editing, setEditing] = useState(adding || startEditing)
   const [title, setTitle] = useState(activity?.title ?? '')
@@ -269,6 +276,10 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   const [editorDirty, setEditorDirty] = useState(false)
   // A typed comment not yet added (web patch 598); only the full view shows the comment box.
   const [commentDirty, setCommentDirty] = useState(false)
+  // The billing note (web patch 615): its pop-out, and the note as it is being written.
+  const [billingNoteOpen, setBillingNoteOpen] = useState(false)
+  const [draftHasText, setDraftHasText] = useState(Boolean(activity?.note.trim()))
+  const draftNoteRef = useRef<{ text: string; activityAt: string | null }>({ text: activity?.note ?? '', activityAt: activity?.activityAt ?? null })
   // What waits for "Leave without saving?": closing the dialog, or leaving edit for the full view.
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const row = activity ? ledgerRowFromActivity(activity, clientNumber) : null
@@ -317,13 +328,13 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     if (inline) return
     function closeOnEscape(event: KeyboardEvent): void {
       // An Escape the editor used for itself (a list or the link editor) is marked handled; leave it alone.
-      if (event.key !== 'Escape' || event.defaultPrevented || reassignOpen || deleteOpen || pendingLeave) return
+      if (event.key !== 'Escape' || event.defaultPrevented || reassignOpen || deleteOpen || pendingLeave || billingNoteOpen) return
       if (dirty) setPendingLeave(() => onClose)
       else onClose()
     }
     document.addEventListener('keydown', closeOnEscape)
     return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [deleteOpen, dirty, inline, onClose, pendingLeave, reassignOpen])
+  }, [billingNoteOpen, deleteOpen, dirty, inline, onClose, pendingLeave, reassignOpen])
 
   /** Saves the edit, or the new entry. The editor shows a rejection and keeps the draft (next steps pass through unchanged). */
   async function save(note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[], activityAt?: string | null): Promise<void> {
@@ -362,6 +373,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     }
   }
 
+  const billingNote = billingNoteClientId ? billingNoteOffer(activity, editing, editing ? (draftHasText ? 'x' : '') : (activity?.note ?? '')) : 'hidden'
+
   const nextSteps = activity?.nextSteps.length ? (
     <ul className={`${LAYOUT_STYLES.list} ${STYLES.list}`}>
       {activity.nextSteps.map((step, index) => (
@@ -391,6 +404,11 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                 </div>
               </div>
               <div className={LAYOUT_STYLES.headerTools}>
+                {billingNote !== 'hidden' ? (
+                  <button className={STYLES.action} data-kr-action="workstream-billing-note" disabled={billingNote === 'off'} title={billingNote === 'off' ? 'Write the note first' : 'Suggest a billing description from this note'} type="button" onClick={() => setBillingNoteOpen(true)}>
+                    Billing note
+                  </button>
+                ) : null}
                 {!editing && activity && onUpdate ? (
                   <button aria-label="Edit this entry" className={`${LAYOUT_STYLES.pencil} ${STYLES.pencil}`} data-kr-element="workstream-edit-pencil" title="Edit this entry" type="button" onClick={() => guardLeave(() => setEditing(true))}>
                     <KRHomebaseIcon className={LAYOUT_STYLES.pencilIcon} name="pencil" />
@@ -453,6 +471,10 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   }}
                   onCancel={() => guardLeave(leaveEditing)}
                   onDirtyChange={setEditorDirty}
+                  onNoteChange={(draft) => {
+                    draftNoteRef.current = draft
+                    setDraftHasText(Boolean(draft.text.trim()))
+                  }}
                   onSave={save}
                   onTitleChange={setTitle}
                 />
@@ -517,6 +539,16 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
             </div>,
             document.body,
           )}
+      {/* The AI billing note, floating beside the note (web patch 615) */}
+      {billingNoteOpen && billingNoteClientId && billingNote !== 'hidden' ? (
+        <BillingNotePopOut
+          clientId={billingNoteClientId}
+          matterId={activity ? (activity.matterId ?? null) : matterId || null}
+          readNote={() => (editing ? draftNoteRef.current : { text: activity?.note ?? '', activityAt: activity?.activityAt ?? null })}
+          types={types}
+          onClose={() => setBillingNoteOpen(false)}
+        />
+      ) : null}
       {reassignOpen && activity ? (
         <WorkstreamReassignDialog
           contacts={contacts}

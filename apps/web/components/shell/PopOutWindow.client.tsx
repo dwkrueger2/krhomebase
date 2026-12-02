@@ -27,6 +27,10 @@ export interface PopOutWindowProps {
   onClose: () => void
   /** The panel to show. */
   children: ReactNode
+  /** `small` (web patch 615): a narrow window as tall as what it holds. Default: a section's size. */
+  size?: 'section' | 'small'
+  /** False (web patch 615): only the X closes it, for a window other dialogs open over. Default true. */
+  closeOnEscape?: boolean
 }
 
 /** Where the window has been dragged to, in screen pixels. Null until the first drag. */
@@ -42,12 +46,15 @@ const KEEP_ON_SCREEN_PX = 80
 const DRAG_MIN_SCREEN_WIDTH_PX = 768
 
 const LAYOUT_STYLES = {
-  window:
-    'fixed inset-0 md:inset-auto md:top-[96px] md:right-[24px] md:h-[min(640px,calc(100dvh-120px))] md:w-[min(900px,calc(100vw-48px))] md:min-h-[200px] md:min-w-[320px] z-[300] flex flex-col overflow-hidden md:resize',
+  window: 'fixed inset-0 md:inset-auto md:top-[96px] md:right-[24px] md:min-w-[320px] z-[300] flex flex-col overflow-hidden md:resize',
+  windowSection: 'md:h-[min(640px,calc(100dvh-120px))] md:w-[min(900px,calc(100vw-48px))] md:min-h-[200px]',
+  windowSmall: 'md:max-h-[calc(100dvh-120px)] md:w-[380px] md:min-h-[120px]',
   titleBar: 'h-[26px] gap-[8px] pl-[10px] pr-[3px] flex shrink-0 items-center',
   closeButton: 'size-[20px] p-0 inline-flex shrink-0 items-center justify-center',
   closeIcon: 'size-[12px]',
   body: 'min-h-0 flex-1 overflow-y-auto',
+  // The panel fills the small window, also when it is made taller.
+  bodySmall: 'grid',
 } as const
 
 const STYLES = {
@@ -78,20 +85,26 @@ const STYLES = {
  * @param props - Title, close callback and the panel to show.
  * @returns A non-modal `role="dialog"` window.
  */
-export default function PopOutWindow({ title, onClose, children }: PopOutWindowProps) {
+export default function PopOutWindow({ title, onClose, children, size = 'section', closeOnEscape = true }: PopOutWindowProps) {
   const windowRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null)
   const [position, setPosition] = useState<WindowPosition | null>(null)
 
-  // Stage 1 and 3: focus the window when it opens, and close on Escape.
+  // Stage 1: focus the window once, when it opens. On its own (web patch 615): with `onClose` beside it, a parent that
+  // drew again took the cursor back from whatever was being typed behind the window.
   useEffect(() => {
     windowRef.current?.focus()
+  }, [])
+
+  // Stage 3: close on Escape.
+  useEffect(() => {
+    if (!closeOnEscape) return
     function handleKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [closeOnEscape, onClose])
 
   /** Starts a drag when the title bar is pressed on a tablet or desktop screen. */
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>): void {
@@ -124,7 +137,7 @@ export default function PopOutWindow({ title, onClose, children }: PopOutWindowP
       role="dialog"
       aria-label={`${title} (pop-out)`}
       tabIndex={-1}
-      className={`${LAYOUT_STYLES.window} ${STYLES.window}`}
+      className={`${LAYOUT_STYLES.window} ${size === 'small' ? LAYOUT_STYLES.windowSmall : LAYOUT_STYLES.windowSection} ${STYLES.window}`}
       // Dragged position: set inline because it changes with every pointer move. `right: auto` cancels the starting position.
       style={position ? { left: position.left, top: position.top, right: 'auto' } : undefined}
       data-kr-id="KRH-PopOutWindow"
@@ -156,7 +169,7 @@ export default function PopOutWindow({ title, onClose, children }: PopOutWindowP
       </div>
 
       {/* Pop-out body: the same panel the workspace would show */}
-      <div className={LAYOUT_STYLES.body} data-kr-element="popout-body">
+      <div className={size === 'small' ? `${LAYOUT_STYLES.body} ${LAYOUT_STYLES.bodySmall}` : LAYOUT_STYLES.body} data-kr-element="popout-body">
         {children}
       </div>
     </div>

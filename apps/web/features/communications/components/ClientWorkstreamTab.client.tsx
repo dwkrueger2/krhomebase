@@ -302,13 +302,14 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         loadingMore={false}
         presentation={presentation}
         presentationOverrides={overrides}
-        renderDetail={(row) => <WorkstreamSummaryCard row={row} onShowInPlace={(edit) => showInPlace(row.id, edit)} />}
+        renderDetail={(row) => <WorkstreamSummaryCard key={row.id} billingNoteClientId={clientId} row={row} onShowInPlace={(edit) => showInPlace(row.id, edit)} />}
         renderExpanded={(row) => (
           // The entry's full view in its expanded row, with the pencil straight to the editor (web patch 596).
           <WorkstreamEntryDialog
             key={`${row.id}-${inPlace.id === row.id ? inPlace.count : 0}`}
             activity={row.activity}
             assigneeOptions={assigneeOptions}
+            billingNoteClientId={clientId}
             canDelete={viewer?.role === 'super_admin'}
             clientNumber={clientNumber}
             contacts={contacts}
@@ -377,6 +378,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         <WorkstreamEntryDialog
           activity={null}
           assigneeOptions={assigneeOptions}
+          billingNoteClientId={clientId}
           canDelete={false}
           clientNumber={clientNumber}
           contacts={contacts}

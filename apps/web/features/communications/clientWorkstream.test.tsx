@@ -186,6 +186,15 @@ describe('client WorkStream ledger', () => {
     expect(inPlace).not.toContain('aria-modal')
     expect(inPlace).toContain('data-kr-element="workstream-edit-pencil"')
     expect(inPlace).toContain('<li>Send the intake form</li>')
+    // Billing note (web patch 615): only where a client is given (the client's tab).
+    expect(inPlace).not.toContain('workstream-billing-note')
+    const billable = renderToStaticMarkup(
+      <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} billingNoteClientId="cl-306" canDelete={false} clientNumber="306" contacts={[]} inline onClose={noop} onUpdate={async () => undefined} />,
+    )
+    expect(billable).toContain('data-kr-action="workstream-billing-note"')
+    // The card beside the list has it too.
+    expect(renderToStaticMarkup(<WorkstreamSummaryCard billingNoteClientId="cl-306" row={row} onShowInPlace={noop} />)).toContain('data-kr-action="workstream-billing-note"')
+    expect(renderToStaticMarkup(<WorkstreamSummaryCard row={row} onShowInPlace={noop} />)).not.toContain('workstream-billing-note')
     // The pencil's way in: straight to the editor, in place.
     const editing = renderToStaticMarkup(
       <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline startEditing onClose={noop} onUpdate={async () => undefined} />,
