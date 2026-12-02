@@ -3,7 +3,7 @@
 /**
  * A task's follow-up notes (the requester, Nov 18, 2026, web patch 571; table `task_note`, migration 003): a note box
  * with its save button, then every note, newest first, with who wrote it and when. Drawn on the task card
- * (`TaskDetailCard`) and in the task's Edit dialog (`TaskEditDialog`). Notes are added, never changed.
+ * (`TaskDetailCard`). Notes are added, never changed.
  *
  * Unsaved Changes Standard (root `AGENTS.md`): the box is dirty while it holds text; **Save Changes** keeps its place
  * (`invisible` until then) and shows in Signal Orange; the page-wide record knows (`useReportUnsavedChanges`), so
@@ -54,16 +54,12 @@ export interface TaskNotesProps {
   taskId: string
   /** May add notes (staff roles); without it the notes are read only. */
   canWrite: boolean
-  /** Draws its own "Follow-up notes" label (the Edit dialog's row has a label of its own). */
-  showLabel?: boolean
-  /** IDs in the notes are links (the card); the Edit dialog covers the ID panel, so it passes false. */
-  linkCodes?: boolean
   /** Told while the box holds a note not saved. */
   onDirtyChange?: (dirty: boolean) => void
 }
 
 /** Draws the note box and the task's notes. */
-export default function TaskNotes({ canWrite, linkCodes = true, onDirtyChange, showLabel = true, taskId }: TaskNotesProps) {
+export default function TaskNotes({ canWrite, onDirtyChange, taskId }: TaskNotesProps) {
   const [notes, setNotes] = useState<TaskNote[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState('')
@@ -119,7 +115,7 @@ export default function TaskNotes({ canWrite, linkCodes = true, onDirtyChange, s
 
   return (
     <div className={LAYOUT_STYLES.shell} data-kr-element="task-notes">
-      {showLabel ? <span className={STYLES.label}>Follow-up notes</span> : null}
+      <span className={STYLES.label}>Follow-up notes</span>
       {/* The note box: Save Changes shows (Signal Orange) only while it holds text. */}
       {canWrite ? (
         <>
@@ -147,7 +143,9 @@ export default function TaskNotes({ canWrite, linkCodes = true, onDirtyChange, s
               <span className={STYLES.noteMeta}>
                 {note.authorLabel} · {formatShortDateTime(note.createdAt)}
               </span>
-              <span className={STYLES.noteText}>{linkCodes ? <KRCodeText text={note.text} /> : note.text}</span>
+              <span className={STYLES.noteText}>
+                <KRCodeText text={note.text} />
+              </span>
             </li>
           ))}
         </ul>

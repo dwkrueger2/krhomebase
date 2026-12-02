@@ -1,59 +1,60 @@
 'use client'
 // file: apps/web/features/tasks/components/TaskDetailCard.client.tsx
 /**
- * One task's card, drawn in the ID panel (plan 10, stage 5): the title, the description and every
- * field read-only, as label-beside-value rows (Save height before width), with Edit for people who may write.
+ * One task's card, drawn in the record panel (plan 10, stage 5): the title, the description and every field, as
+ * label-beside-value rows (Save height before width). "—" stands for an empty value.
  *
- * New code. The old screen (`hb-components/KR-WorkStream/TaskWorkstreamPanel.client.tsx`) showed a task in the
- * WorkStream summary card; its "No task description." wording is kept. "—" stands for an empty value.
+ * Changed where it stands since web patch 629 (the requester, Dec 2, 2026; the Edit dialog is gone; `useTaskCard`):
+ *  - the check box, status, priority, due date, people, supervisor and billing status save when chosen;
+ *  - the title, description, billing value and billing note are typed in place, and the client and matter are chosen
+ *    together; **Save Changes** (Signal Orange) shows beside Cancel only while one of them differs, and leaving asks first
+ *    (Unsaved Changes Standard). Its row stays in view at the top of the card, and its place is always kept.
+ * A person who may not write sees plain words.
  *
- * `TaskCodeView` owns the task and the edit dialog; this card draws the task and calls `onEdit`.
+ * Dec 2, 2026 (web patch 626, the requester): no frame or title of its own. The panel's body is the card, with the marker
+ * `TaskDetail-KRModuleCard`.
  *
- * Dec 2, 2026 (web patch 626, the requester): no frame or title of its own. The panel's body is the card now, with the
- * marker `TaskDetail-KRModuleCard`.
- *
- * Nov 18, 2026 (web patch 571, the requester): the WorkStream entry the task came from shows as a brief box with its
- * WSID link (`TaskWorkstreamBox`), and the follow-up notes sit at the end with their note box (`TaskNotes`). The entry's
- * code is linked once, in the description: "From WorkStream entry WS #SHZ7GWE." shows as "From WorkStream" and a small
+ * Nov 18, 2026 (web patch 571, the requester): the WorkStream entry the task came from shows as a brief box
+ * (`TaskWorkstreamBox`), and the follow-up notes sit at the end with their note box (`TaskNotes`). The entry's code is
+ * linked once, in the description: "From WorkStream entry WS #SHZ7GWE." shows as "From WorkStream" and a small
  * "(#SHZ7GWE.)" link (`taskDescriptionParts`); the stored words do not change.
  */
 
-import type { Task } from '@krhomebase/contracts'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import type { Task, WorkstreamAssignee } from '@krhomebase/contracts'
+import { Fragment, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRCodeText from '@/components/ui/KRCodeText.client'
-import {
-  assigneesFullLabel,
-  formatBillingValue,
-  formatShortDateTime,
-  localToday,
-  taskBillingStatusLabel,
-  taskClientLabel,
-  taskDescriptionParts,
-  taskDueInfo,
-  taskMatterLabel,
-  taskPriorityLabel,
-  taskStatusLabel,
-} from '../taskRows'
+import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import { assigneesFullLabel, formatBillingValue, formatShortDateTime, isTaskClosed, localToday, taskBillingStatusLabel, taskClientLabel, taskDescriptionParts, taskDisplayId, taskMatterLabel } from '../taskRows'
+import { CLIENT_FIELDS, useTaskCard } from '../useTaskCard.client'
+import { useTaskStaff } from '../useTaskStaff.client'
+import { BillingStatusList, PencilButton, PencilList, SupervisorChoices, TypedText } from './TaskCardFields.client'
+import TaskClientPicker from './TaskClientPicker.client'
 import TaskNotes from './TaskNotes.client'
+import { TaskDueCell, TaskPeopleChoices, TaskPriorityCell, TaskStatusCell } from './TaskRowEditors.client'
 import TaskWorkstreamBox from './TaskWorkstreamBox.client'
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
+  // Stays at the top of the panel while the card scrolls under it.
+  head: 'bg-(--kr-theme-shell-surface)',
   title: 'text-[13px] font-[800] leading-tight [overflow-wrap:anywhere] text-(color:--kr-theme-text)',
+  titleText: 'text-[13px] font-[800]',
+  check: 'size-[14px] shrink-0 cursor-pointer',
   description: 'text-[12px] leading-[1.3] whitespace-pre-wrap [overflow-wrap:anywhere] text-(color:--kr-theme-text)',
+  editable: 'rounded-[2px] border border-transparent cursor-text hover:border-(--kr-theme-text-muted)',
   descriptionEmpty: 'text-[12px] leading-tight text-(color:--kr-theme-text-muted)',
   // The WorkStream link inside the description: smaller than the words around it.
   descriptionLink: 'text-[10.5px]',
+  bodyText: 'text-[12px]',
+  muted: 'text-[10.5px] text-(color:--kr-theme-text-muted)',
+  problem: 'text-[11px] font-[700] text-(color:--kr-theme-danger)',
   factLabel: 'text-[10.5px] font-[700] text-(color:--kr-theme-text-muted)',
-  factValue: 'min-w-0 text-[12px] leading-tight [overflow-wrap:anywhere]',
-  // One color class per value: with both, the plain one won and an overdue date was not red (web patch 625).
-  factColor: 'text-(color:--kr-theme-text)',
-  overdue: 'font-[700] text-(color:--kr-theme-danger)',
+  factValue: 'min-w-0 text-[12px] leading-tight [overflow-wrap:anywhere] text-(color:--kr-theme-text)',
   rule: 'border-t border-(--kr-theme-line)',
-  button: 'shrink-0 px-[8px] py-[2px] gap-[4px] min-h-[24px] inline-flex items-center rounded-[3px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-[11px] font-[800] text-(color:--kr-theme-text-inverse) cursor-pointer hover:bg-(--kr-theme-button-primary-hover-background)',
-  icon: 'size-[12px]',
+  cancel: 'min-h-[22px] px-[8px] py-[1px] cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-text) hover:border-(--kr-theme-accent) disabled:opacity-60',
+  save: 'min-h-[22px] px-[8px] py-[1px] cursor-pointer rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[11px] font-[800] text-white disabled:cursor-wait disabled:opacity-70',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -68,122 +69,327 @@ const STYLES = {
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
   body: 'gap-[6px] grid min-w-0',
-  titleRow: 'gap-[6px] flex items-start justify-between',
+  head: 'py-[3px] gap-[2px] sticky top-0 z-[5] grid',
+  titleRow: 'gap-[5px] flex items-start',
+  check: 'm-0 mt-[4px]',
+  headActions: 'gap-[4px] flex min-h-[22px] items-center',
+  headWords: 'm-0 min-w-0 flex-1',
+  hidden: 'invisible',
   text: 'm-0',
+  descriptionRow: 'gap-[2px] flex items-start',
+  description: 'px-[3px] py-[1px] m-0 -ml-[4px] min-w-0 flex-1',
   facts: 'gap-y-[2px] grid',
-  fact: 'gap-x-[3px] grid min-w-0 grid-cols-[88px_minmax(0,1fr)] items-baseline',
+  fact: 'gap-x-[3px] grid min-w-0 grid-cols-[88px_minmax(0,1fr)]',
+  // A cell that can be changed is pulled out by its own padding, so its words stay in line with the others.
+  cell: '-ml-[3px]',
+  typedCell: '-ml-[4px]',
+  linked: 'gap-[2px] flex items-center',
+  picker: 'gap-[3px] grid',
   divider: 'pt-[4px]',
 } as const
 
 export interface TaskDetailCardProps {
   task: Task
-  /** May change tasks (the list's `viewer.canWrite`): shows Edit. */
+  /** May change tasks (the list's `viewer.canWrite`); without it every field is plain words. */
   canWrite: boolean
-  onEdit: () => void
-  /** Told while a typed follow-up note or the entry's edit is not saved (the ID panel asks before leaving it). */
+  /** Told while a change, a follow-up note or the entry's edit is not saved (the record panel asks before leaving it). */
   onDirtyChange?: (dirty: boolean) => void
+  /** The staff, when the caller has them (tests); otherwise read when a list opens. */
+  initialStaff?: readonly WorkstreamAssignee[]
   /** `YYYY-MM-DD` for the overdue rule; today by default (tests pass a fixed day). */
   today?: string
 }
 
+/** A label and its value. */
+function Fact({ children, label, typed = false }: { label: string; children: ReactNode; /** The value is a box, which has no line of words to stand on. */ typed?: boolean }) {
+  return (
+    <div className={`${LAYOUT_STYLES.fact} ${typed ? 'items-center' : 'items-baseline'}`}>
+      <dt className={STYLES.factLabel}>{label}</dt>
+      <dd className={`${LAYOUT_STYLES.text} ${STYLES.factValue}`}>{children}</dd>
+    </div>
+  )
+}
+
 /**
- * Renders one task read-only, with Edit.
+ * Renders one task, changed where it stands.
  *
- * @param props - The task, whether the viewer may write, and the panel's Edit handler.
+ * @param props - The task, whether the viewer may write, and who is told of unsaved work.
  * @returns The `task-detail-card` block.
  */
-export default function TaskDetailCard({ canWrite, onDirtyChange, onEdit, task, today = localToday() }: TaskDetailCardProps) {
-  const due = taskDueInfo(task, today)
+export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, task: saved, today = localToday() }: TaskDetailCardProps) {
+  const card = useTaskCard(saved)
+  const { task } = card
+  const { staff, want: wantStaff } = useTaskStaff(initialStaff)
+  const [describing, setDescribing] = useState(false)
+  const [choosingClient, setChoosingClient] = useState(false)
   const [noteDirty, setNoteDirty] = useState(false)
   const [entryDirty, setEntryDirty] = useState(false)
+  const dirty = card.dirty || noteDirty || entryDirty
+  useReportUnsavedChanges(`task-card-${saved.id}`, card.dirty)
   useEffect(() => {
-    onDirtyChange?.(noteDirty || entryDirty)
+    onDirtyChange?.(dirty)
     // Told about the work, not about the parent's new function.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entryDirty, noteDirty])
-  // The client, the matter and the people are links to the ID panel (web patch 625).
-  const work: Array<[string, ReactNode, boolean?]> = [
-    ['Status', taskStatusLabel(task.status)],
-    ['Priority', taskPriorityLabel(task.priority)],
-    ['Due', due.overdue ? `${due.label} (overdue)` : due.label, due.overdue],
-    ['Client', task.clientId ? <KRCodeLink code={task.clientId} kind="client" title={`Open Client ${taskClientLabel(task)}`}>{taskClientLabel(task)}</KRCodeLink> : taskClientLabel(task)],
-    ['Matter', task.matterId ? <KRCodeLink clientId={task.clientId} code={task.matterId} kind="matter" title={`Open Matter ${taskMatterLabel(task)}`}>{taskMatterLabel(task)}</KRCodeLink> : taskMatterLabel(task)],
-    [
-      'Assignees',
-      task.assignees.length
-        ? task.assignees.map((person, index) => (
-            <Fragment key={person.userId}>
-              {index ? ', ' : null}
-              <KRCodeLink code={person.userId} kind="user" title={`Open ${person.label}`}>{person.label}</KRCodeLink>
-            </Fragment>
-          ))
-        : assigneesFullLabel(task),
-    ],
-    ['Supervisor', task.supervisorUserId && task.supervisorLabel ? <KRCodeLink code={task.supervisorUserId} kind="user" title={`Open ${task.supervisorLabel}`}>{task.supervisorLabel}</KRCodeLink> : task.supervisorLabel || '—'],
-  ]
-  if (task.typeLabel) work.push(['Kind', task.typeLabel])
-  const billing: Array<[string, string]> = [
-    ['Billing value', formatBillingValue(task.billingValue)],
-    ['Billing status', taskBillingStatusLabel(task.billingStatus)],
-    ['Billing note', task.billingDescription || '—'],
-  ]
-  const record: Array<[string, string]> = [
-    ['Created', `${formatShortDateTime(task.createdAt)} · ${task.createdByLabel}`],
-    ['Updated', formatShortDateTime(task.updatedAt)],
-  ]
-  if (task.completedAt) record.push(['Completed', formatShortDateTime(task.completedAt)])
+  }, [dirty])
 
-  const factList = (rows: Array<[string, ReactNode, boolean?]>, marker: string) => (
-    <dl className={`${LAYOUT_STYLES.text} ${LAYOUT_STYLES.facts}`} data-kr-element={marker}>
-      {rows.map(([label, value, alert]) => (
-        <div className={LAYOUT_STYLES.fact} key={label}>
-          <dt className={STYLES.factLabel}>{label}</dt>
-          <dd className={`${LAYOUT_STYLES.text} ${STYLES.factValue} ${alert ? STYLES.overdue : STYLES.factColor}`}>{value}</dd>
-        </div>
-      ))}
-    </dl>
+  function closeEditors(): void {
+    setDescribing(false)
+    setChoosingClient(false)
+  }
+  async function save(): Promise<void> {
+    if (await card.save()) closeEditors()
+  }
+  function cancel(): void {
+    card.putBack()
+    closeEditors()
+  }
+  /** A click in the description starts typing, but not on a link, and not at the end of selecting words to copy. */
+  function describe(event: MouseEvent<HTMLElement>): void {
+    if ((event.target as Element).closest('a, button')) return
+    if (event.currentTarget.ownerDocument.getSelection()?.isCollapsed === false) return
+    setDescribing(true)
+  }
+
+  const typing = { disabled: card.saving, onSave: () => void save() }
+  const closed = isTaskClosed(task.status)
+  const client = task.clientId ? (
+    <KRCodeLink code={task.clientId} kind="client" title={`Open Client ${taskClientLabel(task)}`}>
+      {taskClientLabel(task)}
+    </KRCodeLink>
+  ) : (
+    taskClientLabel(task)
   )
 
   return (
     <div data-kr-id="task-detail-card">
       <div className={LAYOUT_STYLES.body}>
-        {/* Task title, with Edit, and description: what is to be done. The panel's header names the task's ID. */}
-        <div className={LAYOUT_STYLES.titleRow} data-kr-element="task-detail-title-row">
-          <h3 className={`${LAYOUT_STYLES.text} ${STYLES.title}`}>{task.title}</h3>
-          {canWrite ? (
-            <button className={STYLES.button} data-kr-action="edit-task" type="button" onClick={onEdit}>
-              <KRHomebaseIcons.Pencil className={STYLES.icon} />
-              Edit
-            </button>
-          ) : null}
-        </div>
-        {task.description ? (
-          <p className={`${LAYOUT_STYLES.text} ${STYLES.description}`} data-kr-element="task-detail-description">
-            {/* A WorkStream entry named in the text is a small link to it ("From WorkStream (#SHZ7GWE.)"). */}
-            {taskDescriptionParts(task.description).map((part, index) =>
-              'wsid' in part ? (
-                <span className={STYLES.descriptionLink} key={index}>
-                  <KRCodeLink code={part.wsid} kind="workstream">
-                    {part.label}
-                  </KRCodeLink>
-                </span>
-              ) : (
-                <KRCodeText key={index} text={part.text} />
-              ),
+        {/* Head, always in view: finish the task, its title, then what happened and Save Changes */}
+        <div className={`${LAYOUT_STYLES.head} ${STYLES.head}`} data-kr-element="task-detail-title-row">
+          <div className={LAYOUT_STYLES.titleRow}>
+            {canWrite ? (
+              <>
+                <input
+                  aria-label={closed ? `Reopen ${taskDisplayId(task)}` : `Complete ${taskDisplayId(task)}`}
+                  checked={closed}
+                  className={`${LAYOUT_STYLES.check} ${STYLES.check}`}
+                  data-kr-action="complete-task"
+                  title={closed ? 'Reopen this task' : 'Mark this task completed'}
+                  type="checkbox"
+                  onChange={(event) => card.chooseFields({ status: event.target.checked ? 'completed' : 'open' })}
+                />
+                <TypedText {...typing} label="Title" look={STYLES.titleText} marker="task-card-title" maxLength={300} oneLine placeholder="What is to be done (required)" value={card.draft.title} onChange={(title) => card.type({ title })} onPutBack={() => card.putBack('title')} />
+              </>
+            ) : (
+              <h3 className={`${LAYOUT_STYLES.text} ${STYLES.title}`}>{task.title}</h3>
             )}
-          </p>
+          </div>
+          <div className={LAYOUT_STYLES.headActions} data-kr-element="task-detail-save-row">
+            {card.problem ? (
+              <p className={`${LAYOUT_STYLES.headWords} ${STYLES.problem}`} role="alert">
+                {card.problem}
+              </p>
+            ) : (
+              <p className={`${LAYOUT_STYLES.headWords} ${STYLES.muted}`}>Updated {formatShortDateTime(task.updatedAt)}</p>
+            )}
+            {canWrite ? (
+              <>
+                {card.saving ? <RainbowBusySpinner ariaLabel="Saving the task" busy size={12} /> : null}
+                <button className={`${STYLES.cancel} ${card.dirty || choosingClient || describing ? '' : LAYOUT_STYLES.hidden}`} data-kr-action="cancel-task-changes" disabled={card.saving} title="Put it back as it was" type="button" onClick={cancel}>
+                  Cancel
+                </button>
+                <button className={`${STYLES.save} ${card.dirty ? '' : LAYOUT_STYLES.hidden}`} data-kr-action="save-task" disabled={card.saving} type="button" onClick={() => void save()}>
+                  Save Changes
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Description: a click types in it; a WorkStream entry named in it is a small link ("From WorkStream (#SHZ7GWE.)") */}
+        {describing && canWrite ? (
+          <TypedText
+            {...typing}
+            focused
+            label="Description"
+            look={STYLES.bodyText}
+            marker="task-card-description"
+            maxLength={10000}
+            value={card.draft.description}
+            onChange={(description) => card.type({ description })}
+            onLeave={() => (card.draft.description === (saved.description ?? '') ? setDescribing(false) : undefined)}
+            onPutBack={() => {
+              card.putBack('description')
+              setDescribing(false)
+            }}
+          />
         ) : (
-          <p className={`${LAYOUT_STYLES.text} ${STYLES.descriptionEmpty}`}>No task description.</p>
+          <div className={LAYOUT_STYLES.descriptionRow}>
+            {/* The pencil beside it does the same from the keyboard */}
+            <p className={`${LAYOUT_STYLES.description} ${canWrite ? STYLES.editable : ''} ${task.description ? STYLES.description : STYLES.descriptionEmpty}`} data-kr-element="task-detail-description" title={canWrite ? 'Click to edit' : undefined} onClick={canWrite ? describe : undefined}>
+              {task.description
+                ? taskDescriptionParts(task.description).map((part, index) =>
+                    'wsid' in part ? (
+                      <span className={STYLES.descriptionLink} key={index}>
+                        <KRCodeLink code={part.wsid} kind="workstream">
+                          {part.label}
+                        </KRCodeLink>
+                      </span>
+                    ) : (
+                      <KRCodeText key={index} text={part.text} />
+                    ),
+                  )
+                : 'No task description.'}
+            </p>
+            {canWrite ? <PencilButton label="Edit the description" marker="edit-task-description" onPress={() => setDescribing(true)} /> : null}
+          </div>
         )}
-        {/* The WorkStream entry the task came from, with its WSID link. */}
+
+        {/* The WorkStream entry the task came from */}
         <TaskWorkstreamBox canWrite={canWrite} description={task.description} onDirtyChange={setEntryDirty} />
-        {/* Work facts: status, dates, client and matter, people. */}
-        {factList(work, 'task-detail-work')}
-        {/* Billing facts. */}
-        <div className={`${LAYOUT_STYLES.divider} ${STYLES.rule}`}>{factList(billing, 'task-detail-billing')}</div>
-        {/* Record facts: who recorded it and when it changed. */}
-        <div className={`${LAYOUT_STYLES.divider} ${STYLES.rule}`}>{factList(record, 'task-detail-record')}</div>
-        {/* Follow-up notes and their box. */}
+
+        {/* Work facts: status, dates, client and matter, people */}
+        <dl className={`${LAYOUT_STYLES.text} ${LAYOUT_STYLES.facts}`} data-kr-element="task-detail-work">
+          <Fact label="Status">
+            <div className={canWrite ? LAYOUT_STYLES.cell : undefined}>
+              <TaskStatusCell canWrite={canWrite} task={task} onChange={(status) => card.chooseFields({ status })} />
+            </div>
+          </Fact>
+          <Fact label="Priority">
+            <div className={canWrite ? LAYOUT_STYLES.cell : undefined}>
+              <TaskPriorityCell canWrite={canWrite} task={task} onChange={(priority) => card.chooseFields({ priority })} />
+            </div>
+          </Fact>
+          <Fact label="Due">
+            <div className={canWrite ? LAYOUT_STYLES.cell : undefined}>
+              <TaskDueCell canWrite={canWrite} full task={task} today={today} onChange={(dueDate) => card.chooseFields({ dueDate })} />
+            </div>
+          </Fact>
+          {choosingClient && canWrite ? (
+            // Client and matter are chosen together and saved together
+            <div className={LAYOUT_STYLES.picker} data-kr-element="task-card-client">
+              <TaskClientPicker
+                disabled={card.saving}
+                savedMatter={saved.matterId ? { id: saved.matterId, label: taskMatterLabel(saved) } : null}
+                value={{ clientId: card.draft.clientId, clientLabel: card.draft.clientLabel, matterId: card.draft.matterId }}
+                onChange={(next) => card.type(next)}
+              />
+            </div>
+          ) : (
+            <>
+              <Fact label="Client">
+                <span className={LAYOUT_STYLES.linked}>
+                  <span>{client}</span>
+                  {canWrite ? <PencilButton label="Change the client and matter" marker="change-task-client" onPress={() => setChoosingClient(true)} /> : null}
+                </span>
+              </Fact>
+              <Fact label="Matter">
+                <span className={LAYOUT_STYLES.linked}>
+                  <span>
+                    {task.matterId ? (
+                      <KRCodeLink clientId={task.clientId} code={task.matterId} kind="matter" title={`Open Matter ${taskMatterLabel(task)}`}>
+                        {taskMatterLabel(task)}
+                      </KRCodeLink>
+                    ) : (
+                      taskMatterLabel(task)
+                    )}
+                  </span>
+                </span>
+              </Fact>
+            </>
+          )}
+          <Fact label="Assignees">
+            <span className={LAYOUT_STYLES.linked}>
+              <span>
+                {task.assignees.length
+                  ? task.assignees.map((person, index) => (
+                      <Fragment key={person.userId}>
+                        {index ? ', ' : null}
+                        <KRCodeLink code={person.userId} kind="user" title={`Open ${person.label}`}>
+                          {person.label}
+                        </KRCodeLink>
+                      </Fragment>
+                    ))
+                  : assigneesFullLabel(task)}
+              </span>
+              {canWrite ? (
+                <PencilList label="Change the people" marker="change-task-people" onOpen={wantStaff}>
+                  {() => <TaskPeopleChoices staff={staff} task={task} onChange={card.choosePeople} />}
+                </PencilList>
+              ) : null}
+            </span>
+          </Fact>
+          <Fact label="Supervisor">
+            <span className={LAYOUT_STYLES.linked}>
+              <span>
+                {task.supervisorUserId && task.supervisorLabel ? (
+                  <KRCodeLink code={task.supervisorUserId} kind="user" title={`Open ${task.supervisorLabel}`}>
+                    {task.supervisorLabel}
+                  </KRCodeLink>
+                ) : (
+                  task.supervisorLabel || '—'
+                )}
+              </span>
+              {canWrite ? (
+                <PencilList label="Change the supervisor" marker="change-task-supervisor" onOpen={wantStaff}>
+                  {(close) => (
+                    <SupervisorChoices
+                      staff={staff}
+                      task={task}
+                      onChoose={(supervisorUserId, supervisorLabel) => {
+                        close()
+                        if (supervisorUserId !== task.supervisorUserId) card.chooseFields({ supervisorUserId }, { supervisorUserId, supervisorLabel })
+                      }}
+                    />
+                  )}
+                </PencilList>
+              ) : null}
+            </span>
+          </Fact>
+          {task.typeLabel ? <Fact label="Kind">{task.typeLabel}</Fact> : null}
+        </dl>
+
+        {/* Billing facts */}
+        <div className={`${LAYOUT_STYLES.divider} ${STYLES.rule}`}>
+          <dl className={`${LAYOUT_STYLES.text} ${LAYOUT_STYLES.facts}`} data-kr-element="task-detail-billing">
+            <Fact label="Billing value" typed={canWrite}>
+              {canWrite ? (
+                <div className={LAYOUT_STYLES.typedCell}>
+                  <TypedText {...typing} label="Billing value" look={STYLES.bodyText} marker="task-card-billing-value" maxLength={20} oneLine placeholder="—" value={card.billingValue} onChange={(billingValue) => card.type({ billingValue })} onPutBack={() => card.putBack('billingValue')} />
+                </div>
+              ) : (
+                formatBillingValue(task.billingValue)
+              )}
+            </Fact>
+            <Fact label="Billing status">
+              {canWrite ? (
+                <div className={LAYOUT_STYLES.typedCell}>
+                  <BillingStatusList task={task} onChange={(billingStatus) => card.chooseFields({ billingStatus })} />
+                </div>
+              ) : (
+                taskBillingStatusLabel(task.billingStatus)
+              )}
+            </Fact>
+            <Fact label="Billing note" typed={canWrite}>
+              {canWrite ? (
+                <div className={LAYOUT_STYLES.typedCell}>
+                  <TypedText {...typing} label="Billing note" look={STYLES.bodyText} marker="task-card-billing-note" maxLength={4000} oneLine placeholder="—" value={card.draft.billingDescription} onChange={(billingDescription) => card.type({ billingDescription })} onPutBack={() => card.putBack('billingDescription')} />
+                </div>
+              ) : (
+                task.billingDescription || '—'
+              )}
+            </Fact>
+          </dl>
+        </div>
+
+        {/* Record facts: who recorded it, and when it was finished */}
+        <div className={`${LAYOUT_STYLES.divider} ${STYLES.rule}`}>
+          <dl className={`${LAYOUT_STYLES.text} ${LAYOUT_STYLES.facts}`} data-kr-element="task-detail-record">
+            <Fact label="Created">{`${formatShortDateTime(task.createdAt)} · ${task.createdByLabel}`}</Fact>
+            {task.completedAt ? <Fact label="Completed">{formatShortDateTime(task.completedAt)}</Fact> : null}
+          </dl>
+        </div>
+
+        {/* Follow-up notes and their box */}
         <div className={`${LAYOUT_STYLES.divider} ${STYLES.rule}`}>
           <TaskNotes canWrite={canWrite} taskId={task.id} onDirtyChange={setNoteDirty} />
         </div>

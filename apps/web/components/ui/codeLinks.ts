@@ -13,9 +13,9 @@
  * | `lead`      | an LCID (`L007`) or a lead id              | the lead                                                     |
  * | `contact`   | an ICID (individual), an ECID (entity) or a contact id | the contact                                      |
  *
- * Since web patch 625 (the requester, Dec 2, 2026) every kind opens the same way: the ID panel at the right
- * (`CodePanel`), over the screen, with Back, Close and jumps that open in a new browser tab. `user` (a user id) shows the
- * person; `any` is an ID whose kind is not known (typed in the search), which the panel looks up.
+ * Since web patch 625 (the requester, Dec 2, 2026) every kind opens the same way: the record panel at the right
+ * (`RecordPanel`), over the screen, with Back, Close and jumps that open in a new browser tab. `user` (a user id) shows the
+ * person; `NEW_TASK_CODE` is a task being written; `any` is an ID whose kind is not known (typed in the search), which the panel looks up.
  *
  * Kept in `components/` because every feature draws codes; it imports no feature (the host listens instead). The
  * listeners live in this module, so a code in a pop-out reaches the host in the main window too.
@@ -39,6 +39,9 @@ export interface KRCodeOpenOptions {
   from?: Element | null
 }
 
+/** A task being written (web patch 629): the code of a `task` with no ID yet. A task's ID has seven characters. */
+export const NEW_TASK_CODE = 'new'
+
 type KRCodeListener = (target: KRCodeTarget, options: KRCodeOpenOptions) => void
 
 const listeners = new Set<KRCodeListener>()
@@ -56,19 +59,19 @@ export function openKRCode(target: KRCodeTarget, options: KRCodeOpenOptions = {}
 }
 
 /**
- * A place on a screen where the ID panel sits instead of over the page (web patch 626: beside the Tasks list). `owner` is
+ * A place on a screen where the record panel sits instead of over the page (web patch 626: beside the Tasks list). `owner` is
  * the screen; a code followed inside it opens in its `slot`.
  */
-export interface CodePanelSlot {
+export interface RecordPanelSlot {
   owner: HTMLElement
   slot: HTMLElement
 }
 
-const slots: CodePanelSlot[] = []
+const slots: RecordPanelSlot[] = []
 const slotListeners = new Set<() => void>()
 
 /** Offers a place; returns the function that takes it back. */
-export function registerCodePanelSlot(entry: CodePanelSlot): () => void {
+export function registerRecordPanelSlot(entry: RecordPanelSlot): () => void {
   slots.push(entry)
   for (const listener of slotListeners) listener()
   return () => {
@@ -78,12 +81,12 @@ export function registerCodePanelSlot(entry: CodePanelSlot): () => void {
 }
 
 /** The places offered now. */
-export function codePanelSlots(): readonly CodePanelSlot[] {
+export function recordPanelSlots(): readonly RecordPanelSlot[] {
   return slots
 }
 
 /** Told when a place comes or goes. */
-export function onCodePanelSlots(listener: () => void): () => void {
+export function onRecordPanelSlots(listener: () => void): () => void {
   slotListeners.add(listener)
   return () => {
     slotListeners.delete(listener)

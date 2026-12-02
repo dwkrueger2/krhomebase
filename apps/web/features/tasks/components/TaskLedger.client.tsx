@@ -73,11 +73,9 @@ export interface TaskLedgerProps {
   tasks: readonly Task[]
   view: TaskView
   canWrite: boolean
-  /** The task the ID panel shows, or null. */
+  /** The task the record panel shows, or null. */
   selectedId: string | null
   onSelect: (task: Task, row: Element) => void
-  /** Double-click: edit the task (absent when the viewer may not write). */
-  onOpen?: (task: Task) => void
   onChangeFields: (task: Task, fields: TaskRowChange) => void
   onChangePeople: (task: Task, people: Task['assignees']) => void
   staff: readonly WorkstreamAssignee[]
@@ -105,7 +103,7 @@ export interface TaskLedgerProps {
  *
  * @returns The `tasks-ledger` section.
  */
-export default function TaskLedger({ canWrite, emptyMessage, error, hasMore, loading, onChangeFields, onChangePeople, onLoadMore, onOpen, onRetry, onSelect, onStaffWanted, onToggleRow, presentation = 'SingleLine', presentationOverrides = {}, readCount, selectedId, staff, tasks, today = localToday(), view }: TaskLedgerProps) {
+export default function TaskLedger({ canWrite, emptyMessage, error, hasMore, loading, onChangeFields, onChangePeople, onLoadMore, onRetry, onSelect, onStaffWanted, onToggleRow, presentation = 'SingleLine', presentationOverrides = {}, readCount, selectedId, staff, tasks, today = localToday(), view }: TaskLedgerProps) {
   const groups = groupTasks(tasks, today, view === 'done')
   const moreLine = moreTasksLine(readCount, hasMore)
 
@@ -153,7 +151,6 @@ export default function TaskLedger({ canWrite, emptyMessage, error, hasMore, loa
                 today={today}
                 onChangeFields={onChangeFields}
                 onChangePeople={onChangePeople}
-                onOpen={onOpen}
                 onSelect={onSelect}
                 onStaffWanted={onStaffWanted}
                 onToggle={onToggleRow}

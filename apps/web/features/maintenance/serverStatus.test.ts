@@ -8,7 +8,7 @@
 
 import { SERVER_GREEN, type ServerMaintenance } from '@krhomebase/contracts'
 import { describe, expect, it } from 'vitest'
-import { bannerText, formatCountdown, loginNeedsReload, loginStatusText, msUntilLogout, webWasUpdated } from './serverStatus'
+import { bannerText, formatCountdown, loginIsStale, loginNeedsReload, loginStatusText, msUntilLogout, webWasUpdated } from './serverStatus'
 
 const LOGOUT = '2026-11-14T16:00:00.000Z'
 const warning: ServerMaintenance = { status: 'warning', noticeAt: '2026-11-14T15:55:00.000Z', logoutAt: LOGOUT, expectedBackBy: '2026-11-14T16:03:00.000Z', estimateMinutes: 3 }
@@ -64,5 +64,13 @@ describe('updated notice', () => {
     expect(webWasUpdated('aaa', 'aaa')).toBe(false)
     expect(webWasUpdated('local', 'local')).toBe(false)
     expect(webWasUpdated('aaa', null)).toBe(false)
+  })
+
+  it('loads the login page again once for each new version (web patch 629)', () => {
+    expect(loginIsStale('aaa', 'bbb', null)).toBe(true)
+    expect(loginIsStale('aaa', 'bbb', 'bbb')).toBe(false)
+    expect(loginIsStale('aaa', 'ccc', 'bbb')).toBe(true)
+    expect(loginIsStale('aaa', 'aaa', null)).toBe(false)
+    expect(loginIsStale('local', 'bbb', null)).toBe(false)
   })
 })

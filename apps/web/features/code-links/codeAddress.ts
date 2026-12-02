@@ -1,6 +1,6 @@
 // file: apps/web/features/code-links/codeAddress.ts
 /**
- * Addresses the ID panel opens in a new browser tab (web patch 625, the requester, Dec 2, 2026):
+ * Addresses the record panel opens in a new browser tab (web patch 625, the requester, Dec 2, 2026):
  *
  *  - one person's or one client's tasks: `/?section=tasks&tasks=user:<id>` (read by `TasksPanel`);
  *  - a lead: `/?section=leads&lead=<code>` (read by `LeadsPanel`);

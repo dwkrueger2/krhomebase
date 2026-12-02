@@ -1,7 +1,7 @@
 'use client'
-// file: apps/web/features/code-links/components/CodePanel.client.tsx
+// file: apps/web/features/code-links/components/RecordPanel.client.tsx
 /**
- * The ID panel (web patches 625 and 626, the requester, Dec 2, 2026): what a followed ID opens. The code-link host owns
+ * The record panel (web patches 625 and 626, the requester, Dec 2, 2026): what a followed ID opens. The code-link host owns
  * it and says where it is:
  *
  *  - `docked`: beside the list of the screen it was opened from (Tasks);
@@ -13,17 +13,19 @@
  * carries the record's own marker: a task is `TaskDetail-KRModuleCard`, which replaces the card that used to sit beside
  * the Tasks list. Always dark (`WorkDark.module.css`).
  *
+ * Named for what it shows (web patch 629, the requester; `CodePanel` before): eight kinds of record, from any screen.
+ *
  * Not modal: the page stays usable. Over the page its layer is 880, under every dialog (1000 and up).
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
-import { codeLinkTitle, type KRCodeKind } from '@/components/ui/codeLinks'
+import { codeLinkTitle, NEW_TASK_CODE, type KRCodeKind } from '@/components/ui/codeLinks'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import workDark from '@/components/ui/WorkDark.module.css'
 import communicationColors from '@/features/communications/components/Communications.module.css'
-import type { CodePanelEntry } from '../codeRecords'
+import type { RecordPanelEntry } from '../codeRecords'
 import CodeRecordView from './CodeRecordView.client'
 
 const STYLES = {
@@ -59,12 +61,12 @@ const LAYOUT_STYLES = {
 } as const
 
 /** Where the panel is drawn. */
-export type CodePanelPlace = 'docked' | 'overlay' | 'window'
+export type RecordPanelPlace = 'docked' | 'overlay' | 'window'
 
-export interface CodePanelProps {
+export interface RecordPanelProps {
   /** The open IDs, the one shown last. */
-  entries: readonly CodePanelEntry[]
-  place: CodePanelPlace
+  entries: readonly RecordPanelEntry[]
+  place: RecordPanelPlace
   viewer: { userId: string; role: string } | null
   /** A sentence under the header ("The browser blocked the new window."), or "". */
   notice: string
@@ -81,11 +83,12 @@ export interface CodePanelProps {
   /** A record was closed or deleted from inside. */
   onGone: () => void
   /** The kind of an ID was worked out (`any`). */
-  onResolved: (key: number, target: CodePanelEntry['target']) => void
+  onResolved: (key: number, target: RecordPanelEntry['target']) => void
 }
 
 /** "Task T4K9QWS": the panel's title, the words of the link without "Open". */
-export function panelTitle(target: CodePanelEntry['target']): string {
+export function panelTitle(target: RecordPanelEntry['target']): string {
+  if (target.kind === 'task' && target.code === NEW_TASK_CODE) return 'New task'
   const words = codeLinkTitle(target).replace(/^Open /, '')
   // A client, matter, contact or user is named by its own view; its row id says nothing to a person.
   if (target.kind === 'client' || target.kind === 'matter' || target.kind === 'contact' || target.kind === 'user') return { client: 'Client', matter: 'Matter', contact: 'Contact', user: 'Person' }[target.kind]
@@ -105,7 +108,7 @@ export const PANEL_BODY_MARKERS: Readonly<Record<KRCodeKind, string>> = {
 }
 
 /** Draws the panel in its place. */
-export default function CodePanel({ asking, dialogHost, entries, notice, onAnswer, onBack, onClose, onDirtyChange, onGone, onMove, onResolved, place, viewer }: CodePanelProps) {
+export default function RecordPanel({ asking, dialogHost, entries, notice, onAnswer, onBack, onClose, onDirtyChange, onGone, onMove, onResolved, place, viewer }: RecordPanelProps) {
   const panelRef = useRef<HTMLElement>(null)
   const [top, setTop] = useState(0)
   const current = entries.at(-1)
@@ -130,7 +133,7 @@ export default function CodePanel({ asking, dialogHost, entries, notice, onAnswe
       <aside
         aria-label={panelTitle(current.target)}
         className={`${LAYOUT_STYLES.panel} ${LAYOUT_STYLES[place]} ${STYLES.panel} ${STYLES[place]} ${workDark.dark} ${communicationColors.panelColors}`}
-        data-kr-id="CodePanel"
+        data-kr-id="RecordPanel"
         data-kr-place={place}
         ref={panelRef}
         style={place === 'overlay' ? { top } : undefined}
@@ -142,18 +145,18 @@ export default function CodePanel({ asking, dialogHost, entries, notice, onAnswe
         }}
       >
         {/* Header: Back, what is open, Pop out or Put back, Close */}
-        <header className={`${LAYOUT_STYLES.header} ${STYLES.header}`} data-kr-element="code-panel-header">
+        <header className={`${LAYOUT_STYLES.header} ${STYLES.header}`} data-kr-element="record-panel-header">
           {entries.length > 1 ? (
-            <button className={STYLES.button} data-kr-action="code-panel-back" title="Back to the ID opened before" type="button" onClick={onBack}>
+            <button className={STYLES.button} data-kr-action="record-panel-back" title="Back to the ID opened before" type="button" onClick={onBack}>
               Back
             </button>
           ) : null}
           <h2 className={`${LAYOUT_STYLES.title} ${STYLES.title}`}>{panelTitle(current.target)}</h2>
-          {current.target.kind === 'task' || current.target.kind === 'workstream' || current.target.kind === 'lead' ? <KRCopyButton label={`ID ${current.target.code}`} value={current.target.code} /> : null}
-          <button className={STYLES.button} data-kr-action="code-panel-move" title={place === 'window' ? 'Put it back in the main window' : 'Open it in its own browser window'} type="button" onClick={onMove}>
+          {(current.target.kind === 'task' && current.target.code !== NEW_TASK_CODE) || current.target.kind === 'workstream' || current.target.kind === 'lead' ? <KRCopyButton label={`ID ${current.target.code}`} value={current.target.code} /> : null}
+          <button className={STYLES.button} data-kr-action="record-panel-move" title={place === 'window' ? 'Put it back in the main window' : 'Open it in its own browser window'} type="button" onClick={onMove}>
             {place === 'window' ? 'Put back' : 'Pop out'}
           </button>
-          <button className={STYLES.button} data-kr-action="code-panel-close" title="Close (Escape)" type="button" onClick={onClose}>
+          <button className={STYLES.button} data-kr-action="record-panel-close" title="Close (Escape)" type="button" onClick={onClose}>
             Close
           </button>
         </header>
@@ -166,8 +169,8 @@ export default function CodePanel({ asking, dialogHost, entries, notice, onAnswe
             </p>
           ) : null}
           {entries.map((entry) => (
-            <div data-kr-element="code-panel-record" hidden={entry.key !== current.key} key={entry.key}>
-              <CodeRecordView dialogHost={dialogHost} target={entry.target} viewer={viewer} onDirtyChange={(dirty) => onDirtyChange(entry.key, dirty)} onGone={onGone} onResolved={(target) => onResolved(entry.key, target)} />
+            <div data-kr-element="record-panel-record" hidden={entry.key !== current.key} key={entry.key}>
+              <CodeRecordView target={entry.target} viewer={viewer} onDirtyChange={(dirty) => onDirtyChange(entry.key, dirty)} onGone={onGone} onResolved={(target) => onResolved(entry.key, target)} />
             </div>
           ))}
         </div>

@@ -1,20 +1,20 @@
 // file: apps/web/features/code-links/codeRecords.ts
 /**
- * The ID panel's records (web patch 625): which IDs are open, one over another (Back drops the top one), and finding a
+ * The record panel's records (web patch 625): which IDs are open, one over another (Back drops the top one), and finding a
  * contact by a code in the browser's contact list. Pure.
  */
 
-import type { CodePanelSlot, KRCodeTarget } from '@/components/ui/codeLinks'
+import type { RecordPanelSlot, KRCodeTarget } from '@/components/ui/codeLinks'
 import type { KRContactRecord } from '@/features/contacts/types'
 
 /** One open ID. `key` stays the same while its kind is being worked out (`any`). */
-export interface CodePanelEntry {
+export interface RecordPanelEntry {
   key: number
   target: KRCodeTarget
 }
 
 /** The most IDs kept for Back; past it the oldest is dropped. */
-export const CODE_PANEL_DEPTH = 12
+export const RECORD_PANEL_DEPTH = 12
 
 /** Two targets name the same record. */
 export function sameTarget(left: KRCodeTarget, right: KRCodeTarget): boolean {
@@ -22,17 +22,17 @@ export function sameTarget(left: KRCodeTarget, right: KRCodeTarget): boolean {
 }
 
 /** Opens an ID over the others; the one already on top stays as it is. */
-export function pushEntry(entries: readonly CodePanelEntry[], entry: CodePanelEntry): CodePanelEntry[] {
+export function pushEntry(entries: readonly RecordPanelEntry[], entry: RecordPanelEntry): RecordPanelEntry[] {
   const top = entries.at(-1)
   if (top && sameTarget(top.target, entry.target)) return [...entries]
-  return [...entries, entry].slice(-CODE_PANEL_DEPTH)
+  return [...entries, entry].slice(-RECORD_PANEL_DEPTH)
 }
 
 /**
  * Where a followed ID goes (web patch 626): the place of the screen it was followed in; else a place in the main window
  * (Tasks is open there); else over the page.
  */
-export function slotFor(slots: readonly CodePanelSlot[], from: Element | null | undefined, mainDocument: Document): CodePanelSlot | null {
+export function slotFor(slots: readonly RecordPanelSlot[], from: Element | null | undefined, mainDocument: Document): RecordPanelSlot | null {
   return slots.find((entry) => from && entry.owner.contains(from)) ?? slots.find((entry) => entry.owner.ownerDocument === mainDocument) ?? null
 }
 

@@ -1,20 +1,19 @@
 'use client'
 // file: apps/web/features/tasks/components/TaskClientPicker.client.tsx
 /**
- * The Client and Matter fields of the task dialog (plan 10, stage 5), drawn as two label-beside-field rows that sit
- * side by side in the dialog's grid.
+ * The Client and Matter fields of a task (its card and New task; plan 10, stage 5), drawn as two label-beside-field rows.
  *
  * Client: a search box over the client contacts the browser already holds (the data store, `useOptionalDataStore()`,
  * filtered by `filterClientContacts`: clients only, eight at most), with Clear. Nothing is sent to the API while
  * typing. Matter: the chosen client's matters (`fetchClientMatters`), `.0` first, or "No matter"; optional. Choosing
  * another client clears the matter.
  *
- * New code; the old screen had no client or matter fields for a task. The dialog owns the values; this component
+ * New code; the old screen had no client or matter fields for a task. The caller owns the values; this component
  * reports changes through `onChange` and loads the matter choices itself.
  */
 
 import type { Matter } from '@krhomebase/contracts'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { filterClientContacts } from '@/features/communications/workStreamContacts'
@@ -58,7 +57,7 @@ const LAYOUT_STYLES = {
   matterControl: 'gap-[3px] flex min-w-0 items-center',
 } as const
 
-/** The client and matter as the dialog holds them. */
+/** The client and matter as the caller holds them. */
 export interface TaskClientValue {
   clientId: string | null
   /** "306 Ann Example", or "". */
@@ -96,6 +95,8 @@ export default function TaskClientPicker({ clientOnly = false, disabled = false,
   const [mattersLoading, setMattersLoading] = useState(false)
   const [mattersError, setMattersError] = useState('')
   const requestRef = useRef(0)
+  // More than one task can be open in the record panel, each with its own fields.
+  const fieldId = useId()
 
   const matches = useMemo(() => (open ? filterClientContacts(contacts, query === value.clientLabel ? '' : query) : []), [contacts, open, query, value.clientLabel])
 
@@ -141,7 +142,7 @@ export default function TaskClientPicker({ clientOnly = false, disabled = false,
     <>
       {/* Client row: search the browser's client contacts; Clear makes it a firm task. */}
       <div className={LAYOUT_STYLES.fieldRow} data-kr-element="task-edit-client-row">
-        <label className={STYLES.label} htmlFor="task-edit-client">Client</label>
+        <label className={STYLES.label} htmlFor={`${fieldId}-client`}>Client</label>
         <div className={LAYOUT_STYLES.control}>
           <input
             aria-autocomplete="list"
@@ -149,7 +150,7 @@ export default function TaskClientPicker({ clientOnly = false, disabled = false,
             autoComplete="off"
             className={STYLES.input}
             disabled={disabled}
-            id="task-edit-client"
+            id={`${fieldId}-client`}
             placeholder={placeholder}
             role="combobox"
             value={query}
@@ -164,7 +165,7 @@ export default function TaskClientPicker({ clientOnly = false, disabled = false,
             onFocus={() => setOpen(true)}
             onKeyDown={(event) => {
               if (event.key === 'Escape' && open) {
-                // Close the list only; the dialog's own Escape (which skips a handled press) waits for the next one.
+                // Close the list only; the panel's own Escape (which skips a handled press) waits for the next one.
                 event.preventDefault()
                 event.stopPropagation()
                 setOpen(false)
@@ -211,12 +212,12 @@ export default function TaskClientPicker({ clientOnly = false, disabled = false,
 
       {/* Matter row: the chosen client's matters, .0 first; optional. */}
       {clientOnly ? null : <div className={LAYOUT_STYLES.fieldRow} data-kr-element="task-edit-matter-row">
-        <label className={STYLES.label} htmlFor="task-edit-matter">Matter</label>
+        <label className={STYLES.label} htmlFor={`${fieldId}-matter`}>Matter</label>
         <div className={LAYOUT_STYLES.matterControl}>
           <select
             className={STYLES.input}
             disabled={disabled || !value.clientId}
-            id="task-edit-matter"
+            id={`${fieldId}-matter`}
             title={mattersError || undefined}
             value={value.matterId ?? ''}
             onChange={(event) => onChange({ ...value, matterId: event.target.value || null })}

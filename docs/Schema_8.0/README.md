@@ -1,6 +1,6 @@
 # Schema 8.0 - KR Homebase operational database
-<small>Version 1.2</small><br>
-<small>Updated Dec 2, 2026 4:32pm</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 2, 2026 5:17pm</small>
 
 Definitive starting schema for the `krhomebase` repository. Rebuilt on 2026-10-24 from the live D1 schema of **krhomebase_dev** (read with `wrangler d1 execute ... --command "SELECT ... FROM sqlite_schema"`), using the Schema 7.0 documentation as the style and wording reference. It supersedes Schema 7.0.
 
@@ -58,7 +58,7 @@ Migration 073 adds `workspace_tool.permitted_users`, a JSON email list for each 
 
 Migration 080 (`Migration_Patch080_11_23_tool_sandbox_only.sql`) adds `workspace_tool.sandbox_only` (0 or 1, default 0): the Outside Tools option **Sandbox only**. Apply it before API patch 59.
 
-Migration 096 (`Migration_Patch096_12_02_bill_to.sql`) adds Bill to: `matter.bill_to_json`, `invoice.bill_to_json`, `payment.payer_name` and `payment_request.link_scope`, and splits the one-open-email-link index in two. Apply it before API patch 81 and before `kr-pay-worker-live` of repository patch 96. Not applied yet (Dec 2, 2026 4:32pm).
+Migration 096 (`Migration_Patch096_12_02_bill_to.sql`) adds Bill to: `matter.bill_to_json`, `invoice.bill_to_json`, `payment.payer_name` and `payment_request.link_scope`, and splits the one-open-email-link index in two. Apply it before API patch 81 and before `kr-pay-worker-live` of repository patch 96. Applied Dec 2, 2026 5:11pm; its `kr_schema_migration` row, columns and indexes were checked read-only at 5:17pm.
 
 - Each file is named `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql`. It says at the top what it changes, what it expects first, and the commands to check, apply and verify it.
 - Since migration 044, the live database records every applied migration in `kr_schema_migration`, and each new file ends by writing its own row there. To see what is applied (read-only, from `apps\api`):

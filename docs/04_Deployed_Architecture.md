@@ -1,13 +1,13 @@
 # Deployed Architecture
 
-<small>Version 3.8</small><br>
-<small>Updated Dec 2, 2026 4:32pm</small>
+<small>Version 3.9</small><br>
+<small>Updated Dec 2, 2026 5:17pm</small>
 
 **Status:** live since Nov 6, 2026. Read this file before any work that touches a Worker, a binding, a web address, a secret or a deploy command. Update it in the same change as any of those.
 
-**Last deploy (Dec 2, 2026 1:02pm; checked read-only with `wrangler deployments status` on Dec 2, 2026):** `krhomebase-api` version `cd7d2a16-0807-4ecb-a184-bce7c336f939` and `krhomebase-web` version `f4e8b3a9-7d42-456f-a4bb-35869c248601`, each serving 100%, from commit `999c113` (repository patch 92, API patch 78, web patch 620). `krhomebase.com/login` reports `1.1.5 p620 (12-02)`. `deploy-state\last.json` holds the last deploy the script made and the previous version ids (the rollback target). **The same facts are on screen** for a super admin: Settings → Firm IT → IT Overview (section 8).
+**Last deploy (Dec 2, 2026 5:14pm; checked read-only with `wrangler deployments status` on Dec 2, 2026 5:17pm):** `krhomebase-api` version `9b38f9c7-f4fe-4542-bef7-b7def7c66cc5` and `krhomebase-web` version `0dd29d8e-2ecf-483a-9784-1cf8d487e51b`, each serving 100%, from commit `ce94ad9` (repository patch 96, API patch 81, web patch 628). `krhomebase.com/login` reports `1.1.5 p628 (12-02)`. `kr-pay-worker-live` went out at 5:12pm (repository patch 96). `deploy-state\last.json` holds the last deploy the script made and the previous version ids (the rollback target). **The same facts are on screen** for a super admin: Settings → Firm IT → IT Overview (section 8).
 
-**Waiting to deploy (Dec 2, 2026 4:32pm): Bill to** (repository patch 96, API patch 81, web patch 628). In this order: migration 096, then `pnpm deploy:pay`, then the API and web together. The pay page goes first because the old one would show the client's whole account on a link that must show one bill.
+**Bill to is live** (Dec 2, 2026): migration 096 was applied at 5:11pm (its four columns and two indexes checked read-only), then the pay page, then the API and web app.
 
 **Headline:** eleven Workers run this application. Five answer on the internet: `krhomebase-web` (`krhomebase.com`), `kr-pay-worker-live` (`pay.krhomebase.com`), and three on `workers.dev` addresses, `krhomebase-feedback-viewer` (an outside tool, framed by `krhomebase.com`), `krhomebase-public-article-worker` (the public site's article reader) and `krhomebase-sandbox-api` (made-up data for tool developers). The other six have no address of their own: another Worker reaches them through a service binding (`krhomebase-external-api` waits for a Custom Domain, section 7).
 
@@ -21,7 +21,7 @@
 | `krhomebase-api` (business rules: Hono) | `apps/api` | `apps/api/kr-api-wrangler.jsonc` | `pnpm deploy:api` | None |
 | `krhomebase-crud-worker` (database reader and writer, used by sign-in only) | `workers/d1-workers/crud-worker` | `crud-worker.jsonc` in that folder | Wrangler with `--config` (commands in `workers/Readme-workers.md`) | None |
 | `krhomebase-session-worker` (checks a session cookie) | `workers/d1-workers/session-worker` | `session-worker.jsonc` in that folder | Same | None |
-| `kr-pay-worker-live` (public pay-link pages and Stripe webhooks; live since Nov 9, 2026; live version `15680beb-b0f5-47e0-83df-934f1a6939c3` since Dec 2, 2026 11:24am) | `workers/d1-workers/kr-pay-worker` | `kr-pay-worker.jsonc` in that folder | `pnpm deploy:pay` | `pay.krhomebase.com` |
+| `kr-pay-worker-live` (public pay-link pages and Stripe webhooks; live since Nov 9, 2026; live version `5408a29d-cf88-4a09-99b0-96c2439691c8` since Dec 2, 2026 5:12pm) | `workers/d1-workers/kr-pay-worker` | `kr-pay-worker.jsonc` in that folder | `pnpm deploy:pay` | `pay.krhomebase.com` |
 | `krhomebase-crud-worker-pub-inquiry` (the public inquiry database's reader and writer; Web Site Feedback) | `workers/d1-workers/crud-worker-pub-inquiry` | `crud-worker-pub-inquiry.jsonc` in that folder | Wrangler with `--config` | None |
 | `krhomebase-gpt-models-worker` (the GPT Model Gateway's provider, key and usage boundary; deployed by the requester Nov 14, 2026, version `e4fa8c9a-35b6-435b-8b16-60e7739de93a`; live version `674afe81-7e77-415f-a0ab-a7818008d615` since Dec 2, 2026 11:24am) | `workers/gpt-workers` | `gpt-models-worker.jsonc` in that folder | Wrangler with `--config` (`workers/gpt-workers/README.md`; the first deploy carried its secrets with `--secrets-file`) | None (`workers_dev` and `preview_urls` off; reached only through the API's `GPT_WORKER` binding, so it has no address to call directly) |
 | `krhomebase-external-api` (the door for outside tool servers; deployed Nov 9, 2026, version `96d3e0a4-51f0-4345-9cfd-913d658838b6`) | `apps/external-api` | `apps/external-api/kr-external-api-wrangler.jsonc` | `pnpm deploy:external` | None recorded yet (see section 7) |

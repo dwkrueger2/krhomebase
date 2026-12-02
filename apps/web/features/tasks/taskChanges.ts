@@ -1,6 +1,6 @@
 // file: apps/web/features/tasks/taskChanges.ts
 /**
- * Says when a task was saved (web patch 626), so the Tasks list and the open ID panel show the same task without loading
+ * Says when a task was saved (web patch 626), so the Tasks list and the open record panel show the same task without loading
  * again. The calls in `api.client.ts` announce; `useTaskList` and `TaskCodeView` listen. In this window only.
  */
 

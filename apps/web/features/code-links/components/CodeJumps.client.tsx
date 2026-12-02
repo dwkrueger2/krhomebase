@@ -1,7 +1,7 @@
 'use client'
 // file: apps/web/features/code-links/components/CodeJumps.client.tsx
 /**
- * The ID panel's jumps (web patch 625, the requester, Dec 2, 2026: "jump to ... the user's tasks or the client's tasks.
+ * The record panel's jumps (web patch 625, the requester, Dec 2, 2026: "jump to ... the user's tasks or the client's tasks.
  * The location should open in a new tab"): one link for each person's tasks, the client's tasks, the client's
  * WorkStream and the record's own page. Real links with `target="_blank"`, so the screen underneath stays as it is.
  */
@@ -61,7 +61,7 @@ export default function CodeJumps(props: CodeJumpsProps) {
   const links = jumpLinks(props)
   if (!links.length) return null
   return (
-    <nav aria-label="Open in a new tab" className={`${LAYOUT_STYLES.row} ${STYLES.row}`} data-kr-element="code-panel-jumps">
+    <nav aria-label="Open in a new tab" className={`${LAYOUT_STYLES.row} ${STYLES.row}`} data-kr-element="record-panel-jumps">
       {links.map((link) => (
         <a className={`${LAYOUT_STYLES.link} ${STYLES.link}`} href={link.href} key={link.key} rel="noopener" target="_blank" title={`${link.label} (opens in a new tab)`}>
           {link.label}

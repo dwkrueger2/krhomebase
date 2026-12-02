@@ -4,7 +4,7 @@
  * assignee initials, the client and matter cell, paging joins, the "more exist" line, the create and change bodies
  * against the contract), the date groups, order, search and quick dates in `taskGroups.ts` (web patch 626), the error sentences, and first draws rendered to text with `react-dom/server` of the ledger
  * (rows, empty, loading, failure, the "more exist" line), the detail card, the panel from a given first page, and the
- * edit dialog drawn `inline` in New and Edit modes. Every save goes to the live database, so nothing here calls the
+ * New task form. Every save goes to the live database, so nothing here calls the
  * API. Made-up people only.
  *
  * Run: pnpm --dir apps/web exec vitest run features/tasks
@@ -15,15 +15,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TASK_ERROR_SENTENCES } from '@/features/tasks/api.client'
 import TaskDetailCard from '@/features/tasks/components/TaskDetailCard.client'
-import TaskEditDialog from '@/features/tasks/components/TaskEditDialog.client'
+import TaskCreateCard from '@/features/tasks/components/TaskCreateCard.client'
 import TaskLedger, { type TaskLedgerProps } from '@/features/tasks/components/TaskLedger.client'
 import TasksPanel from '@/features/tasks/components/TasksPanel.client'
+import { typedChanges } from '@/features/tasks/useTaskCard.client'
 import { announceTaskChange, onTaskChanged } from '@/features/tasks/taskChanges'
 import { addDays, crossesDone, dueChoices, dueGroup, filterTasks, groupTasks, isWholeDate, peopleOn, shortDue } from '@/features/tasks/taskGroups'
 import {
   appendTasks,
   assigneeInitials,
-  assigneesChanged,
   assigneesShortLabel,
   draftFromTask,
   emptyTaskDraft,
@@ -250,10 +250,18 @@ describe('the draft and its request bodies', () => {
     expect(taskUpdateBody(saved, { ...draftFromTask(saved), matterId: 'mat_2' })).toEqual({ matterId: 'mat_2' })
   })
 
-  it('tells when the assignees changed, order included, and adds a new tick last', () => {
+  it('tells what Save Changes on the card would send (web patch 629)', () => {
     const saved = TASKS[0]!
-    expect(assigneesChanged(saved, { assigneeUserIds: ['u1', 'u2'] })).toBe(false)
-    expect(assigneesChanged(saved, { assigneeUserIds: ['u2', 'u1'] })).toBe(true)
+    expect(typedChanges(saved, {})).toMatchObject({ body: {}, dirty: false, problem: '' })
+    // Changed back is no longer a change; an amount written another way is the same amount.
+    expect(typedChanges(saved, { title: saved.title, billingValue: '$1,250.00' }).dirty).toBe(false)
+    expect(typedChanges(saved, { title: 'File the new deed' })).toMatchObject({ body: { title: 'File the new deed' }, dirty: true, problem: '' })
+    expect(typedChanges(saved, { clientId: null, clientLabel: '', matterId: null }).body).toEqual({ clientId: null, matterId: null })
+    expect(typedChanges(saved, { title: '  ' })).toMatchObject({ dirty: true, problem: 'A title is required.' })
+    expect(typedChanges(saved, { billingValue: 'lots' })).toMatchObject({ body: {}, dirty: true, problem: 'The billing value must be a number, 0 or more.' })
+  })
+
+  it('adds a new tick last', () => {
     expect(toggleAssignee(['u1'], 'u3', true)).toEqual(['u1', 'u3'])
     expect(toggleAssignee(['u1', 'u3'], 'u1', false)).toEqual(['u3'])
   })
@@ -322,15 +330,15 @@ describe('first draws', () => {
     expect(html).toContain('Load more tasks')
   })
 
-  it('draws the detail card read-only, with Edit for a writer', () => {
-    const html = renderToStaticMarkup(<TaskDetailCard canWrite task={TASKS[0]!} today={TODAY} onEdit={() => {}} />)
+  it('draws the detail card: changed where it stands by a writer, plain words for a reader (web patch 629)', () => {
+    const html = renderToStaticMarkup(<TaskDetailCard canWrite initialStaff={STAFF} task={TASKS[0]!} today={TODAY} />)
     expect(html).toContain('data-kr-id="task-detail-card"')
-    // No frame or title of its own (web patch 626): the ID panel names the task.
+    // No frame or title of its own (web patch 626): the record panel names the task.
     expect(html).not.toContain('KRModuleCard')
     expect(html).toContain('11/10/2026 (overdue)')
     expect(html).toContain('306 Ann Example')
     expect(html).toContain('306.1 · Estate plan')
-    // The client, the matter and each person are links to the ID panel (web patch 625).
+    // The client, the matter and each person are links to the record panel (web patch 625).
     expect(html.replace(/<[^>]+>/g, '')).toContain('Dan Example, Ann Kim')
     expect(html.match(/data-kr-code-kind="user"/g)).toHaveLength(3)
     expect(html).toContain('data-kr-code-kind="client"')
@@ -338,11 +346,14 @@ describe('first draws', () => {
     expect(html).toContain('Sam Lead')
     expect(html).toContain('$1,250.00')
     expect(html).toContain('Ready')
-    expect(html).toContain('data-kr-action="edit-task"')
-    const plain = renderToStaticMarkup(<TaskDetailCard canWrite={false} task={TASKS[3]!} today={TODAY} onEdit={() => {}} />)
+    for (const action of ['complete-task', 'task-row-due', 'change-task-client', 'change-task-people', 'change-task-supervisor', 'edit-task-description']) expect(html).toContain(`data-kr-action="${action}"`)
+    expect(html).toContain('>File the deed</textarea>')
+    // Save Changes keeps its place and shows only when something differs.
+    expect(html).toMatch(/class="[^"]*invisible[^"]*" data-kr-action="save-task"/)
+    const plain = renderToStaticMarkup(<TaskDetailCard canWrite={false} task={TASKS[3]!} today={TODAY} />)
     expect(plain).toContain('No task description.')
     expect(plain).toContain('None (firm task)')
-    expect(plain).not.toContain('data-kr-action="edit-task"')
+    expect(plain).not.toMatch(/<(textarea|select|input|button[^>]*data-kr-action)/)
   })
 
   it('draws the panel from a given first page, with New task for a writer', () => {
@@ -353,7 +364,7 @@ describe('first draws', () => {
     expect(html).toContain('Everyone')
     expect(html).toContain('+ New task')
     expect(html).toContain('Load more tasks')
-    // The card is in the ID panel, not here (web patch 626), and its place is empty until a row is clicked.
+    // The card is in the record panel, not here (web patch 626), and its place is empty until a row is clicked.
     expect(html).not.toContain('data-kr-id="task-detail-card"')
     expect(html).toContain('data-kr-element="tasks-panel-slot"></div>')
     // Mine: only the viewer's tasks, worked out in the browser.
@@ -366,28 +377,13 @@ describe('first draws', () => {
   })
 
   it('draws New task with the Task Settings note and nothing ticked', () => {
-    const html = renderToStaticMarkup(<TaskEditDialog inline initialStaff={STAFF} task={null} onClose={() => {}} onSaved={() => {}} />)
-    expect(html).toContain('data-kr-id="TaskEditDialog"')
-    expect(html).toContain('data-kr-theme-scope="krhomebase"')
-    expect(html).toContain('New task')
+    const html = renderToStaticMarkup(<TaskCreateCard initialStaff={STAFF} onCreated={() => {}} />)
+    expect(html).toContain('data-kr-id="task-create-card"')
+    expect(html).toMatch(/class="[^"]*invisible[^"]*" data-kr-action="create-task"/)
     expect(html).toContain('Create task')
     expect(html).toContain('your Task Settings decide')
-    expect(html).toContain('DK - Dan Example')
+    expect(html).toContain('title="DK - Dan Example"')
     expect(html).not.toContain('checked=""')
     expect(html).toContain('Choose a client first')
-    expect(html).not.toContain('Discard changes?')
-  })
-
-  it('draws Edit with the saved values, the ticked assignees and the saved matter', () => {
-    const html = renderToStaticMarkup(<TaskEditDialog inline initialStaff={STAFF} task={TASKS[0]!} onClose={() => {}} onSaved={() => {}} />)
-    expect(html).toContain('Edit Task #ABC1234')
-    expect(html).toContain('value="File the deed"')
-    expect(html).toContain('value="306 Ann Example"')
-    expect(html).toContain('306.1 · Estate plan')
-    expect(html).toContain('value="2026-11-10"')
-    expect(html).toContain('value="1250"')
-    expect(html.match(/checked=""/g)).toHaveLength(2)
-    expect(html).toContain('The first ticked is the main assignee.')
-    expect(html).toContain('Save task')
   })
 })

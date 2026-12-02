@@ -5,6 +5,8 @@
  * (the browser's own lists), the due date (Today, Tomorrow, Next week, No date, or a typed date) and the people (tick
  * boxes). Each choice is saved at once; `useTaskList` shows it first and puts it back if the API refuses it. A reader gets
  * plain text.
+ *
+ * The task's card uses the same cells and the same list of people (web patch 629).
  */
 
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type WorkstreamAssignee } from '@krhomebase/contracts'
@@ -94,7 +96,7 @@ export function TaskPriorityCell({ canWrite, onChange, task }: CellProps & { onC
 }
 
 /** The due date, with its quick choices. */
-export function TaskDueCell({ canWrite, onChange, task, today }: CellProps & { today: string; onChange: (dueDate: string | null) => void }) {
+export function TaskDueCell({ canWrite, full = false, onChange, task, today }: CellProps & { /** The whole date, "(overdue)" with it (the card). */ full?: boolean; today: string; onChange: (dueDate: string | null) => void }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
@@ -102,7 +104,7 @@ export function TaskDueCell({ canWrite, onChange, task, today }: CellProps & { t
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const due = taskDueInfo(task, today)
   const tone = due.overdue ? STYLES.alert : task.dueDate ? STYLES.plain : STYLES.muted
-  const words = shortDue(task.dueDate, today) || '—'
+  const words = full ? (due.overdue ? `${due.label} (overdue)` : due.label) : shortDue(task.dueDate, today) || '—'
   const title = due.overdue ? `Overdue: due ${due.label}` : due.label
   const marker = due.overdue ? 'task-overdue' : undefined
   if (!canWrite) {
@@ -176,6 +178,31 @@ export function TaskDueCell({ canWrite, onChange, task, today }: CellProps & { t
   )
 }
 
+/** The tick boxes of the people; the first ticked is the main one. */
+export function TaskPeopleChoices({ onChange, staff, task }: { task: Task; staff: readonly WorkstreamAssignee[]; onChange: (people: Task['assignees']) => void }) {
+  // The staff, and anyone on the task who is no longer on that list.
+  const people = [...staff.map((user) => ({ userId: user.id, label: user.displayName, staffCode: user.staffCode })), ...task.assignees.filter((person) => !staff.some((user) => user.id === person.userId))]
+  return (
+    <>
+      {people.map((person) => (
+        <label className={`${LAYOUT_STYLES.person} ${STYLES.person}`} key={person.userId}>
+          <input
+            checked={task.assignees.some((on) => on.userId === person.userId)}
+            className={STYLES.check}
+            type="checkbox"
+            onChange={(event) => {
+              const others = task.assignees.filter((on) => on.userId !== person.userId)
+              onChange(event.target.checked ? [...others, person] : others)
+            }}
+          />
+          {person.label}
+        </label>
+      ))}
+      {people.length ? null : <span className={STYLES.muted}>Loading...</span>}
+    </>
+  )
+}
+
 /** The people, with their tick boxes; the first ticked is the main one. */
 export function TaskPeopleCell({ canWrite, onChange, onOpen, staff, task }: CellProps & { staff: readonly WorkstreamAssignee[]; onOpen: () => void; onChange: (people: Task['assignees']) => void }) {
   const button = useRef<HTMLButtonElement>(null)
@@ -188,8 +215,6 @@ export function TaskPeopleCell({ canWrite, onChange, onOpen, staff, task }: Cell
       </span>
     )
   }
-  // The staff, and anyone on the task who is no longer on that list.
-  const people = [...staff.map((user) => ({ userId: user.id, label: user.displayName, staffCode: user.staffCode })), ...task.assignees.filter((person) => !staff.some((user) => user.id === person.userId))]
   return (
     <>
       <button
@@ -210,21 +235,7 @@ export function TaskPeopleCell({ canWrite, onChange, onOpen, staff, task }: Cell
       </button>
       {open && button.current ? (
         <TaskRowPopover anchor={button.current} label={`People on ${taskDisplayId(task)}`} marker="task-people-choices" onClose={() => setOpen(false)}>
-          {people.map((person) => (
-            <label className={`${LAYOUT_STYLES.person} ${STYLES.person}`} key={person.userId}>
-              <input
-                checked={task.assignees.some((on) => on.userId === person.userId)}
-                className={STYLES.check}
-                type="checkbox"
-                onChange={(event) => {
-                  const others = task.assignees.filter((on) => on.userId !== person.userId)
-                  onChange(event.target.checked ? [...others, person] : others)
-                }}
-              />
-              {person.label}
-            </label>
-          ))}
-          {people.length ? null : <span className={STYLES.muted}>Loading...</span>}
+          <TaskPeopleChoices staff={staff} task={task} onChange={onChange} />
         </TaskRowPopover>
       ) : null}
     </>

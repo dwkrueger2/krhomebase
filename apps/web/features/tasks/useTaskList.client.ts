@@ -136,7 +136,7 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
     [],
   )
 
-  // Any task saved in this window, here or in the ID panel. While a later change of it is on its way, the reply is kept
+  // Any task saved in this window, here or in the record panel. While a later change of it is on its way, the reply is kept
   // for a refusal but not shown.
   useEffect(
     () =>

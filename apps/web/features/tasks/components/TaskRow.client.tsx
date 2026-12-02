@@ -3,10 +3,10 @@
 /**
  * One task row (web patch 626, the requester, Dec 2, 2026), in WorkStream's dark look: a check box that finishes the task,
  * the due date, title, client and matter, priority, status and people. The due date, priority, status and people
- * change in the row (`TaskRowEditors`); the client and matter are links to the ID panel. The task's ID is on its card and in the row's tip, not in
+ * change in the row (`TaskRowEditors`); the client and matter are links to the record panel. The task's ID is on its card and in the row's tip, not in
  * a column (web patch 627, the requester); the search still finds it.
  *
- * A click (or Enter) opens the task's card beside the list, a double-click its Edit dialog. A finished task is struck
+ * A click (or Enter) opens the task's card beside the list, where it is changed (web patch 629). A finished task is struck
  * through. An expanded row shows the description under the title and every person by name.
  */
 
@@ -58,7 +58,7 @@ const LAYOUT_STYLES = {
 /** A cell whose presses are its own, not the row's. */
 function OwnCell({ children }: { children: ReactNode }) {
   return (
-    <span className={STYLES.cut} role="cell" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
+    <span className={STYLES.cut} role="cell" onClick={(event) => event.stopPropagation()}>
       {children}
     </span>
   )
@@ -68,7 +68,7 @@ export interface TaskRowProps {
   task: Task
   today: string
   canWrite: boolean
-  /** The ID panel shows this task. */
+  /** The record panel shows this task. */
   selected: boolean
   expanded: boolean
   staff: readonly WorkstreamAssignee[]
@@ -76,15 +76,13 @@ export interface TaskRowProps {
   onStaffWanted: () => void
   /** A click: open the task's card; the row is where it opens from. */
   onSelect: (task: Task, row: Element) => void
-  /** A double-click: edit the task (absent for a reader). */
-  onOpen?: (task: Task) => void
   onToggle: (task: Task) => void
   onChangeFields: (task: Task, fields: TaskRowChange) => void
   onChangePeople: (task: Task, people: Task['assignees']) => void
 }
 
 /** Draws one task. */
-export default function TaskRow({ canWrite, expanded, onChangeFields, onChangePeople, onOpen, onSelect, onStaffWanted, onToggle, selected, staff, task, today }: TaskRowProps) {
+export default function TaskRow({ canWrite, expanded, onChangeFields, onChangePeople, onSelect, onStaffWanted, onToggle, selected, staff, task, today }: TaskRowProps) {
   const closed = isTaskClosed(task.status)
   return (
     <div aria-selected={selected} className={`${TASK_ROW_SHELL} ${selected ? STYLES.shellSelected : STYLES.shell}`} data-kr-element="tasks-ledger-row-shell" data-kr-presentation={expanded ? 'Expanded' : 'SingleLine'} role="row">
@@ -93,9 +91,8 @@ export default function TaskRow({ canWrite, expanded, onChangeFields, onChangePe
         className={`${TASK_COLUMNS} ${expanded ? LAYOUT_STYLES.rowExpanded : ''} ${STYLES.row}`}
         data-kr-element="tasks-ledger-row"
         tabIndex={0}
-        title={onOpen ? `${taskDisplayId(task)}: click to open, double-click to edit` : `${taskDisplayId(task)}: click to open`}
+        title={`${taskDisplayId(task)}: click to open`}
         onClick={(event) => onSelect(task, event.currentTarget)}
-        onDoubleClick={() => onOpen?.(task)}
         onKeyDown={(event) => {
           // Enter and Space on the row itself, not on something inside it.
           if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return

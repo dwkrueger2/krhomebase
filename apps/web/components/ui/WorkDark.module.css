@@ -1,10 +1,10 @@
 /**
  * file: apps/web/components/ui/WorkDark.module.css
  *
- * The dark work colors: Tasks and the ID panel are always dark, like WorkStream (the requester, Dec 2, 2026). Inside
+ * The dark work colors: Tasks and the record panel are always dark, like WorkStream (the requester, Dec 2, 2026). Inside
  * `dark` the ordinary `--kr-theme-*` names take the Communication Colors, so a component written with the ordinary names
  * (the task card, the task editor) needs no second set of classes. A CSS file is allowed here by AGENTS_05 ("When a
- * separate CSS file is appropriate": component-scoped custom properties). Read both classes where it is used (`CodePanel`,
+ * separate CSS file is appropriate": component-scoped custom properties). Read both classes where it is used (`RecordPanel`,
  * `TasksPanel`, `TaskPopup`, `TaskEditDialog`); a module that is only imported is dropped from the production build.
  */
 

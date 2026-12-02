@@ -23,7 +23,7 @@
  * header (`ApplicationShell`'s `narrowSearch`); the title bar's copy (`placement="bar"`, the default) shows from 768px.
  *
  * Dec 2, 2026 (web patch 625, the requester): an ID (`T4K9QWS`, `task #T4K9QWS`, `L007`; `searchedCode`) gets a first line
- * "Open ID ...", which shows it in the ID panel. Nothing is asked of the API until it is chosen.
+ * "Open ID ...", which shows it in the record panel. Nothing is asked of the API until it is chosen.
  *
  * Dec 2, 2026 (web patch 614, the requester): 32px tall, as the buttons beside it, with a 3px Signal Orange bar on the left.
  */
@@ -182,7 +182,7 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
     setHighlightedIndex(0)
   }
 
-  /** Shows the typed ID in the ID panel and clears the search. */
+  /** Shows the typed ID in the record panel and clears the search. */
   function activateCode(): void {
     if (code) openKRCode(code)
     setValue('')

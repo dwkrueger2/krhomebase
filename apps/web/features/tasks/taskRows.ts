@@ -210,7 +210,7 @@ export function matterChoices(matters: readonly Matter[]): Array<{ id: string; l
   return [...matters].sort((left, right) => matterSequence(left) - matterSequence(right)).map((matter) => ({ id: matter.id, label: `${matter.matterNumber} · ${matter.title}` }))
 }
 
-/** The edit dialog's fields as typed; text fields hold "" for empty. */
+/** A task's fields as typed; text fields hold "" for empty. */
 export interface TaskDraft {
   title: string
   description: string
@@ -236,7 +236,7 @@ export function emptyTaskDraft(): TaskDraft {
   return { title: '', description: '', status: 'open', priority: 'normal', dueDate: '', clientId: null, clientLabel: '', matterId: null, assigneeUserIds: [], supervisorUserId: '', billingValue: '', billingStatus: 'not_ready', billingDescription: '' }
 }
 
-/** A saved task's fields for the edit dialog. */
+/** A saved task's fields, for editing. */
 export function draftFromTask(task: Task): TaskDraft {
   return {
     title: task.title,
@@ -317,12 +317,6 @@ export function taskUpdateBody(task: Task, draft: TaskDraft): Partial<TaskUpdate
   if (draft.billingStatus !== task.billingStatus) body.billingStatus = draft.billingStatus
   if (text(draft.billingDescription) !== (task.billingDescription ?? null)) body.billingDescription = text(draft.billingDescription)
   return body
-}
-
-/** Whether the ticked assignees differ from the task's current ones, order included (the first is the main one). */
-export function assigneesChanged(task: Pick<Task, 'assignees'>, draft: Pick<TaskDraft, 'assigneeUserIds'>): boolean {
-  const saved = task.assignees.map((assignee) => assignee.userId)
-  return saved.length !== draft.assigneeUserIds.length || saved.some((userId, index) => draft.assigneeUserIds[index] !== userId)
 }
 
 /** Ticks or unticks one assignee; a newly ticked one goes last, so the first assignee stays the main one. */

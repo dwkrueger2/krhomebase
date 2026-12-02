@@ -20,13 +20,18 @@
  *     loaded with (`<meta name="kr-deployment-id">`), a quiet bar says "KR Homebase was updated" with Reload, because a
  *     page from the old version can fail to load its next screen. Never under `pnpm dev` (the ids read `local`).
  *
+ *  5. An old page whose session has also ended (signed out in another tab, or expired while the computer slept) goes to
+ *     the login page by itself (web patch 629, the requester, Dec 2, 2026), so signing in again loads the new version. It
+ *     stays when something on the page is not saved. Asked once when the new version is noticed and when the tab is shown.
+ *
  * Draws nothing while green and current. The banner owns its state; the frame only places it.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { forcedLeave } from '@/components/shell/forcedLeave'
+import { hasUnsavedWork } from '@/components/ui/unsavedChanges.client'
 import { L } from '@/lib/KRUtilities'
-import { fetchServerStatus, fetchWebDeploymentId, signOutForMaintenance, type ServerStatusReading } from '@/features/maintenance/api.client'
+import { fetchServerStatus, fetchWebDeploymentId, loadedWebDeploymentId, sessionHasEnded, signOutForMaintenance, type ServerStatusReading } from '@/features/maintenance/api.client'
 import { BANNER_POLL_MS, bannerText, msUntilLogout, webWasUpdated } from '@/features/maintenance/serverStatus'
 
 const LAYOUT_STYLES = {
@@ -68,22 +73,31 @@ export default function MaintenanceBanner() {
 
   // Reading the status: on mount, every 30 seconds, and when the tab is shown again.
   useEffect(() => {
-    const loadedId = document.querySelector('meta[name="kr-deployment-id"]')?.getAttribute('content') ?? null
+    const loadedId = loadedWebDeploymentId()
     let stopped = false
-    async function check(): Promise<void> {
+    let noticed = false
+    async function check(shownAgain = false): Promise<void> {
       const next = await fetchServerStatus()
       if (stopped) return
       setNowMs(Date.now())
       if (next) setReading(next)
       if (!next || next.maintenance.status === 'green') {
         const liveId = await fetchWebDeploymentId()
-        if (!stopped && webWasUpdated(loadedId, liveId)) setUpdated(true)
+        if (stopped || !webWasUpdated(loadedId, liveId)) return
+        setUpdated(true)
+        // Not on every reading: asking counts as use of the session.
+        if (noticed && !shownAgain) return
+        noticed = true
+        if (hasUnsavedWork() || !(await sessionHasEnded()) || stopped || leavingRef.current) return
+        leavingRef.current = true
+        L('[MAINTENANCE_BANNER:103] old version and signed out; going to the login page')
+        forcedLeave.leave('/login?auth_error=session_expired', 'updated_and_signed_out')
       }
     }
     void check()
     const timer = window.setInterval(() => void check(), BANNER_POLL_MS)
     const onVisible = (): void => {
-      if (document.visibilityState === 'visible') void check()
+      if (document.visibilityState === 'visible') void check(true)
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {

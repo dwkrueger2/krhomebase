@@ -5,8 +5,8 @@
  * inside the frame (`ApplicationShell`'s `overlays`, from `app/page.tsx`), so every `KRCodeLink`, in the workspace or a
  * pop-out, opens its target the same way.
  *
- * Since web patch 625 (the requester, Dec 2, 2026) that way is the ID panel at the right of the main window
- * (`CodePanel`), for every kind. Since web patch 626 it sits beside the list on the Tasks screen, and can be popped out into
+ * Since web patch 625 (the requester, Dec 2, 2026) that way is the record panel at the right of the main window
+ * (`RecordPanel`), for every kind. Since web patch 626 it sits beside the list on the Tasks screen, and can be popped out into
  * a browser window of its own. Before, a task and an entry opened in a pop-up, a client, matter, contact or lead moved
  * the screen, and a user opened everyone's tasks. Each record's own page is a link in the panel and opens in a new tab.
  *
@@ -19,7 +19,7 @@ import { createPortal } from 'react-dom'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { writeShellHistory } from '@/components/shell/shellHistory'
-import { announceShownCode, codePanelSlots, onCodePanelSlots, onKRCodeOpen, type CodePanelSlot } from '@/components/ui/codeLinks'
+import { announceShownCode, recordPanelSlots, onRecordPanelSlots, onKRCodeOpen, type RecordPanelSlot } from '@/components/ui/codeLinks'
 import type { CommunicationsViewer } from '@/features/communications/communicationTypes'
 import { requestContactView } from '@/features/contacts/contactViewRequests'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
@@ -27,8 +27,8 @@ import { openContact } from '@/features/contacts/openContact'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
 import { readGo, withoutGo, type GoTarget } from './codeAddress'
-import { contactForTarget, pushEntry, slotFor, type CodePanelEntry } from './codeRecords'
-import CodePanel, { panelTitle, type CodePanelPlace } from './components/CodePanel.client'
+import { contactForTarget, pushEntry, slotFor, type RecordPanelEntry } from './codeRecords'
+import RecordPanel, { panelTitle, type RecordPanelPlace } from './components/RecordPanel.client'
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
 /** The panel's own browser window, beside the main one. */
@@ -64,11 +64,11 @@ function PanelPlace({ host }: { host: PanelHost }) {
 export default function CodeLinkHost({ viewer = null }: { viewer?: CommunicationsViewer | null }) {
   const navigation = useShellNavigation()
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
-  const [entries, setEntries] = useState<CodePanelEntry[]>([])
+  const [entries, setEntries] = useState<RecordPanelEntry[]>([])
   const nextKey = useRef(1)
   const [host, setHost] = useState<PanelHost | null>(null)
   const [popup, setPopup] = useState<Window | null>(null)
-  const [slot, setSlot] = useState<CodePanelSlot | null>(null)
+  const [slot, setSlot] = useState<RecordPanelSlot | null>(null)
   const [notice, setNotice] = useState('')
   // Unsaved work, by open ID, and what waits for "Leave without saving?".
   const dirtyKeys = useRef(new Set<number>())
@@ -112,7 +112,7 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
       onKRCodeOpen((target, { fresh = false, from }) => {
         L(`[CODE_LINKS:93] open kind=${target.kind} code=${target.code} fresh=${fresh}`)
         // A link inside the panel keeps the panel where it is.
-        if (!from || !host?.panel.contains(from)) setSlot(slotFor(codePanelSlots(), from, document))
+        if (!from || !host?.panel.contains(from)) setSlot(slotFor(recordPanelSlots(), from, document))
         setNotice('')
         popupRef.current?.focus()
         const entry = { key: nextKey.current, target }
@@ -130,10 +130,10 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
   // comes (Tasks is opened) takes the panel.
   useEffect(
     () =>
-      onCodePanelSlots(() => {
-        const gone = slotRef.current && !codePanelSlots().includes(slotRef.current)
+      onRecordPanelSlots(() => {
+        const gone = slotRef.current && !recordPanelSlots().includes(slotRef.current)
         if (gone && !popupRef.current && !dirtyKeys.current.size) setEntries([])
-        if (gone || !slotRef.current) setSlot(slotFor(codePanelSlots(), null, document))
+        if (gone || !slotRef.current) setSlot(slotFor(recordPanelSlots(), null, document))
       }),
     [],
   )
@@ -195,13 +195,13 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
   }, [contacts, go, navigation])
 
   if (!entries.length || !host) return null
-  const place: CodePanelPlace = popup ? 'window' : docked ? 'docked' : 'overlay'
+  const place: RecordPanelPlace = popup ? 'window' : docked ? 'docked' : 'overlay'
   const keys = entries.map((entry) => entry.key)
   const back = (): void => leave([keys.at(-1)!], () => setEntries((open) => open.slice(0, -1)))
   return (
     <>
       {createPortal(
-        <CodePanel
+        <RecordPanel
           asking={asking !== null}
           dialogHost={host.dialogs}
           entries={entries}
@@ -225,7 +225,7 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
       {popup ? (
         <PopOutBrowserWindow
           popupWindow={popup}
-          title="ID panel"
+          title="Record panel"
           onClose={() => {
             // The window's own X: unsaved work comes back to the main window, anything else closes.
             setPopup(null)

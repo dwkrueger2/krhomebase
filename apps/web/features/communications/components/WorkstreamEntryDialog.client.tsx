@@ -153,7 +153,7 @@ export interface WorkstreamEntryDialogProps {
   onDirtyChange?: (dirty: boolean) => void
   /** The client the AI billing note is for (web patch 615); left out, no Billing note button. */
   billingNoteClientId?: string | null
-  /** False where something else closes it (the ID panel has its own Close, web patch 625). */
+  /** False where something else closes it (the record panel has its own Close, web patch 625). */
   showClose?: boolean
   /** Told when an edit ends, saved or not (web patch 627: the task card goes back to its brief box). */
   onEditingEnd?: () => void

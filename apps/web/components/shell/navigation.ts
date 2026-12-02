@@ -132,7 +132,7 @@ export const SECTION_SUB_PAGE_PARAMS: Readonly<Partial<Record<BuiltInSectionId, 
   reports: 'report',
   // Web patch 571 ("Following a code"): the lead to open, by LCID or id (`?lead=L007`).
   leads: 'lead',
-  // Web patch 625 (the ID panel's jumps): whose tasks, `?tasks=user:<id>` or `?tasks=client:<id>`.
+  // Web patch 625 (the record panel's jumps): whose tasks, `?tasks=user:<id>` or `?tasks=client:<id>`.
   tasks: 'tasks',
 }
 

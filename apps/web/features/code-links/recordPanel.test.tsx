@@ -1,6 +1,6 @@
-// file: apps/web/features/code-links/codePanel.test.tsx
+// file: apps/web/features/code-links/recordPanel.test.tsx
 /**
- * The ID panel (web patch 625): IDs found in plain text and in a note's HTML, an ID typed in the search, the addresses
+ * The record panel (web patch 625): IDs found in plain text and in a note's HTML, an ID typed in the search, the addresses
  * its jumps open and how a new tab reads them back, the order of the open IDs, whose tasks a jump names, and the Tasks
  * address. Made-up people and ids only.
  *
@@ -10,15 +10,15 @@
 import type { WorkstreamActivity } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { codePanelSlots, codeTextParts, onCodePanelSlots, onShownCode, announceShownCode, registerCodePanelSlot, searchedCode, type CodePanelSlot } from '@/components/ui/codeLinks'
+import { recordPanelSlots, codeTextParts, onRecordPanelSlots, onShownCode, announceShownCode, NEW_TASK_CODE, registerRecordPanelSlot, searchedCode, type RecordPanelSlot } from '@/components/ui/codeLinks'
 import KRCodeText from '@/components/ui/KRCodeText.client'
 import { linkCodesInNoteHtml } from '@/features/communications/workstreamTags'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { parseTaskFocus } from '@/features/tasks/taskRows'
 import { leadHref, pageHref, readGo, tasksHref, withoutGo } from './codeAddress'
-import { CODE_PANEL_DEPTH, contactForTarget, pushEntry, slotFor, staffName, type CodePanelEntry } from './codeRecords'
+import { RECORD_PANEL_DEPTH, contactForTarget, pushEntry, slotFor, staffName, type RecordPanelEntry } from './codeRecords'
 import CodeJumps, { jumpLinks } from './components/CodeJumps.client'
-import { PANEL_BODY_MARKERS, panelTitle } from './components/CodePanel.client'
+import { PANEL_BODY_MARKERS, panelTitle } from './components/RecordPanel.client'
 import { entryPeople } from './components/CodeRecordView.client'
 
 describe('IDs in text', () => {
@@ -87,20 +87,21 @@ describe('the jumps', () => {
 })
 
 describe('the open IDs', () => {
-  const entry = (key: number, code: string): CodePanelEntry => ({ key, target: { kind: 'task', code } })
+  const entry = (key: number, code: string): RecordPanelEntry => ({ key, target: { kind: 'task', code } })
 
   it('puts an ID on top, ignores the one already there, and keeps a limited number', () => {
     const one = pushEntry([], entry(1, 'T4K9QWS'))
     expect(pushEntry(one, entry(2, 't4k9qws'))).toEqual(one)
     expect(pushEntry(one, entry(3, 'OTHER12')).map((open) => open.key)).toEqual([1, 3])
-    let many: CodePanelEntry[] = []
-    for (let key = 1; key <= CODE_PANEL_DEPTH + 3; key += 1) many = pushEntry(many, entry(key, `CODE${key}`))
-    expect(many).toHaveLength(CODE_PANEL_DEPTH)
+    let many: RecordPanelEntry[] = []
+    for (let key = 1; key <= RECORD_PANEL_DEPTH + 3; key += 1) many = pushEntry(many, entry(key, `CODE${key}`))
+    expect(many).toHaveLength(RECORD_PANEL_DEPTH)
     expect(many[0]!.key).toBe(4)
   })
 
   it('titles the panel and finds the contact that shows a record', () => {
     expect(panelTitle({ kind: 'task', code: 'T4K9QWS' })).toBe('Task T4K9QWS')
+    expect(panelTitle({ kind: 'task', code: NEW_TASK_CODE })).toBe('New task')
     expect(panelTitle({ kind: 'workstream', code: 'SHZ7GWE' })).toBe('WorkStream entry SHZ7GWE')
     expect(panelTitle({ kind: 'client', code: 'cli_1' })).toBe('Client')
     const contacts = [{ id: 'ent_1', isClient: true, clientId: 'cli_1', clientNumber: '090', relatedMatters: [{ id: 'm1' }] }] as unknown as KRContactRecord[]
@@ -113,7 +114,7 @@ describe('the open IDs', () => {
 
 describe('where the panel goes (web patch 626)', () => {
   const page = {} as Document
-  const slot = (inside: unknown, owner: Document): CodePanelSlot => ({ owner: { contains: (element: unknown) => element === inside, ownerDocument: owner }, slot: {} }) as unknown as CodePanelSlot
+  const slot = (inside: unknown, owner: Document): RecordPanelSlot => ({ owner: { contains: (element: unknown) => element === inside, ownerDocument: owner }, slot: {} }) as unknown as RecordPanelSlot
 
   it('marks a task with TaskDetail-KRModuleCard', () => {
     expect(PANEL_BODY_MARKERS.task).toBe('TaskDetail-KRModuleCard')
@@ -131,12 +132,12 @@ describe('where the panel goes (web patch 626)', () => {
 
   it('tells when a place comes and goes, and what is on show', () => {
     let told = 0
-    const stop = onCodePanelSlots(() => (told += 1))
+    const stop = onRecordPanelSlots(() => (told += 1))
     const entry = slot(null, page)
-    const release = registerCodePanelSlot(entry)
-    expect(codePanelSlots()).toEqual([entry])
+    const release = registerRecordPanelSlot(entry)
+    expect(recordPanelSlots()).toEqual([entry])
     release()
-    expect([told, codePanelSlots().length]).toEqual([2, 0])
+    expect([told, recordPanelSlots().length]).toEqual([2, 0])
     stop()
     const seen: Array<string | null> = []
     const end = onShownCode((target) => seen.push(target?.code ?? null))

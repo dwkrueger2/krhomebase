@@ -10,6 +10,11 @@
  * sign-in; when a deploy closes the server it pauses sign-in. The address drops `?auth_error=maintenance`, so the
  * "you were signed out" notice goes with the maintenance.
  *
+ * Web patch 629 (the requester, Dec 2, 2026): with each reading, at once when the page is drawn, and when its tab is shown
+ * again, it also compares the version this page was drawn by with the version now live (`GET /deployment`). When KR
+ * Homebase was deployed since, the page loads itself again, so nobody signs in from an old page. Once for each new version
+ * (`loginIsStale`; the version is kept in `sessionStorage`). A message in the address stays.
+ *
  * The expected return time is written in the reader's own time after the first draw, so the server's draw and the
  * browser's first draw match.
  *
@@ -19,8 +24,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ServerMaintenance } from '@krhomebase/contracts'
 import { L } from '@/lib/KRUtilities'
-import { fetchServerStatus } from '@/features/maintenance/api.client'
-import { LOGIN_POLL_MS, loginNeedsReload, loginStatusText } from '@/features/maintenance/serverStatus'
+import { fetchServerStatus, fetchWebDeploymentId, loadedWebDeploymentId } from '@/features/maintenance/api.client'
+import { LOGIN_POLL_MS, loginIsStale, loginNeedsReload, loginStatusText } from '@/features/maintenance/serverStatus'
 
 const LAYOUT_STYLES = {
   line: 'gap-[6px] flex items-center',
@@ -45,6 +50,28 @@ const STYLES = {
 // const b3 = STYLES.b3
 // const b4 = STYLES.b4
 
+/** Where the version the page last loaded again for is kept. */
+const RELOADED_KEY = 'kr-login-reloaded-for'
+
+/** That version, or null (also when the browser keeps nothing). */
+function reloadedFor(): string | null {
+  try {
+    return window.sessionStorage.getItem(RELOADED_KEY)
+  } catch {
+    return null
+  }
+}
+
+/** Remembers it; false when the browser keeps nothing, so the page must not load again by itself. */
+function rememberReload(id: string): boolean {
+  try {
+    window.sessionStorage.setItem(RELOADED_KEY, id)
+    return true
+  } catch {
+    return false
+  }
+}
+
 const DOT_STYLE = { green: STYLES.dotGreen, warning: STYLES.dotWarning, maintenance: STYLES.dotClosed } as const
 
 /**
@@ -63,10 +90,22 @@ export default function LoginServerStatus({ initial }: { initial: ServerMaintena
     setBackByLabel(back && Number.isFinite(back.getTime()) ? back.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null)
   }, [status?.expectedBackBy])
 
-  // Reading the status every 15 seconds; a change between closed and open draws the login page again.
+  // Reading the status every 15 seconds; a change between closed and open, or a new version, draws the login page again.
   useEffect(() => {
     let stopped = false
+    const loadedId = loadedWebDeploymentId()
+
+    /** Loads the page again when a new version went live since it was drawn. */
+    async function checkVersion(): Promise<void> {
+      const liveId = await fetchWebDeploymentId()
+      if (stopped || reloadingRef.current || !liveId || !loginIsStale(loadedId, liveId, reloadedFor()) || !rememberReload(liveId)) return
+      reloadingRef.current = true
+      L('[LOGIN_SERVER_STATUS:104] a new version is live; loading the login page again')
+      window.location.reload()
+    }
+
     async function check(): Promise<void> {
+      void checkVersion()
       const reading = await fetchServerStatus()
       if (stopped || !reading) return
       setStatus(reading.maintenance)
@@ -77,9 +116,18 @@ export default function LoginServerStatus({ initial }: { initial: ServerMaintena
       }
     }
     const timer = window.setInterval(() => void check(), LOGIN_POLL_MS)
+    // At once, and when the tab is shown again or the browser brings the page back from its memory (Back).
+    const onShown = (): void => {
+      if (document.visibilityState === 'visible') void checkVersion()
+    }
+    onShown()
+    document.addEventListener('visibilitychange', onShown)
+    window.addEventListener('pageshow', onShown)
     return () => {
       stopped = true
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onShown)
+      window.removeEventListener('pageshow', onShown)
     }
   }, [initial])
 

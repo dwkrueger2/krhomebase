@@ -129,7 +129,7 @@ export function fetchTask(taskId: string): Promise<TaskSavedData> {
   return send(TaskSavedData, 'GET', taskPath(taskId))
 }
 
-/** Every saved task is announced (`taskChanges.ts`), so the list and the ID panel show the same. */
+/** Every saved task is announced (`taskChanges.ts`), so the list and the record panel show the same. */
 async function announced(reply: Promise<TaskSavedData>): Promise<TaskSavedData> {
   const data = await reply
   announceTaskChange(data.task)

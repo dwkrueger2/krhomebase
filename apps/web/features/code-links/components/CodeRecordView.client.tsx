@@ -1,9 +1,9 @@
 'use client'
 // file: apps/web/features/code-links/components/CodeRecordView.client.tsx
 /**
- * One ID's content in the ID panel (web patch 625): the jumps (`CodeJumps`), then the record.
+ * One ID's content in the record panel (web patch 625): the jumps (`CodeJumps`), then the record.
  *
- *  - task: its card, with Edit (`TaskCodeView`); jumps to each assignee's tasks and the client.
+ *  - task: its card (`TaskCodeView`), or New task (`TaskCreateCard`, `NEW_TASK_CODE`), which becomes the card when saved; jumps to each assignee's tasks and the client.
  *  - workstream: the entry's full view, drawn in place with its editor and comments (`WorkstreamEntryLoader`); jumps to the
  *    people it is assigned to (else the writer) and the client.
  *  - client, matter, contact: from the browser's contact list, with no request; their own page is a jump.
@@ -14,7 +14,7 @@
 
 import type { Lead, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { KRCodeTarget } from '@/components/ui/codeLinks'
+import { NEW_TASK_CODE, type KRCodeTarget } from '@/components/ui/codeLinks'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { fetchWorkstreamAssignees, fetchWorkstreamEntry } from '@/features/communications/api.client'
@@ -25,6 +25,7 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { fetchLead } from '@/features/leads/api.client'
 import { fetchTask } from '@/features/tasks/api.client'
 import TaskCodeView from '@/features/tasks/components/TaskCodeView.client'
+import TaskCreateCard from '@/features/tasks/components/TaskCreateCard.client'
 import { L } from '@/lib/KRUtilities'
 import { leadHref, pageHref } from '../codeAddress'
 import { contactForContactCode, contactForTarget, staffName } from '../codeRecords'
@@ -58,14 +59,12 @@ const LAYOUT_STYLES = {
 } as const
 
 export interface CodeRecordViewProps {
-  /** Where a record's own dialog is drawn (the page the panel is on). */
-  dialogHost: HTMLElement
   target: KRCodeTarget
   viewer: { userId: string; role: string } | null
   onDirtyChange: (dirty: boolean) => void
   /** The record was closed or deleted from inside (an entry's own Close or Delete). */
   onGone: () => void
-  /** An `any` ID turned out to be this. */
+  /** An `any` ID turned out to be this, or the new task was saved as this. */
   onResolved: (target: KRCodeTarget) => void
 }
 
@@ -168,7 +167,7 @@ function ContactView({ target, viewer }: Pick<CodeRecordViewProps, 'target' | 'v
   return (
     <>
       <CodeJumps client={contact.clientId ? { clientId: contact.clientId, label: clientWords(contact.clientNumber) } : null} page={{ href: pageHref(target), label: pageLabel }} people={people} viewerId={viewer?.userId ?? null} />
-      <div className={LAYOUT_STYLES.body} data-kr-element="code-panel-contact">
+      <div className={LAYOUT_STYLES.body} data-kr-element="record-panel-contact">
         <h3 className={STYLES.name}>{matter ? `${matter.matterNumber} · ${matter.title}` : contact.clientDisplayName?.trim() || contact.displayName}</h3>
         <p className={STYLES.muted}>
           {[contact.isClient && contact.clientNumber ? `Client ${contact.clientNumber}` : contact.typeLabel, matter ? contact.clientDisplayName || contact.displayName : contact.ecid ?? contact.icid, matter?.status].filter(Boolean).join(' · ')}
@@ -208,7 +207,7 @@ function LeadView({ code, viewer }: { code: string } & Pick<CodeRecordViewProps,
   return (
     <>
       <CodeJumps client={lead.convertedClientId ? { clientId: lead.convertedClientId, label: clientWords(lead.convertedClientNumber) } : null} page={{ href: leadHref(lead.lcid ?? lead.id), label: 'Lead page' }} people={people} viewerId={viewer?.userId ?? null} />
-      <div className={LAYOUT_STYLES.body} data-kr-element="code-panel-lead">
+      <div className={LAYOUT_STYLES.body} data-kr-element="record-panel-lead">
         <h3 className={STYLES.name}>{lead.displayName}</h3>
         <p className={STYLES.muted}>{['Lead', lead.lcid, lead.status].filter(Boolean).join(' · ')}</p>
         <Facts
@@ -233,7 +232,7 @@ function UserView({ code, viewer }: { code: string } & Pick<CodeRecordViewProps,
   return (
     <>
       <CodeJumps client={null} people={[{ userId: code, name: loaded.value.displayName }]} viewerId={viewer?.userId ?? null} />
-      <div className={LAYOUT_STYLES.body} data-kr-element="code-panel-user">
+      <div className={LAYOUT_STYLES.body} data-kr-element="record-panel-user">
         <h3 className={STYLES.name}>{loaded.value.displayName}</h3>
         {loaded.value.staffCode ? <p className={STYLES.muted}>Staff code {loaded.value.staffCode}</p> : null}
       </div>
@@ -284,12 +283,12 @@ function AnyView({ code, onResolved }: { code: string } & Pick<CodeRecordViewPro
 }
 
 /** Draws the record an ID names. */
-export default function CodeRecordView({ dialogHost, onDirtyChange, onGone, onResolved, target, viewer }: CodeRecordViewProps) {
+export default function CodeRecordView({ onDirtyChange, onGone, onResolved, target, viewer }: CodeRecordViewProps) {
   switch (target.kind) {
     case 'task':
+      if (target.code === NEW_TASK_CODE) return <TaskCreateCard onCreated={(task) => onResolved({ kind: 'task', code: task.id })} onDirtyChange={onDirtyChange} />
       return (
         <TaskCodeView
-          dialogHost={dialogHost}
           canWrite={!READ_ONLY_ROLES.includes(viewer?.role ?? '')}
           renderJumps={(task) => (
             <CodeJumps client={task.clientId ? { clientId: task.clientId, label: clientWords(task.clientNumber) } : null} people={task.assignees.map((person) => ({ userId: person.userId, name: person.label }))} viewerId={viewer?.userId ?? null} />

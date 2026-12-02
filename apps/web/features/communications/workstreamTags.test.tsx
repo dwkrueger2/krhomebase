@@ -53,7 +53,7 @@ describe('WorkStream tags (FB-0027)', () => {
     expect(findWorkstreamTagTrigger('x @@ann', { client: '@', entity: '#', person: '!', matter: '$' })).toEqual({ kind: 'client', prefix: '@', query: '@ann', start: 2 })
   })
 
-  it('lists the firm users under the client tag; a user chip opens the person in the ID panel and sets no client (web patches 609 and 625)', () => {
+  it('lists the firm users under the client tag; a user chip opens the person in the record panel and sets no client (web patches 609 and 625)', () => {
     const users = [{ id: 'user-dk', displayName: 'Dana Keeper', staffCode: 'DK1' }, { id: 'user-ann', displayName: 'Ann Staffer', staffCode: null }]
     const found = workstreamTagCandidates({ kind: 'client', query: 'dk1' }, { ...SOURCES, users })
     expect(found.map((candidate) => [candidate.label, candidate.meta])).toEqual([['Dana Keeper', 'User · DK1']])

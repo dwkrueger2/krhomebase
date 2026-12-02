@@ -57,7 +57,7 @@ const LAYOUT_STYLES = {
 export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpenContact, onOpenBilling, canMaintain = false, onResolved, viewer = null }: ContactDetailWorkspaceProps) {
   const [activeMenuItemId, setActiveMenuItemId] = useState('detail')
   const [requestedMatterId, setRequestedMatterId] = useState<string | null>(null)
-  // A page asked for by address (the ID panel's jumps): Projects & Matters with that matter selected, or WorkStream.
+  // A page asked for by address (the record panel's jumps): Projects & Matters with that matter selected, or WorkStream.
   useContactViewRequest(contact.id, (request) => {
     if (request.matterId) setRequestedMatterId(request.matterId)
     setActiveMenuItemId(request.tab)

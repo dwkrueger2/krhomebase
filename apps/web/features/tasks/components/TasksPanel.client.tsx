@@ -10,10 +10,10 @@
  *  - The filter bar: Mine / Everyone / one person, Open / Done, a search, "+ New task" and Expand View. Every open task is
  *    read once, so the filters and the search are worked out in the browser.
  *  - `TaskLedger`: the rows by date group, changed in place.
- *  - Beside it, the place of the ID panel (`registerCodePanelSlot`): a click on a row opens the task's card there
+ *  - Beside it, the place of the record panel (`registerRecordPanelSlot`): a click on a row opens the task's card there
  *    (`TaskDetail-KRModuleCard`), which can pop out into a browser window or be closed. On screens under 1024px there is no
  *    room beside the list, so the panel opens over the page.
- *  - `TaskEditDialog` for New task and Edit (a double-click on a row edits it).
+ *  - "+ New task" opens a new task in the same place (web patch 629, the requester; there is no task dialog).
  *
  * Data: `useTaskList`. Who (D9): every staff role reads and writes; there is no delete. Saves go to the live database, also
  * under `pnpm dev`.
@@ -22,21 +22,19 @@
  * panel's jumps open a new tab) and show as a chip with a way out.
  */
 
-import type { Task, TasksData, WorkstreamAssignee } from '@krhomebase/contracts'
+import type { TasksData } from '@krhomebase/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useSectionPlace, useShellNavigation } from '@/components/shell/shellNavigation'
-import { onShownCode, openKRCode, registerCodePanelSlot } from '@/components/ui/codeLinks'
+import { NEW_TASK_CODE, onShownCode, openKRCode, registerRecordPanelSlot } from '@/components/ui/codeLinks'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import workDark from '@/components/ui/WorkDark.module.css'
-import { fetchWorkstreamAssignees } from '@/features/communications/api.client'
 import type { CommunicationsViewer } from '@/features/communications/communicationTypes'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
-import { L } from '@/lib/KRUtilities'
 import { dueGroup, filterTasks, peopleOn } from '../taskGroups'
-import { emptyTasksMessage, isTaskClosed, localToday, parseTaskFocus, taskDisplayId, type TaskFocus, type TaskScope, type TaskView } from '../taskRows'
+import { emptyTasksMessage, isTaskClosed, localToday, parseTaskFocus, type TaskFocus, type TaskScope, type TaskView } from '../taskRows'
 import { useTaskList } from '../useTaskList.client'
-import TaskEditDialog from './TaskEditDialog.client'
+import { useTaskStaff } from '../useTaskStaff.client'
 import TaskLedger, { type TaskPresentation } from './TaskLedger.client'
 
 const SCOPE_CHOICES: ReadonlyArray<{ value: TaskScope; label: string; title: string }> = [
@@ -103,12 +101,9 @@ const LAYOUT_STYLES = {
   addButton: 'px-[8px] py-[2px] gap-[4px] inline-flex items-center',
   body: 'p-[8px] gap-[8px] flex items-start',
   list: 'min-w-0 flex-1',
-  // The ID panel's place: not drawn until the panel is in it; stays in view while the rows scroll.
+  // The record panel's place: not drawn until the panel is in it; stays in view while the rows scroll.
   slot: 'sticky top-[34px] w-[clamp(300px,32vw,460px)] shrink-0 self-start empty:hidden',
 } as const
-
-/** Which dialog is open: New task, Edit of one task, or none. */
-type TaskDialogState = { mode: 'new' } | { mode: 'edit'; task: Task } | null
 
 export interface TasksPanelProps {
   /** The signed-in person (`app/page.tsx`): Mine filters by this user id. Optional so the module-level panel list type-checks. */
@@ -118,7 +113,7 @@ export interface TasksPanelProps {
 }
 
 /**
- * Renders the Tasks screen: header and filters, the task rows, the ID panel's place, and the task dialog.
+ * Renders the Tasks screen: header and filters, the task rows and the record panel's place.
  *
  * @param props - The signed-in `viewer` and, for tests, a first page.
  */
@@ -141,18 +136,7 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
   }, [navigation.subPageRequest, ownFocus])
 
   // The staff: read when a row's people are opened, or to name the person in the address.
-  const [staff, setStaff] = useState<readonly WorkstreamAssignee[]>([])
-  const staffAsked = useRef(false)
-  const wantStaff = useCallback((): void => {
-    if (staffAsked.current) return
-    staffAsked.current = true
-    fetchWorkstreamAssignees()
-      .then((data) => setStaff(data.users))
-      .catch((caught: unknown) => {
-        L(`[TASKS_PANEL:163] staff failed error=${caught instanceof Error ? caught.message.slice(0, 80) : 'unknown'}`)
-        staffAsked.current = false
-      })
-  }, [])
+  const { staff, want: wantStaff } = useTaskStaff()
   useEffect(() => {
     if (focus?.kind === 'user') wantStaff()
   }, [focus, wantStaff])
@@ -172,12 +156,10 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
         ? (staff.find((user) => user.id === focus.id)?.displayName ?? people.find((person) => person.userId === focus.id)?.label ?? 'One person')
         : ''
 
-  const [dialog, setDialog] = useState<TaskDialogState>(null)
-  const [status, setStatus] = useState('')
   const [presentation, setPresentation] = useState<TaskPresentation>('SingleLine')
   const [overrides, setOverrides] = useState<Record<string, TaskPresentation>>({})
 
-  // The ID panel's place beside the rows, on screens wide enough for both, and the task it shows.
+  // The record panel's place beside the rows, on screens wide enough for both, and the task it shows.
   const rootRef = useRef<HTMLDivElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -189,7 +171,7 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
     if (!owner || !slot || !wide) return undefined
     let release: (() => void) | null = null
     const offer = (): void => {
-      if (wide.matches) release ??= registerCodePanelSlot({ owner, slot })
+      if (wide.matches) release ??= registerRecordPanelSlot({ owner, slot })
       else {
         release?.()
         release = null
@@ -202,14 +184,6 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
       release?.()
     }
   }, [])
-
-  /** A save from the dialog reached the API (the list already has it, `taskChanges.ts`). */
-  function saved(task: Task, done: boolean): void {
-    const created = dialog?.mode === 'new'
-    if (!done) return
-    setDialog(null)
-    setStatus(created ? `Created ${taskDisplayId(task)}.` : `Saved ${taskDisplayId(task)}.`)
-  }
 
   /** Back to Mine or Everyone; the address forgets the person or client. */
   function clearFocus(): void {
@@ -224,7 +198,6 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
   function chooseScope(next: TaskScope): void {
     setScope(next)
     clearFocus()
-    setStatus('')
   }
 
   return (
@@ -252,10 +225,6 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
                   Undo
                 </button>
               </>
-            ) : status ? (
-              <p className={`${LAYOUT_STYLES.text} ${STYLES.status}`} role="status">
-                {status}
-              </p>
             ) : null}
           </div>
           <span aria-label={`${shown.length} tasks shown`} className={`${LAYOUT_STYLES.count} ${STYLES.count}`} data-kr-element="tasks-count">
@@ -315,7 +284,7 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
           <input aria-label="Search these tasks" className={`${LAYOUT_STYLES.search} ${STYLES.search}`} data-kr-element="tasks-search" placeholder="Search tasks" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
           <div className={LAYOUT_STYLES.actionGroup} data-kr-element="tasks-actions">
             {list.canWrite ? (
-              <button className={`${LAYOUT_STYLES.addButton} ${STYLES.addButton}`} data-kr-action="new-task" type="button" onClick={() => setDialog({ mode: 'new' })}>
+              <button className={`${LAYOUT_STYLES.addButton} ${STYLES.addButton}`} data-kr-action="new-task" type="button" onClick={(event) => openKRCode({ kind: 'task', code: NEW_TASK_CODE }, { fresh: true, from: event.currentTarget })}>
                 + New task
               </button>
             ) : null}
@@ -336,7 +305,7 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
           </div>
         </div>
 
-        {/* Body: the task rows, and the ID panel's place beside them (the panel puts itself in). */}
+        {/* Body: the task rows, and the record panel's place beside them (the panel puts itself in). */}
         <div className={LAYOUT_STYLES.body}>
           <div className={LAYOUT_STYLES.list}>
             <TaskLedger
@@ -356,7 +325,6 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
               onChangeFields={list.changeFields}
               onChangePeople={list.changePeople}
               onLoadMore={list.loadMore}
-              onOpen={list.canWrite ? (task) => setDialog({ mode: 'edit', task }) : undefined}
               onRetry={list.retry}
               onSelect={(task, row) => openKRCode({ kind: 'task', code: task.id }, { fresh: true, from: row })}
               onStaffWanted={wantStaff}
@@ -366,9 +334,6 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
           <div className={LAYOUT_STYLES.slot} data-kr-element="tasks-panel-slot" ref={slotRef} />
         </div>
       </section>
-
-      {/* The task dialog: New task or Edit (portaled into the page body). */}
-      {dialog ? <TaskEditDialog key={dialog.mode === 'edit' ? dialog.task.id : 'new'} task={dialog.mode === 'edit' ? dialog.task : null} onClose={() => setDialog(null)} onSaved={saved} /> : null}
     </div>
   )
 }

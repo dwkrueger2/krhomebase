@@ -1,7 +1,7 @@
 'use client'
 // file: apps/web/features/communications/components/WorkstreamEntryLoader.client.tsx
 /**
- * Opens one WorkStream entry by its WSID, from any screen (web patch 571, "Following a code"; drawn in the ID panel since
+ * Opens one WorkStream entry by its WSID, from any screen (web patch 571, "Following a code"; drawn in the record panel since
  * web patch 625, in place with `inline`): reads the entry and the staff list, then shows `WorkstreamEntryDialog` with its
  * full view, Edit note, Reassign and (super admin) Delete entry, saving through this feature's calls. A screen that lists the entry shows the
  * change on its next load.
@@ -23,7 +23,7 @@ export interface WorkstreamEntryLoaderProps {
   wsid: string
   /** The signed-in person's role: a super admin may delete. */
   viewerRole?: string | null
-  /** Drawn in place instead of as a pop-up (the ID panel). */
+  /** Drawn in place instead of as a pop-up (the record panel). */
   inline?: boolean
   /** Starts in Edit (the task card's entry text, web patch 627), and is told when that edit ends. */
   startEditing?: boolean

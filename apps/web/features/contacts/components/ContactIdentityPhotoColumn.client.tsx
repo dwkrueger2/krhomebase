@@ -125,7 +125,7 @@ export default function ContactIdentityPhotoColumn({ canEditPhoto = false, conta
       <div className={`${LAYOUT_STYLES.roleBar} ${STYLES.roleBar}`} data-kr-element="contact-identity-photo-label" title="Contact type and account status">
         <span className={STYLES.roleBarType}>{contact.typeLabel}</span>
         <span className={STYLES.roleBarAccess}>
-          {/* The record's ID is a link to the ID panel (web patch 625) */}
+          {/* The record's ID is a link to the record panel (web patch 625) */}
           {contact.kind === 'entity' ? 'Entity record ' : 'Individual record '}
           {(contact.kind === 'entity' ? contact.ecid : contact.icid) ? (
             <KRCodeLink code={(contact.kind === 'entity' ? contact.ecid : contact.icid)!} kind="contact">{`#${contact.kind === 'entity' ? contact.ecid : contact.icid}`}</KRCodeLink>

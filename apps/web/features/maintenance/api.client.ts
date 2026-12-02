@@ -7,7 +7,9 @@
  *  - `signOutForMaintenance`: `DELETE /api/v1/auth/session`, the same call as the log-out button. The API keeps it
  *    open while the server is closed.
  *  - `fetchWebDeploymentId`: `GET /deployment` (`app/deployment/route.ts`), the web Worker version now live, for the
- *    "KR Homebase was updated" notice after a hot deploy.
+ *    "KR Homebase was updated" notice after a hot deploy, and for the login page to load again (web patch 629).
+ *  - `loadedWebDeploymentId`: the version this page was drawn by (its `kr-deployment-id` tag).
+ *  - `sessionHasEnded`: whether the API says this browser is signed out (web patch 629).
  */
 
 import { HealthData, successEnvelope, type ServerMaintenance } from '@krhomebase/contracts'
@@ -40,6 +42,20 @@ export async function signOutForMaintenance(): Promise<void> {
     await fetch('/api/v1/auth/session', { method: 'DELETE' })
   } catch {
     // The page leaves anyway; the API refuses the session while the server is closed.
+  }
+}
+
+/** The web Worker version id this page was drawn by, or null when the tag is missing. */
+export function loadedWebDeploymentId(): string | null {
+  return document.querySelector('meta[name="kr-deployment-id"]')?.getAttribute('content') ?? null
+}
+
+/** True only when the API answered 401 (signed out). A closed server or no answer is not "signed out". */
+export async function sessionHasEnded(): Promise<boolean> {
+  try {
+    return (await fetch('/api/v1/auth/session', { cache: 'no-store' })).status === 401
+  } catch {
+    return false
   }
 }
 

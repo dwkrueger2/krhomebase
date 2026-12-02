@@ -75,3 +75,16 @@ export function webWasUpdated(loadedId: string | null, currentId: string | null)
   if (!loadedId || !currentId || loadedId === 'local' || currentId === 'local') return false
   return loadedId !== currentId
 }
+
+/**
+ * True when the login page must load again for a new version (web patch 629): it was deployed since the page loaded, and
+ * this version was not loaded for already. The second half stops a page that keeps getting an old copy from loading again
+ * and again.
+ *
+ * @param loadedId - The page's own version id.
+ * @param currentId - The version id now live.
+ * @param reloadedFor - The version id the page last loaded again for, or null.
+ */
+export function loginIsStale(loadedId: string | null, currentId: string | null, reloadedFor: string | null): boolean {
+  return webWasUpdated(loadedId, currentId) && currentId !== reloadedFor
+}
