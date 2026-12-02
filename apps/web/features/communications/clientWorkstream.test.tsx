@@ -216,7 +216,8 @@ describe('client WorkStream ledger', () => {
       <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline onClose={noop} onUpdate={async () => undefined} />,
     )
     expect(inPlace).toContain('Matter 306.1 Estate plan')
-    expect(inPlace.match(/306\.1/g)).toHaveLength(1)
+    // Named once to the eye (the matter is a link since web patch 625, so its tip names it too).
+    expect(inPlace.replace(/<[^>]+>/g, '').match(/306\.1/g)).toHaveLength(1)
   })
 
   it('shows Comments where "Next things to do" was, and keeps older next steps readable (web patch 598)', () => {

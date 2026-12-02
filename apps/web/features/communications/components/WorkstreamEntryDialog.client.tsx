@@ -80,7 +80,7 @@ import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
 import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
-import { followWorkstreamTag, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
+import { followWorkstreamTag, linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { communicationDateLabel, parseWorkstreamSlashCommands, sanitizeWorkstreamNoteHtml } from '../communicationTypes'
 import { activityTypesOf, ledgerRowFromActivity, titleFromNote } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
@@ -153,6 +153,10 @@ export interface WorkstreamEntryDialogProps {
   onDirtyChange?: (dirty: boolean) => void
   /** The client the AI billing note is for (web patch 615); left out, no Billing note button. */
   billingNoteClientId?: string | null
+  /** False where something else closes it (the ID panel has its own Close, web patch 625). */
+  showClose?: boolean
+  /** Told when an edit ends, saved or not (web patch 627: the task card goes back to its brief box). */
+  onEditingEnd?: () => void
   /** Opens with the cursor in the comment box (Reply, web patch 598). */
   focusComment?: boolean
   /** The entry with its new `commentCount`, after a comment is added (web patch 598). */
@@ -223,7 +227,7 @@ export function NoteBody({ activity, className }: { activity: WorkstreamActivity
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   const html = activity.noteHtml?.trim()
   // FB-0027: a tag chip in the note opens its record (`followWorkstreamTag`); web patch 597: its tip names the client.
-  if (html) return <div className={`${className} ${WORKSTREAM_TAG_CHIP_STYLES}`} dangerouslySetInnerHTML={{ __html: retitleWorkstreamTagChips(sanitizeWorkstreamNoteHtml(html), contacts) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
+  if (html) return <div className={`${className} ${WORKSTREAM_TAG_CHIP_STYLES}`} dangerouslySetInnerHTML={{ __html: linkCodesInNoteHtml(retitleWorkstreamTagChips(sanitizeWorkstreamNoteHtml(html), contacts)) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
   return <p className={className}>{activity.note.trim() || 'No note entered.'}</p>
 }
 
@@ -261,7 +265,7 @@ export function workstreamEntryChanged(state: {
 
 /** Draws the dialog for one entry, or for a new one. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onReassigned, onUpdate, startEditing = false } = props
+  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false } = props
   const adding = !activity
   const [editing, setEditing] = useState(adding || startEditing)
   const [title, setTitle] = useState(activity?.title ?? '')
@@ -321,6 +325,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     setEditorDirty(false)
     setTitle(activity?.title ?? '')
     if (activity) setTypes(activityTypesOf(activity))
+    onEditingEnd?.()
   }
 
   useEffect(() => {
@@ -344,6 +349,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
       await onUpdate?.(activity.wsid, { subgroups: types, title: title.trim() || activity.title, note, noteHtml: noteHtml ?? null, nextSteps, ...withTask(types), ...movedTime })
       setEditing(false)
       setEditorDirty(false)
+      onEditingEnd?.()
       return
     }
     // Adding: slash commands set a type and the title as before; the title falls back to the note's first line.
@@ -414,17 +420,19 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                     <KRHomebaseIcon className={LAYOUT_STYLES.pencilIcon} name="pencil" />
                   </button>
                 ) : null}
-                <button aria-label={inline ? 'Fold the WorkStream entry' : 'Close the WorkStream entry'} className={STYLES.action} data-kr-element="workstream-entry-close" type="button" onClick={() => guardLeave(onClose)}>
-                  Close
-                </button>
+                {showClose ? (
+                  <button aria-label={inline ? 'Fold the WorkStream entry' : 'Close the WorkStream entry'} className={STYLES.action} data-kr-element="workstream-entry-close" type="button" onClick={() => guardLeave(onClose)}>
+                    Close
+                  </button>
+                ) : null}
               </div>
             </header>
             <div className={LAYOUT_STYLES.body}>
               {/* The owner, matter, types, WSID and task, with the owner and task as links. */}
               {row ? (
                 <div className={LAYOUT_STYLES.contextRow}>
-                  {/* A changed dialog stays open; the followed record opens behind it. */}
-                  <WorkstreamContextLine className={STYLES.helper} row={row} tone="dark" withMatterTitle onBeforeOpen={dirty ? undefined : onClose} />
+                  {/* A changed dialog stays open; the followed record opens behind it. In place, nothing is in the panel's way. */}
+                  <WorkstreamContextLine className={STYLES.helper} row={row} tone="dark" withMatterTitle onBeforeOpen={dirty || inline ? undefined : onClose} />
                   {!editing && onReassigned ? (
                     <button className={STYLES.action} data-kr-element="workstream-reassign" type="button" onClick={() => setReassignOpen(true)}>
                       Reassign

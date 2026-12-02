@@ -3,155 +3,240 @@
 /**
  * The one listener for followed codes (web patch 571, "Following a code"; `components/ui/codeLinks.ts`). Drawn once
  * inside the frame (`ApplicationShell`'s `overlays`, from `app/page.tsx`), so every `KRCodeLink`, in the workspace or a
- * pop-out, opens its target the same way:
+ * pop-out, opens its target the same way.
  *
- *  - `workstream` (a WSID): the entry's dialog over the screen (`WorkstreamEntryLoader`).
- *  - `task` (a task id): the task's card in a dialog, with Edit (`TaskCodeDialog`).
- *  - `client` (a client account id or client number): the client's contact in Clients & Contacts.
- *  - `matter` (a matter id, with its client): that contact at Projects & Matters with the matter selected.
- *  - `lead` (an LCID or lead id): Leads, with that lead open (`?lead=`).
- *  - `contact` (an ICID for an individual, an ECID for an entity, or a contact id): the contact in Clients & Contacts.
+ * Since web patch 625 (the requester, Dec 2, 2026) that way is the ID panel at the right of the main window
+ * (`CodePanel`), for every kind. Since web patch 626 it sits beside the list on the Tasks screen, and can be popped out into
+ * a browser window of its own. Before, a task and an entry opened in a pop-up, a client, matter, contact or lead moved
+ * the screen, and a user opened everyone's tasks. Each record's own page is a link in the panel and opens in a new tab.
  *
- * Contacts, clients and matters are found in the browser's data store (the contact list every screen shares), by id or
- * by their short code in any case; leads, tasks and entries are read from the API by their code. A code that finds
- * nothing says so in a small dialog. A web-only area: it owns no API routes and no contract of its own.
+ * The other half of those links: a new tab whose address asks for a client, contact or matter page (`readGo`) opens it
+ * here, once the contact list is there. A web-only area: it owns no API routes and no contract of its own.
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
-import { onKRCodeOpen, type KRCodeTarget } from '@/components/ui/codeLinks'
-import WorkstreamEntryLoader from '@/features/communications/components/WorkstreamEntryLoader.client'
+import { writeShellHistory } from '@/components/shell/shellHistory'
+import { announceShownCode, codePanelSlots, onCodePanelSlots, onKRCodeOpen, type CodePanelSlot } from '@/components/ui/codeLinks'
 import type { CommunicationsViewer } from '@/features/communications/communicationTypes'
 import { requestContactView } from '@/features/contacts/contactViewRequests'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { openContact } from '@/features/contacts/openContact'
 import type { KRContactRecord } from '@/features/contacts/types'
-import TaskCodeDialog from '@/features/tasks/components/TaskCodeDialog.client'
 import { L } from '@/lib/KRUtilities'
-
-/** Roles that may not change tasks (the API refuses them too). */
-const READ_ONLY_ROLES = ['client', 'external_cpa']
-
-/** Color, type, border, and general-esthetic utilities. */
-const STYLES = {
-  backdrop: 'bg-[rgba(15,30,48,0.48)]',
-  notice: 'rounded-[4px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text) shadow-[0_12px_36px_rgba(0,0,0,0.35)]',
-  text: 'm-0 text-[12px] leading-[1.35]',
-  close: 'min-h-[24px] cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[11px] font-[800] text-(color:--kr-theme-brand-primary) hover:border-(--kr-theme-brand-primary-active)',
-// b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-// b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-// b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-// b4: ' border-purple-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
-} as const
-
-// const b1 = STYLES.b1
-// const b2 = STYLES.b2
-// const b3 = STYLES.b3
-// const b4 = STYLES.b4
-
-/** Padding, spacing, display, and layout utilities. */
-const LAYOUT_STYLES = {
-  backdrop: 'p-[10px] fixed inset-0 z-[1100] grid place-items-center',
-  notice: 'p-[10px] gap-[8px] grid w-[min(360px,100%)]',
-  actions: 'flex justify-end',
-  close: 'px-[8px] py-[2px]',
-} as const
+import { readGo, withoutGo, type GoTarget } from './codeAddress'
+import { contactForTarget, pushEntry, slotFor, type CodePanelEntry } from './codeRecords'
+import CodePanel, { panelTitle, type CodePanelPlace } from './components/CodePanel.client'
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
+/** The panel's own browser window, beside the main one. */
+const PANEL_WINDOW = { width: 520, height: 'match', side: 'beside' } as const
 
-/** The contact a client account id or client number names (its own contact first). */
-export function contactForClientCode(contacts: readonly KRContactRecord[], code: string): KRContactRecord | null {
-  const wanted = code.trim().toUpperCase()
-  const matches = contacts.filter((contact) => (contact.clientId ?? '').toUpperCase() === wanted || (contact.isClient && (contact.clientNumber ?? '').toUpperCase() === wanted))
-  return matches.find((contact) => contact.isClient) ?? matches[0] ?? null
+/**
+ * The panel's two elements, made once. Everything is drawn into them and they are moved between the Tasks screen, the page
+ * and a browser window; a portal given another container would start again and lose what was typed.
+ */
+interface PanelHost {
+  /** The panel. */
+  panel: HTMLElement
+  /** Its dialogs, at the end of the page body: inside a sticky place they would sit under the top bar. */
+  dialogs: HTMLElement
 }
 
-/** The contact an ICID (individual), an ECID (entity) or a contact id names, in any case. */
-export function contactForContactCode(contacts: readonly KRContactRecord[], code: string): KRContactRecord | null {
-  const wanted = code.trim().toUpperCase()
-  return contacts.find((contact) => contact.id.toUpperCase() === wanted || (contact.icid ?? '').toUpperCase() === wanted || (contact.ecid ?? '').toUpperCase() === wanted) ?? null
+/** Moves the panel's elements into a place (and that place's page). */
+function placeHost(host: PanelHost, place: HTMLElement): void {
+  place.appendChild(host.panel)
+  place.ownerDocument.body.appendChild(host.dialogs)
 }
 
-/** Listens for followed codes and opens each one's target. */
+/** Holds the panel where it is drawn now, outside a screen's own place. */
+function PanelPlace({ host }: { host: PanelHost }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (ref.current) placeHost(host, ref.current)
+  }, [host])
+  return <div ref={ref} />
+}
+
+/** Listens for followed codes and shows each one in the panel. */
 export default function CodeLinkHost({ viewer = null }: { viewer?: CommunicationsViewer | null }) {
   const navigation = useShellNavigation()
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
-  const [dialog, setDialog] = useState<KRCodeTarget | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [entries, setEntries] = useState<CodePanelEntry[]>([])
+  const nextKey = useRef(1)
+  const [host, setHost] = useState<PanelHost | null>(null)
+  const [popup, setPopup] = useState<Window | null>(null)
+  const [slot, setSlot] = useState<CodePanelSlot | null>(null)
+  const [notice, setNotice] = useState('')
+  // Unsaved work, by open ID, and what waits for "Leave without saving?".
+  const dirtyKeys = useRef(new Set<number>())
+  const [asking, setAsking] = useState<(() => void) | null>(null)
+  const entriesRef = useRef(entries)
+  entriesRef.current = entries
+  const slotRef = useRef(slot)
+  slotRef.current = slot
+  const popupRef = useRef(popup)
+  popupRef.current = popup
+
+  useEffect(() => setHost({ panel: document.createElement('div'), dialogs: document.createElement('div') }), [])
+  useEffect(
+    () => () => {
+      host?.dialogs.remove()
+    },
+    [host],
+  )
+
+  /** Goes ahead, or asks first when the IDs being left hold unsaved work. */
+  const leave = useCallback((keys: readonly number[], go: () => void): void => {
+    const proceed = (): void => {
+      for (const key of keys) dirtyKeys.current.delete(key)
+      go()
+    }
+    if (keys.some((key) => dirtyKeys.current.has(key))) setAsking(() => proceed)
+    else proceed()
+  }, [])
+
+  const closeAll = useCallback((): void => {
+    setEntries([])
+    setNotice('')
+    setPopup((open) => {
+      open?.close()
+      return null
+    })
+  }, [])
 
   useEffect(
     () =>
-      onKRCodeOpen((target) => {
-        L(`[CODE_LINKS:82] open kind=${target.kind} code=${target.code}`)
-        setNotice(null)
-        if (target.kind === 'workstream' || target.kind === 'task') {
-          setDialog(target)
-          return
-        }
-        if (target.kind === 'lead') {
-          if (!navigation.openSection('leads', target.code)) setNotice(`Lead ${target.code} could not be opened here.`)
-          return
-        }
-        // A user (web patch 609, the requester, Dec 1, 2026: "have it open the Tasks list with that user"). Tasks opens;
-        // choosing that user's tasks there comes with the later Tasks change.
-        if (target.kind === 'user') {
-          if (!navigation.openSection('tasks')) setNotice('Tasks could not be opened here.')
-          return
-        }
-        const contact = target.kind === 'contact' ? contactForContactCode(contacts, target.code) : contactForClientCode(contacts, target.kind === 'matter' ? (target.clientId ?? '') : target.code)
-        if (!contact) {
-          setNotice(contacts.length ? `No contact with the code ${target.kind === 'matter' ? (target.clientId ?? target.code) : target.code} is in the contact list.` : 'The contact list is still loading. Try again in a moment.')
-          return
-        }
-        if (target.kind === 'matter') requestContactView({ contactId: contact.id, tab: 'projects-matters', matterId: target.code })
-        openContact(navigation, contact)
+      onKRCodeOpen((target, { fresh = false, from }) => {
+        L(`[CODE_LINKS:93] open kind=${target.kind} code=${target.code} fresh=${fresh}`)
+        // A link inside the panel keeps the panel where it is.
+        if (!from || !host?.panel.contains(from)) setSlot(slotFor(codePanelSlots(), from, document))
+        setNotice('')
+        popupRef.current?.focus()
+        const entry = { key: nextKey.current, target }
+        nextKey.current += 1
+        if (!fresh) return setEntries((open) => pushEntry(open, entry))
+        const top = entriesRef.current.at(-1)
+        if (top && entriesRef.current.length === 1 && top.target.kind === target.kind && top.target.code === target.code) return undefined
+        leave(entriesRef.current.map((open) => open.key), () => setEntries([entry]))
+        return undefined
       }),
-    [contacts, navigation],
+    [host, leave],
   )
 
+  // A place that goes (Tasks is left) closes the panel that sat in it; unsaved work stays, over the page. A place that
+  // comes (Tasks is opened) takes the panel.
+  useEffect(
+    () =>
+      onCodePanelSlots(() => {
+        const gone = slotRef.current && !codePanelSlots().includes(slotRef.current)
+        if (gone && !popupRef.current && !dirtyKeys.current.size) setEntries([])
+        if (gone || !slotRef.current) setSlot(slotFor(codePanelSlots(), null, document))
+      }),
+    [],
+  )
+
+  // Lists mark the row of the task on show.
+  const shown = entries.at(-1)?.target ?? null
+  useEffect(() => announceShownCode(shown), [shown])
+  useEffect(() => () => announceShownCode(null), [])
+
+  // Beside the list: the panel's element goes straight into the screen's place. Taken out again when it leaves.
+  const docked = !popup && entries.length ? slot : null
+  useLayoutEffect(() => {
+    if (!docked || !host) return undefined
+    placeHost(host, docked.slot)
+    return () => {
+      if (host.panel.parentNode === docked.slot) docked.slot.removeChild(host.panel)
+    }
+  }, [docked, host])
+
+  // The pop-out's title follows the ID. Set here: a new `title` would make the window draw itself again.
+  useEffect(() => {
+    if (popup && shown) popup.document.title = `${panelTitle(shown)} - KR Homebase`
+  }, [popup, shown])
+
+  /** Pop out, from the click; Put back when it is in its own window. */
+  function move(): void {
+    if (popup) {
+      setPopup(null)
+      popup.close()
+      return
+    }
+    const opened = openPopoutBrowserWindow(0, PANEL_WINDOW)
+    if (opened) setPopup(opened)
+    setNotice(opened ? '' : 'The browser blocked the new window. Allow pop-ups for KR Homebase and try again.')
+  }
+
+  // A page asked for by the address of a new tab. Read once; opened when the contact list is there, one turn later, so
+  // the frame has read its own part of the address first.
+  const [go, setGo] = useState<GoTarget | null>(null)
+  useEffect(() => setGo(readGo(window.location.search)), [])
+  useEffect(() => {
+    if (!go || !contacts.length) return undefined
+    const timer = window.setTimeout(() => {
+      setGo(null)
+      writeShellHistory('replace', withoutGo(window.location.href))
+      const contact = contactForTarget(contacts, go)
+      L(`[CODE_LINKS:62] go kind=${go.kind} found=${Boolean(contact)}`)
+      if (!contact) {
+        const key = nextKey.current
+        nextKey.current += 1
+        setEntries((open) => pushEntry(open, { key, target: go }))
+        return
+      }
+      if (go.kind === 'matter') requestContactView({ contactId: contact.id, tab: 'projects-matters', matterId: go.code })
+      else if (go.tab) requestContactView({ contactId: contact.id, tab: go.tab, matterId: null })
+      openContact(navigation, contact)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [contacts, go, navigation])
+
+  if (!entries.length || !host) return null
+  const place: CodePanelPlace = popup ? 'window' : docked ? 'docked' : 'overlay'
+  const keys = entries.map((entry) => entry.key)
+  const back = (): void => leave([keys.at(-1)!], () => setEntries((open) => open.slice(0, -1)))
   return (
     <>
-      {dialog?.kind === 'workstream' ? (
-        <WorkstreamEntryLoader
-          key={dialog.code}
-          viewerRole={viewer?.role ?? null}
-          wsid={dialog.code}
-          onClose={() => setDialog(null)}
-          onFailed={(message) => {
-            setDialog(null)
-            setNotice(message)
+      {createPortal(
+        <CodePanel
+          asking={asking !== null}
+          dialogHost={host.dialogs}
+          entries={entries}
+          notice={notice}
+          place={place}
+          viewer={viewer}
+          onAnswer={(goes) => {
+            const proceed = asking
+            setAsking(null)
+            if (goes) proceed?.()
           }}
-        />
-      ) : null}
-      {dialog?.kind === 'task' ? (
-        <TaskCodeDialog
-          key={dialog.code}
-          canWrite={!READ_ONLY_ROLES.includes(viewer?.role ?? '')}
-          taskId={dialog.code}
-          onClose={() => setDialog(null)}
-          onFailed={(message) => {
-            setDialog(null)
-            setNotice(message)
+          onBack={back}
+          onClose={() => leave(keys, closeAll)}
+          onDirtyChange={(key, dirty) => (dirty ? dirtyKeys.current.add(key) : dirtyKeys.current.delete(key))}
+          onGone={() => (entries.length > 1 ? setEntries((open) => open.slice(0, -1)) : closeAll())}
+          onMove={move}
+          onResolved={(key, target) => setEntries((open) => open.map((entry) => (entry.key === key ? { ...entry, target } : entry)))}
+        />,
+        host.panel,
+      )}
+      {popup ? (
+        <PopOutBrowserWindow
+          popupWindow={popup}
+          title="ID panel"
+          onClose={() => {
+            // The window's own X: unsaved work comes back to the main window, anything else closes.
+            setPopup(null)
+            if (!dirtyKeys.current.size) setEntries([])
           }}
-        />
-      ) : null}
-      {/* A code that found nothing: said in a small dialog with Close. */}
-      {notice && typeof document !== 'undefined'
-        ? createPortal(
-            <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`} data-kr-theme-scope="krhomebase" onMouseDown={(event) => event.target === event.currentTarget && setNotice(null)}>
-              <section aria-label="Code not found" aria-modal="true" className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} data-kr-element="code-link-notice" role="alertdialog">
-                <p className={STYLES.text}>{notice}</p>
-                <div className={LAYOUT_STYLES.actions}>
-                  <button autoFocus className={`${LAYOUT_STYLES.close} ${STYLES.close}`} type="button" onClick={() => setNotice(null)}>
-                    Close
-                  </button>
-                </div>
-              </section>
-            </div>,
-            document.body,
-          )
-        : null}
+        >
+          <PanelPlace host={host} />
+        </PopOutBrowserWindow>
+      ) : docked ? null : (
+        createPortal(<PanelPlace host={host} />, document.body)
+      )}
     </>
   )
 }

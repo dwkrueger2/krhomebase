@@ -17279,6 +17279,69 @@
                               },
                               "title": {
                                 "type": "string"
+                              },
+                              "billTo": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                                  },
+                                  "addressLines": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 160
+                                    },
+                                    "maxItems": 6,
+                                    "description": "The mailing address, one printed line each; empty when none."
+                                  },
+                                  "email": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 254,
+                                    "format": "email",
+                                    "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                                  },
+                                  "contactKind": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "individual",
+                                      "entity",
+                                      null
+                                    ],
+                                    "description": "The kind of contact this was filled in from; null when it was typed."
+                                  },
+                                  "contactId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "addressLines",
+                                  "email",
+                                  "contactKind",
+                                  "contactId"
+                                ],
+                                "additionalProperties": false,
+                                "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
                               }
                             },
                             "required": [
@@ -17447,6 +17510,69 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "billTo": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                                  },
+                                  "addressLines": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 160
+                                    },
+                                    "maxItems": 6,
+                                    "description": "The mailing address, one printed line each; empty when none."
+                                  },
+                                  "email": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 254,
+                                    "format": "email",
+                                    "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                                  },
+                                  "contactKind": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "individual",
+                                      "entity",
+                                      null
+                                    ],
+                                    "description": "The kind of contact this was filled in from; null when it was typed."
+                                  },
+                                  "contactId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "addressLines",
+                                  "email",
+                                  "contactKind",
+                                  "contactId"
+                                ],
+                                "additionalProperties": false,
+                                "description": "Who the bill is titled to and who pays it, when that is not the client. Null or left out: the client."
                               }
                             },
                             "required": [
@@ -17599,6 +17725,13 @@
                               "unappliedAmount": {
                                 "type": "number",
                                 "description": "Money of this payment not applied to any invoice yet (0 for a voided payment). It can be applied to open invoices later (`POST .../payments/{paymentId}/apply`). Left out by older callers; read as 0."
+                              },
+                              "payerName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Who paid, when that is not the client (the receipt's \"Received from\"). Null or left out: the client."
                               }
                             },
                             "required": [
@@ -19470,6 +19603,69 @@
                     "type": "string",
                     "maxLength": 4000,
                     "description": "Notes kept with the invoice (not printed). Left out: none on create, the saved notes on a save; an empty text clears them."
+                  },
+                  "billTo": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                      },
+                      "addressLines": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "maxItems": 6,
+                        "description": "The mailing address, one printed line each; empty when none."
+                      },
+                      "email": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 254,
+                        "format": "email",
+                        "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                      },
+                      "contactKind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "individual",
+                          "entity",
+                          null
+                        ],
+                        "description": "The kind of contact this was filled in from; null when it was typed."
+                      },
+                      "contactId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "addressLines",
+                      "email",
+                      "contactKind",
+                      "contactId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Who the bill is titled to. Null: the client. Left out: the matter's usual payer on create, the saved one on a save. Changing it on a save closes the bill's open payment links."
                   }
                 },
                 "required": [
@@ -19899,6 +20095,69 @@
                     "type": "string",
                     "maxLength": 4000,
                     "description": "Notes kept with the invoice (not printed). Left out: none on create, the saved notes on a save; an empty text clears them."
+                  },
+                  "billTo": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                      },
+                      "addressLines": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "maxItems": 6,
+                        "description": "The mailing address, one printed line each; empty when none."
+                      },
+                      "email": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 254,
+                        "format": "email",
+                        "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                      },
+                      "contactKind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "individual",
+                          "entity",
+                          null
+                        ],
+                        "description": "The kind of contact this was filled in from; null when it was typed."
+                      },
+                      "contactId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "addressLines",
+                      "email",
+                      "contactKind",
+                      "contactId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Who the bill is titled to. Null: the client. Left out: the matter's usual payer on create, the saved one on a save. Changing it on a save closes the bill's open payment links."
                   }
                 },
                 "required": [
@@ -21830,6 +22089,11 @@
                   "paymentNumber": {
                     "type": "string",
                     "maxLength": 60
+                  },
+                  "payerName": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Who paid, when that is not the client (printed on the receipt as \"Received from\"). Left out or blank: the payer the invoice is titled to, else the client."
                   },
                   "stripePaymentIntentId": {
                     "type": "string",
@@ -25382,6 +25646,28 @@
                             ]
                           },
                           "description": "Copies sent before, newest first."
+                        },
+                        "billTo": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "email"
+                          ],
+                          "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
                         }
                       },
                       "required": [
@@ -26785,6 +27071,28 @@
                             ]
                           },
                           "description": "Copies sent before, newest first."
+                        },
+                        "billTo": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "email"
+                          ],
+                          "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
                         }
                       },
                       "required": [
@@ -28185,6 +28493,28 @@
                           },
                           "description": "Copies sent before, newest first."
                         },
+                        "billTo": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "email"
+                          ],
+                          "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
+                        },
                         "details": {
                           "type": "object",
                           "properties": {
@@ -28196,6 +28526,13 @@
                             },
                             "receivedFrom": {
                               "type": "string"
+                            },
+                            "onBehalfOf": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The client the payment was made for, when someone else paid it; null or left out otherwise."
                             },
                             "clientNumber": {
                               "type": "string"
@@ -29662,6 +29999,28 @@
                             ]
                           },
                           "description": "Copies sent before, newest first."
+                        },
+                        "billTo": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "email"
+                          ],
+                          "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
                         },
                         "refund": {
                           "type": "object",
@@ -32242,6 +32601,14 @@
                                   "print"
                                 ],
                                 "description": "Where the link went out: 'email' (invoice email or receipt) or 'print' (printed invoice)."
+                              },
+                              "linkScope": {
+                                "type": "string",
+                                "enum": [
+                                  "account",
+                                  "invoice"
+                                ],
+                                "description": "What the link shows and pays: 'account' = every open invoice of the client; 'invoice' = only its own invoice (a bill titled to someone else). Left out by an older API: 'account'."
                               }
                             },
                             "required": [
@@ -32692,6 +33059,14 @@
                                   "print"
                                 ],
                                 "description": "Where the link went out: 'email' (invoice email or receipt) or 'print' (printed invoice)."
+                              },
+                              "linkScope": {
+                                "type": "string",
+                                "enum": [
+                                  "account",
+                                  "invoice"
+                                ],
+                                "description": "What the link shows and pays: 'account' = every open invoice of the client; 'invoice' = only its own invoice (a bill titled to someone else). Left out by an older API: 'account'."
                               }
                             },
                             "required": [
@@ -76226,6 +76601,69 @@
                                 },
                                 "default": [],
                                 "description": "The matter's saved notes, newest first (FB-0022)."
+                              },
+                              "billTo": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                                  },
+                                  "addressLines": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 160
+                                    },
+                                    "maxItems": 6,
+                                    "description": "The mailing address, one printed line each; empty when none."
+                                  },
+                                  "email": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "maxLength": 254,
+                                    "format": "email",
+                                    "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                                  },
+                                  "contactKind": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "individual",
+                                      "entity",
+                                      null
+                                    ],
+                                    "description": "The kind of contact this was filled in from; null when it was typed."
+                                  },
+                                  "contactId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "addressLines",
+                                  "email",
+                                  "contactKind",
+                                  "contactId"
+                                ],
+                                "additionalProperties": false,
+                                "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
                               }
                             },
                             "required": [
@@ -76646,6 +77084,69 @@
                     "minLength": 1,
                     "maxLength": 200,
                     "description": "A `practice_area` choice id; Miscellaneous when left out."
+                  },
+                  "billTo": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                      },
+                      "addressLines": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "maxItems": 6,
+                        "description": "The mailing address, one printed line each; empty when none."
+                      },
+                      "email": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 254,
+                        "format": "email",
+                        "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                      },
+                      "contactKind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "individual",
+                          "entity",
+                          null
+                        ],
+                        "description": "The kind of contact this was filled in from; null when it was typed."
+                      },
+                      "contactId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "addressLines",
+                      "email",
+                      "contactKind",
+                      "contactId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The matter's usual payer, when that is not the client. Null: the client. Left out: none on create, the saved one on a save. Bills already made do not change."
                   }
                 },
                 "required": [
@@ -76798,6 +77299,69 @@
                               },
                               "default": [],
                               "description": "The matter's saved notes, newest first (FB-0022)."
+                            },
+                            "billTo": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                                },
+                                "addressLines": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 160
+                                  },
+                                  "maxItems": 6,
+                                  "description": "The mailing address, one printed line each; empty when none."
+                                },
+                                "email": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 254,
+                                  "format": "email",
+                                  "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                                },
+                                "contactKind": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "enum": [
+                                    "individual",
+                                    "entity",
+                                    null
+                                  ],
+                                  "description": "The kind of contact this was filled in from; null when it was typed."
+                                },
+                                "contactId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "addressLines",
+                                "email",
+                                "contactKind",
+                                "contactId"
+                              ],
+                              "additionalProperties": false,
+                              "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
                             }
                           },
                           "required": [
@@ -77193,6 +77757,69 @@
                     ],
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
                     "description": "Date opened, `YYYY-MM-DD`; null clears it, left out keeps it."
+                  },
+                  "billTo": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                      },
+                      "addressLines": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        "maxItems": 6,
+                        "description": "The mailing address, one printed line each; empty when none."
+                      },
+                      "email": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 254,
+                        "format": "email",
+                        "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                      },
+                      "contactKind": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "individual",
+                          "entity",
+                          null
+                        ],
+                        "description": "The kind of contact this was filled in from; null when it was typed."
+                      },
+                      "contactId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "addressLines",
+                      "email",
+                      "contactKind",
+                      "contactId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The matter's usual payer, when that is not the client. Null: the client. Left out: none on create, the saved one on a save. Bills already made do not change."
                   }
                 },
                 "required": [
@@ -77345,6 +77972,69 @@
                               },
                               "default": [],
                               "description": "The matter's saved notes, newest first (FB-0022)."
+                            },
+                            "billTo": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "description": "The name printed after \"Bill to\" (a person, a trust, an estate or a company)."
+                                },
+                                "addressLines": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 160
+                                  },
+                                  "maxItems": 6,
+                                  "description": "The mailing address, one printed line each; empty when none."
+                                },
+                                "email": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "maxLength": 254,
+                                  "format": "email",
+                                  "description": "The payer's email, used first when the bill or its receipt is emailed; null when none."
+                                },
+                                "contactKind": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "enum": [
+                                    "individual",
+                                    "entity",
+                                    null
+                                  ],
+                                  "description": "The kind of contact this was filled in from; null when it was typed."
+                                },
+                                "contactId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "addressLines",
+                                "email",
+                                "contactKind",
+                                "contactId"
+                              ],
+                              "additionalProperties": false,
+                              "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
                             }
                           },
                           "required": [

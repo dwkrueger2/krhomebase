@@ -23,11 +23,17 @@
  * - The matter's own audit rows leave `audit_log.matter_id` empty, so a new matter with no records stays deletable.
  * - Unknown status or practice-area ids are refused (the old route stored whatever it was sent).
  * - No caller-chosen id and no extra `parties[]` (the import path waits for Data Import).
+ *
+ * Bill to (the requester, Dec 2, 2026): a matter may keep its usual payer when that is not the client (`bill_to_json`,
+ * migration 096); a new invoice on the matter starts with it. It changes nothing about whose matter it is.
  */
 
 import {
+  billToJson,
   CLIENT_GENERAL_MATTER_TITLE,
   isClientGeneralMatterNumber,
+  parseBillTo,
+  sameBillTo,
   matterDeleteConfirmation,
   type ClientMattersData,
   type Matter,
@@ -135,6 +141,7 @@ export function serializeMatter(row: MatterRow, notes: readonly MatterNoteRow[] 
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     notes: notes.filter((note) => note.matter_id === row.id).map(serializeMatterNote),
+    billTo: parseBillTo(row.bill_to_json),
   }
 }
 
@@ -234,17 +241,18 @@ export async function createMatter(q: MatterQueries, actor: MatterActor, clientI
         openedDate,
         primaryAttorneyUserId: actor.userId,
         createdByUserId: actor.userId,
+        billToJson: billToJson(body.billTo),
         now,
       },
       noteFor(actor, matterId, body.initialNotes, now),
-      auditFor(actor, 'CREATE', matterId, client.id, { matterNumber, title: body.title.trim(), statusLookupId, practiceAreaLookupId, openedDate }),
+      auditFor(actor, 'CREATE', matterId, client.id, { matterNumber, title: body.title.trim(), statusLookupId, practiceAreaLookupId, openedDate, ...(body.billTo ? { billTo: body.billTo.name } : {}) }),
     )
     if (saved) return savedMatter(q, matterId)
   }
   throw new MatterError('MATTER_NUMBER_IN_USE', 409, 'Another matter was created for this client at the same moment. Try again.')
 }
 
-/** Changes a matter's title (kept on `.0`), description, status and opened date, with optional Initial Notes. */
+/** Changes a matter's title (kept on `.0`), description, status, opened date and Bill to, with optional Initial Notes. */
 export async function updateMatter(q: MatterQueries, actor: MatterActor, matterId: string, body: MatterUpdateBody, now: string): Promise<MatterSavedData> {
   const current = await requireMatter(q, matterId)
   const statusLookupId = body.statusLookupId ?? current.status_lookup_id
@@ -252,10 +260,13 @@ export async function updateMatter(q: MatterQueries, actor: MatterActor, matterI
   const title = isClientGeneralMatterNumber(current.matter_number) ? CLIENT_GENERAL_MATTER_TITLE : body.title.trim()
   const description = body.description === undefined ? current.description : body.description?.trim() || null
   const openedDate = body.openedDate === undefined ? current.opened_date : body.openedDate
+  // Bill to (Dec 2, 2026): left out, the saved payer stays; null, the client.
+  const savedBillTo = parseBillTo(current.bill_to_json)
+  const billTo = body.billTo === undefined ? savedBillTo : body.billTo
   await q.updateMatter(
-    { id: matterId, title, description, statusLookupId, openedDate, now },
+    { id: matterId, title, description, statusLookupId, openedDate, billToJson: billToJson(billTo), now },
     noteFor(actor, matterId, body.initialNotes, now),
-    auditFor(actor, 'UPDATE', matterId, null, { matterNumber: current.matter_number, title, description, statusLookupId, openedDate, initialNotes: Boolean(body.initialNotes?.trim()) }),
+    auditFor(actor, 'UPDATE', matterId, null, { matterNumber: current.matter_number, title, description, statusLookupId, openedDate, initialNotes: Boolean(body.initialNotes?.trim()), ...(sameBillTo(savedBillTo, billTo) ? {} : { billTo: billTo?.name ?? null }) }),
   )
   return savedMatter(q, matterId)
 }

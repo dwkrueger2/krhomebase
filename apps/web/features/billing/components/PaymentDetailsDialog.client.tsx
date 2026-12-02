@@ -91,6 +91,8 @@ export function PaymentReceiptSummary({ details }: { details: PaymentDetails }) 
     ['Receipt Number', details.receiptNumber],
     ['Payment Date', details.paymentDate],
     ['Received From', details.receivedFrom],
+    // Bill to (Dec 2, 2026): the client, when someone else paid.
+    ...(details.onBehalfOf ? [['On Behalf Of', details.onBehalfOf] as [string, string]] : []),
     ['Client / Matter', [details.clientNumber, details.matterNumber, details.matterTitle].filter(Boolean).join(' · ') || '—'],
     ['Applied To', details.appliedTo],
     ['Payment Method', details.paymentMethod],

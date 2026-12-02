@@ -15,6 +15,7 @@
  */
 
 import { z } from 'zod'
+import { BillTo } from './billTo.ts'
 
 /** The title every `.0` matter has, whatever is stored (numbering document). */
 export const CLIENT_GENERAL_MATTER_TITLE = 'Client General Matters'
@@ -75,6 +76,7 @@ export const Matter = z.object({
   createdAt: z.string().describe('When the matter was created (ISO time).'),
   updatedAt: z.string().nullable().describe('When it last changed (ISO time).'),
   notes: z.array(MatterNote).default([]).describe('The matter\'s saved notes, newest first (FB-0022).'),
+  billTo: BillTo.nullable().optional().describe('The matter\'s usual payer, when that is not the client; a new invoice on the matter starts with it.'),
 })
 export type Matter = z.infer<typeof Matter>
 
@@ -104,6 +106,8 @@ const description = z.string().trim().max(4000).nullable().optional().describe('
 const initialNotes = z.string().trim().max(10000).optional().describe('Optional note to add, saved as a `matter_activity_log` note "Matter Initial Notes"; read back in `Matter.notes`.')
 const statusLookupId = z.string().trim().min(1).max(200).describe('A `matter_status` choice id.')
 const openedDate = isoDate.describe('Date opened, `YYYY-MM-DD`.')
+/** Bill to (Dec 2, 2026). */
+const billTo = BillTo.nullable().optional().describe('The matter\'s usual payer, when that is not the client. Null: the client. Left out: none on create, the saved one on a save. Bills already made do not change.')
 
 export const MatterCreateBody = z.object({
   title,
@@ -112,6 +116,7 @@ export const MatterCreateBody = z.object({
   statusLookupId: statusLookupId.optional().describe('A `matter_status` choice id; Open when left out.'),
   openedDate: openedDate.optional().describe('Date opened, `YYYY-MM-DD`; today (Chicago) when left out.'),
   practiceAreaLookupId: z.string().trim().min(1).max(200).optional().describe('A `practice_area` choice id; Miscellaneous when left out.'),
+  billTo,
 })
 export type MatterCreateBody = z.infer<typeof MatterCreateBody>
 
@@ -121,6 +126,7 @@ export const MatterUpdateBody = z.object({
   initialNotes,
   statusLookupId: statusLookupId.optional().describe('A `matter_status` choice id; left out keeps the current status.'),
   openedDate: openedDate.nullable().optional().describe('Date opened, `YYYY-MM-DD`; null clears it, left out keeps it.'),
+  billTo,
 })
 export type MatterUpdateBody = z.infer<typeof MatterUpdateBody>
 

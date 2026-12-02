@@ -195,6 +195,8 @@ function ReceiptPartiesRow({ data }: PaymentReceiptReportProps) {
         <span className={STYLES.partyName}>{data.receivedFrom.name}</span>
         <div className={LAYOUT_STYLES.partyLines}>
           {data.receivedFrom.addressLines.map((line) => <span className={STYLES.partyText} key={line}>{line}</span>)}
+          {/* Bill to (Dec 2, 2026): the client, when someone else paid. */}
+          {data.onBehalfOf ? <span className={STYLES.partyText} data-kr-element="receipt-on-behalf-of">On behalf of: {data.onBehalfOf}</span> : null}
         </div>
       </div>
       <div className={LAYOUT_STYLES.partyBlock}>

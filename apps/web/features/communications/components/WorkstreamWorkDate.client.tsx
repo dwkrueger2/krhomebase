@@ -129,8 +129,10 @@ export default function WorkstreamWorkDate({ allowNow, disabled = false, locked 
     function closeOutside(event: PointerEvent): void {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
-    document.addEventListener('pointerdown', closeOutside, true)
-    return () => document.removeEventListener('pointerdown', closeOutside, true)
+    // The page it is drawn on: the main window's, or a pop-out's (web patch 627).
+    const page = rootRef.current?.ownerDocument ?? document
+    page.addEventListener('pointerdown', closeOutside, true)
+    return () => page.removeEventListener('pointerdown', closeOutside, true)
   }, [open])
 
   if (locked) {

@@ -58,12 +58,13 @@ import {
   type ReceiptEmailBody,
   type RefundNoticeEmailBody,
   type StatementEmailBody,
+  type BillingPayment,
 } from '@krhomebase/contracts'
 import { buildInvoiceFileBaseName, buildReceiptFileBaseName, buildRefundNoticeFileBaseName, buildStatementFileBaseName } from '@krhomebase/documents/file-name'
 import { invoiceReportFromRecord } from '@krhomebase/documents/invoice'
 import { buildInvoiceEmailHtml, buildInvoiceEmailText } from '@krhomebase/documents/invoice-email'
 import { buildLetterhead } from '@krhomebase/documents/letterhead'
-import { paymentDetailsFor, receiptFromRecord, refundNoticeFromRecord } from '@krhomebase/documents/receipt'
+import { payerOfPayment, paymentDetailsFor, receiptFromRecord, refundNoticeFromRecord } from '@krhomebase/documents/receipt'
 import {
   buildReceiptEmailHtml,
   buildReceiptEmailText,
@@ -95,8 +96,10 @@ import type { FirmQueries } from '../firm/queries.ts'
 import { builtInProfile, readFirmProfile } from '../firm/rules.ts'
 import {
   issueAccountPayLink,
+  issueInvoicePayLink,
   issuePayLink,
   openAccountBalance,
+  openInvoiceBalance,
   payLinkBaseUrl,
   payLinkExpiryText,
   revokePayLink,
@@ -219,7 +222,7 @@ function recipientsOf(to: readonly string[]): string[] {
 }
 
 /** Recipients and the sent copies of one kind, for a send dialog. */
-async function emailInfo(ctx: DocumentContext, clientId: string, kind: Kind, keep: (notes: Record<string, unknown>) => boolean): Promise<BillingEmailInfoData> {
+async function emailInfo(ctx: DocumentContext, clientId: string, kind: Kind, keep: (notes: Record<string, unknown>) => boolean, billTo: { name: string; email: string | null } | null = null): Promise<BillingEmailInfoData> {
   const people = await emailRecipients(ctx.workstream, clientId).catch((error: unknown) => {
     throw error instanceof Error && /CLIENT_NOT_FOUND/.test(String((error as { code?: string }).code ?? error.message)) ? new BillingDocumentError('VALIDATION_CLIENT_NOT_FOUND', 404, 'No such client account.') : error
   })
@@ -230,6 +233,8 @@ async function emailInfo(ctx: DocumentContext, clientId: string, kind: Kind, kee
     clientDisplayName: people.clientDisplayName ?? '',
     recipients: people.recipients,
     sent: rows.filter((row) => keep(documentNotes(row))).map((row) => toSentDocument(clientId, row)),
+    // Bill to (Dec 2, 2026): the person the send dialog starts with, when that is not the client.
+    billTo,
   }
 }
 
@@ -418,7 +423,9 @@ const money = (value: number) => `$${value.toLocaleString('en-US', { minimumFrac
 
 /** Recipients and the sent copies of one invoice. */
 export async function invoiceEmailInfo(ctx: DocumentContext, clientId: string, invoiceId: string): Promise<BillingEmailInfoData> {
-  return emailInfo(ctx, clientId, 'invoice', (notes) => notes.invoiceId === invoiceId)
+  const record = await recordOf(ctx, clientId)
+  const billTo = record.invoices.find((row) => row.id === invoiceId)?.billTo ?? null
+  return emailInfo(ctx, clientId, 'invoice', (notes) => notes.invoiceId === invoiceId, billTo ? { name: billTo.name, email: billTo.email } : null)
 }
 
 /**
@@ -612,10 +619,16 @@ async function prepareReceipt(ctx: DocumentContext, clientId: string, paymentId:
   return { record, payment, letterhead, receipt }
 }
 
+/** Bill to (Dec 2, 2026): who paid, when that is not the client: the person a receipt or refund notice goes to. */
+function payerContact(payment: Parameters<typeof payerOfPayment>[0], record: Parameters<typeof payerOfPayment>[1]): { name: string; email: string | null } | null {
+  const payer = payerOfPayment(payment, record)
+  return payer ? { name: payer.name, email: payer.email } : null
+}
+
 /** Recipients, the receipt details, the default subject and message, and the sent receipts of one payment. */
 export async function receiptEmailInfo(ctx: DocumentContext, clientId: string, paymentId: string): Promise<BillingReceiptInfoData> {
-  const { receipt } = await prepareReceipt(ctx, clientId, paymentId, null)
-  const info = await emailInfo(ctx, clientId, 'receipt', (notes) => notes.paymentId === paymentId)
+  const { receipt, record, payment } = await prepareReceipt(ctx, clientId, paymentId, null)
+  const info = await emailInfo(ctx, clientId, 'receipt', (notes) => notes.paymentId === paymentId, payerContact(payment, record))
   return { ...info, details: paymentDetailsFor(receipt), defaultSubject: defaultReceiptSubject(receipt), defaultMessage: defaultReceiptMessage(receipt) }
 }
 
@@ -635,29 +648,33 @@ function receiptEnvironment(ctx: DocumentContext, sourceSystem: string | null): 
  * The receipt's "Balance remaining" link (old step 0 of `krPaymentNotice.ts`): in a preview a placeholder and a sample
  * QR when $0.50 or more is open; when sending, a new account link (which revokes the client's older open email link).
  * A failure leaves the receipt without the box (`payLinkError`), never stops it.
+ *
+ * Bill to (Dec 2, 2026): the receipt of someone else's payment never carries the client's account link. It carries a
+ * link for what is left on the invoice titled to them (`payment.invoiceId`), or none.
  */
-async function receiptPayLinkFor(ctx: DocumentContext, clientId: string, clientNumber: string, sourceSystem: string | null, mode: 'preview' | 'send') {
+async function receiptPayLinkFor(ctx: DocumentContext, clientId: string, clientNumber: string, payment: Pick<BillingPayment, 'invoiceId' | 'payerName' | 'sourceSystem'>, record: Parameters<typeof payerOfPayment>[1], mode: 'preview' | 'send') {
   let payLink: IssuedPayLink | null = null
   let payLinkError: string | null = null
   let receiptPayLink: ReceiptPayLink | null = null
   const inlineImages: InlineImage[] = []
   if (!ctx.payLinks) return { payLink, payLinkError, receiptPayLink, inlineImages }
-  const environment = receiptEnvironment(ctx, sourceSystem)
+  const environment = receiptEnvironment(ctx, payment.sourceSystem)
+  const invoiceOnly = Boolean(payerOfPayment(payment, record))
   try {
     if (mode === 'preview') {
-      const balance = await openAccountBalance(ctx.payLinks, clientId)
+      const balance = !invoiceOnly ? await openAccountBalance(ctx.payLinks, clientId) : payment.invoiceId ? openInvoiceBalance(await ctx.payLinks.queries.invoiceById(payment.invoiceId)) : 0
       const sample = balance >= 0.5 ? await previewPayLink(ctx, environment) : null
       if (sample) {
         if (sample.qr) inlineImages.push(sample.qr)
-        receiptPayLink = { url: '', displayUrl: sample.displayUrl, balance, expires: 'when sent', ...(sample.qr ? { qrSrc: PAY_QR_CID_SRC } : {}) }
+        receiptPayLink = { url: '', displayUrl: sample.displayUrl, balance, invoiceOnly, expires: 'when sent', ...(sample.qr ? { qrSrc: PAY_QR_CID_SRC } : {}) }
       }
     } else {
-      const issued = await issueAccountPayLink(ctx.payLinks, clientId, clientNumber, environment)
+      const issued = !invoiceOnly ? await issueAccountPayLink(ctx.payLinks, clientId, clientNumber, environment) : payment.invoiceId ? await issueInvoicePayLink(ctx.payLinks, payment.invoiceId, clientNumber, environment) : null
       if (issued) {
         payLink = issued.link
         const qr = await buildPayQrImage(issued.link.url).catch(() => null)
         if (qr) inlineImages.push(qr)
-        receiptPayLink = { url: issued.link.url, displayUrl: issued.link.url.replace(/^https:\/\//, ''), balance: issued.balance, expires: payLinkExpiryText(issued.link.expiresAt), ...(qr ? { qrSrc: PAY_QR_CID_SRC } : {}) }
+        receiptPayLink = { url: issued.link.url, displayUrl: issued.link.url.replace(/^https:\/\//, ''), balance: issued.balance, invoiceOnly, expires: payLinkExpiryText(issued.link.expiresAt), ...(qr ? { qrSrc: PAY_QR_CID_SRC } : {}) }
       }
     }
   } catch (error) {
@@ -670,7 +687,7 @@ async function receiptPayLinkFor(ctx: DocumentContext, clientId: string, clientN
 /** The receipt email as it will look. Sends and stores nothing (no pay link is issued). */
 export async function previewReceiptEmail(ctx: DocumentContext, clientId: string, paymentId: string, body: ReceiptEmailBody): Promise<BillingEmailPreviewData> {
   const { record, payment, receipt } = await prepareReceipt(ctx, clientId, paymentId, body.officeId)
-  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment.sourceSystem, 'preview')
+  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment, record, 'preview')
   const email = receiptEmail(receipt, body.message || defaultReceiptMessage(receipt), link.receiptPayLink)
   return { subject: tagEmailSubject(body.subject || defaultReceiptSubject(receipt), payment.matterNumber), html: withImagesInline(email.html, [...emailFooter().inlineImages, ...link.inlineImages]) }
 }
@@ -681,7 +698,7 @@ export async function sendReceiptEmail(ctx: DocumentContext, clientId: string, p
   const to = recipientsOf(body.to)
   const { record, payment, letterhead, receipt } = await prepareReceipt(ctx, clientId, paymentId, body.officeId)
   const subject = tagEmailSubject(body.subject || defaultReceiptSubject(receipt), payment.matterNumber)
-  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment.sourceSystem, 'send')
+  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment, record, 'send')
   const email = receiptEmail(receipt, body.message || defaultReceiptMessage(receipt), link.receiptPayLink)
   const { pdf, pdfError } = await pdfOf(ctx, body.includePdf, () => renderReceiptDocumentHtml(receipt), documentPdfOptions(letterhead, 'Payment Receipt'))
   const names = await ctx.docs.clientNames(clientId)
@@ -730,8 +747,8 @@ async function prepareRefundNotice(ctx: DocumentContext, clientId: string, payme
 
 /** Recipients, the refund, the default subject and message, and the sent refund notices of one payment. */
 export async function refundNoticeEmailInfo(ctx: DocumentContext, clientId: string, paymentId: string): Promise<BillingRefundNoticeInfoData> {
-  const { notice, refund } = await prepareRefundNotice(ctx, clientId, paymentId, null)
-  const info = await emailInfo(ctx, clientId, 'refund', (notes) => notes.paymentId === paymentId)
+  const { notice, refund, record, payment } = await prepareRefundNotice(ctx, clientId, paymentId, null)
+  const info = await emailInfo(ctx, clientId, 'refund', (notes) => notes.paymentId === paymentId, payerContact(payment, record))
   return { ...info, refund, defaultSubject: defaultRefundSubject(notice), defaultMessage: defaultRefundMessage(notice) }
 }
 

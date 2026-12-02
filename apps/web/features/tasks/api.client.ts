@@ -27,10 +27,12 @@ import {
   TaskSavedData,
   WorkstreamSavedData,
   type TaskCreateBody,
+  type TaskStatus,
   type TaskUpdateBody,
 } from '@krhomebase/contracts'
 import type { z } from 'zod'
 import { L } from '@/lib/KRUtilities'
+import { announceTaskChange } from './taskChanges'
 
 /** A refused or failed Tasks call: the API's code, a plain sentence, the HTTP status and the request id. */
 export class TasksApiError extends Error {
@@ -99,6 +101,8 @@ export interface TasksRequest {
   assigneeUserId?: string | null
   /** Also completed and cancelled tasks (the screen's Status "All"). */
   includeClosed?: boolean
+  /** Only these statuses (the API takes a list). */
+  status?: readonly TaskStatus[]
   clientId?: string | null
   matterId?: string | null
   limit?: number
@@ -112,6 +116,7 @@ export function fetchTasks(request: TasksRequest = {}): Promise<TasksData> {
   const query = new URLSearchParams()
   if (request.assigneeUserId) query.set('assigneeUserId', request.assigneeUserId)
   if (request.includeClosed) query.set('includeClosed', 'true')
+  if (request.status?.length) query.set('status', request.status.join(','))
   if (request.clientId) query.set('clientId', request.clientId)
   if (request.matterId) query.set('matterId', request.matterId)
   if (request.limit) query.set('limit', String(request.limit))
@@ -124,19 +129,26 @@ export function fetchTask(taskId: string): Promise<TaskSavedData> {
   return send(TaskSavedData, 'GET', taskPath(taskId))
 }
 
+/** Every saved task is announced (`taskChanges.ts`), so the list and the ID panel show the same. */
+async function announced(reply: Promise<TaskSavedData>): Promise<TaskSavedData> {
+  const data = await reply
+  announceTaskChange(data.task)
+  return data
+}
+
 /** Creates a task; with `assigneeUserIds` left out the API applies the creator's Task Settings (D20). */
 export function createTask(body: TaskCreateBody): Promise<TaskSavedData> {
-  return send(TaskSavedData, 'POST', '/api/v1/tasks', body)
+  return announced(send(TaskSavedData, 'POST', '/api/v1/tasks', body))
 }
 
 /** Changes the fields sent (null clears what may be cleared). */
 export function updateTask(taskId: string, body: TaskUpdateBody): Promise<TaskSavedData> {
-  return send(TaskSavedData, 'PATCH', taskPath(taskId), body)
+  return announced(send(TaskSavedData, 'PATCH', taskPath(taskId), body))
 }
 
 /** Replaces the task's current assignees; the first one is the main assignee, and an empty list removes everyone. */
 export function replaceTaskAssignees(taskId: string, userIds: readonly string[]): Promise<TaskSavedData> {
-  return send(TaskSavedData, 'PUT', `${taskPath(taskId)}/assignees`, { userIds: [...userIds] })
+  return announced(send(TaskSavedData, 'PUT', `${taskPath(taskId)}/assignees`, { userIds: [...userIds] }))
 }
 
 /** The task's follow-up notes, newest first. */

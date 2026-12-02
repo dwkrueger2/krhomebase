@@ -30,10 +30,13 @@
  *    when it was received, so the apply moves money between credits and never credits the client a second time: the
  *    unapplied credit rows drawn from are voided and replaced by one credit per invoice (and one for any rest), each
  *    dated the day the money was received, so every running balance stays the same. See the function for the details.
+ *  - Bill to (the requester, Dec 2, 2026): an invoice may be titled to a payer who is not the client (`bill_to_json`,
+ *    migration 096). It stays on the client's account (`billed_to_client_id`), its register row says who it is billed to,
+ *    and a payment of it carries the payer's name (`payer_name`).
  */
 
 import type { BillingInvoice, BillingLedgerEntry, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
-import { readBillingRateSchedule } from '@krhomebase/contracts'
+import { billToJson, parseBillTo, readBillingRateSchedule, sameBillTo } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
@@ -257,13 +260,16 @@ function projectInvoice(row: InvoiceRow, client: ClientRow, matters: Map<string,
       : {}),
     status: invoiceStatusForUi(row.status),
     entryIds: lines.filter((line) => num(line.display_on_invoice, 1) !== 0 && line.time_entry_id).map((line) => line.time_entry_id!),
+    // Bill to (Dec 2, 2026): the payer the bill is titled to; null, the client.
+    billTo: parseBillTo(row.bill_to_json),
   }
 }
 
-/** "Invoice 324 - Work through 05/01/2025 - sent" (old P33 wording). */
+/** "Invoice 324 - Work through 05/01/2025 - sent" (old P33 wording). Bill to (Dec 2, 2026): names the payer at the end. */
 function invoiceLedgerDescription(invoice: InvoiceRow): string {
   const status = invoice.status ? invoice.status.replace(/_/g, ' ') : 'draft'
-  return `Invoice ${invoice.invoice_number} - Work through ${dateForDisplay(invoice.invoice_date)} - ${status}`
+  const billTo = parseBillTo(invoice.bill_to_json)
+  return `Invoice ${invoice.invoice_number} - Work through ${dateForDisplay(invoice.invoice_date)} - ${status}${billTo ? ` - billed to ${billTo.name}` : ''}`
 }
 
 /**
@@ -362,6 +368,8 @@ function projectPayment(payment: PaymentRow, ledger: LedgerEntryRow[], invoices:
     paymentType: paymentTypeLabel(payment.payment_type_lookup_id),
     referenceNumber: payment.reference_number || '',
     memo: payment.memo || '',
+    // Bill to (Dec 2, 2026): who paid, when that is not the client.
+    payerName: payment.payer_name || null,
     // A voided payment shows the write-off that was reversed with it.
     writeOff: round(entries.filter((entry) => entry.entry_type === 'write_off' && (voided || !entry.voided_at)).reduce((sum, entry) => sum + num(entry.amount), 0)),
     sourceSystem: payment.source_system || null,
@@ -459,7 +467,7 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
 
   return {
     client: { id: client.id, clientNumber: client.client_number, displayName: client.display_name },
-    matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title })),
+    matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title, billTo: parseBillTo(matter.bill_to_json) })),
     timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry)),
     invoices: invoices.map((row) => projectInvoice(row, client, matterMap, lines.filter((line) => line.invoice_id === row.id))),
     payments: payments.map((payment) => projectPayment(payment, allLedger, invoiceMap, matterMap)),
@@ -686,6 +694,8 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   const now = new Date().toISOString()
   const invoiceDate = dateForDatabase(body.invoiceDate, now)
   const id = newId('inv')
+  // Bill to (Dec 2, 2026): left out, the matter's usual payer; null, the client.
+  const billTo = body.billTo === undefined ? parseBillTo((await queries.matterById(body.matterId))?.bill_to_json) : body.billTo
   const requested = body.invoiceNumber?.trim()
   let invoiceNumber = requested || String((await queries.highestInvoiceNumber()) + 1)
   const lineStatements = await invoiceLineStatements(queries, id, body.matterId, client, entries, total, subtotal, actor, now, true)
@@ -694,8 +704,8 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   for (let attempt = 1; ; attempt += 1) {
     try {
       await runWithPublicCode(queries, 'invoice', 'ivid', (ivid) => [
-        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, now }),
-        audit('CREATE', 'invoice', id, body.matterId, { invoiceNumber, ivid, subtotal, writeOff, tax, total, entryIds: entries.map((entry) => entry.id) }),
+        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), now }),
+        audit('CREATE', 'invoice', id, body.matterId, { invoiceNumber, ivid, subtotal, writeOff, tax, total, ...(billTo ? { billTo: billTo.name } : {}), entryIds: entries.map((entry) => entry.id) }),
         ...lineStatements,
       ])
       return { id, invoiceNumber }
@@ -714,8 +724,13 @@ async function requireClientInvoice(queries: BillingQueries, client: ClientRow, 
   return invoice
 }
 
-/** Saves a draft invoice: header, lines, released entries and the ledger posting. A locked invoice is refused. */
-export async function updateInvoice(queries: BillingQueries, clientId: string, invoiceId: string, body: InvoiceBody, actor: Actor): Promise<void> {
+/**
+ * Saves a draft invoice: header, lines, released entries and the ledger posting. A locked invoice is refused.
+ * Bill to (Dec 2, 2026): left out, the saved payer stays; null, the client.
+ *
+ * @returns Whether the payer changed (the route then closes the bill's open pay links, which name the old payer).
+ */
+export async function updateInvoice(queries: BillingQueries, clientId: string, invoiceId: string, body: InvoiceBody, actor: Actor): Promise<boolean> {
   const client = await requireClient(queries, clientId)
   const current = await requireClientInvoice(queries, client, invoiceId)
   if (invoiceLocked(current.status)) throw new BillingError('VALIDATION_LOCKED_INVOICE', 409, 'This invoice is locked.')
@@ -727,6 +742,9 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
   // counted a new tax in the total but never stored it; it is stored now. An empty notes text clears them.
   const tax = body.taxAmount === undefined ? num(current.tax_amount) : round(body.taxAmount)
   const notes = body.notes === undefined ? current.notes : body.notes.trim() || null
+  const savedBillTo = parseBillTo(current.bill_to_json)
+  const billTo = body.billTo === undefined ? savedBillTo : body.billTo
+  const billToChanged = !sameBillTo(savedBillTo, billTo)
   const total = Math.max(0, round(subtotal + tax - writeOff))
   const now = new Date().toISOString()
   const invoiceDate = dateForDatabase(body.invoiceDate, current.invoice_date)
@@ -744,13 +762,15 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
       total,
       balance: Math.max(0, round(total - num(current.amount_paid))),
       notes,
+      billToJson: billToJson(billTo),
       now,
     }),
-    audit('UPDATE', 'invoice', invoiceId, body.matterId, { subtotal, writeOff, tax, total, ...(body.notes !== undefined ? { notesChanged: true } : {}), entryIds: entries.map((entry) => entry.id) }),
+    audit('UPDATE', 'invoice', invoiceId, body.matterId, { subtotal, writeOff, tax, total, ...(billToChanged ? { billTo: billTo?.name ?? null } : {}), ...(body.notes !== undefined ? { notesChanged: true } : {}), entryIds: entries.map((entry) => entry.id) }),
     ...(released.length ? [queries.releaseTimeEntries(released, now), audit('UPDATE', 'time_entry', invoiceId, body.matterId, { releasedFromInvoice: released })] : []),
     ...(await invoiceLineStatements(queries, invoiceId, body.matterId, client, entries, total, subtotal, actor, now, false)),
   ]
   await queries.run(statements)
+  return billToChanged
 }
 
 /** Payment and write-off ledger rows still attached to the invoice. */
@@ -928,6 +948,10 @@ export async function createPayment(queries: BillingQueries, clientId: string, b
     memo = [`Stripe ${environment} · ${cardLabel}`, memo].filter(Boolean).join(' · ')
   }
 
+  // Bill to (Dec 2, 2026): who paid. Typed (the client's own name too), or the payer every paid invoice is titled to.
+  const billToNames = [...new Set(allocations.map((allocation) => parseBillTo(allocation.invoice.bill_to_json)?.name ?? ''))]
+  const payerName = body.payerName?.trim() || (billToNames.length === 1 ? billToNames[0] || null : null)
+
   const now = new Date().toISOString()
   const receivedDate = dateForDatabase(body.receivedDate, now)
   const paymentId = newId('pay')
@@ -947,10 +971,11 @@ export async function createPayment(queries: BillingQueries, clientId: string, b
       memo,
       sourceSystem,
       sourceRecordId,
+      payerName,
       userId: actor.userId,
       now,
     }),
-    audit('CREATE', 'payment', paymentId, matterId || null, { amount, writeOff, paymentType: body.paymentType, allocations: allocations.map((item) => ({ invoiceId: item.invoice.id, amount: item.amount })), ...(sourceRecordId ? { sourceSystem, sourceRecordId } : {}) }),
+    audit('CREATE', 'payment', paymentId, matterId || null, { amount, ...(payerName ? { payerName } : {}), writeOff, paymentType: body.paymentType, allocations: allocations.map((item) => ({ invoiceId: item.invoice.id, amount: item.amount })), ...(sourceRecordId ? { sourceSystem, sourceRecordId } : {}) }),
   ]
   const ledgerAllocations = allocations.length ? allocations : [{ invoice: null, amount }]
   for (const allocation of ledgerAllocations) {

@@ -47,10 +47,16 @@
  *  - The Stripe environment of a new link is a setting (`payLinkEnvironment`): the old rule used `NODE_ENV`, which a
  *    Worker does not have (audit 6.4).
  *
+ * Bill to (the requester, Dec 2, 2026, migration 096): a link on an invoice titled to someone who is not the client has
+ * `link_scope` 'invoice'. It shows and pays only that invoice, so the payer never sees the client's other balances, and it
+ * stays open when the client gets another bill. The two kinds are kept apart: an account link never lists or pays an
+ * invoice titled to someone else, and the rules above (one open email link, no sandbox link over a live one, post paid
+ * links first) apply to the account's links together and to each such invoice's links on their own.
+ *
  * Log tags: [PAY_LINKS:*]
  */
 
-import { PAY_LINK_DAYS_AFTER_DUE, PAY_LINK_MIN_AMOUNT, PAY_LINK_SIGNATURE_TOLERANCE_SECONDS, PAY_LINK_WEBHOOK_KEY_LABEL, type BillingPayLink, type BillingPayLinksData, type PrintPayLinkData } from '@krhomebase/contracts'
+import { PAY_LINK_DAYS_AFTER_DUE, PAY_LINK_MIN_AMOUNT, PAY_LINK_SIGNATURE_TOLERANCE_SECONDS, PAY_LINK_WEBHOOK_KEY_LABEL, type BillingPayLink, type BillingPayLinksData, parseBillTo, type PrintPayLinkData } from '@krhomebase/contracts'
 import { randomBase64Url, sha256Hex, timingSafeEqualText } from '../../platform/crypto.ts'
 import { logLine } from '../../platform/log.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
@@ -206,7 +212,19 @@ export function toPayLink(row: PayLinkRow): BillingPayLink {
     revokeReason: row.revoke_reason,
     sentDocumentNumber: row.sent_document_number,
     linkSource: row.link_source === 'print' ? 'print' : 'email',
+    linkScope: row.link_scope === 'invoice' ? 'invoice' : 'account',
   }
+}
+
+/** Bill to (Dec 2, 2026): what a link on this invoice shows and pays. */
+function linkScopeOf(invoice: PayInvoiceRow): 'account' | 'invoice' {
+  return invoice.bill_to_json ? 'invoice' : 'account'
+}
+
+/** Whether a link belongs with links of this kind: the account's links together, or one invoice's own links. */
+function inScope(row: PayLinkRow, scope: 'account' | 'invoice', invoiceId: string): boolean {
+  const rowScope = row.link_scope === 'invoice' ? 'invoice' : 'account'
+  return rowScope === scope && (scope === 'account' || row.invoice_id === invoiceId)
 }
 
 function audit(ctx: PayLinkContext, action: string, targetTable: string, targetId: string, clientId: string, newJson?: unknown): AuditEntry {
@@ -278,7 +296,8 @@ export async function revokeInvoicePayLinks(ctx: PayLinkContext, invoiceId: stri
  * Issues a new account pay link anchored on an invoice. An email link revokes the client's open email links; a print
  * link revokes nothing. Called by the invoice email before the email and PDF are built (a draft invoice is allowed
  * because the send marks it sent), by {@link issueAccountPayLink} for receipts, and by the print-pay-link route
- * (`source: 'print'`).
+ * (`source: 'print'`). Bill to (Dec 2, 2026): on an invoice titled to someone else the link pays only that invoice and
+ * replaces only that invoice's open email link.
  *
  * @throws PayLinkError `VALIDATION_INVOICE_NOT_PAYABLE` (void, or under $0.50 due), `VALIDATION_INVOICE_HAS_NO_IVID`,
  *   `VALIDATION_PAY_LINK_PAYMENT_PENDING_POST` (a paid link for the client must be posted first),
@@ -295,7 +314,9 @@ export async function issuePayLink(
   if (!invoice.ivid) throw new PayLinkError('VALIDATION_INVOICE_HAS_NO_IVID', 422, 'This invoice has no public invoice id.')
   const baseUrl = payLinkBaseUrl(ctx, environment)
   // One open email link per client: a newer email always carries the current link. Printed links stay valid.
-  const existing = await ctx.queries.linksOfClient(invoice.billed_to_client_id)
+  // Bill to (Dec 2, 2026): an invoice titled to someone else has its own email link, beside the account's.
+  const linkScope = linkScopeOf(invoice)
+  const existing = (await ctx.queries.linksOfClient(invoice.billed_to_client_id)).filter((row) => inScope(row, linkScope, invoice.id))
   if (existing.some((row) => row.paid_at && !row.payment_id)) throw new PayLinkError('VALIDATION_PAY_LINK_PAYMENT_PENDING_POST', 409, 'An online payment on this account must be posted first.')
   if (source === 'email') {
     const openEmail = existing.filter((item) => item.status === 'open' && (item.link_source ?? 'email') === 'email')
@@ -329,10 +350,11 @@ export async function issuePayLink(
           expiresAt,
           sentDocumentNumber: input.sentDocumentNumber ?? null,
           linkSource: source,
+          linkScope,
           createdByUserId: ctx.actor.userId,
           now: now.toISOString(),
         },
-        audit(ctx, 'PAY_LINK_ISSUED', 'payment_request', id, invoice.billed_to_client_id, { prid, source, invoiceId: invoice.id, environment, expiresAt }),
+        audit(ctx, 'PAY_LINK_ISSUED', 'payment_request', id, invoice.billed_to_client_id, { prid, source, scope: linkScope, invoiceId: invoice.id, environment, expiresAt }),
       )
       break
     } catch (error) {
@@ -340,7 +362,7 @@ export async function issuePayLink(
       throw error
     }
   }
-  logLine('PAY_LINKS:issue', ctx.actor.requestId, { prid, source, invoice: invoice.invoice_number, env: environment, expires: expiresAt.slice(0, 10) })
+  logLine('PAY_LINKS:issue', ctx.actor.requestId, { prid, source, scope: linkScope, invoice: invoice.invoice_number, env: environment, expires: expiresAt.slice(0, 10) })
   return { id, prid, url: `${baseUrl}/p/${token}`, expiresAt, environment, tokenHint: token.slice(0, 4), source }
 }
 
@@ -358,6 +380,25 @@ export async function issueAccountPayLink(ctx: PayLinkContext, clientId: string,
   const latestDue = open.map((row) => row.due_date ?? '').sort().slice(-1)[0] || null
   const link = await issuePayLink(ctx, { invoice: anchor, clientNumber, ...(environment ? { environment } : {}), anchorDueDate: latestDue })
   return { link, balance }
+}
+
+/**
+ * Bill to (Dec 2, 2026): a new link for what is left on one invoice titled to someone else (its receipts).
+ *
+ * @returns The link and what is due on that invoice, or null when it is not payable, has less than $0.50 due, or is not
+ *   titled to someone else any more.
+ */
+export async function issueInvoicePayLink(ctx: PayLinkContext, invoiceId: string, clientNumber: string, environment?: PayEnvironment): Promise<{ link: IssuedPayLink; balance: number } | null> {
+  const invoice = await ctx.queries.invoiceById(invoiceId)
+  const balance = openInvoiceBalance(invoice)
+  if (!invoice || balance < PAY_LINK_MIN_AMOUNT || !invoice.ivid) return null
+  const link = await issuePayLink(ctx, { invoice, clientNumber, ...(environment ? { environment } : {}) })
+  return { link, balance }
+}
+
+/** What is due on one invoice titled to someone else; 0 when it is closed or titled to the client. */
+export function openInvoiceBalance(invoice: PayInvoiceRow | null): number {
+  return invoice && invoice.bill_to_json && isPayableInvoiceStatus(invoice.status) ? round(num(invoice.balance_due)) : 0
 }
 
 /** The client's open balance (oldest first invoices summed), for a receipt preview's placeholder. */
@@ -436,6 +477,9 @@ export function allocateOldestFirst(open: readonly PayInvoiceRow[], amountCents:
  * paid) stays on the payment as `unapplied_amount` with an unapplied receivable credit for review. A PaymentIntent
  * already recorded returns the existing payment (safe retry; D1 allows one active payment per PaymentIntent).
  *
+ * Bill to (Dec 2, 2026): an 'invoice' link's money goes to its own invoice only (never to the client's other bills), and
+ * the payment carries the payer's name; anything left over stays unapplied for review, as above.
+ *
  * @returns The payment, and whether this call created it.
  * @throws PayLinkError for a link that cannot post (the caller keeps the code as `post_error`).
  */
@@ -456,7 +500,9 @@ export async function postPaidPayLink(ctx: PayLinkContext, row: PayLinkRow): Pro
 
   for (let attempt = 0; attempt < POST_ATTEMPTS; attempt += 1) {
     // Oldest invoice date first, in cents (read again on every try).
-    const open = await ctx.queries.openInvoices(row.client_id)
+    const ownInvoice = row.link_scope === 'invoice' ? await ctx.queries.invoiceById(row.invoice_id) : null
+    const open = row.link_scope === 'invoice' ? (ownInvoice && isPayableInvoiceStatus(ownInvoice.status) ? [ownInvoice] : []) : await ctx.queries.openInvoices(row.client_id)
+    const payerName = parseBillTo(ownInvoice?.bill_to_json)?.name ?? null
     const { shares, leftCents } = allocateOldestFirst(open, amountCents)
     const unapplied = leftCents / 100
     const anchor = shares[0]?.invoice ?? (await ctx.queries.invoiceById(row.invoice_id))
@@ -499,7 +545,7 @@ export async function postPaidPayLink(ctx: PayLinkContext, row: PayLinkRow): Pro
       linkId: row.id,
       intentId,
       clientId: row.client_id,
-      payment: { id: paymentId, paymentNumber, matterId, receivedDate, amount: round(amount), unapplied, paymentTypeLookupId: PAYMENT_TYPE_LOOKUP_IDS['Credit card'], memo, sourceSystem: `${STRIPE_SOURCE_PREFIX}${environment}` },
+      payment: { id: paymentId, paymentNumber, matterId, receivedDate, amount: round(amount), unapplied, paymentTypeLookupId: PAYMENT_TYPE_LOOKUP_IDS['Credit card'], memo, sourceSystem: `${STRIPE_SOURCE_PREFIX}${environment}`, payerName },
       allocations,
       unapplied: unapplied > 0 ? { ledgerId: newId('led'), memo: `Unapplied online payment · pay link ${row.prid} · review` } : null,
       applicationNote: `Online payment · pay link ${row.prid}`,

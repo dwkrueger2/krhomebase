@@ -21,7 +21,8 @@ import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
 import { readBillingRatesRow } from '../firm/queries.ts'
 
 export type ClientRow = { id: string; client_number: string; display_name: string }
-export type MatterRow = { id: string; matter_number: string; title: string; description: string | null }
+/** Bill to (Dec 2, 2026, migration 096): `bill_to_json` is the matter's usual payer, when that is not the client. */
+export type MatterRow = { id: string; matter_number: string; title: string; description: string | null; bill_to_json: string | null }
 export type StaffRow = { id: string; email: string; account_status: string | null; is_active: number | null; person_name: string | null; staff_code: string | null }
 export type TimeEntryRow = {
   id: string
@@ -57,6 +58,8 @@ export type InvoiceRow = {
   status: string
   notes: string | null
   ivid: string | null
+  /** Bill to (Dec 2, 2026, migration 096): the payer the bill is titled to; null, the client. */
+  bill_to_json: string | null
 }
 export type InvoiceLineRow = { id: string; invoice_id: string; time_entry_id: string | null; display_on_invoice: number | null }
 export type PaymentRow = {
@@ -82,6 +85,8 @@ export type PaymentRow = {
   refund_reference_type: string | null
   refund_reference_status: string | null
   refunded_at: string | null
+  /** Bill to (Dec 2, 2026, migration 096): who paid, when that is not the client. */
+  payer_name: string | null
 }
 export type PaymentApplicationRow = { id: string; payment_id: string; invoice_id: string | null; amount: number; notes: string | null }
 export type LedgerEntryRow = {
@@ -124,12 +129,12 @@ export type AccountTotalsRow = {
 const TIME_ENTRY_COLUMNS =
   'id, matter_id, user_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, amount_inc_tax, billing_mode, billing_status, description, is_billed, invoice_id, bcid'
 const INVOICE_COLUMNS =
-  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, status, notes, ivid'
+  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, status, notes, ivid, bill_to_json'
 const PAYMENT_COLUMNS =
-  'id, payment_number, matter_id, client_id, received_date, amount, unapplied_amount, payment_type_lookup_id, reference_number, memo, voided_at, void_reason, source_system, source_record_id, refund_provider_id, refund_status, refund_amount, refund_reference, refund_reference_type, refund_reference_status, refunded_at'
+  'id, payment_number, matter_id, client_id, received_date, amount, unapplied_amount, payment_type_lookup_id, reference_number, memo, voided_at, void_reason, source_system, source_record_id, refund_provider_id, refund_status, refund_amount, refund_reference, refund_reference_type, refund_reference_status, refunded_at, payer_name'
 const LEDGER_COLUMNS =
   'id, invoice_id, matter_id, client_id, payment_id, ledger_bucket, entry_type, entry_direction, amount, entry_date, reference_number, memo, notes, voided_at, void_reason'
-const MATTER_COLUMNS = 'id, matter_number, title, description'
+const MATTER_COLUMNS = 'id, matter_number, title, description, bill_to_json'
 
 /** Values for a new or changed time entry. */
 export type TimeEntryValues = {
@@ -162,6 +167,8 @@ export type NewInvoice = {
   tax: number
   total: number
   notes: string | null
+  /** Bill to (Dec 2, 2026): the saved payer JSON, or null for the client. */
+  billToJson: string | null
   now: string
 }
 
@@ -218,6 +225,8 @@ export type NewPayment = {
   /** Billing part 7e: `stripe_sandbox` / `stripe_live` and the PaymentIntent (`pi_…`) of a card payment; null otherwise. */
   sourceSystem?: string | null
   sourceRecordId?: string | null
+  /** Bill to (Dec 2, 2026): who paid, when that is not the client. */
+  payerName?: string | null
   userId: string
   now: string
 }
@@ -334,7 +343,7 @@ export interface BillingQueries {
   markTimeEntryBilled(id: string, invoiceId: string, now: string): D1PreparedStatement
   releaseTimeEntries(entryIds: string[], now: string): D1PreparedStatement
   insertInvoice(row: NewInvoice): D1PreparedStatement
-  updateInvoiceDraft(id: string, values: { matterId: string; invoiceDate: string; dueDate: string; subtotal: number; discount: number; tax: number; total: number; balance: number; notes: string | null; now: string }): D1PreparedStatement
+  updateInvoiceDraft(id: string, values: { matterId: string; invoiceDate: string; dueDate: string; subtotal: number; discount: number; tax: number; total: number; balance: number; notes: string | null; billToJson: string | null; now: string }): D1PreparedStatement
   setInvoiceStatus(id: string, status: string, now: string): D1PreparedStatement
   setInvoicePayments(id: string, values: { amountPaid: number; discount: number; total: number; balance: number; status: string; paidAt: string | null; now: string }): D1PreparedStatement
   voidInvoice(id: string, notes: string, now: string): D1PreparedStatement
@@ -627,19 +636,19 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return db
         .prepare(
           `INSERT INTO invoice (id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount,
-             amount_paid, balance_due, status, notes, ivid, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?10, 'draft', ?11, ?12, ?13, ?13)`,
+             amount_paid, balance_due, status, notes, ivid, bill_to_json, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?10, 'draft', ?11, ?12, ?14, ?13, ?13)`,
         )
-        .bind(r.id, r.matterId, r.clientId, r.invoiceNumber, r.invoiceDate, r.dueDate, r.subtotal, r.discount, r.tax, r.total, r.notes, r.ivid, r.now)
+        .bind(r.id, r.matterId, r.clientId, r.invoiceNumber, r.invoiceDate, r.dueDate, r.subtotal, r.discount, r.tax, r.total, r.notes, r.ivid, r.now, r.billToJson)
     },
     updateInvoiceDraft(id, v) {
       return db
         .prepare(
           `UPDATE invoice SET matter_id = ?2, invoice_date = ?3, due_date = ?4, subtotal_amount = ?5, discount_amount = ?6, total_amount = ?7, balance_due = ?8, updated_at = ?9,
-             tax_amount = ?10, notes = ?11
+             tax_amount = ?10, notes = ?11, bill_to_json = ?12
             WHERE id = ?1 AND status = 'draft'`,
         )
-        .bind(id, v.matterId, v.invoiceDate, v.dueDate, v.subtotal, v.discount, v.total, v.balance, v.now, v.tax, v.notes)
+        .bind(id, v.matterId, v.invoiceDate, v.dueDate, v.subtotal, v.discount, v.total, v.balance, v.now, v.tax, v.notes, v.billToJson)
     },
     setInvoiceStatus(id, status, now) {
       return db.prepare('UPDATE invoice SET status = ?2, updated_at = ?3 WHERE id = ?1').bind(id, status, now)
@@ -727,10 +736,10 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return db
         .prepare(
           `INSERT INTO payment (id, payment_number, matter_id, client_id, received_date, amount, unapplied_amount, payment_type_lookup_id, reference_number, memo,
-             source_system, source_record_id, created_by_user_id, received_by_user_id, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?13, ?14, ?11, ?11, ?12, ?12)`,
+             source_system, source_record_id, payer_name, created_by_user_id, received_by_user_id, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?13, ?14, ?15, ?11, ?11, ?12, ?12)`,
         )
-        .bind(r.id, r.paymentNumber, r.matterId, r.clientId, r.receivedDate, r.amount, r.unappliedAmount, r.paymentTypeLookupId, r.referenceNumber, r.memo, r.userId, r.now, r.sourceSystem ?? null, r.sourceRecordId ?? null)
+        .bind(r.id, r.paymentNumber, r.matterId, r.clientId, r.receivedDate, r.amount, r.unappliedAmount, r.paymentTypeLookupId, r.referenceNumber, r.memo, r.userId, r.now, r.sourceSystem ?? null, r.sourceRecordId ?? null, r.payerName ?? null)
     },
     insertPaymentApplication(id, v) {
       return db

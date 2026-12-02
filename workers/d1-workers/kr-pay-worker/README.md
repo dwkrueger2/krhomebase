@@ -1,13 +1,15 @@
 # kr-pay-worker
 
-<small>Version 2.1</small><br>
-<small>Updated Dec 2, 2026 11:21am</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 2, 2026 4:32pm</small>
 
 > **Nov 9, 2026: this folder is now the live pay Worker, `kr-pay-worker-live`.** It replaces the old `kr-pay-worker-dev` on `pay.krhomebase.com` and uses the one database, `krhomebase`. The payment code is unchanged; the only code change is version metadata on every response (section "Version metadata"). `kr-pay-worker-dev` stays deployed: it no longer serves `pay.krhomebase.com`, but the old app still runs against it, so the old screens can be compared with the new ones. Remove it only when the old app retires (phase E of the plan).
 
 Public pay-link pages for KR Homebase invoices at `pay.krhomebase.com/p/<token>`. One Worker, **kr-pay-worker-live**, serves both Stripe environments from the `krhomebase` database. The payment request's stored environment selects the API key, while the explicit webhook path selects the webhook secret. workers.dev is off.
 
 **A link's end** (repository patch 89, the requester, Dec 2, 2026): midnight in Dallas on the day it names (API `payLinkExpiresAt`); before, 23:59 UTC. The page shows the Dallas date (`dallasDate`), which is right for links issued before and after the change. Deploy this Worker before the API.
+
+**Bill to** (repository patch 96, the requester, Dec 2, 2026): a link with `payment_request.link_scope = 'invoice'` (a bill titled to someone other than the client) shows the payer's shortened name and only that invoice, takes at most its balance, and writes `kr_scope=invoice`. Every other link is `account`, as before. Needs migration 096 first. Deploy this Worker before the API: the old page would show the client's whole account on such a link.
 
 ## How a payment flows
 

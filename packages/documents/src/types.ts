@@ -93,6 +93,8 @@ export interface InvoiceReportData {
   dueDate: string
   terms: string
   billTo: BillToParty
+  /** Bill to (Dec 2, 2026): the client, printed as "For" when the bill is titled to someone else; null or left out otherwise. */
+  forClient?: string | null
   matterNumber: string
   matterTitle: string
   responsibleAttorney: string
@@ -197,6 +199,8 @@ export interface PaymentReceiptData {
   receiptDate: string
   paymentDate: string
   receivedFrom: BillToParty
+  /** Bill to (Dec 2, 2026): the client, printed as "On behalf of" when someone else paid; null or left out otherwise. */
+  onBehalfOf?: string | null
   clientNumber: string
   matterNumber: string
   matterTitle: string
@@ -226,6 +230,8 @@ export interface PaymentDetails {
   receiptNumber: string
   paymentDate: string
   receivedFrom: string
+  /** Bill to (Dec 2, 2026): the client, when someone else paid; null or left out otherwise. */
+  onBehalfOf?: string | null
   clientNumber: string
   matterNumber: string
   matterTitle: string

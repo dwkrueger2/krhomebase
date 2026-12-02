@@ -135,6 +135,11 @@ export interface SendEmailDialogProps {
   subtitle?: string
   /** Addresses the caller found on the record; primaries are pre-selected. */
   suggestions: readonly EmailRecipientSuggestion[]
+  /**
+   * Whether a lone suggestion that is not primary starts the To field (default true). False when it belongs to someone
+   * who must be chosen on purpose (Bill to, Dec 2, 2026: the client, on a bill titled to someone else).
+   */
+  seedOnlySuggestion?: boolean
   /** True while the caller is still loading suggestions. */
   suggestionsLoading?: boolean
   /** A plain sentence when the caller's address lookup failed; shown in place of "No email address is on file". */
@@ -178,10 +183,10 @@ export function findInvalidEmailAddresses(list: readonly string[]): string[] {
   return rVal
 }
 
-/** The To addresses to start with: every primary suggestion, else the only suggestion, else none. */
-export function seedRecipientList(suggestions: readonly EmailRecipientSuggestion[]): string[] {
+/** The To addresses to start with: every primary suggestion, else the only suggestion (unless `seedOnly` is false), else none. */
+export function seedRecipientList(suggestions: readonly EmailRecipientSuggestion[], seedOnly = true): string[] {
   const primaries = suggestions.filter((item) => item.primary).map((item) => item.email)
-  const rVal = primaries.length ? primaries : suggestions.length === 1 && suggestions[0] ? [suggestions[0].email] : []
+  const rVal = primaries.length ? primaries : seedOnly && suggestions.length === 1 && suggestions[0] ? [suggestions[0].email] : []
   return rVal
 }
 
@@ -219,6 +224,7 @@ export default function SendEmailDialog({
   title,
   subtitle,
   suggestions,
+  seedOnlySuggestion = true,
   suggestionsLoading,
   suggestionsError,
   defaultSubject,
@@ -235,7 +241,7 @@ export default function SendEmailDialog({
   inline = false,
 }: SendEmailDialogProps) {
   const fieldId = useId()
-  const [to, setTo] = useState(() => (suggestionsLoading ? '' : seedRecipientList(suggestions).join(', ')))
+  const [to, setTo] = useState(() => (suggestionsLoading ? '' : seedRecipientList(suggestions, seedOnlySuggestion).join(', ')))
   const [cc, setCc] = useState('')
   const [subject, setSubject] = useState(defaultSubject)
   const [message, setMessage] = useState(defaultMessage)
@@ -258,10 +264,10 @@ export default function SendEmailDialog({
   // Seed the To field once from the primary suggestions (or the only suggestion) when they arrive.
   useEffect(() => {
     if (seededRef.current || suggestionsLoading) return
-    const seed = seedRecipientList(suggestions)
+    const seed = seedRecipientList(suggestions, seedOnlySuggestion)
     if (seed.length) setTo(seed.join(', '))
     seededRef.current = true
-  }, [suggestions, suggestionsLoading])
+  }, [seedOnlySuggestion, suggestions, suggestionsLoading])
 
   const toList = useMemo(() => parseEmailAddressList(to), [to])
   const ccList = useMemo(() => parseEmailAddressList(cc), [cc])

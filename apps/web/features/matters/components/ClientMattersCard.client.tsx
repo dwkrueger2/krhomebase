@@ -119,6 +119,7 @@ export default function ClientMattersCard({ clientId, clientNumber, displayName,
         canDelete={canDelete}
         clientId={clientId}
         clientNumber={clientNumber}
+        clientName={displayName}
         matter={editingMatter}
         open={dialogOpen}
         statuses={state.data.statuses}

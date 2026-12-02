@@ -172,6 +172,8 @@ function InvoicePartiesRow({ data }: InvoiceReportOption2Props) {
               {line}
             </span>
           ))}
+          {/* Bill to (Dec 2, 2026): whose work it is, when someone else pays. */}
+          {data.forClient ? <span className={STYLES.partyText} data-kr-element="invoice-for-client">For: {data.forClient}</span> : null}
         </div>
       </div>
       <div className={LAYOUT_STYLES.metaBlock} data-kr-element="invoice-identity">

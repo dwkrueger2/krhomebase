@@ -5,8 +5,7 @@
  * with the request bodies it turns into. Nothing here calls the API or reads the browser, so the tests cover it
  * directly.
  *
- * The API orders the list (earliest due date first, no due date last, then newest recorded); nothing here re-sorts
- * tasks. Only a client's matters are put `.0` first for the matter choice.
+ * The date groups, their order and the search are in `taskGroups.ts` (web patch 626). Here only a client's matters are put `.0` first for the matter choice.
  *
  * New code: the old screen (`hb-components/KR-WorkStream/TaskWorkstreamPanel.client.tsx`) mixed WorkStream "Tasks"
  * entries with tasks and showed "Firm task" where a task had no matter; that wording is kept for a task with no
@@ -26,13 +25,22 @@ import {
   type TaskUpdateBody,
 } from '@krhomebase/contracts'
 
-/** Tasks asked for at a time (the API's default page, D10). */
-export const TASKS_PAGE_SIZE = 50
-
 /** Whose tasks the list shows: the viewer's own (a current assignee) or everyone's. */
 export type TaskScope = 'mine' | 'everyone'
-/** Which statuses the list shows: Open (the API default: open, in progress and waiting) or All. */
-export type TaskStatusFilter = 'open' | 'all'
+/** Which tasks the list shows: Open (open, in progress and waiting) or Done (completed and cancelled). */
+export type TaskView = 'open' | 'done'
+
+/** One person's or one client's tasks, asked for by address (`?tasks=user:<id>`, `?tasks=client:<id>`; web patch 625). */
+export interface TaskFocus {
+  kind: 'user' | 'client'
+  id: string
+}
+
+/** Reads the address value, or null when it names neither. */
+export function parseTaskFocus(value: string | null | undefined): TaskFocus | null {
+  const match = /^(user|client):(.+)$/.exec(value?.trim() ?? '')
+  return match ? { kind: match[1] as TaskFocus['kind'], id: match[2]! } : null
+}
 
 /** The plain status label ("In progress"). */
 export function taskStatusLabel(status: TaskStatus): string {
@@ -77,11 +85,6 @@ export function taskDescriptionParts(description: string): TaskDescriptionPart[]
   }
   if (from < description.length) parts.push({ text: description.slice(from) })
   return parts
-}
-
-/** The short form for a ledger cell: `#ABC1234`. */
-export function taskShortId(task: Pick<Task, 'id'>): string {
-  return `#${task.id}`
 }
 
 /** A task is closed when it is completed or cancelled; closed tasks are never overdue. */
@@ -178,21 +181,21 @@ export function appendTasks(current: readonly Task[], page: readonly Task[]): Ta
 }
 
 /**
- * Puts a saved task into the loaded list: in its place when it is there, else first. The list is not re-sorted, so
- * a changed due date moves the row on the next load (the API orders the list).
+ * Puts a saved task into the loaded list: in its place when it is there, else first (`groupTasks` orders the rows).
  */
 export function upsertTask(current: readonly Task[], saved: Task): Task[] {
   return current.some((task) => task.id === saved.id) ? current.map((task) => (task.id === saved.id ? saved : task)) : [saved, ...current]
 }
 
-/** The D10 line under the rows while more tasks exist, or "". */
+/** The D10 line under the rows while more tasks exist than were read, or "". */
 export function moreTasksLine(count: number, hasMore: boolean): string {
-  return hasMore ? `Showing the first ${count} by due date; more tasks exist.` : ''
+  return hasMore ? `The first ${count} tasks were read; more exist.` : ''
 }
 
 /** The empty-list sentence for the current filters. */
-export function emptyTasksMessage(scope: TaskScope, status: TaskStatusFilter): string {
-  const which = status === 'open' ? 'open tasks' : 'tasks'
+export function emptyTasksMessage(scope: TaskScope, view: TaskView, searching = false): string {
+  const which = view === 'open' ? 'open tasks' : 'finished tasks'
+  if (searching) return `No ${which} match the search.`
   return scope === 'mine' ? `No ${which} are assigned to you.` : `No ${which} match this filter.`
 }
 

@@ -16,6 +16,7 @@
 
 import { contactPhotoPath, type ContactPhoto } from '@krhomebase/contracts'
 import { useState } from 'react'
+import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRPhotoCircle from '@/components/ui/KRPhotoCircle.client'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
@@ -124,7 +125,13 @@ export default function ContactIdentityPhotoColumn({ canEditPhoto = false, conta
       <div className={`${LAYOUT_STYLES.roleBar} ${STYLES.roleBar}`} data-kr-element="contact-identity-photo-label" title="Contact type and account status">
         <span className={STYLES.roleBarType}>{contact.typeLabel}</span>
         <span className={STYLES.roleBarAccess}>
-          {contact.kind === 'entity' ? `Entity record #${contact.ecid ?? 'pending'}` : `Individual record #${contact.icid ?? 'pending'}`}
+          {/* The record's ID is a link to the ID panel (web patch 625) */}
+          {contact.kind === 'entity' ? 'Entity record ' : 'Individual record '}
+          {(contact.kind === 'entity' ? contact.ecid : contact.icid) ? (
+            <KRCodeLink code={(contact.kind === 'entity' ? contact.ecid : contact.icid)!} kind="contact">{`#${contact.kind === 'entity' ? contact.ecid : contact.icid}`}</KRCodeLink>
+          ) : (
+            '#pending'
+          )}
         </span>
         <span className={STYLES.roleBarAccess}>{contact.isClient ? 'Client account' : 'Contact only'}</span>
       </div>

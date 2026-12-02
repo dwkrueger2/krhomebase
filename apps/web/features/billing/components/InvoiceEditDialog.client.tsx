@@ -22,8 +22,16 @@
 //    (`data-kr-element="invoice-tax"`), read-only like Write Off when the invoice is locked or the person only reads
 //    billing. The Invoice Total and Amount due include it, and the save, the print and the email dialog carry it as
 //    `taxAmount`. The old editor had no tax field (its save sent no tax).
+//  - Bill to (the requester, Dec 2, 2026): a "Bill to" row under the details names who the bill is titled to
+//    (`BillToField`); read-only when the invoice is locked or for a reader. While a new Bill to is not saved, Send
+//    waits for the save and Print opens a plain view (no lock question, no send context, so no pay link), because the
+//    API sends and links the saved invoice. Cancel, Close, Back and Log out now ask "Leave without saving?" while the
+//    invoice holds changes, and Save Invoice turns Signal Orange then (Unsaved Changes Standard).
 
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { sameBillTo } from '@krhomebase/contracts'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import { addShellLeaveGuard } from '@/components/shell/shellHistory'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import EditTimeAndFeeDialog from './EditTimeAndFeeDialog.client'
 import AddOpenTimeFeesDialog from './AddOpenTimeFeesDialog.client'
@@ -33,6 +41,8 @@ import InvoicePrintIntent from './InvoicePrintIntent.client'
 import SendInvoiceDialog from './SendInvoiceDialog.client'
 import { printInvoiceFromBilling } from '../printDocuments.client'
 import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import BillToField from './BillToField.client'
 import type { InvoiceRecordAction } from '../api.client'
 import type { BillingInvoice, BillingPayment, BillingTimeEntry } from '../types'
 import type { BillingRatesForEntry } from './EditTimeAndFeeDialog.client'
@@ -50,6 +60,9 @@ const STYLES = {
     'px-2 py-1 rounded border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[9pt] font-semibold',
   primaryButton:
     'px-2 py-1 rounded border border-[var(--kr-theme-brand-primary,#21394f)] bg-[var(--kr-theme-brand-primary,#21394f)] text-[9pt] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50',
+  // Save Invoice while the invoice holds changes: the brightest button (Unsaved Changes Standard).
+  saveButton:
+    'px-2 py-1 rounded border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[9pt] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50',
   // Orange call-to-action so the entry-adding button is easy to find; dark lettering per Dan.
   accentButton:
     'px-2 py-1 rounded border border-[var(--kr-theme-orange,var(--kr-orange,#e45e25))] bg-[var(--kr-theme-orange,var(--kr-orange,#e45e25))] text-[9pt] font-semibold text-[var(--kr-theme-text-strong,#17212b)] hover:bg-[var(--kr-orange-dark,#b94a1e)] disabled:cursor-not-allowed disabled:opacity-50',
@@ -85,6 +98,9 @@ const STYLES = {
 /** Why Send is disabled for a new invoice. */
 const SAVE_BEFORE_SENDING = 'Save the invoice before sending it.'
 
+/** Why Send waits while a new Bill to is not saved. */
+const SAVE_BILL_TO_FIRST = 'Save the invoice before sending it: its Bill to has changed.'
+
 const LAYOUT_STYLES = {
   // Centered over the working area (right of the left panel, below the title bar), not the whole viewport.
   backdrop: 'p-3 fixed right-0 bottom-0 left-[var(--kr-shell-work-left,0px)] top-[var(--kr-shell-work-top,0px)] z-50 flex items-center justify-center overflow-y-auto',
@@ -94,6 +110,7 @@ const LAYOUT_STYLES = {
   headerIdentity: 'min-w-0',
   clientIdentity: 'gap-1 flex items-center',
   headerGrid: 'p-2 gap-2 grid shrink-0 sm:grid-cols-4',
+  billToRow: 'px-2 pb-2 shrink-0',
   middle: 'px-2 pb-2 gap-2 grid min-h-0 flex-1 overflow-y-auto',
   middleToolbar: 'gap-2 flex items-center justify-between',
   entryRows: 'max-h-[30vh] overflow-y-auto rounded border border-[var(--kr-theme-line,#d7dee5)]',
@@ -207,6 +224,8 @@ export default function InvoiceEditDialog({
   const [printIntent, setPrintIntent] = useState(false)
   /** The email dialog is open. */
   const [sending, setSending] = useState(false)
+  /** "Leave without saving?": what happens on Leave, while it asks. */
+  const [leaveTo, setLeaveTo] = useState<(() => void) | null>(null)
   const [dialogOffset, setDialogOffset] = useState({ x: 0, y: 0 })
   const dialogRef = useRef<HTMLElement>(null)
   const dragRef = useRef<{
@@ -303,6 +322,30 @@ export default function InvoiceEditDialog({
   /** Part 7f: nothing may change, because the invoice is locked or the person only reads billing. */
   const reviewOnly = locked || readOnly
   const isNew = draft.id.startsWith('new_')
+  /** Bill to: the saved invoice still has another payer (or the client). */
+  const billToUnsaved = !sameBillTo(draft.billTo, invoice.billTo)
+  const savedEntryIds = allEntries.filter((entry) => invoice.entryIds.includes(entry.id)).map((entry) => entry.id)
+  // Unsaved Changes Standard: dirty while any field differs from what was saved.
+  const dirty =
+    !readOnly &&
+    (billToUnsaved ||
+      draft.dateInvoiced !== invoice.dateInvoiced ||
+      writeOff !== Math.abs(invoice.writeOff || 0) ||
+      taxAmount !== Math.max(0, invoice.taxAmount ?? 0) ||
+      [...savedEntryIds].sort().join() !== entries.map((entry) => entry.id).sort().join())
+  useReportUnsavedChanges('invoice-edit', dirty)
+  /** Cancel, Close, Back or a link out: at once when nothing changed, else after "Leave without saving?". */
+  function leave(then: () => void): void {
+    if (dirty) setLeaveTo(() => then)
+    else then()
+  }
+  // While the invoice is dirty, the browser's Back and Forward ask first too (the shell's leave guard).
+  const leaveRef = useRef(leave)
+  leaveRef.current = leave
+  useEffect(() => {
+    if (!dirty) return
+    return addShellLeaveGuard({ blocks: () => true, ask: (proceed) => leaveRef.current(() => { onCancel(); proceed() }) })
+  }, [dirty, onCancel])
   // Why the invoice is locked; the API sends the reason, this is the fallback for older payloads.
   const lockReason =
     draft.lockedReason ??
@@ -332,7 +375,7 @@ export default function InvoiceEditDialog({
    * surface as a delivery message.
    */
   function printInvoice(): void {
-    if (!reviewOnly && !isNew && !isVoid && onToggleLock) {
+    if (!reviewOnly && !isNew && !isVoid && onToggleLock && !billToUnsaved) {
       setPrintIntent(true)
       return
     }
@@ -346,7 +389,8 @@ export default function InvoiceEditDialog({
       clientNumber,
       staffOptions,
       accountInvoices,
-      send: clientId && !readOnly ? { clientId, clientDisplayName: clientDisplayName ?? draft.clientLabel } : undefined,
+      // Bill to not saved yet: no send context, so the print view has no Send and issues no pay link.
+      send: clientId && !readOnly && !billToUnsaved ? { clientId, clientDisplayName: clientDisplayName ?? draft.clientLabel } : undefined,
     })
     if (problem) setDeliveryMessage(problem)
   }
@@ -355,6 +399,10 @@ export default function InvoiceEditDialog({
   function sendInvoice(): void {
     if (isNew) {
       setDeliveryMessage(SAVE_BEFORE_SENDING)
+      return
+    }
+    if (billToUnsaved) {
+      setDeliveryMessage(SAVE_BILL_TO_FIRST)
       return
     }
     if (clientId) setSending(true)
@@ -501,7 +549,7 @@ export default function InvoiceEditDialog({
               aria-label="Close"
               className={STYLES.closeButton}
               type="button"
-              onClick={onCancel}
+              onClick={() => leave(onCancel)}
             >
               ×
             </button>
@@ -544,6 +592,19 @@ export default function InvoiceEditDialog({
             Status
             <input className={STYLES.field} data-kr-element="invoice-status" readOnly value={draft.status} />
           </label>
+        </div>
+
+        {/* Bill to row: who the bill is titled to and who pays it; the client unless someone else is named. */}
+        <div className={LAYOUT_STYLES.billToRow}>
+          <BillToField
+            clientName={clientDisplayName ?? draft.clientLabel}
+            dataKrElement="invoice-bill-to-row"
+            disabled={busy}
+            readOnly={reviewOnly || isVoid}
+            subject={isNew ? 'New invoice' : `Invoice #${draft.invoiceNumber}`}
+            value={draft.billTo ?? null}
+            onChange={(billTo) => setDraft((current) => ({ ...current, billTo }))}
+          />
         </div>
 
         {/* Invoice entries: attach open work, expand notes, or return a line to Time & Fees. */}
@@ -644,10 +705,12 @@ export default function InvoiceEditDialog({
                   data-kr-action="invoice-view-payment"
                   title="Open this receipt in the Payments tab"
                   type="button"
-                  onClick={() => {
-                    onCancel()
-                    onOpenPayment(payment.id)
-                  }}
+                  onClick={() =>
+                    leave(() => {
+                      onCancel()
+                      onOpenPayment(payment.id)
+                    })
+                  }
                 >
                   <KRHomebaseIcons.Preview />
                 </button>
@@ -735,12 +798,12 @@ export default function InvoiceEditDialog({
             ) : null}
           </span>
           <div className={LAYOUT_STYLES.footerActions}>
-            <button className={STYLES.button} type="button" onClick={onCancel}>
+            <button className={STYLES.button} type="button" onClick={() => leave(onCancel)}>
               {readOnly ? 'Close' : 'Cancel'}
             </button>
             {readOnly ? null : (
               <button
-                className={STYLES.primaryButton}
+                className={dirty ? STYLES.saveButton : STYLES.primaryButton}
                 disabled={locked || busy}
                 type="button"
                 onClick={() => void saveInvoice()}
@@ -854,6 +917,20 @@ export default function InvoiceEditDialog({
           />
         ) : null}
       </section>
+      {/* Leave without saving? Outside the panel, whose drag transform would hold a fixed dialog inside it. */}
+      <U6ConfirmationDialog
+        cancelLabel="Stay"
+        confirmLabel="Leave"
+        description="This invoice has changes that are not saved. Leave throws them away."
+        onCancel={() => setLeaveTo(null)}
+        onConfirm={() => {
+          const go = leaveTo
+          setLeaveTo(null)
+          go?.()
+        }}
+        open={leaveTo !== null}
+        title="Leave without saving?"
+      />
     </div>
   )
 }

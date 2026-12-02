@@ -57,6 +57,8 @@ describe('Settings areas', () => {
       reports: 'report',
       // Web patch 571, "Following a code": the lead to open (`?lead=L007`).
       leads: 'lead',
+      // Web patch 625: whose tasks (the ID panel's jumps).
+      tasks: 'tasks',
     })
     expect(USER_SETTINGS_PAGES.map((page) => page.id)).toEqual(['user-settings', 'dashboard-settings', 'time-card', 'employee-file'])
     for (const old of ['role-specifications', 'team-management', 'other-configuration', 'site-feedback']) {

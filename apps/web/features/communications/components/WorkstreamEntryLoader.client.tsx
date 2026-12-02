@@ -1,9 +1,9 @@
 'use client'
 // file: apps/web/features/communications/components/WorkstreamEntryLoader.client.tsx
 /**
- * Opens one WorkStream entry by its WSID, from any screen (web patch 571, "Following a code"; drawn by the code-link
- * host): reads the entry and the staff list, then shows `WorkstreamEntryDialog` with its full view, Edit note,
- * Reassign and (super admin) Delete entry, saving through this feature's calls. A screen that lists the entry shows the
+ * Opens one WorkStream entry by its WSID, from any screen (web patch 571, "Following a code"; drawn in the ID panel since
+ * web patch 625, in place with `inline`): reads the entry and the staff list, then shows `WorkstreamEntryDialog` with its
+ * full view, Edit note, Reassign and (super admin) Delete entry, saving through this feature's calls. A screen that lists the entry shows the
  * change on its next load.
  *
  * While the entry loads nothing is drawn; a failure goes to `onFailed` with a plain sentence (the host says it).
@@ -23,13 +23,22 @@ export interface WorkstreamEntryLoaderProps {
   wsid: string
   /** The signed-in person's role: a super admin may delete. */
   viewerRole?: string | null
+  /** Drawn in place instead of as a pop-up (the ID panel). */
+  inline?: boolean
+  /** Starts in Edit (the task card's entry text, web patch 627), and is told when that edit ends. */
+  startEditing?: boolean
+  onEditingEnd?: () => void
+  /** Told when the entry was read or changed, with the staff list (for the panel's jumps). */
+  onLoaded?: (activity: WorkstreamActivity, staff: readonly WorkstreamAssignee[]) => void
+  /** Told while an edit or a comment is not saved. */
+  onDirtyChange?: (dirty: boolean) => void
   onClose: () => void
   /** The entry could not be read: the sentence to show. */
   onFailed: (message: string) => void
 }
 
 /** Reads the entry, then draws its dialog. */
-export default function WorkstreamEntryLoader({ onClose, onFailed, viewerRole = null, wsid }: WorkstreamEntryLoaderProps) {
+export default function WorkstreamEntryLoader({ inline = false, onClose, onDirtyChange, onEditingEnd, onFailed, onLoaded, startEditing = false, viewerRole = null, wsid }: WorkstreamEntryLoaderProps) {
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   const [activity, setActivity] = useState<WorkstreamActivity | null>(null)
   const [assignees, setAssignees] = useState<WorkstreamAssignee[]>([])
@@ -57,9 +66,17 @@ export default function WorkstreamEntryLoader({ onClose, onFailed, viewerRole = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wsid])
 
+  useEffect(() => {
+    if (activity) onLoaded?.(activity, assignees)
+    // Told about the record, not about the parent's new function.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activity, assignees])
+
   async function update(entryWsid: string, change: WorkstreamSummaryUpdate): Promise<void> {
     const { activity: saved, taskError } = await updateWorkstreamEntry(entryWsid, change)
     setActivity(saved)
+    // At once: the caller may take this away when the edit ends (the task card's box).
+    onLoaded?.(saved, assignees)
     if (taskError) throw new Error(`The entry was saved, but its task on the Tasks screen was not (${taskError}). Save it again to try once more.`)
   }
 
@@ -71,12 +88,18 @@ export default function WorkstreamEntryLoader({ onClose, onFailed, viewerRole = 
       canDelete={viewerRole === 'super_admin'}
       clientNumber={activity.clientNumber}
       contacts={contacts}
+      inline={inline}
       onClose={onClose}
+      onCommentsChange={setActivity}
+      onDirtyChange={onDirtyChange}
       onDelete={async (entryWsid) => {
         await deleteWorkstreamEntry(entryWsid)
       }}
+      onEditingEnd={onEditingEnd}
       onReassigned={setActivity}
+      showClose={!inline}
       onUpdate={update}
+      startEditing={startEditing}
     />
   )
 }

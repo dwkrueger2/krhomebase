@@ -53,13 +53,13 @@ describe('WorkStream tags (FB-0027)', () => {
     expect(findWorkstreamTagTrigger('x @@ann', { client: '@', entity: '#', person: '!', matter: '$' })).toEqual({ kind: 'client', prefix: '@', query: '@ann', start: 2 })
   })
 
-  it('lists the firm users under the client tag; a user chip opens Tasks and sets no client (web patch 609)', () => {
+  it('lists the firm users under the client tag; a user chip opens the person in the ID panel and sets no client (web patches 609 and 625)', () => {
     const users = [{ id: 'user-dk', displayName: 'Dana Keeper', staffCode: 'DK1' }, { id: 'user-ann', displayName: 'Ann Staffer', staffCode: null }]
     const found = workstreamTagCandidates({ kind: 'client', query: 'dk1' }, { ...SOURCES, users })
     expect(found.map((candidate) => [candidate.label, candidate.meta])).toEqual([['Dana Keeper', 'User · DK1']])
     expect(found[0]!.target).toEqual({ kind: 'user', code: 'user-dk' })
     expect(found[0]!.contact).toBeUndefined()
-    expect(workstreamTagTitle(found[0]!)).toBe('Open Tasks · Dana Keeper')
+    expect(workstreamTagTitle(found[0]!)).toBe('Open Dana Keeper')
     const ann = workstreamTagCandidates({ kind: 'client', query: 'ann' }, { ...SOURCES, users })
     expect(ann.map((candidate) => candidate.label)).toEqual(['077 Ann Example', 'Ann Staffer'])
   })

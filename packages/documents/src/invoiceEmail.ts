@@ -166,7 +166,8 @@ export function buildInvoiceEmailHtml({ report, message, footerHtml, includeInvo
                   <td colspan="2" style="vertical-align:top;padding:4px 0;">
                     <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:${CAMEL};font-weight:600;">Bill to</div>
                     <div style="font-size:14px;color:${NAVY};font-weight:600;margin-top:3px;">${escapeHtml(report.billTo.name)}</div>
-                    <div style="font-size:12px;color:${TEXT};">${report.billTo.addressLines.map(escapeHtml).join('<br>')}</div>
+                    <div style="font-size:12px;color:${TEXT};">${report.billTo.addressLines.map(escapeHtml).join('<br>')}</div>${report.forClient ? `
+                    <div style="font-size:12px;color:${TEXT};margin-top:3px;">For: ${escapeHtml(report.forClient)}</div>` : ''}
                   </td>
                   <td colspan="2" style="vertical-align:top;padding:4px 0;">
                     <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:${CAMEL};font-weight:600;">Matter</div>
@@ -262,7 +263,7 @@ export function buildInvoiceEmailHtml({ report, message, footerHtml, includeInvo
                   <div style="font-size:14px;font-weight:700;color:${NAVY};">Pay online</div>
                   ${payQrInPayBox ? `<div style="margin:8px 0 4px;">${payQr}</div>` : ''}
                   ${payHref ? `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 4px;"><tr><td style="background:${NAVY_FILL};border-radius:999px;"><a href="${escapeHtml(payHref)}" style="display:inline-block;padding:9px 18px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;">Pay online</a></td></tr></table>` : ''}
-                  <div style="font-size:12px;line-height:1.6;color:${TEXT};margin-top:4px;">${payHref ? `Pay by card on our <a href="${escapeHtml(payHref)}" style="color:#4c6576;">secure payment page</a> (${escapeHtml(report.payOnline.urlNote)}). The page lists every open invoice on your account, and you can pay the full balance or part of it. Payments are processed by Stripe; we do not see or keep your card details.` : `To pay by card, call the office listed above.`} Checks payable to ${escapeHtml(firm.legalName)}, mailed to the ${escapeHtml(firm.checksOffice)} office.</div>
+                  <div style="font-size:12px;line-height:1.6;color:${TEXT};margin-top:4px;">${payHref ? `Pay by card on our <a href="${escapeHtml(payHref)}" style="color:#4c6576;">secure payment page</a> (${escapeHtml(report.payOnline.urlNote)}). ${report.forClient ? 'The page shows this invoice only' : 'The page lists every open invoice on your account'}, and you can pay the full balance or part of it. Payments are processed by Stripe; we do not see or keep your card details.` : `To pay by card, call the office listed above.`} Checks payable to ${escapeHtml(firm.legalName)}, mailed to the ${escapeHtml(firm.checksOffice)} office.</div>
                 </td></tr>
               </table>
             </td>
@@ -301,7 +302,7 @@ export function buildInvoiceEmailText({ report, message, footerText, includeInvo
 INVOICE ${report.invoiceNumber} — ${report.firm.legalName} (${report.firm.stateName})
 Invoice date: ${report.invoiceDate}   Due: ${report.dueDate}   Terms: ${report.terms}
 Bill to: ${report.billTo.name}
-Matter: ${report.matterNumber} ${report.matterTitle}
+${report.forClient ? `For: ${report.forClient}\n` : ''}Matter: ${report.matterNumber} ${report.matterTitle}
 
 ${lines}
 
@@ -315,7 +316,7 @@ Invoice ${report.invoiceNumber} · Balance due ${money(report.balanceDue)} · du
 `
   return `${message.split(PAY_LINK_TOKEN).join(payHref || NO_PAY_LINK_TEXT)}
 ${body}
-${payHref ? `Pay online by card: ${payHref} (${report.payOnline.urlNote}). The page lists every open invoice on your account; pay the full balance or part of it. Processed by Stripe; we do not keep your card details.` : 'To pay by card, call the office.'}
+${payHref ? `Pay online by card: ${payHref} (${report.payOnline.urlNote}). ${report.forClient ? 'The page shows this invoice only' : 'The page lists every open invoice on your account'}; pay the full balance or part of it. Processed by Stripe; we do not keep your card details.` : 'To pay by card, call the office.'}
 ${report.finePrint} ${report.firm.licensedIn}
 ${footerText ? `\n${footerText}\n` : ''}`
 }

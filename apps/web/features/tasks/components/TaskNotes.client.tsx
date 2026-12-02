@@ -12,6 +12,7 @@
 
 import type { TaskNote } from '@krhomebase/contracts'
 import { useEffect, useState } from 'react'
+import KRCodeText from '@/components/ui/KRCodeText.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { L } from '@/lib/KRUtilities'
@@ -22,7 +23,7 @@ import { formatShortDateTime } from '../taskRows'
 const STYLES = {
   label: 'text-[10.5px] font-[700] uppercase tracking-[0.04em] text-(color:--kr-theme-text-muted)',
   box: 'min-h-[44px] w-full resize-y rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) px-[6px] py-[3px] text-[12px] leading-[1.3] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-accent)',
-  save: 'min-h-[24px] cursor-pointer rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) px-[8px] py-[2px] text-[11px] font-[800] text-(color:--kr-theme-text-inverse) disabled:cursor-wait disabled:opacity-70',
+  save: 'min-h-[24px] cursor-pointer rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) px-[8px] py-[2px] text-[11px] font-[800] text-white disabled:cursor-wait disabled:opacity-70',
   note: 'border-t border-(--kr-theme-line)',
   noteMeta: 'text-[10.5px] text-(color:--kr-theme-text-muted)',
   noteText: 'text-[12px] leading-[1.3] whitespace-pre-wrap [overflow-wrap:anywhere] text-(color:--kr-theme-text)',
@@ -55,10 +56,14 @@ export interface TaskNotesProps {
   canWrite: boolean
   /** Draws its own "Follow-up notes" label (the Edit dialog's row has a label of its own). */
   showLabel?: boolean
+  /** IDs in the notes are links (the card); the Edit dialog covers the ID panel, so it passes false. */
+  linkCodes?: boolean
+  /** Told while the box holds a note not saved. */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 /** Draws the note box and the task's notes. */
-export default function TaskNotes({ canWrite, showLabel = true, taskId }: TaskNotesProps) {
+export default function TaskNotes({ canWrite, linkCodes = true, onDirtyChange, showLabel = true, taskId }: TaskNotesProps) {
   const [notes, setNotes] = useState<TaskNote[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState('')
@@ -66,6 +71,11 @@ export default function TaskNotes({ canWrite, showLabel = true, taskId }: TaskNo
   const [problem, setProblem] = useState('')
   const dirty = draft.trim() !== ''
   useReportUnsavedChanges(`task-notes-${taskId}`, dirty)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    // Told about the note, not about the parent's new function.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty])
 
   // The task's notes, again for another task (a later reply wins).
   useEffect(() => {
@@ -137,7 +147,7 @@ export default function TaskNotes({ canWrite, showLabel = true, taskId }: TaskNo
               <span className={STYLES.noteMeta}>
                 {note.authorLabel} · {formatShortDateTime(note.createdAt)}
               </span>
-              <span className={STYLES.noteText}>{note.text}</span>
+              <span className={STYLES.noteText}>{linkCodes ? <KRCodeText text={note.text} /> : note.text}</span>
             </li>
           ))}
         </ul>

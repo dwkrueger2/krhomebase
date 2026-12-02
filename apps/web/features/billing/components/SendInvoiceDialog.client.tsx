@@ -41,6 +41,10 @@
  *    the sent sentence is `billingSentDetail`.
  *  - Density Contract sizes and `--kr-theme-*` tokens with no fallback colors (the old box used 9pt text, 4px padding
  *    and `bg-white`). New `inline` prop for the `react-dom/server` tests.
+ *
+ * Bill to (the requester, Dec 2, 2026): a bill titled to someone else greets and emails that person. Their address
+ * comes first and is the only one chosen; the client's stay on offer but must be chosen on purpose. With no address for
+ * the payer, the To field starts empty.
  */
 
 import { tagEmailSubject, type BillingSentDocument } from '@krhomebase/contracts'
@@ -50,6 +54,7 @@ import SendEmailDialog from '@/components/dialogs/SendEmailDialog.client'
 import type { EmailDraft, EmailPreview, EmailRecipientSuggestion, EmailSendOutcome } from '@/components/dialogs/emailTypes'
 import { L } from '@/lib/KRUtilities'
 import { BillingApiError, fetchInvoiceEmailInfo, previewInvoiceEmail, resendBillingDocument, sendInvoiceEmail } from '../api.client'
+import { billToSuggestions } from '../billToDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { invoiceReportFromBilling } from '../printDocuments.client'
 import type { BillingInvoice, BillingTimeEntry } from '../types'
@@ -113,11 +118,14 @@ export interface SendInvoiceDialogProps {
 /** The token staff can leave in the message; the API turns it into the pay-online link when the email is sent. */
 export const PAY_LINK_TOKEN = '[[PAY_LINK]]'
 
-/** Default cover message; staff can edit it in the dialog before sending. `[[PAY_LINK]]` becomes the payment link. */
-export function invoiceEmailDefaultMessage(clientDisplayName: string, invoice: Pick<SendInvoiceTarget, 'invoiceNumber' | 'dueDate'>, balanceDue: number): string {
+/**
+ * Default cover message; staff can edit it in the dialog before sending. `[[PAY_LINK]]` becomes the payment link.
+ * With `forClient` (Bill to) the first name is the payer's and the message says whose legal services these are.
+ */
+export function invoiceEmailDefaultMessage(name: string, invoice: Pick<SendInvoiceTarget, 'invoiceNumber' | 'dueDate'>, balanceDue: number, forClient: string | null = null): string {
   const rVal =
-    `Dear ${clientDisplayName},\n\n` +
-    `Please find Invoice #${invoice.invoiceNumber} attached. The balance due is ${formatAccountingAmount(balanceDue)}` +
+    `Dear ${name},\n\n` +
+    `Please find Invoice #${invoice.invoiceNumber}${forClient ? ` for legal services to ${forClient}` : ''} attached. The balance due is ${formatAccountingAmount(balanceDue)}` +
     `${invoice.dueDate ? `, payable by ${invoice.dueDate}` : ''}.\n\n` +
     `Pay online: ${PAY_LINK_TOKEN}\n\n` +
     `You may also mail a check to our office.\n\nThank you for the opportunity to serve you.\n\nKrueger & Richard, PLLC`
@@ -243,6 +251,8 @@ export default function SendInvoiceDialog({
   const [suggestions, setSuggestions] = useState<EmailRecipientSuggestion[]>([])
   const [suggestionsLoading, setSuggestionsLoading] = useState(true)
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
+  /** Bill to: the saved invoice is titled to someone else (the API's answer). */
+  const [billedToOther, setBilledToOther] = useState(false)
   const [sentVersions, setSentVersions] = useState<BillingSentDocument[]>([])
   const [includePdf, setIncludePdf] = useState(true)
   const [includeInvoiceBody, setIncludeInvoiceBody] = useState(true)
@@ -257,7 +267,8 @@ export default function SendInvoiceDialog({
     fetchInvoiceEmailInfo(clientId, invoice.id)
       .then((context) => {
         if (cancelled) return
-        setSuggestions(context.recipients.map((item) => ({ email: item.email, label: item.label, primary: item.primary })))
+        setSuggestions(billToSuggestions(context.recipients, context.billTo))
+        setBilledToOther(Boolean(context.billTo))
         setSentVersions(context.sent)
       })
       .catch((caught: unknown) => {
@@ -334,12 +345,13 @@ export default function SendInvoiceDialog({
           : `Invoice #${invoice.invoiceNumber} (${balanceLabel})${includePdf ? ' · PDF attachment' : ''}${includeInvoiceBody ? ' · itemized in the email body' : ''}`
       }
       dataKrId="send-invoice-dialog"
-      defaultMessage={invoiceEmailDefaultMessage(clientDisplayName, invoice, report.balanceDue)}
+      defaultMessage={invoiceEmailDefaultMessage(report.forClient ? report.billTo.name : clientDisplayName, invoice, report.balanceDue, report.forClient)}
       defaultSubject={tagEmailSubject(`Invoice #${invoice.invoiceNumber} from Krueger & Richard`, invoice.matterNumber)}
       footerNote="Sent from the billing mailbox; a copy of exactly what is sent is stored on the matter."
       inline={inline}
       renderPreview={resendOf ? undefined : renderPreview}
-      subtitle={`[${clientNumber}] ${clientDisplayName} · Matter ${invoice.matterNumber}`}
+      seedOnlySuggestion={!billedToOther}
+      subtitle={`[${clientNumber}] ${clientDisplayName} · Matter ${invoice.matterNumber}${report.forClient ? ` · Bill to ${report.billTo.name}` : ''}`}
       suggestions={suggestions}
       suggestionsError={suggestionsError}
       suggestionsLoading={suggestionsLoading}

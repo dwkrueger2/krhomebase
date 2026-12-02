@@ -13,6 +13,7 @@
  *    paid reads as the muted surface with the text color, posted as `--kr-theme-success`.
  *  - A paid link now "posts when Billing next opens" (the old wording said "on the next Billing load"), and a link that
  *    could not post names its error code in red, as before.
+ *  - Bill to (Dec 2, 2026): a link on a bill titled to someone else says it pays that bill only.
  *  - The type comes from `@krhomebase/contracts` (`BillingPayLink`); the old `types.ts` copy is gone.
  */
 
@@ -63,6 +64,7 @@ function shortDate(iso: string | null): string {
 /** One-line description of a link's state. */
 export function describePayLink(link: BillingPayLink): string {
   const parts = [`${link.prid} (${link.tokenHint}...)`, link.linkSource === 'print' ? 'printed' : 'emailed', link.environment === 'sandbox' ? 'sandbox' : 'live']
+  if (link.linkScope === 'invoice') parts.push('pays this invoice only')
   if (link.sentDocumentNumber) parts.push(`sent in ${link.sentDocumentNumber}`)
   if (link.status === 'open') parts.push(`opened ${link.viewCount}×`, `expires ${shortDate(link.expiresAt)}`)
   if (link.status === 'paid') parts.push(`paid ${formatAccountingAmount(link.paidAmount ?? 0)} ${shortDate(link.paidAt)}`, 'posts when Billing next opens')

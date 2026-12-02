@@ -22,10 +22,14 @@
  * `placement="row"` draws the same search for narrow screens (under 768px), the whole width of its own row under the
  * header (`ApplicationShell`'s `narrowSearch`); the title bar's copy (`placement="bar"`, the default) shows from 768px.
  *
+ * Dec 2, 2026 (web patch 625, the requester): an ID (`T4K9QWS`, `task #T4K9QWS`, `L007`; `searchedCode`) gets a first line
+ * "Open ID ...", which shows it in the ID panel. Nothing is asked of the API until it is chosen.
+ *
  * Dec 2, 2026 (web patch 614, the requester): 32px tall, as the buttons beside it, with a 3px Signal Orange bar on the left.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { openKRCode, searchedCode } from '@/components/ui/codeLinks'
 import { useDismissablePopup } from '@/components/ui/useDismissablePopup.client'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { fetchContactList } from '../api.client'
@@ -107,6 +111,9 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
   const listboxId = useId()
   const query = value.trim()
   const shouldShowPopup = searchOpen && query.length >= APPLICATION_SEARCH_MIN_CHARACTERS
+  // An ID typed in full (web patch 625): a line of its own, before the contacts.
+  const code = searchedCode(query)
+  const offset = code ? 1 : 0
   const availableContacts = dataStore?.contacts ?? NO_CONTACTS
 
   useEffect(() => {
@@ -175,13 +182,22 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
     setHighlightedIndex(0)
   }
 
+  /** Shows the typed ID in the ID panel and clears the search. */
+  function activateCode(): void {
+    if (code) openKRCode(code)
+    setValue('')
+    setMatches([])
+    setSearchOpen(false)
+    setHighlightedIndex(0)
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key === 'ArrowDown' && matches.length) {
+    if (event.key === 'ArrowDown' && matches.length + offset) {
       event.preventDefault()
-      setHighlightedIndex((current) => Math.min(current + 1, matches.length - 1))
+      setHighlightedIndex((current) => Math.min(current + 1, matches.length + offset - 1))
       return
     }
-    if (event.key === 'ArrowUp' && matches.length) {
+    if (event.key === 'ArrowUp' && matches.length + offset) {
       event.preventDefault()
       setHighlightedIndex((current) => Math.max(current - 1, 0))
       return
@@ -192,12 +208,13 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      const highlighted = matches[highlightedIndex]
+      if (code && highlightedIndex === 0) return activateCode()
+      const highlighted = matches[highlightedIndex - offset]
       if (highlighted) activateContact(highlighted)
     }
   }
 
-  const highlighted = matches[highlightedIndex]
+  const highlighted = matches[highlightedIndex - offset]
   useDismissablePopup(shouldShowPopup, rootRef, () => setSearchOpen(false))
 
   return (
@@ -207,7 +224,7 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
         <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" />
       </svg>
       <input
-        aria-activedescendant={shouldShowPopup && highlighted ? `${listboxId}-option-${highlighted.id}` : undefined}
+        aria-activedescendant={shouldShowPopup && code && highlightedIndex === 0 ? `${listboxId}-option-code` : shouldShowPopup && highlighted ? `${listboxId}-option-${highlighted.id}` : undefined}
         aria-autocomplete="list"
         aria-controls={shouldShowPopup ? listboxId : undefined}
         aria-expanded={shouldShowPopup}
@@ -236,12 +253,29 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
         <div className={`${LAYOUT_STYLES.resultPopup} ${STYLES.resultPopup}`} data-kr-element="application-search-results" id={listboxId} role="listbox">
           {/* Application search results: five ranked contacts with keyboard selection. */}
           <div className={LAYOUT_STYLES.resultList}>
+            {code ? (
+              <button
+                aria-selected={highlightedIndex === 0}
+                className={`${LAYOUT_STYLES.resultRow} ${highlightedIndex === 0 ? STYLES.resultButtonActive : STYLES.resultButtonNormal}`}
+                data-kr-element="application-search-code"
+                id={`${listboxId}-option-code`}
+                role="option"
+                type="button"
+                onClick={activateCode}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setHighlightedIndex(0)}
+              >
+                <div className={LAYOUT_STYLES.resultDetails}>
+                  <span className={STYLES.resultName}>Open ID {code.code}</span>
+                </div>
+              </button>
+            ) : null}
             {loading ? <p className={`${LAYOUT_STYLES.resultMessage} ${STYLES.resultMessage}`}>Searching contacts...</p> : null}
             {!loading && matches.length
               ? matches.map((contact, index) => (
                   <button
-                    aria-selected={index === highlightedIndex}
-                    className={`${LAYOUT_STYLES.resultRow} ${index === highlightedIndex ? STYLES.resultButtonActive : STYLES.resultButtonNormal}`}
+                    aria-selected={index + offset === highlightedIndex}
+                    className={`${LAYOUT_STYLES.resultRow} ${index + offset === highlightedIndex ? STYLES.resultButtonActive : STYLES.resultButtonNormal}`}
                     data-kr-element="application-search-result"
                     id={`${listboxId}-option-${contact.id}`}
                     key={contact.id}
@@ -249,10 +283,10 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
                     type="button"
                     onClick={() => activateContact(contact)}
                     onMouseDown={(event) => event.preventDefault()}
-                    onMouseEnter={() => setHighlightedIndex(index)}
+                    onMouseEnter={() => setHighlightedIndex(index + offset)}
                   >
                     <div className={LAYOUT_STYLES.resultDetails}>
-                      <span className={index === highlightedIndex ? STYLES.resultClientNumberActive : STYLES.resultClientNumber}>{contact.clientNumber || 'NC'}</span>
+                      <span className={index + offset === highlightedIndex ? STYLES.resultClientNumberActive : STYLES.resultClientNumber}>{contact.clientNumber || 'NC'}</span>
                       <span className={STYLES.resultName}>{contact.displayName}</span>
                       <span className={STYLES.resultMeta}>
                         {' '}
@@ -262,7 +296,7 @@ export default function ApplicationSearch({ placeholder = 'Search KR Homebase', 
                   </button>
                 ))
               : null}
-            {!loading && !matches.length ? (
+            {!loading && !matches.length && !code ? (
               <p className={`${LAYOUT_STYLES.resultMessage} ${STYLES.resultMessage}`}>{hasSearchError ? 'Contact search is unavailable.' : 'No matching contacts.'}</p>
             ) : null}
           </div>

@@ -8,10 +8,10 @@
 
 import { useEffect, useRef } from 'react'
 
-/** Where to show the contact: the Projects & Matters tab, with this matter selected when given. */
+/** Where to show the contact: the Projects & Matters tab, with this matter selected when given, or (web patch 625) the WorkStream tab. */
 export interface ContactViewRequest {
   contactId: string
-  tab: 'projects-matters'
+  tab: 'projects-matters' | 'workstream'
   matterId: string | null
 }
 

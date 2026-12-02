@@ -7,6 +7,9 @@
 // no public address; KR_HOMEBASE_PAY_WEBHOOK_URL stays as a fallback when the binding is missing. The signature is
 // unchanged. A failed notice (network error or a 5xx) is tried again twice within the waitUntil budget; the next
 // Billing load posts whatever is still waiting.
+// Bill to (the requester, Dec 2, 2026; migration 096, API patch 81): a link with link_scope 'invoice' belongs to a bill
+// titled to someone who is not the client. It shows and pays only that bill, under the payer's name; an account link never
+// lists such a bill. Changes marked "Bill to". Payment behavior of account links is otherwise unchanged.
 import { rememberDeployment, payWorkerMeta, versionMetaTags, withVersionHeaders, type CloudflareVersionMetadata } from './payWorkerVersion'
 /**
  * KR Pay Worker — public pay-link pages for KR Homebase invoices
@@ -127,6 +130,10 @@ interface PayRequestRow {
   paid_at: string | null
   /** 'email' | 'print' (migration 20260929). */
   link_source: string
+  /** Bill to (migration 096): 'account' = every open invoice of the client; 'invoice' = only this link's invoice. */
+  link_scope: string
+  /** Bill to (migration 096): the payer's name on the invoice, null when it is titled to the client. */
+  invoice_bill_to_name: string | null
   invoice_status: string
   invoice_date: string
   invoice_due_date: string | null
@@ -318,7 +325,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 const SELECT_REQUEST = `
   SELECT r.id, r.prid, r.invoice_id, r.invoice_ivid, r.invoice_number, r.client_id, r.client_number,
          r.environment, r.status, r.expires_at, r.intent_attempts, r.stripe_payment_intent_id,
-         r.payer_email, r.paid_amount, r.paid_at, r.link_source,
+         r.payer_email, r.paid_amount, r.paid_at, r.link_source, r.link_scope,
+         json_extract(i.bill_to_json, '$.name') AS invoice_bill_to_name,
          i.status AS invoice_status, i.invoice_date, i.due_date AS invoice_due_date,
          i.subtotal_amount AS invoice_subtotal, i.discount_amount AS invoice_discount, i.tax_amount AS invoice_tax,
          i.total_amount AS invoice_total, i.amount_paid AS invoice_amount_paid, i.balance_due AS invoice_balance_due,
@@ -339,14 +347,30 @@ async function findByPrid(env: PayWorkerEnv, prid: string): Promise<PayRequestRo
   return rVal ?? null
 }
 
-/** The client's open invoices, oldest invoice date first (the order payments are applied in). */
-async function openInvoices(env: PayWorkerEnv, clientId: string): Promise<OpenInvoiceRow[]> {
+/** Bill to: whether the link shows and pays only its own invoice (titled to someone who is not the client). */
+function isInvoiceScope(request: PayRequestRow): boolean {
+  const rVal = request.link_scope === 'invoice'
+  return rVal
+}
+
+/** Bill to: the name the page shows (shortened): the payer's on an invoice link, otherwise the client's. */
+function pageName(request: PayRequestRow): string {
+  const rVal = isInvoiceScope(request) ? request.invoice_bill_to_name ?? '' : request.client_display_name
+  return rVal
+}
+
+/**
+ * The open invoices the link pays, oldest invoice date first (the order payments are applied in).
+ * Bill to: an 'invoice' link has only its own invoice; an account link has the client's, never one titled to someone else.
+ */
+async function openInvoices(env: PayWorkerEnv, request: PayRequestRow): Promise<OpenInvoiceRow[]> {
   const result = await env.KR_PAY_D1.prepare(
     `SELECT id, invoice_number, ivid, invoice_date, due_date, balance_due
        FROM invoice
       WHERE billed_to_client_id = ?1 AND status IN ('sent', 'partially_paid', 'overdue') AND balance_due > 0.004
+        AND ((?2 = 'invoice' AND id = ?3) OR (?2 <> 'invoice' AND bill_to_json IS NULL))
       ORDER BY invoice_date, CAST(invoice_number AS INTEGER), invoice_number`,
-  ).bind(clientId).all<OpenInvoiceRow>()
+  ).bind(request.client_id, request.link_scope, request.invoice_id).all<OpenInvoiceRow>()
   const rVal = result.results ?? []
   return rVal
 }
@@ -380,9 +404,15 @@ function allocationText(lines: readonly AllocationLine[]): string {
   return rVal
 }
 
-/** The client's other requests that are paid but not yet posted (invoice balances do not show them yet). */
+/**
+ * The client's other requests that are paid but not yet posted (invoice balances do not show them yet).
+ * Bill to: an 'invoice' link counts only the other links of its invoice; an account link counts only account links.
+ */
 async function pendingPaidAmount(env: PayWorkerEnv, request: PayRequestRow): Promise<number> {
-  const row = await env.KR_PAY_D1.prepare(`SELECT COALESCE(SUM(paid_amount), 0) AS pending FROM payment_request WHERE client_id = ?1 AND status = 'paid' AND id <> ?2`).bind(request.client_id, request.id).first<{ pending: number }>()
+  const row = await env.KR_PAY_D1.prepare(
+    `SELECT COALESCE(SUM(paid_amount), 0) AS pending FROM payment_request
+      WHERE client_id = ?1 AND status = 'paid' AND id <> ?2 AND link_scope = ?3 AND (?3 <> 'invoice' OR invoice_id = ?4)`,
+  ).bind(request.client_id, request.id, request.link_scope, request.invoice_id).first<{ pending: number }>()
   const rVal = Number(row?.pending ?? 0)
   return rVal
 }
@@ -426,7 +456,7 @@ function parseAmountCents(value: unknown): number | null {
 
 /** Open invoices, pending online payments, and the amount still payable on the account. */
 async function accountFor(env: PayWorkerEnv, request: PayRequestRow): Promise<AccountState> {
-  const [invoices, pending] = await Promise.all([openInvoices(env, request.client_id), pendingPaidAmount(env, request)])
+  const [invoices, pending] = await Promise.all([openInvoices(env, request), pendingPaidAmount(env, request)])
   const balance = invoices.reduce((sum, invoice) => sum + toCents(Number(invoice.balance_due)), 0) / 100
   const rVal: AccountState = { invoices, pending, due: Math.max(0, Math.round((balance - pending) * 100) / 100) }
   return rVal
@@ -849,7 +879,7 @@ function openInvoicesTable(account: AccountState): string {
 function invoicePage(env: PayWorkerEnv, config: StripeConfig, request: PayRequestRow, account: AccountState, sandboxEmail: string): Response {
   const sandbox = config.environment === 'sandbox'
   // Sandbox: prefilled test values and the Payment scenario list (never on the live Worker).
-  const prefill = sandbox ? { name: request.client_display_name, email: sandboxEmail, zip: SANDBOX_TEST_ZIP } : { name: '', email: '', zip: '' }
+  const prefill = sandbox ? { name: pageName(request), email: sandboxEmail, zip: SANDBOX_TEST_ZIP } : { name: '', email: '', zip: '' }
   const firstCard = SANDBOX_TEST_CARDS[0]!
   const scenarioSelect = sandbox
     ? `<select id="pay-scenario" aria-label="Payment scenario (test mode)">${SANDBOX_TEST_CARDS.map((card) => `<option value="${escapeHtml(card.paymentMethodId)}" data-number="${escapeHtml(card.cardNumber)}" data-cvc="${escapeHtml(card.cvc)}">${escapeHtml(`${card.cardNumber} · ${card.label}`)}</option>`).join('')}<option value="manual">Type a card in the Stripe fields</option></select>`
@@ -868,7 +898,7 @@ function invoicePage(env: PayWorkerEnv, config: StripeConfig, request: PayReques
   // [invoice number, balance in cents] oldest first, for the "Applies to" line.
   const invoiceData = JSON.stringify(account.invoices.map((invoice) => [invoice.invoice_number, toCents(Number(invoice.balance_due))]))
   const phone = FIRM.offices[0]?.phone ?? ''
-  const body = `<div class="head"><h1>Online payment</h1><span class="who">${escapeHtml(shortName(request.client_display_name))}</span></div>
+  const body = `<div class="head"><h1>Online payment</h1><span class="who">${escapeHtml(shortName(pageName(request)))}</span></div>
     ${openInvoicesTable(account)}
     ${account.invoices.length > 1 ? '<p class="note" style="margin:4px 0 0">Payments are applied to the oldest invoice first.</p>' : ''}
     <div class="payhead"><h2>Pay by card</h2>${scenarioSelect}</div>
@@ -1072,7 +1102,7 @@ async function loadByToken(env: PayWorkerEnv, token: string): Promise<PayRequest
 async function blockedReason(env: PayWorkerEnv, request: PayRequestRow, amountDue: number): Promise<[string, string] | null> {
   if (request.status === 'revoked') return ['Link no longer active', 'This payment link is no longer active. Please use the link in the most recent email from our office, or contact us.']
   if (request.status === 'expired' || (await expireIfDue(env, request))) return ['Link expired', 'This payment link has expired. Please contact our office and we will send you a new one.']
-  if (toCents(amountDue) < MIN_CHARGE_CENTS) return ['Nothing due', 'Your account has no balance due. Thank you.']
+  if (toCents(amountDue) < MIN_CHARGE_CENTS) return ['Nothing due', isInvoiceScope(request) ? 'This invoice has no balance due. Thank you.' : 'Your account has no balance due. Thank you.']
   return null
 }
 
@@ -1168,7 +1198,7 @@ async function handleIntent(env: PayWorkerEnv, ctx: ExecutionContext, token: str
     kr_client_number: request.client_number,
     kr_matter_id: request.matter_id,
     kr_cardholder_name: name,
-    kr_scope: 'account',
+    kr_scope: isInvoiceScope(request) ? 'invoice' : 'account',
     kr_payment_kind: partial ? 'partial' : 'full',
     kr_balance_due_cents: String(dueCents),
     kr_link_source: request.link_source === 'print' ? 'print' : 'email',

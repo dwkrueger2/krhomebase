@@ -42,6 +42,8 @@ export interface BuildPaymentReceiptOptions {
   receiptDate?: string | Date
   receivedFromName: string
   receivedFromLines?: string[]
+  /** Bill to (Dec 2, 2026): the client, when someone else paid. */
+  onBehalfOf?: string | null
   clientNumber: string
   matterNumber: string
   matterTitle?: string
@@ -77,6 +79,7 @@ export function buildPaymentReceiptData(options: BuildPaymentReceiptOptions): Pa
     receiptDate: formatLongDate(options.receiptDate ?? new Date()),
     paymentDate: formatLongDate(options.paymentDate),
     receivedFrom: { name: options.receivedFromName, addressLines: options.receivedFromLines ?? [] },
+    onBehalfOf: options.onBehalfOf || null,
     clientNumber: options.clientNumber,
     matterNumber: options.matterNumber,
     matterTitle: options.matterTitle ?? '',
@@ -108,6 +111,7 @@ export function paymentDetailsFor(receipt: PaymentReceiptData): PaymentDetails {
     receiptNumber: receipt.receiptNumber,
     paymentDate: receipt.paymentDate,
     receivedFrom: receipt.receivedFrom.name,
+    onBehalfOf: receipt.onBehalfOf ?? null,
     clientNumber: receipt.clientNumber,
     matterNumber: receipt.matterNumber,
     matterTitle: receipt.matterTitle,
@@ -125,14 +129,31 @@ export function paymentDetailsFor(receipt: PaymentReceiptData): PaymentDetails {
 /** The payment fields a receipt reads (the contract's `BillingPayment`). */
 export type ReceiptPaymentSource = Pick<
   BillingPayment,
-  'id' | 'paymentNumber' | 'invoiceId' | 'invoiceNumber' | 'invoiceIvid' | 'matterId' | 'matterNumber' | 'receivedDate' | 'amount' | 'paymentType' | 'referenceNumber' | 'memo' | 'writeOff' | 'sourceSystem'
+  'id' | 'paymentNumber' | 'invoiceId' | 'invoiceNumber' | 'invoiceIvid' | 'matterId' | 'matterNumber' | 'receivedDate' | 'amount' | 'paymentType' | 'referenceNumber' | 'memo' | 'writeOff' | 'sourceSystem' | 'payerName'
 >
 
 /** The record pieces a receipt reads. */
 export interface ReceiptRecordSource {
   client: Pick<BillingRecord['client'], 'displayName' | 'clientNumber'>
   matters: readonly Pick<BillingRecord['matters'][number], 'id' | 'matterNumber' | 'title'>[]
-  invoices: readonly Pick<BillingRecord['invoices'][number], 'id' | 'invoiceNumber' | 'ivid' | 'amountDue'>[]
+  invoices: readonly Pick<BillingRecord['invoices'][number], 'id' | 'invoiceNumber' | 'ivid' | 'amountDue' | 'billTo'>[]
+}
+
+/**
+ * Bill to (Dec 2, 2026): who paid, when that is not the client. The address and email are the invoice's payer's, when
+ * the payment was made by that payer.
+ *
+ * @returns The payer, or null when the client paid.
+ */
+export function payerOfPayment(
+  payment: Pick<BillingPayment, 'invoiceId' | 'payerName'>,
+  record: Pick<ReceiptRecordSource, 'client' | 'invoices'>,
+): { name: string; addressLines: string[]; email: string | null } | null {
+  const name = payment.payerName?.trim() || ''
+  if (!name || name === record.client.displayName) return null
+  const billTo = record.invoices.find((row) => row.id === payment.invoiceId)?.billTo ?? null
+  const rVal = billTo && billTo.name === name ? { name, addressLines: billTo.addressLines, email: billTo.email } : { name, addressLines: [], email: null }
+  return rVal
 }
 
 /**
@@ -144,12 +165,15 @@ export interface ReceiptRecordSource {
 export function receiptFromRecord(payment: ReceiptPaymentSource, record: ReceiptRecordSource, letterhead: LetterheadProfile, receiptDate?: string | Date): PaymentReceiptData {
   const invoice = payment.invoiceId ? record.invoices.find((row) => row.id === payment.invoiceId) ?? null : null
   const matter = record.matters.find((row) => row.id === payment.matterId) ?? null
+  // Bill to (Dec 2, 2026): received from the payer, on behalf of the client.
+  const payer = payerOfPayment(payment, record)
   const rVal = buildPaymentReceiptData({
     letterhead,
     paymentNumber: payment.paymentNumber || payment.id,
     paymentDate: payment.receivedDate,
     receiptDate,
-    receivedFromName: record.client.displayName,
+    receivedFromName: payer?.name ?? record.client.displayName,
+    ...(payer ? { receivedFromLines: payer.addressLines, onBehalfOf: record.client.displayName } : {}),
     clientNumber: record.client.clientNumber,
     matterNumber: matter?.matterNumber ?? payment.matterNumber,
     matterTitle: matter?.title ?? '',
@@ -169,7 +193,7 @@ export function receiptFromRecord(payment: ReceiptPaymentSource, record: Receipt
 /** The payment fields a refund notice reads (the contract's `BillingPayment`). */
 export type RefundNoticePaymentSource = Pick<
   BillingPayment,
-  'id' | 'paymentNumber' | 'invoiceId' | 'invoiceNumber' | 'invoiceIvid' | 'matterId' | 'matterNumber' | 'receivedDate' | 'amount' | 'paymentType' | 'memo' | 'sourceSystem' | 'voided' | 'voidedAt' | 'refund'
+  'id' | 'paymentNumber' | 'invoiceId' | 'invoiceNumber' | 'invoiceIvid' | 'matterId' | 'matterNumber' | 'receivedDate' | 'amount' | 'paymentType' | 'memo' | 'sourceSystem' | 'voided' | 'voidedAt' | 'refund' | 'payerName'
 >
 
 /**
@@ -188,7 +212,8 @@ export function refundNoticeFromRecord(payment: RefundNoticePaymentSource, recor
   const refundedOn = refund.refundedAt ?? payment.voidedAt
   const rVal: PaymentRefundNoticeData = {
     firm: letterhead,
-    clientName: record.client.displayName,
+    // Bill to (Dec 2, 2026): written to the one who paid and gets the money back.
+    clientName: payerOfPayment(payment, record)?.name ?? record.client.displayName,
     clientNumber: record.client.clientNumber,
     matterNumber: matter?.matterNumber ?? payment.matterNumber,
     paymentNumber: payment.paymentNumber || payment.id,

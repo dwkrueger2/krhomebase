@@ -2,7 +2,7 @@
 /**
  * Tasks screen (plan 10, stage 5): the pure helpers in `taskRows.ts` (labels, the display id, the overdue rule,
  * assignee initials, the client and matter cell, paging joins, the "more exist" line, the create and change bodies
- * against the contract), the error sentences, and first draws rendered to text with `react-dom/server` of the ledger
+ * against the contract), the date groups, order, search and quick dates in `taskGroups.ts` (web patch 626), the error sentences, and first draws rendered to text with `react-dom/server` of the ledger
  * (rows, empty, loading, failure, the "more exist" line), the detail card, the panel from a given first page, and the
  * edit dialog drawn `inline` in New and Edit modes. Every save goes to the live database, so nothing here calls the
  * API. Made-up people only.
@@ -18,6 +18,8 @@ import TaskDetailCard from '@/features/tasks/components/TaskDetailCard.client'
 import TaskEditDialog from '@/features/tasks/components/TaskEditDialog.client'
 import TaskLedger, { type TaskLedgerProps } from '@/features/tasks/components/TaskLedger.client'
 import TasksPanel from '@/features/tasks/components/TasksPanel.client'
+import { announceTaskChange, onTaskChanged } from '@/features/tasks/taskChanges'
+import { addDays, crossesDone, dueChoices, dueGroup, filterTasks, groupTasks, isWholeDate, peopleOn, shortDue } from '@/features/tasks/taskGroups'
 import {
   appendTasks,
   assigneeInitials,
@@ -37,7 +39,6 @@ import {
   taskDueInfo,
   taskPriorityLabel,
   taskDescriptionParts,
-  taskShortId,
   taskStatusLabel,
   taskUpdateBody,
   toggleAssignee,
@@ -116,7 +117,6 @@ describe('labels and the display id', () => {
 
   it('writes the id as people write it in text (D21)', () => {
     expect(taskDisplayId(TASKS[0]!)).toBe('Task #ABC1234')
-    expect(taskShortId(TASKS[0]!)).toBe('#ABC1234')
   })
 
   it('shows the matter number, else the client number, else Firm task', () => {
@@ -164,15 +164,63 @@ describe('lists and paging', () => {
   })
 
   it('says when more tasks exist (D10), and words the empty list by filter', () => {
-    expect(moreTasksLine(50, true)).toBe('Showing the first 50 by due date; more tasks exist.')
+    expect(moreTasksLine(50, true)).toBe('The first 50 tasks were read; more exist.')
     expect(moreTasksLine(50, false)).toBe('')
     expect(emptyTasksMessage('mine', 'open')).toBe('No open tasks are assigned to you.')
-    expect(emptyTasksMessage('everyone', 'all')).toBe('No tasks match this filter.')
+    expect(emptyTasksMessage('everyone', 'done')).toBe('No finished tasks match this filter.')
+    expect(emptyTasksMessage('mine', 'open', true)).toBe('No open tasks match the search.')
   })
 
   it('puts the .0 matter first among the choices', () => {
     const matter = (id: string, matterNumber: string, title: string) => ({ id, matterNumber, title }) as Parameters<typeof matterChoices>[0][number]
     expect(matterChoices([matter('m2', '306.2', 'Probate'), matter('m0', '306.0', 'Client General Matters'), matter('m1', '306.1', 'Estate plan')]).map((choice) => choice.label)).toEqual(['306.0 · Client General Matters', '306.1 · Estate plan', '306.2 · Probate'])
+  })
+})
+
+describe('date groups, search and quick dates (web patch 626)', () => {
+  // TODAY, Nov 13, 2026, is a Friday; the week ends on Saturday the 14th.
+  it('puts each due date in its group', () => {
+    expect([dueGroup('2026-11-12', TODAY), dueGroup(TODAY, TODAY), dueGroup('2026-11-14', TODAY), dueGroup('2026-11-15', TODAY), dueGroup(null, TODAY)]).toEqual(['overdue', 'today', 'week', 'later', 'none'])
+    expect(dueGroup('2026-11-16', '2026-11-15')).toBe('week')
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+  })
+
+  it('orders the groups and the rows in them, and leaves empty groups out', () => {
+    const groups = groupTasks([task('LOW0001', 'Low', { dueDate: TODAY, priority: 'low' }), task('URG0001', 'Urgent', { dueDate: TODAY, priority: 'urgent' }), ...TASKS.filter((item) => item.status !== 'completed')], TODAY)
+    expect(groups.map((group) => group.label)).toEqual(['Overdue', 'Today', 'No date'])
+    expect(groups[1]!.tasks.map((item) => item.id)).toEqual(['URG0001', 'DEF5678', 'LOW0001'])
+    const done = groupTasks([task('OLD0001', 'Old', { status: 'completed', completedAt: '2026-10-01T00:00:00.000Z' }), task('NEW0001', 'New', { status: 'completed', completedAt: '2026-11-01T00:00:00.000Z' })], TODAY, true)
+    expect(done.map((group) => [group.label, group.tasks.map((item) => item.id)])).toEqual([['Done', ['NEW0001', 'OLD0001']]])
+    expect(groupTasks([], TODAY, true)).toEqual([])
+  })
+
+  it('finds tasks by person, client and every typed word', () => {
+    const found = (filter: Partial<Parameters<typeof filterTasks>[1]>) => filterTasks(TASKS, { assigneeUserId: null, clientId: null, text: '', ...filter }).map((item) => item.id)
+    expect(found({})).toHaveLength(4)
+    expect(found({ assigneeUserId: 'u2' })).toEqual(['ABC1234'])
+    expect(found({ clientId: 'cl_307' })).toEqual(['DEF5678'])
+    expect(found({ text: 'ann estate' })).toEqual(['ABC1234'])
+    expect(found({ text: '#def5678' })).toEqual(['DEF5678'])
+    expect(found({ text: 'deed bank' })).toEqual([])
+    expect(peopleOn(TASKS, 'u1')).toEqual([{ userId: 'u2', label: 'Ann Kim' }])
+  })
+
+  it('offers the quick dates and shows a short one', () => {
+    expect(dueChoices(TODAY).map((choice) => choice.date)).toEqual(['2026-11-13', '2026-11-14', '2026-11-16'])
+    expect(dueChoices('2026-11-16')[2]!.date).toBe('2026-11-23')
+    expect(dueChoices('2026-11-15')[2]!.date).toBe('2026-11-16')
+    expect([shortDue('2026-11-16', TODAY), shortDue('2027-01-04', TODAY), shortDue(null, TODAY)]).toEqual(['Mon 11/16', '1/4/2027', ''])
+    expect([isWholeDate('0002-11-13'), isWholeDate('2026-11-13'), isWholeDate('')]).toEqual([false, true, false])
+  })
+
+  it('knows when a change finishes or reopens a task, and tells every listener a saved task', () => {
+    expect([crossesDone('open', 'completed'), crossesDone('cancelled', 'waiting'), crossesDone('open', 'waiting'), crossesDone('completed', 'cancelled')]).toEqual([true, true, false, false])
+    const heard: string[] = []
+    const stop = onTaskChanged((item) => heard.push(item.id))
+    announceTaskChange(TASKS[0]!)
+    stop()
+    announceTaskChange(TASKS[1]!)
+    expect(heard).toEqual(['ABC1234'])
   })
 })
 
@@ -229,12 +277,15 @@ describe('error sentences', () => {
 
 describe('first draws', () => {
   const ledger = (extra: Partial<TaskLedgerProps> = {}) =>
-    renderToStaticMarkup(<TaskLedger emptyMessage="No open tasks are assigned to you." error="" hasMore={false} loading={false} loadingMore={false} selectedId="ABC1234" tasks={TASKS} today={TODAY} onLoadMore={() => {}} onRetry={() => {}} onSelect={() => {}} {...extra} />)
+    renderToStaticMarkup(<TaskLedger emptyMessage="No open tasks are assigned to you." error="" hasMore={false} loading={false} canWrite readCount={4} selectedId="ABC1234" staff={STAFF} tasks={TASKS} today={TODAY} view="open" onChangeFields={() => {}} onChangePeople={() => {}} onLoadMore={() => {}} onRetry={() => {}} onSelect={() => {}} onStaffWanted={() => {}} onToggleRow={() => {}} {...extra} />)
 
   it('draws the rows with the overdue date marked', () => {
     const html = ledger()
     expect(html).toContain('data-kr-id="tasks-ledger"')
-    expect(html).toContain('#ABC1234')
+    // The ID is the row's tip, not a column (web patch 627).
+    expect(html).toContain('Task #ABC1234: click to open')
+    expect(html).not.toContain('data-kr-code-kind="task"')
+    expect(html.match(/role="columnheader"/g)).toHaveLength(7)
     expect(html).toContain('File the deed')
     expect(html).toContain('306.1')
     expect(html).toContain('Urgent')
@@ -245,29 +296,45 @@ describe('first draws', () => {
     expect(html).not.toContain('Load more tasks')
   })
 
+  it('changes a task in its row for a writer, and draws plain text for a reader (web patch 626)', () => {
+    const html = ledger()
+    for (const marker of ['tasks-group-overdue', 'tasks-group-today', 'tasks-group-none', 'task-row-status', 'task-row-priority']) expect(html).toContain(`data-kr-element="${marker}"`)
+    expect(html.match(/data-kr-action="complete-task"/g)).toHaveLength(4)
+    expect(html.match(/checked=""/g)).toHaveLength(1)
+    const reader = ledger({ canWrite: false })
+    expect(reader).not.toContain('<select')
+    expect(reader).not.toContain('data-kr-action="task-row-due"')
+    expect(reader.match(/disabled=""/g)).toHaveLength(4)
+  })
+
   it('draws the empty, loading and failure states', () => {
     expect(ledger({ tasks: [] })).toContain('No open tasks are assigned to you.')
     expect(ledger({ loading: true })).toContain('Loading tasks...')
     const failed = ledger({ error: 'Tasks cannot be read or saved right now. Try again in a moment.' })
     expect(failed).toContain('Tasks cannot be read or saved right now.')
     expect(failed).toContain('Try again')
-    expect(failed).not.toContain('File the deed')
+    expect(ledger({ error: 'Failed.', tasks: [] })).not.toContain('No open tasks')
   })
 
   it('says when more tasks exist and offers Load more tasks', () => {
     const html = ledger({ hasMore: true })
-    expect(html).toContain('Showing the first 4 by due date; more tasks exist.')
+    expect(html).toContain('The first 4 tasks were read; more exist.')
     expect(html).toContain('Load more tasks')
   })
 
   it('draws the detail card read-only, with Edit for a writer', () => {
     const html = renderToStaticMarkup(<TaskDetailCard canWrite task={TASKS[0]!} today={TODAY} onEdit={() => {}} />)
     expect(html).toContain('data-kr-id="task-detail-card"')
-    expect(html).toContain('Task #ABC1234')
+    // No frame or title of its own (web patch 626): the ID panel names the task.
+    expect(html).not.toContain('KRModuleCard')
     expect(html).toContain('11/10/2026 (overdue)')
     expect(html).toContain('306 Ann Example')
     expect(html).toContain('306.1 · Estate plan')
-    expect(html).toContain('Dan Example, Ann Kim')
+    // The client, the matter and each person are links to the ID panel (web patch 625).
+    expect(html.replace(/<[^>]+>/g, '')).toContain('Dan Example, Ann Kim')
+    expect(html.match(/data-kr-code-kind="user"/g)).toHaveLength(3)
+    expect(html).toContain('data-kr-code-kind="client"')
+    expect(html).toContain('data-kr-code-kind="matter"')
     expect(html).toContain('Sam Lead')
     expect(html).toContain('$1,250.00')
     expect(html).toContain('Ready')
@@ -286,7 +353,12 @@ describe('first draws', () => {
     expect(html).toContain('Everyone')
     expect(html).toContain('+ New task')
     expect(html).toContain('Load more tasks')
-    expect(html).toContain('data-kr-id="task-detail-card"')
+    // The card is in the ID panel, not here (web patch 626), and its place is empty until a row is clicked.
+    expect(html).not.toContain('data-kr-id="task-detail-card"')
+    expect(html).toContain('data-kr-element="tasks-panel-slot"></div>')
+    // Mine: only the viewer's tasks, worked out in the browser.
+    expect(html).toContain('File the deed')
+    expect(html).not.toContain('Call the bank')
     const reader = renderToStaticMarkup(<TasksPanel initialData={{ tasks: [], nextCursor: null, viewer: { canWrite: false } }} />)
     expect(reader).not.toContain('+ New task')
     expect(reader).not.toContain('>Mine<')

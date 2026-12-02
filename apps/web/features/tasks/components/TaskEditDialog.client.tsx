@@ -24,6 +24,9 @@
  *
  * Nov 18, 2026 (web patch 571): Edit ends with the task's follow-up notes and their box (`TaskNotes`), saved on their
  * own with their own Save Changes.
+ *
+ * Dec 2, 2026 (web patch 626, the requester): always dark, as the Tasks screen (`WorkDark.module.css`). `container` is
+ * where it is drawn when it opens from the ID panel, which may be in a browser window of its own.
  */
 
 import { TASK_BILLING_STATUSES, TASK_PRIORITIES, TASK_STATUSES, type Task, type WorkstreamAssignee } from '@krhomebase/contracts'
@@ -32,6 +35,7 @@ import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import workDark from '@/components/ui/WorkDark.module.css'
 import { fetchWorkstreamAssignees } from '@/features/communications/api.client'
 import { L } from '@/lib/KRUtilities'
 import { createTask, replaceTaskAssignees, updateTask } from '../api.client'
@@ -120,6 +124,10 @@ export interface TaskEditDialogProps {
   onClose: () => void
   /** The staff list, when the caller already has it (tests); otherwise the dialog loads it. */
   initialStaff?: readonly WorkstreamAssignee[]
+  /** Where the dialog is drawn; the page body by default. */
+  container?: HTMLElement | null
+  /** Told while the form holds changes not saved. */
+  onDirtyChange?: (dirty: boolean) => void
   /** For server-render tests: draw in place instead of a portal. */
   inline?: boolean
 }
@@ -135,7 +143,7 @@ interface StaffChoice {
  *
  * @param props - The task (null for New), the saved and close handlers, an optional staff list and `inline`.
  */
-export default function TaskEditDialog({ initialStaff, inline = false, onClose, onSaved, task }: TaskEditDialogProps) {
+export default function TaskEditDialog({ container, initialStaff, inline = false, onClose, onDirtyChange, onSaved, task }: TaskEditDialogProps) {
   const isNew = task === null
   const [initialDraft] = useState<TaskDraft>(() => (task ? draftFromTask(task) : emptyTaskDraft()))
   const [draft, setDraft] = useState<TaskDraft>(initialDraft)
@@ -151,6 +159,11 @@ export default function TaskEditDialog({ initialStaff, inline = false, onClose, 
   const viewportRef = useRef<HTMLDivElement>(null)
 
   const dirty = (isNew && assigneesTouched) || JSON.stringify(draft) !== JSON.stringify(initialDraft)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    // Told about the form, not about the parent's new function.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty])
 
   // The staff list for Assignees and Supervisor, once per opening (unless given).
   useEffect(() => {
@@ -181,8 +194,10 @@ export default function TaskEditDialog({ initialStaff, inline = false, onClose, 
       if (confirmDiscard) setConfirmDiscard(false)
       else requestClose()
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    // The keys of the window the dialog is in.
+    const view = container?.ownerDocument.defaultView ?? window
+    view.addEventListener('keydown', onKeyDown)
+    return () => view.removeEventListener('keydown', onKeyDown)
   })
 
   // Staff choices: the active staff, plus any saved assignee or supervisor who is no longer on that list.
@@ -247,7 +262,7 @@ export default function TaskEditDialog({ initialStaff, inline = false, onClose, 
 
   const dialog = (
     <div
-      className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`}
+      className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop} ${workDark.scope}`}
       data-kr-theme-scope="krhomebase"
       ref={backdropRef}
       role="presentation"
@@ -257,7 +272,7 @@ export default function TaskEditDialog({ initialStaff, inline = false, onClose, 
       }}
     >
       <div className={LAYOUT_STYLES.viewport} ref={viewportRef}>
-        <section aria-busy={saving} aria-labelledby="task-edit-dialog-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="TaskEditDialog" role="dialog">
+        <section aria-busy={saving} aria-labelledby="task-edit-dialog-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog} ${workDark.dark}`} data-kr-id="TaskEditDialog" role="dialog">
           {/* Dialog header: which task, and Close. */}
           <header className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
             <div>
@@ -379,7 +394,7 @@ export default function TaskEditDialog({ initialStaff, inline = false, onClose, 
             {task ? (
               <div className={LAYOUT_STYLES.fullRowTop} data-kr-element="task-edit-notes-row">
                 <span className={STYLES.label}>Notes</span>
-                <TaskNotes canWrite showLabel={false} taskId={task.id} />
+                <TaskNotes canWrite linkCodes={false} showLabel={false} taskId={task.id} />
               </div>
             ) : null}
           </div>
@@ -413,5 +428,5 @@ export default function TaskEditDialog({ initialStaff, inline = false, onClose, 
 
   if (inline) return dialog
   if (typeof document === 'undefined') return null
-  return createPortal(dialog, document.body)
+  return createPortal(dialog, container ?? document.body)
 }

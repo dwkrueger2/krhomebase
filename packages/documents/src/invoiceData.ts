@@ -28,7 +28,7 @@ export { formatLongDate, formatShortDate, roundMoney }
 /** The invoice fields the builder reads. The web app's `BillingInvoice` (with `ivid` optional) fits. */
 export type InvoiceSource = Pick<
   BillingInvoice,
-  'id' | 'matterNumber' | 'invoiceNumber' | 'dateInvoiced' | 'dueDate' | 'clientLabel' | 'amountDue' | 'writeOff' | 'taxAmount' | 'locked' | 'status'
+  'id' | 'matterNumber' | 'invoiceNumber' | 'dateInvoiced' | 'dueDate' | 'clientLabel' | 'amountDue' | 'writeOff' | 'taxAmount' | 'locked' | 'status' | 'billTo'
 >
 
 /** The time entry fields the builder reads. `staffCode` may be missing (the web app's placeholder rows). */
@@ -164,6 +164,11 @@ function issuedBefore(other: Pick<InvoiceSource, 'dateInvoiced' | 'invoiceNumber
   return rVal
 }
 
+/** Bill to (Dec 2, 2026): the fine print of a bill titled to someone else (the payer has no engagement agreement of their own). */
+export const BILL_TO_INVOICE_FINE_PRINT =
+  "Questions about this invoice? Call the office listed above. Fees are billed under the client's engagement " +
+  'agreement; costs advanced appear at the amount we paid.'
+
 /** The invoice's tax as a non-negative amount (a record without `taxAmount` has none). */
 function taxOf(invoice: Pick<InvoiceSource, 'taxAmount'>): number {
   const rVal = Math.max(0, roundMoney(invoice.taxAmount ?? 0))
@@ -176,14 +181,18 @@ function taxOf(invoice: Pick<InvoiceSource, 'taxAmount'>): number {
  *   invoices issued before this one (null when none);
  * - `amountReceived`: payments already applied to this invoice (for a partly
  *   or fully paid invoice: fees + tax − write-off − balance).
+ *
+ * Bill to (Dec 2, 2026): a bill titled to someone else never shows the client's other balances, and is never counted in
+ * the other balances on the client's own bills.
  */
 export function accountAmountsForInvoice(
   invoice: InvoiceSource,
   accountInvoices: readonly InvoiceSource[],
   professionalFeesAndCosts: number,
 ): { otherOutstandingBalances: number | null; amountReceived: number } {
-  const other = roundMoney(accountInvoices
-    .filter((row) => row.id !== invoice.id && row.locked && (row.status === 'Unpaid' || row.status === 'Partially paid') && row.amountDue > 0.004 && issuedBefore(row, invoice))
+  const others = invoice.billTo ? [] : accountInvoices
+  const other = roundMoney(others
+    .filter((row) => row.id !== invoice.id && !row.billTo && row.locked && (row.status === 'Unpaid' || row.status === 'Partially paid') && row.amountDue > 0.004 && issuedBefore(row, invoice))
     .reduce((sum, row) => sum + row.amountDue, 0))
   const paid = invoice.status === 'Partially paid' || invoice.status === 'Paid'
   const amountReceived = paid ? Math.max(0, roundMoney(professionalFeesAndCosts + taxOf(invoice) - Math.abs(invoice.writeOff) - invoice.amountDue)) : 0
@@ -267,7 +276,11 @@ export function buildInvoiceReportData({
     invoiceDate: formatLongDate(invoice.dateInvoiced),
     dueDate: invoice.dueDate ? formatLongDate(invoice.dueDate) : addDaysLong(invoice.dateInvoiced, 30),
     terms: 'Net 30',
-    billTo: { name: invoice.clientLabel, addressLines: billToAddressLines, ...(billToEmail ? { email: billToEmail } : {}) },
+    // Bill to (Dec 2, 2026): the payer the bill is titled to, and "For" the client; otherwise the client, as before.
+    billTo: invoice.billTo
+      ? { name: invoice.billTo.name, addressLines: invoice.billTo.addressLines, ...(invoice.billTo.email ? { email: invoice.billTo.email } : {}) }
+      : { name: invoice.clientLabel, addressLines: billToAddressLines, ...(billToEmail ? { email: billToEmail } : {}) },
+    forClient: invoice.billTo ? invoice.clientLabel : null,
     matterNumber: invoice.matterNumber,
     matterTitle,
     responsibleAttorney,
@@ -282,7 +295,7 @@ export function buildInvoiceReportData({
     balanceDue: totals.balanceDue,
     trustBalanceAfter,
     payOnline,
-    finePrint: DEFAULT_INVOICE_FINE_PRINT,
+    finePrint: invoice.billTo ? BILL_TO_INVOICE_FINE_PRINT : DEFAULT_INVOICE_FINE_PRINT,
   }
   return rVal
 }

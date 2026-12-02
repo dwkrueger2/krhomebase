@@ -50,7 +50,13 @@ export default function WorkstreamContextLine({ className, onBeforeOpen, row, to
         <span>{ownerLabel}</span>
       )}
       <span aria-hidden="true">·</span>
-      <span>{withMatterTitle && activity.matterTitle ? `Matter ${row.matterNumber} ${activity.matterTitle}` : `Matter ${row.matterNumber}`}</span>
+      {activity.matterId ? (
+        <KRCodeLink clientId={activity.clientId} code={activity.matterId} kind="matter" title={`Open Matter ${row.matterNumber}${activity.matterTitle ? ` · ${activity.matterTitle}` : ''}`} tone={tone} onBeforeOpen={onBeforeOpen}>
+          {withMatterTitle && activity.matterTitle ? `Matter ${row.matterNumber} ${activity.matterTitle}` : `Matter ${row.matterNumber}`}
+        </KRCodeLink>
+      ) : (
+        <span>{withMatterTitle && activity.matterTitle ? `Matter ${row.matterNumber} ${activity.matterTitle}` : `Matter ${row.matterNumber}`}</span>
+      )}
       <span aria-hidden="true">·</span>
       <WorkstreamTypeTags types={row.subgroups} />
       <span aria-hidden="true">·</span>

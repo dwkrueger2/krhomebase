@@ -1,7 +1,7 @@
 # Documents Agent Guide
 
-<small>Version 1.3</small><br>
-<small>Updated Nov 16, 2026 4:45pm</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 2, 2026 4:32pm</small>
 
 ## Purpose
 
@@ -26,6 +26,10 @@ The repository guides in the root (`AGENTS.md` and `AGENTS_01` to `AGENTS_06`) a
 ## Invoice tax
 
 Tax line (the requester, Nov 16, 2026, repository patch 54): `InvoiceReportData.taxAmount` (from `BillingInvoice.taxAmount`, missing = 0) is added to `totalAmount` by the builders and printed as a "Tax" row (both invoice options and the invoice email) only when above zero.
+
+## Bill to
+
+Bill to (the requester, Dec 2, 2026, repository patch 96): a bill with `billTo` prints the payer after "Bill to" and the client after "For" (`forClient`), uses `BILL_TO_INVOICE_FINE_PRINT`, and shows none of the client's other balances; the client's own bills leave it out of theirs. A payment with a `payerName` that is not the client (`payerOfPayment`) prints "Received from" the payer and "On behalf of" the client, and its receipt link is for that bill only (`ReceiptPayLink.invoiceOnly`). The Statement of Account is the client's and still lists the bill. Tests: `billTo.test.tsx`.
 
 ## Completion checklist
 

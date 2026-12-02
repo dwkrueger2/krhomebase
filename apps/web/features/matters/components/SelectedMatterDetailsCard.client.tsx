@@ -9,6 +9,7 @@
  * Matter shows only when the viewer may write; spacing follows the Density Contract.
  * - FB-0022 (web patch 585): the matter's saved notes are listed under the description (`MatterNotesList`), newest
  *   first; before, the notes were saved but shown nowhere.
+ * - Bill to (the requester, Dec 2, 2026): the facts line names the matter's usual payer when that is not the client.
  */
 
 import type { Matter } from '@krhomebase/contracts'
@@ -80,6 +81,7 @@ export default function SelectedMatterDetailsCard({ matter, onEditMatter }: Sele
               <span>Status <span className={STYLES.factValue}>{matter.statusLabel ?? matter.statusLookupId}</span></span>
               <span>Practice area <span className={STYLES.factValue}>{matter.practiceAreaLabel ?? matter.practiceAreaLookupId}</span></span>
               <span>Opened <span className={STYLES.factValue}>{displayDate(matter.openedDate) || '—'}</span></span>
+              {matter.billTo ? <span data-kr-element="selected-matter-bill-to">Bill to <span className={STYLES.factValue}>{matter.billTo.name}</span></span> : null}
               {matter.closedDate ? <span>Closed <span className={STYLES.factValue}>{displayDate(matter.closedDate)}</span></span> : null}
             </p>
             <p className={STYLES.description}>{matter.description || 'Matter description is not available.'}</p>

@@ -35,6 +35,7 @@ import {
   PayLinkPaidData,
   PrintPayLinkData,
   PrintPayLinkParams,
+  parseBillTo,
   successEnvelope,
   type ReceiptEmailBody,
 } from '@krhomebase/contracts'
@@ -148,13 +149,21 @@ const payActor = (actor: DocumentContext['actor']): PayLinkActor => ({ userId: a
 /**
  * Who gets the automatic receipt for a pay-link payment: the recipients of the email that carried the link (its stored
  * copy), otherwise the client's primary email on file. Never the address typed on the pay page.
+ *
+ * Bill to (Dec 2, 2026): a link on an invoice titled to someone else never falls back to the client's email; its receipt
+ * goes to the payer's email on the invoice, or to nobody when there is none.
  */
-async function receiptRecipients(ctx: DocumentContext, row: PayLinkRow): Promise<string[]> {
+export async function receiptRecipients(ctx: DocumentContext, row: PayLinkRow): Promise<string[]> {
   if (row.sent_document_number) {
     const document = await ctx.docs.findDocument(row.client_id, row.sent_document_number).catch(() => null)
     const notes = document ? documentNotes(document) : {}
     const sentTo = Array.isArray(notes.to) ? notes.to.filter((value): value is string => typeof value === 'string' && value.includes('@')) : []
     if (sentTo.length) return sentTo
+  }
+  if (row.link_scope === 'invoice') {
+    const invoice = ctx.payLinks ? await ctx.payLinks.queries.invoiceById(row.invoice_id).catch(() => null) : null
+    const billToEmail = parseBillTo(invoice?.bill_to_json)?.email ?? null
+    return billToEmail ? [billToEmail] : []
   }
   const people = await emailRecipients(ctx.workstream, row.client_id).catch(() => null)
   const primary = people?.recipients.find((person) => person.primary) ?? people?.recipients[0]

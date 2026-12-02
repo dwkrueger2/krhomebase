@@ -190,6 +190,8 @@ function receiptRows(receipt: PaymentReceiptData): Array<[string, string]> {
     ['Receipt number', receipt.receiptNumber],
     ['Payment date', receipt.paymentDate],
     ['Received from', receipt.receivedFrom.name],
+    // Bill to (Dec 2, 2026): the client, when someone else paid.
+    ...(receipt.onBehalfOf ? [['On behalf of', receipt.onBehalfOf] as [string, string]] : []),
     ['Client / Matter', `${receipt.clientNumber} · ${receipt.matterNumber}${receipt.matterTitle ? ` ${receipt.matterTitle}` : ''}`],
     ['Applied to', invoiceLabel(receipt.invoiceNumber, receipt.invoiceIvid)],
     ['Payment method', receipt.paymentMethod],
@@ -209,8 +211,10 @@ export interface ReceiptPayLink {
   url: string
   /** What the email shows as the link text (no scheme). */
   displayUrl: string
-  /** Open balance on the whole account. */
+  /** Open balance on the whole account (or on the one invoice, `invoiceOnly`). */
   balance: number
+  /** Bill to (Dec 2, 2026): the link is for one invoice titled to someone else, not for the client's account. */
+  invoiceOnly?: boolean
   /** Long-form expiry date. */
   expires: string
   /** `cid:kr-pay-qr` when sending, a data URI in previews; omitted → no QR image. */
@@ -237,10 +241,10 @@ function receiptPayLinkBlock(payLink: ReceiptPayLink): string {
   const rVal = `<tr><td style="padding:16px 28px 0;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #afa7a1;border-radius:6px;"><tr><td style="padding:12px 14px;">
                 <table role="presentation" cellspacing="0" cellpadding="0"><tr>${qr}<td style="vertical-align:top;">
-                  <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:${MUTED};">Balance remaining on your account</div>
+                  <div style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:${MUTED};">Balance remaining on ${payLink.invoiceOnly ? 'this invoice' : 'your account'}</div>
                   <div style="font-size:20px;font-weight:700;color:${NAVY};margin:2px 0 8px;">${paymentEmailMoney(payLink.balance)}</div>
                   <table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="background:${NAVY_FILL};border-radius:999px;"><a href="${href}" style="display:inline-block;padding:8px 16px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;">Pay online</a></td></tr></table>
-                  <div style="font-size:12px;line-height:1.6;color:${TEXT};margin-top:6px;">Covers every open invoice on your account · link expires ${escapeHtml(payLink.expires)}. Payments are processed by Stripe; we do not see or keep your card details.</div>
+                  <div style="font-size:12px;line-height:1.6;color:${TEXT};margin-top:6px;">${payLink.invoiceOnly ? 'For this invoice only' : 'Covers every open invoice on your account'} · link expires ${escapeHtml(payLink.expires)}. Payments are processed by Stripe; we do not see or keep your card details.</div>
                 </td></tr></table>
               </td></tr></table>
             </td></tr>`
@@ -273,7 +277,7 @@ export function buildReceiptEmailText({ receipt, message, footerText, payLink }:
 
 PAYMENT RECEIPT — ${receipt.firm.legalName} (${receipt.firm.stateName})
 ${receiptRows(receipt).map(([label, value]) => `${label}: ${value}`).join('\n')}
-${payLink ? `\nBalance remaining on your account: ${paymentEmailMoney(payLink.balance)}\nPay online: ${payLink.url || payLink.displayUrl} (covers every open invoice; expires ${payLink.expires}). Processed by Stripe; we do not keep your card details.\n` : ''}
+${payLink ? `\nBalance remaining on ${payLink.invoiceOnly ? 'this invoice' : 'your account'}: ${paymentEmailMoney(payLink.balance)}\nPay online: ${payLink.url || payLink.displayUrl} (${payLink.invoiceOnly ? 'this invoice only' : 'covers every open invoice'}; expires ${payLink.expires}). Processed by Stripe; we do not keep your card details.\n` : ''}
 ${receipt.finePrint} ${receipt.firm.licensedIn}
 ${footerText ? `\n${footerText}\n` : ''}`
   return rVal

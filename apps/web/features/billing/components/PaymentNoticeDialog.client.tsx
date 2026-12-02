@@ -32,6 +32,9 @@
  * (`fetchRefundNoticeEmailInfo`, `previewRefundNoticeEmail`, `sendRefundNoticeEmail`), no PDF, the title "Email Refund
  * Notice", `data-kr-id="payment-refund-dialog"` and the old summary line (the refund amount and the ARN). `kind` is
  * optional and defaults to the receipt, so the 7c callers stay as they were.
+ *
+ * Bill to (the requester, Dec 2, 2026): the receipt or refund notice of someone else's payment starts with that
+ * person's address (or an empty To field); the client's addresses stay on offer but must be chosen on purpose.
  */
 
 import { tagEmailSubject, type BillingReceiptInfoData } from '@krhomebase/contracts'
@@ -42,6 +45,7 @@ import type { EmailDraft, EmailPreview, EmailSendOutcome } from '@/components/di
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { L } from '@/lib/KRUtilities'
 import { BillingApiError, fetchReceiptEmailInfo, fetchRefundNoticeEmailInfo, previewReceiptEmail, previewRefundNoticeEmail, sendReceiptEmail, sendRefundNoticeEmail } from '../api.client'
+import { billToSuggestions } from '../billToDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingPayment } from '../types'
 import { BillingSentCopies, billingSendFailure, billingSentDetail } from './SendInvoiceDialog.client'
@@ -83,7 +87,7 @@ export interface PaymentNoticeDialogProps {
 }
 
 /** What the dialog starts from when the lookup failed: no addresses, no wording, nothing sent. */
-type ReceiptContext = Pick<BillingReceiptInfoData, 'recipients' | 'defaultSubject' | 'defaultMessage' | 'sent'>
+type ReceiptContext = Pick<BillingReceiptInfoData, 'recipients' | 'defaultSubject' | 'defaultMessage' | 'sent' | 'billTo'>
 
 /** Renders the receipt email dialog: a loading card until the recipients and wording arrive, then the shared dialog. */
 export default function PaymentNoticeDialog({ kind = 'receipt', payment, clientId, clientNumber, clientDisplayName, officeId = null, onClose, inline = false }: PaymentNoticeDialogProps) {
@@ -163,8 +167,9 @@ export default function PaymentNoticeDialog({ kind = 'receipt', payment, clientI
       footerNote="Sent from the billing mailbox; a copy of exactly what is sent is stored on the client."
       inline={inline}
       renderPreview={renderPreview}
+      seedOnlySuggestion={!context.billTo}
       subtitle={`[${clientNumber}] ${clientDisplayName} · Payment ${payment.paymentNumber} · ${invoice}`}
-      suggestions={context.recipients}
+      suggestions={billToSuggestions(context.recipients, context.billTo)}
       suggestionsLoading={false}
       title={refund ? 'Email Refund Notice' : 'Email Payment Receipt'}
       onCancel={onClose}

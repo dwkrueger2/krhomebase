@@ -1,75 +1,73 @@
 'use client'
 // file: apps/web/features/tasks/components/TasksPanel.client.tsx
 /**
- * The Tasks screen (menu id `tasks`; plan `docs/10_WorkStream_Leads_Publishing_Plan.md`, stage 5). It replaces the
- * "Module [TBD]" placeholder. `app/page.tsx` places it in the workspace and the pop-out window and passes the
- * signed-in `viewer`.
+ * The Tasks screen (menu id `tasks`; plan `docs/10_WorkStream_Leads_Publishing_Plan.md`, stage 5; rebuilt Dec 2, 2026, web
+ * patch 626, the requester). Always dark, like WorkStream. `app/page.tsx` places it in the workspace and the pop-out window
+ * and passes the signed-in `viewer`.
  *
  * What it draws:
- *  - A compact header ("Tasks", the purpose line, the count of loaded tasks) and a filter bar: Mine / Everyone (Mine,
- *    the default, asks the API for tasks the viewer is a current assignee of), Status Open (the API default: open, in
- *    progress and waiting) or All (`includeClosed=true`), and "+ New task" when the list's `viewer.canWrite` says so.
- *  - `TaskLedger`: dense rows in the API's order (earliest due date first, no due date last), 50 a page, "Load more
- *    tasks" and a line while more exist (D10); overdue due dates in the danger color.
- *  - `TaskDetailCard` for the selected task on the right (the first row until one is chosen), with Edit.
- *  - `TaskEditDialog` for New task and Edit (a double-click on a row edits it too).
+ *  - A one-line header: the name, how many are overdue, what was just done with **Undo**, and the count.
+ *  - The filter bar: Mine / Everyone / one person, Open / Done, a search, "+ New task" and Expand View. Every open task is
+ *    read once, so the filters and the search are worked out in the browser.
+ *  - `TaskLedger`: the rows by date group, changed in place.
+ *  - Beside it, the place of the ID panel (`registerCodePanelSlot`): a click on a row opens the task's card there
+ *    (`TaskDetail-KRModuleCard`), which can pop out into a browser window or be closed. On screens under 1024px there is no
+ *    room beside the list, so the panel opens over the page.
+ *  - `TaskEditDialog` for New task and Edit (a double-click on a row edits it).
  *
- * Calls (`../api.client.ts`): `GET /v1/tasks` here; the dialog creates and changes tasks. Who (D9): every staff role
- * reads and writes; there is no delete. Saves go to the live database, also under `pnpm dev`.
+ * Data: `useTaskList`. Who (D9): every staff role reads and writes; there is no delete. Saves go to the live database, also
+ * under `pnpm dev`.
  *
- * Changes from the old screen (`hb-components/KR-WorkStream/TaskWorkstreamPanel.client.tsx`, "WorkStream · Tasks"):
- *  - Real tasks only. The old screen merged WorkStream "Tasks" entries (`/workstream/Tasks?feed=global`) with the
- *    task rows; WorkStream entries stay on the Workstream screens, and the two refer to each other only in text,
- *    `Task #ABC1234` and `WS #XYZ7890` (D21).
- *  - The old assignee filter (one person, the viewer by default) became Mine / Everyone, asked of the API.
- *  - A saved task is put into the list from the API's reply (the old screen built a stand-in row with "Just now").
- *  - Loading and failure show in the list with `RainbowBusySpinner` or the API's sentence and Try again.
- *
- * State: this panel owns the filters, the loaded tasks, the paging cursor, the selection, the open dialog and the
- * status line. Its children take values and handlers only.
+ * One person's or one client's tasks (web patch 625) come from the address (`?tasks=user:<id>`, `?tasks=client:<id>`; the ID
+ * panel's jumps open a new tab) and show as a chip with a way out.
  */
 
-import type { Task, TasksData } from '@krhomebase/contracts'
+import type { Task, TasksData, WorkstreamAssignee } from '@krhomebase/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { writeShellHistory } from '@/components/shell/shellHistory'
+import { useSectionPlace, useShellNavigation } from '@/components/shell/shellNavigation'
+import { onShownCode, openKRCode, registerCodePanelSlot } from '@/components/ui/codeLinks'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import workDark from '@/components/ui/WorkDark.module.css'
+import { fetchWorkstreamAssignees } from '@/features/communications/api.client'
 import type { CommunicationsViewer } from '@/features/communications/communicationTypes'
+import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { L } from '@/lib/KRUtilities'
-import { fetchTasks } from '../api.client'
-import { appendTasks, emptyTasksMessage, taskDisplayId, TASKS_PAGE_SIZE, upsertTask, type TaskScope, type TaskStatusFilter } from '../taskRows'
-import TaskDetailCard from './TaskDetailCard.client'
+import { dueGroup, filterTasks, peopleOn } from '../taskGroups'
+import { emptyTasksMessage, isTaskClosed, localToday, parseTaskFocus, taskDisplayId, type TaskFocus, type TaskScope, type TaskView } from '../taskRows'
+import { useTaskList } from '../useTaskList.client'
 import TaskEditDialog from './TaskEditDialog.client'
-import TaskLedger from './TaskLedger.client'
-
-const NO_RIGHTS: TasksData['viewer'] = { canWrite: false }
+import TaskLedger, { type TaskPresentation } from './TaskLedger.client'
 
 const SCOPE_CHOICES: ReadonlyArray<{ value: TaskScope; label: string; title: string }> = [
   { value: 'mine', label: 'Mine', title: 'Tasks you are assigned to' },
   { value: 'everyone', label: 'Everyone', title: 'Every task in the firm' },
 ]
-const STATUS_CHOICES: ReadonlyArray<{ value: TaskStatusFilter; label: string; title: string }> = [
+const VIEW_CHOICES: ReadonlyArray<{ value: TaskView; label: string; title: string }> = [
   { value: 'open', label: 'Open', title: 'Open, in progress and waiting' },
-  { value: 'all', label: 'All', title: 'Also completed and cancelled' },
+  { value: 'done', label: 'Done', title: 'Completed and cancelled' },
 ]
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
   shell: 'rounded-[4px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text)',
   rule: 'border-(--kr-theme-line)',
-  title: 'm-0 text-[14px] font-[800] leading-[1.2] text-(color:--kr-theme-brand-primary)',
-  subtitle: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-text-muted)',
-  count: 'rounded-[3px] bg-(--kr-theme-muted-surface) text-(color:--kr-theme-brand-primary)',
-  countNumber: 'text-[16px] font-[900] leading-none tabular-nums',
-  countLabel: 'text-[10px] font-[800] uppercase tracking-[0.05em]',
+  title: 'text-[14px] font-[800] leading-[1.2] text-(color:--kr-theme-text)',
+  overdue: 'text-[11px] font-[700] text-(color:--kr-theme-danger)',
+  count: 'rounded-[3px] bg-(--kr-theme-table-row-selected) text-[11px] font-[800] tabular-nums text-(color:--kr-theme-text)',
+  status: 'min-w-0 truncate text-[11.5px] leading-[1.3] text-(color:--kr-theme-success)',
+  problem: 'min-w-0 truncate text-[11.5px] font-[700] leading-[1.3] text-(color:--kr-theme-danger)',
+  undo: 'min-h-[22px] cursor-pointer rounded-[3px] border border-(--kr-theme-accent) bg-transparent text-[11px] font-[900] text-(color:--kr-theme-accent) hover:bg-(--kr-theme-table-row-selected)',
   filterBar: 'bg-(--kr-theme-shell-surface)',
-  eyebrow: 'text-[10px] font-[900] uppercase tracking-[0.07em] text-(color:--kr-theme-text-muted)',
-  filter: 'min-h-[22px] cursor-pointer rounded-[3px] border border-(--kr-theme-line) text-[11px] font-[700] text-(color:--kr-theme-brand-primary) hover:border-(--kr-theme-brand-primary-active)',
-  filterActive: 'border-(--kr-theme-brand-primary) bg-(--kr-theme-brand-primary) text-(color:--kr-theme-text-inverse)',
-  filterIdle: 'bg-(--kr-theme-card-surface)',
-  addButton:
-    'min-h-[24px] cursor-pointer rounded-[3px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-[11px] font-[900] text-(color:--kr-theme-text-inverse) hover:bg-(--kr-theme-button-primary-hover-background)',
-  status: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-success)',
-  viewButton: 'min-h-[22px] cursor-pointer border-0 bg-transparent text-[11px] font-[900] text-(color:--kr-theme-text-muted) hover:text-(color:--kr-theme-brand-primary)',
-  viewButtonActive: 'text-(color:--kr-theme-brand-primary)',
-  empty: 'm-0 text-[12px] text-(color:--kr-theme-text-muted)',
+  filter: 'min-h-[22px] cursor-pointer rounded-[3px] border text-[11px] font-[700]',
+  filterActive: 'border-(--kr-theme-accent) bg-(--kr-theme-accent) text-(color:--kr-theme-text-inverse)',
+  filterIdle: 'border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text) hover:border-(--kr-theme-accent)',
+  option: 'bg-(--kr-theme-muted-surface) text-(color:--kr-theme-text)',
+  search: 'h-[22px] rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text) outline-none placeholder:text-(color:--kr-theme-text-muted) focus:border-(--kr-theme-accent)',
+  focusChip: 'rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-card-surface) text-[11px] font-[700] text-(color:--kr-theme-text)',
+  focusClear: 'cursor-pointer border-0 bg-transparent text-(color:--kr-theme-text-muted) hover:text-(color:--kr-theme-danger)',
+  addButton: 'min-h-[24px] cursor-pointer rounded-[3px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-[11px] font-[900] text-(color:--kr-theme-text-inverse) hover:bg-(--kr-theme-button-primary-hover-background)',
+  viewButton: 'min-h-[22px] cursor-pointer border-0 bg-transparent text-[11px] font-[900] text-(color:--kr-theme-text-muted) hover:text-(color:--kr-theme-text)',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -83,20 +81,30 @@ const STYLES = {
 
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
-  header: 'px-[8px] py-[6px] gap-[8px] flex items-start justify-between border-b',
-  headerCopy: 'min-w-0 gap-[2px] grid',
-  count: 'px-[6px] py-[3px] min-w-[42px] flex flex-col items-center',
-  countLabel: 'mt-[2px]',
-  filterBar: 'px-[8px] py-[4px] gap-[6px] flex flex-wrap items-center justify-between border-b',
-  filterGroups: 'min-w-0 gap-x-[8px] gap-y-[3px] flex flex-wrap items-center',
-  filterChoices: 'gap-x-[4px] flex items-center',
-  filterLabel: 'mr-[2px]',
+  // As tall as the working panel, so the screen is dark all the way down.
+  root: 'flex min-h-full flex-col',
+  shell: 'flex-1',
+  text: 'm-0',
+  // Room on the right for the section's pop-out button, which floats over the corner.
+  header: 'py-[4px] pr-[40px] pl-[8px] gap-[8px] flex min-h-[32px] items-center border-b',
+  // The result's place is always kept, so the rows never move under the pointer.
+  result: 'gap-[6px] flex min-w-0 flex-1 items-center justify-end',
+  undo: 'px-[8px] py-[1px]',
+  count: 'px-[6px] py-[2px]',
+  filterBar: 'px-[8px] py-[4px] gap-x-[8px] gap-y-[3px] flex flex-wrap items-center border-b',
+  filterChoices: 'gap-x-[3px] flex items-center',
   filter: 'px-[6px] py-[1px]',
-  actionGroup: 'gap-[6px] flex shrink-0 items-center',
+  person: 'max-w-[120px]',
+  search: 'px-[6px] min-w-[120px] flex-1 md:max-w-[260px]',
+  focusChip: 'px-[6px] min-h-[22px] gap-[4px] inline-flex items-center',
+  focusClear: 'p-0',
+  focusIcon: 'size-[10px]',
+  actionGroup: 'ml-auto gap-[6px] flex shrink-0 items-center',
   addButton: 'px-[8px] py-[2px] gap-[4px] inline-flex items-center',
-  body: 'p-[8px] gap-[8px] grid lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]',
-  list: 'min-w-0 self-start',
-  detail: 'min-w-0',
+  body: 'p-[8px] gap-[8px] flex items-start',
+  list: 'min-w-0 flex-1',
+  // The ID panel's place: not drawn until the panel is in it; stays in view while the rows scroll.
+  slot: 'sticky top-[34px] w-[clamp(300px,32vw,460px)] shrink-0 self-start empty:hidden',
 } as const
 
 /** Which dialog is open: New task, Edit of one task, or none. */
@@ -110,140 +118,203 @@ export interface TasksPanelProps {
 }
 
 /**
- * Renders the Tasks screen: header and filters, the task rows, the selected task's card, and the task dialog.
+ * Renders the Tasks screen: header and filters, the task rows, the ID panel's place, and the task dialog.
  *
  * @param props - The signed-in `viewer` and, for tests, a first page.
  */
 export default function TasksPanel({ initialData, viewer = null }: TasksPanelProps) {
   const [scope, setScope] = useState<TaskScope>(viewer ? 'mine' : 'everyone')
-  const [statusFilter, setStatusFilter] = useState<TaskStatusFilter>('open')
-  const [tasks, setTasks] = useState<Task[]>(initialData?.tasks ?? [])
-  const [nextCursor, setNextCursor] = useState<string | null>(initialData?.nextCursor ?? null)
-  const [rights, setRights] = useState<TasksData['viewer']>(initialData?.viewer ?? NO_RIGHTS)
-  const [loading, setLoading] = useState(!initialData)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState('')
-  const [reloadKey, setReloadKey] = useState(0)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [view, setView] = useState<TaskView>('open')
+  const [search, setSearch] = useState('')
+  // One person's or one client's tasks: from the address on arrival, a request while showing, or the Person list. Only the
+  // workspace copy reads the address; one's own tasks are Mine.
+  const navigation = useShellNavigation()
+  const ownsAddress = useSectionPlace()?.place !== 'popout'
+  const ownFocus = useCallback((asked: TaskFocus | null): TaskFocus | null => (asked?.kind === 'user' && asked.id === viewer?.userId ? null : asked), [viewer?.userId])
+  const [focus, setFocus] = useState<TaskFocus | null>(() => (typeof window === 'undefined' || !ownsAddress ? null : ownFocus(parseTaskFocus(new URLSearchParams(window.location.search).get('tasks')))))
+  const seenRequest = useRef(navigation.subPageRequest?.nonce ?? 0)
+  useEffect(() => {
+    const request = navigation.subPageRequest
+    if (!request || request.sectionId !== 'tasks' || request.nonce <= seenRequest.current) return
+    seenRequest.current = request.nonce
+    setFocus(ownFocus(parseTaskFocus(request.subPage)))
+  }, [navigation.subPageRequest, ownFocus])
+
+  // The staff: read when a row's people are opened, or to name the person in the address.
+  const [staff, setStaff] = useState<readonly WorkstreamAssignee[]>([])
+  const staffAsked = useRef(false)
+  const wantStaff = useCallback((): void => {
+    if (staffAsked.current) return
+    staffAsked.current = true
+    fetchWorkstreamAssignees()
+      .then((data) => setStaff(data.users))
+      .catch((caught: unknown) => {
+        L(`[TASKS_PANEL:163] staff failed error=${caught instanceof Error ? caught.message.slice(0, 80) : 'unknown'}`)
+        staffAsked.current = false
+      })
+  }, [])
+  useEffect(() => {
+    if (focus?.kind === 'user') wantStaff()
+  }, [focus, wantStaff])
+  const focusClient = (useOptionalDataStore()?.contacts ?? []).find((contact) => focus?.kind === 'client' && contact.isClient && contact.clientId === focus.id)
+
+  const assigneeUserId = focus ? (focus.kind === 'user' ? focus.id : null) : scope === 'mine' ? (viewer?.userId ?? null) : null
+  const clientId = focus?.kind === 'client' ? focus.id : null
+  const list = useTaskList({ view, assigneeUserId, clientId, initialData })
+  const today = localToday()
+  const shown = filterTasks(list.tasks, { assigneeUserId, clientId, text: search })
+  const overdue = view === 'open' ? shown.filter((task) => !isTaskClosed(task.status) && dueGroup(task.dueDate, today) === 'overdue').length : 0
+  const people = peopleOn(list.tasks, viewer?.userId ?? null)
+  const focusLabel =
+    focus?.kind === 'client'
+      ? ['Client', focusClient?.clientNumber, focusClient?.clientDisplayName || focusClient?.displayName].filter(Boolean).join(' ')
+      : focus
+        ? (staff.find((user) => user.id === focus.id)?.displayName ?? people.find((person) => person.userId === focus.id)?.label ?? 'One person')
+        : ''
+
   const [dialog, setDialog] = useState<TaskDialogState>(null)
   const [status, setStatus] = useState('')
-  // Expand View / Single Line for every row, and the rows switched apart by their own chevron (web patch 571).
-  const [presentation, setPresentation] = useState<'Expanded' | 'SingleLine'>('SingleLine')
-  const [overrides, setOverrides] = useState<Record<string, 'Expanded' | 'SingleLine'>>({})
-  const requestRef = useRef(0)
-  const skipFirstLoad = useRef(Boolean(initialData))
+  const [presentation, setPresentation] = useState<TaskPresentation>('SingleLine')
+  const [overrides, setOverrides] = useState<Record<string, TaskPresentation>>({})
 
-  const assigneeUserId = scope === 'mine' ? (viewer?.userId ?? null) : null
-  const includeClosed = statusFilter === 'all'
-
-  // The first page, again whenever a filter changes or Try again is pressed (a later reply wins over an older one).
+  // The ID panel's place beside the rows, on screens wide enough for both, and the task it shows.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const slotRef = useRef<HTMLDivElement>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  useEffect(() => onShownCode((target) => setSelectedId(target?.kind === 'task' ? target.code : null)), [])
   useEffect(() => {
-    if (skipFirstLoad.current) {
-      skipFirstLoad.current = false
-      return
+    const owner = rootRef.current
+    const slot = slotRef.current
+    const wide = owner?.ownerDocument.defaultView?.matchMedia('(min-width: 1024px)')
+    if (!owner || !slot || !wide) return undefined
+    let release: (() => void) | null = null
+    const offer = (): void => {
+      if (wide.matches) release ??= registerCodePanelSlot({ owner, slot })
+      else {
+        release?.()
+        release = null
+      }
     }
-    const request = ++requestRef.current
-    setLoading(true)
-    setError('')
-    L(`[TASKS_PANEL:139] load start scope=${scope} includeClosed=${includeClosed}`)
-    fetchTasks({ assigneeUserId, includeClosed, limit: TASKS_PAGE_SIZE })
-      .then((data) => {
-        if (request !== requestRef.current) return
-        setTasks(data.tasks)
-        setNextCursor(data.nextCursor)
-        setRights(data.viewer)
-        L(`[TASKS_PANEL:146] load done count=${data.tasks.length} more=${Boolean(data.nextCursor)}`)
-      })
-      .catch((caught: unknown) => {
-        if (request !== requestRef.current) return
-        L(`[TASKS_PANEL:150] load failed error=${caught instanceof Error ? caught.message.slice(0, 80) : 'unknown'}`)
-        setTasks([])
-        setNextCursor(null)
-        setError(caught instanceof Error && caught.message ? caught.message : 'The tasks could not be read.')
-      })
-      .finally(() => {
-        if (request === requestRef.current) setLoading(false)
-      })
-  }, [assigneeUserId, includeClosed, reloadKey, scope])
-
-  /** The next page (D10), added after the loaded rows in the API's order. */
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return
-    const request = requestRef.current
-    setLoadingMore(true)
-    try {
-      const data = await fetchTasks({ assigneeUserId, includeClosed, limit: TASKS_PAGE_SIZE, cursor: nextCursor })
-      if (request !== requestRef.current) return
-      setTasks((current) => appendTasks(current, data.tasks))
-      setNextCursor(data.nextCursor)
-    } catch (caught) {
-      if (request === requestRef.current) setError(caught instanceof Error && caught.message ? caught.message : 'More tasks could not be read.')
-    } finally {
-      setLoadingMore(false)
+    offer()
+    wide.addEventListener('change', offer)
+    return () => {
+      wide.removeEventListener('change', offer)
+      release?.()
     }
-  }, [assigneeUserId, includeClosed, loadingMore, nextCursor])
+  }, [])
 
-  const selected = tasks.find((task) => task.id === selectedId) ?? tasks[0] ?? null
-
-  /** A save reached the API: the task goes into the list (it stays until the next load, even outside the filter). */
+  /** A save from the dialog reached the API (the list already has it, `taskChanges.ts`). */
   function saved(task: Task, done: boolean): void {
     const created = dialog?.mode === 'new'
-    setTasks((current) => upsertTask(current, task))
-    setSelectedId(task.id)
     if (!done) return
     setDialog(null)
     setStatus(created ? `Created ${taskDisplayId(task)}.` : `Saved ${taskDisplayId(task)}.`)
   }
 
-  function chooseFilter(next: { scope?: TaskScope; status?: TaskStatusFilter }): void {
-    if (next.scope) setScope(next.scope)
-    if (next.status) setStatusFilter(next.status)
-    setSelectedId(null)
+  /** Back to Mine or Everyone; the address forgets the person or client. */
+  function clearFocus(): void {
+    if (!focus) return
+    setFocus(null)
+    if (!ownsAddress) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('tasks')
+    writeShellHistory('replace', url)
+  }
+
+  function chooseScope(next: TaskScope): void {
+    setScope(next)
+    clearFocus()
     setStatus('')
   }
 
   return (
-    <div data-kr-id="TasksPanel">
-      <section className={STYLES.shell} data-kr-element="tasks-screen">
-        {/* Header: the screen's name and purpose, the save result, and how many tasks are loaded. */}
+    <div className={`${LAYOUT_STYLES.root} ${workDark.scope}`} data-kr-id="TasksPanel" ref={rootRef}>
+      <section className={`${LAYOUT_STYLES.shell} ${STYLES.shell} ${workDark.dark}`} data-kr-element="tasks-screen">
+        {/* Header: the screen's name, what is overdue, the last result with Undo, and how many tasks show. */}
         <header className={`${LAYOUT_STYLES.header} ${STYLES.rule}`}>
-          <div className={LAYOUT_STYLES.headerCopy}>
-            <h2 className={STYLES.title}>Tasks</h2>
-            <p className={STYLES.subtitle}>Firm tasks by due date; overdue dates are in red.</p>
-            {status ? <p className={STYLES.status} role="status">{status}</p> : null}
+          <h2 className={`${LAYOUT_STYLES.text} ${STYLES.title}`}>Tasks</h2>
+          {overdue ? (
+            <span className={STYLES.overdue} data-kr-element="tasks-overdue-count">
+              {overdue} overdue
+            </span>
+          ) : null}
+          <div className={LAYOUT_STYLES.result} data-kr-element="tasks-result">
+            {list.problem ? (
+              <p className={`${LAYOUT_STYLES.text} ${STYLES.problem}`} role="alert" title={list.problem}>
+                {list.problem}
+              </p>
+            ) : list.undo ? (
+              <>
+                <p className={`${LAYOUT_STYLES.text} ${STYLES.status}`} role="status">
+                  {list.undo.to === 'completed' ? 'Completed' : list.undo.to === 'cancelled' ? 'Cancelled' : 'Reopened'}: {list.undo.title}
+                </p>
+                <button className={`${LAYOUT_STYLES.undo} ${STYLES.undo}`} data-kr-action="undo-task" type="button" onClick={list.undoLast}>
+                  Undo
+                </button>
+              </>
+            ) : status ? (
+              <p className={`${LAYOUT_STYLES.text} ${STYLES.status}`} role="status">
+                {status}
+              </p>
+            ) : null}
           </div>
-          <div aria-label={`${tasks.length} tasks loaded`} className={`${LAYOUT_STYLES.count} ${STYLES.count}`} data-kr-element="tasks-count">
-            <strong className={STYLES.countNumber}>{tasks.length}</strong>
-            <span className={`${LAYOUT_STYLES.countLabel} ${STYLES.countLabel}`}>loaded</span>
-          </div>
+          <span aria-label={`${shown.length} tasks shown`} className={`${LAYOUT_STYLES.count} ${STYLES.count}`} data-kr-element="tasks-count">
+            {shown.length}
+          </span>
         </header>
 
-        {/* Filter bar: whose tasks, which statuses, and New task. */}
+        {/* Filter bar: whose tasks, open or done, the search, New task. */}
         <div aria-label="Task filters" className={`${LAYOUT_STYLES.filterBar} ${STYLES.filterBar} ${STYLES.rule}`} data-kr-element="tasks-filters">
-          <div className={LAYOUT_STYLES.filterGroups}>
-            {/* Whose tasks: Mine needs the signed-in person. */}
-            {viewer ? (
-              <div className={LAYOUT_STYLES.filterChoices} role="group" aria-label="Whose tasks">
-                <span className={`${LAYOUT_STYLES.filterLabel} ${STYLES.eyebrow}`}>Show</span>
-                {SCOPE_CHOICES.map((choice) => (
-                  <button aria-pressed={scope === choice.value} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${scope === choice.value ? STYLES.filterActive : STYLES.filterIdle}`} key={choice.value} title={choice.title} type="button" onClick={() => chooseFilter({ scope: choice.value })}>
+          {/* Whose tasks: Mine needs the signed-in person. */}
+          <div aria-label="Whose tasks" className={LAYOUT_STYLES.filterChoices} role="group">
+            {viewer
+              ? SCOPE_CHOICES.map((choice) => (
+                  <button aria-pressed={!focus && scope === choice.value} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${!focus && scope === choice.value ? STYLES.filterActive : STYLES.filterIdle}`} key={choice.value} title={choice.title} type="button" onClick={() => chooseScope(choice.value)}>
                     {choice.label}
                   </button>
-                ))}
-              </div>
-            ) : null}
-            {/* Which statuses: Open is the API's default. */}
-            <div className={LAYOUT_STYLES.filterChoices} role="group" aria-label="Task status">
-              <span className={`${LAYOUT_STYLES.filterLabel} ${STYLES.eyebrow}`}>Status</span>
-              {STATUS_CHOICES.map((choice) => (
-                <button aria-pressed={statusFilter === choice.value} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${statusFilter === choice.value ? STYLES.filterActive : STYLES.filterIdle}`} key={choice.value} title={choice.title} type="button" onClick={() => chooseFilter({ status: choice.value })}>
-                  {choice.label}
-                </button>
+                ))
+              : null}
+            <select
+              aria-label="One person's tasks"
+              className={`${LAYOUT_STYLES.filter} ${LAYOUT_STYLES.person} ${STYLES.filter} ${STYLES.filterIdle}`}
+              data-kr-element="tasks-person"
+              value={focus?.kind === 'user' ? focus.id : ''}
+              onChange={(event) => (event.target.value ? setFocus({ kind: 'user', id: event.target.value }) : clearFocus())}
+            >
+              <option className={STYLES.option} value="">
+                Person...
+              </option>
+              {focus?.kind === 'user' && !people.some((person) => person.userId === focus.id) ? (
+                <option className={STYLES.option} value={focus.id}>
+                  {focusLabel}
+                </option>
+              ) : null}
+              {people.map((person) => (
+                <option className={STYLES.option} key={person.userId} value={person.userId}>
+                  {person.label}
+                </option>
               ))}
-            </div>
+            </select>
           </div>
+          {/* One person's or one client's tasks, with its own way out. */}
+          {focus ? (
+            <span className={`${LAYOUT_STYLES.focusChip} ${STYLES.focusChip}`} data-kr-element="tasks-focus">
+              {focusLabel}
+              <button aria-label={`Stop showing only ${focusLabel}`} className={`${LAYOUT_STYLES.focusClear} ${STYLES.focusClear}`} title="Show my tasks again" type="button" onClick={clearFocus}>
+                <KRHomebaseIcon className={LAYOUT_STYLES.focusIcon} name="close" />
+              </button>
+            </span>
+          ) : null}
+          <div aria-label="Open or done" className={LAYOUT_STYLES.filterChoices} role="group">
+            {VIEW_CHOICES.map((choice) => (
+              <button aria-pressed={view === choice.value} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${view === choice.value ? STYLES.filterActive : STYLES.filterIdle}`} key={choice.value} title={choice.title} type="button" onClick={() => setView(choice.value)}>
+                {choice.label}
+              </button>
+            ))}
+          </div>
+          <input aria-label="Search these tasks" className={`${LAYOUT_STYLES.search} ${STYLES.search}`} data-kr-element="tasks-search" placeholder="Search tasks" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
           <div className={LAYOUT_STYLES.actionGroup} data-kr-element="tasks-actions">
-            {rights.canWrite ? (
+            {list.canWrite ? (
               <button className={`${LAYOUT_STYLES.addButton} ${STYLES.addButton}`} data-kr-action="new-task" type="button" onClick={() => setDialog({ mode: 'new' })}>
                 + New task
               </button>
@@ -251,7 +322,7 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
             {/* Every row single line or expanded (as the WorkStream list); a row's chevron switches only that row. */}
             <button
               aria-pressed={presentation === 'Expanded'}
-              className={`${STYLES.viewButton} ${presentation === 'Expanded' ? STYLES.viewButtonActive : ''}`}
+              className={STYLES.viewButton}
               data-kr-element="tasks-view-toggle"
               title={presentation === 'Expanded' ? 'Switch to single-line task rows' : 'Switch to expanded task rows'}
               type="button"
@@ -265,34 +336,34 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
           </div>
         </div>
 
-        {/* Body: the task rows on the left, the selected task's card on the right. */}
+        {/* Body: the task rows, and the ID panel's place beside them (the panel puts itself in). */}
         <div className={LAYOUT_STYLES.body}>
           <div className={LAYOUT_STYLES.list}>
             <TaskLedger
-              emptyMessage={emptyTasksMessage(scope, statusFilter)}
-              error={error}
-              hasMore={Boolean(nextCursor)}
-              loading={loading}
-              loadingMore={loadingMore}
-              selectedId={selected?.id ?? null}
-              tasks={tasks}
-              onLoadMore={() => void loadMore()}
-              onOpen={rights.canWrite ? (task) => setDialog({ mode: 'edit', task }) : undefined}
-              onRetry={() => setReloadKey((key) => key + 1)}
-              onSelect={(task) => setSelectedId(task.id)}
-              onToggleRow={(task) =>
-                setOverrides((current) => {
-                  const effective = current[task.id] ?? presentation
-                  return { ...current, [task.id]: effective === 'Expanded' ? 'SingleLine' : 'Expanded' }
-                })
-              }
+              canWrite={list.canWrite}
+              emptyMessage={emptyTasksMessage(focus ? 'everyone' : scope, view, search.trim() !== '')}
+              error={list.error}
+              hasMore={list.hasMore}
+              loading={list.loading}
               presentation={presentation}
               presentationOverrides={overrides}
+              readCount={list.tasks.length}
+              selectedId={selectedId}
+              staff={staff}
+              tasks={shown}
+              today={today}
+              view={view}
+              onChangeFields={list.changeFields}
+              onChangePeople={list.changePeople}
+              onLoadMore={list.loadMore}
+              onOpen={list.canWrite ? (task) => setDialog({ mode: 'edit', task }) : undefined}
+              onRetry={list.retry}
+              onSelect={(task, row) => openKRCode({ kind: 'task', code: task.id }, { fresh: true, from: row })}
+              onStaffWanted={wantStaff}
+              onToggleRow={(task) => setOverrides((current) => ({ ...current, [task.id]: (current[task.id] ?? presentation) === 'Expanded' ? 'SingleLine' : 'Expanded' }))}
             />
           </div>
-          <aside aria-label="Selected task" className={LAYOUT_STYLES.detail}>
-            {selected ? <TaskDetailCard canWrite={rights.canWrite} task={selected} onEdit={() => setDialog({ mode: 'edit', task: selected })} /> : <p className={STYLES.empty}>Select a task to see its detail.</p>}
-          </aside>
+          <div className={LAYOUT_STYLES.slot} data-kr-element="tasks-panel-slot" ref={slotRef} />
         </div>
       </section>
 

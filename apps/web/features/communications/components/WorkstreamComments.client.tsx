@@ -29,6 +29,7 @@ import type { WorkstreamComment } from '@krhomebase/contracts'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import KRCodeText from '@/components/ui/KRCodeText.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { L } from '@/lib/KRUtilities'
@@ -299,7 +300,7 @@ export default function WorkstreamComments({ commentCount, focusOnOpen = false, 
                     ) : null}
                   </>
                 ) : (
-                  <p className={STYLES.body}>{comment.body}</p>
+                  <p className={STYLES.body}><KRCodeText text={comment.body} tone="dark" /></p>
                 )}
               </li>
             )

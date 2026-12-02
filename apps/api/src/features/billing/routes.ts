@@ -488,7 +488,13 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
   handleWrite(app, createInvoiceRoute, 201, 'invoice_created', async (q, c, a) => createInvoice(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a))
   handleWrite(app, updateInvoiceRoute, 200, 'invoice_updated', async (q, c, a) => {
     const p = valid<ClientP & { invoiceId: string }>(c, 'param')
-    await updateInvoice(q, p.clientId, p.invoiceId, valid(c, 'json'), a)
+    const billToChanged = await updateInvoice(q, p.clientId, p.invoiceId, valid(c, 'json'), a)
+    // Bill to (Dec 2, 2026): an open link shows and pays for the old payer, so it stops working. After the save, as a
+    // void does; a failure is logged and the save stands.
+    if (billToChanged) {
+      const payLinks = payLinkContextFor(c.env as unknown as PayLinkEnv, { userId: a.userId, email: a.email, role: a.role, requestId: a.requestId })
+      if (payLinks) await revokeInvoicePayLinks(payLinks, p.invoiceId, 'Bill to changed').catch(() => 0)
+    }
     return { id: p.invoiceId }
   })
   handleWrite(app, lockInvoiceRoute, 200, 'invoice_locked', async (q, c, a) => {

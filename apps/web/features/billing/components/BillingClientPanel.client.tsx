@@ -165,6 +165,8 @@ export default function BillingClientPanel() {
   const matterNumbers = useMemo(() => billing?.matters.map((matter) => matter.matterNumber) ?? [], [billing])
   // Titles by number, so the time entry dialog's matter lists read "107.1 · Estate plan" (the requester, Nov 16, 2026).
   const matterTitles = useMemo(() => Object.fromEntries((billing?.matters ?? []).map((matter) => [matter.matterNumber, matter.title])), [billing])
+  // Bill to (Dec 2, 2026): each matter's usual payer, for a new invoice on it.
+  const matterBillTo = useMemo(() => Object.fromEntries((billing?.matters ?? []).map((matter) => [matter.matterNumber, matter.billTo])), [billing])
   // FB-0008: the firm's rate classes and the signed-in person, for a new time entry's staff and rate.
   const billingRates = useMemo(() => ({ classes: billing?.rateClasses ?? [], viewerUserId: billing?.viewer.userId }), [billing])
   const matterIdForNumber = useCallback((matterNumber: string, fallback = '') => billing?.matters.find((matter) => matter.matterNumber === matterNumber)?.id ?? fallback, [billing])
@@ -224,6 +226,8 @@ export default function BillingClientPanel() {
       entryIds: invoice.entryIds,
       // Tax line: sent only when the editor gives it (zero or more).
       ...(typeof invoice.taxAmount === 'number' ? { taxAmount: Math.max(0, invoice.taxAmount) } : {}),
+      // Bill to: sent only when the record or the editor gives it (null: the client).
+      ...(invoice.billTo !== undefined ? { billTo: invoice.billTo } : {}),
     }
     if (billing.invoices.some((current) => current.id === invoice.id)) await updateInvoice(clientId, invoice.id, body)
     else {
@@ -355,6 +359,7 @@ export default function BillingClientPanel() {
                 entries={billing.timeEntries}
                 matterNumbers={matterNumbers}
                 matterTitles={matterTitles}
+                matterBillTo={matterBillTo}
                 staffOptions={billing.staffOptions}
                 billingRates={billingRates}
                 onSave={saveInvoice}

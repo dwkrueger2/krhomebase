@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import { codeLinkTitle, onKRCodeOpen, openKRCode, type KRCodeTarget } from '@/components/ui/codeLinks'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import type { KRContactRecord } from '@/features/contacts/types'
-import { contactForClientCode, contactForContactCode } from './CodeLinkHost.client'
+import { contactForClientCode, contactForContactCode } from './codeRecords'
 
 const contact = (extra: Partial<KRContactRecord>): KRContactRecord => ({ id: 'ind_1', isClient: false, clientId: null, clientNumber: null, ...extra }) as KRContactRecord
 

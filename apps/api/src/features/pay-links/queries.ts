@@ -33,6 +33,8 @@ export type PayLinkRow = {
   status: 'open' | 'paid' | 'posted' | 'expired' | 'revoked'
   expires_at: string
   link_source: 'email' | 'print' | null
+  /** Bill to (Dec 2, 2026, migration 096): 'invoice' shows and pays only its own invoice (titled to someone else). */
+  link_scope: 'account' | 'invoice' | null
   sent_document_number: string | null
   last_viewed_at: string | null
   view_count: number
@@ -67,6 +69,8 @@ export type PayInvoiceRow = {
   total_amount: number
   amount_paid: number
   balance_due: number
+  /** Bill to (Dec 2, 2026, migration 096): the payer the bill is titled to; null, the client. */
+  bill_to_json: string | null
 }
 
 export type PayClientRow = { id: string; client_number: string; display_name: string }
@@ -87,6 +91,7 @@ export interface NewPayLink {
   expiresAt: string
   sentDocumentNumber: string | null
   linkSource: 'email' | 'print'
+  linkScope: 'account' | 'invoice'
   createdByUserId: string
   now: string
 }
@@ -126,6 +131,8 @@ export interface PostPlan {
     paymentTypeLookupId: string
     memo: string
     sourceSystem: string
+    /** Bill to (Dec 2, 2026): who paid, when that is not the client. */
+    payerName: string | null
   }
   allocations: PostAllocation[]
   /** The unapplied receivable credit ("for review"), when money is left over. */
@@ -140,7 +147,10 @@ export interface PayLinkQueries {
   linkById(linkId: string): Promise<PayLinkRow | null>
   linksOfInvoice(invoiceId: string): Promise<PayLinkRow[]>
   invoiceById(invoiceId: string): Promise<PayInvoiceRow | null>
-  /** The client's open invoices (sent, partially paid, overdue, more than half a cent due), oldest invoice date first. */
+  /**
+   * The client's open invoices (sent, partially paid, overdue, more than half a cent due), oldest invoice date first.
+   * Bill to (Dec 2, 2026): never an invoice titled to someone else; that one is paid through its own link.
+   */
   openInvoices(clientId: string): Promise<PayInvoiceRow[]>
   clientById(clientId: string): Promise<PayClientRow | null>
   userById(userId: string): Promise<PayUserRow | null>
@@ -167,10 +177,10 @@ export function isPridClash(error: unknown): boolean {
 }
 
 const LINK_COLUMNS = `id, prid, invoice_id, invoice_ivid, invoice_number, client_id, client_number, environment, token_hint, status, expires_at,
-  link_source, sent_document_number, last_viewed_at, view_count, intent_attempts, stripe_payment_intent_id, payer_email, paid_amount, paid_at,
+  link_source, link_scope, sent_document_number, last_viewed_at, view_count, intent_attempts, stripe_payment_intent_id, payer_email, paid_amount, paid_at,
   payment_id, payment_number, posted_at, post_error, revoked_at, revoke_reason, created_by_user_id, created_at`
 const INVOICE_COLUMNS =
-  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, ivid, status, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due'
+  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, ivid, status, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, bill_to_json'
 /** Invoice statuses that can still take a payment (drafts are never sent; void, paid and written off are closed). */
 export const PAYABLE_STATUS_SQL = "('sent', 'partially_paid', 'overdue')"
 
@@ -213,7 +223,7 @@ export function createPayLinkQueries(db: D1Database): PayLinkQueries {
         db
           .prepare(
             `SELECT ${INVOICE_COLUMNS} FROM invoice
-             WHERE billed_to_client_id = ?1 AND status IN ${PAYABLE_STATUS_SQL} AND balance_due > 0.004
+             WHERE billed_to_client_id = ?1 AND status IN ${PAYABLE_STATUS_SQL} AND balance_due > 0.004 AND bill_to_json IS NULL
              ORDER BY invoice_date, CAST(invoice_number AS INTEGER), invoice_number`,
           )
           .bind(clientId),
@@ -228,10 +238,10 @@ export function createPayLinkQueries(db: D1Database): PayLinkQueries {
         db
           .prepare(
             `INSERT INTO payment_request (id, prid, invoice_id, invoice_ivid, invoice_number, client_id, client_number, environment, token_hash, token_hint,
-               status, expires_at, sent_document_number, link_source, created_by_user_id, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'open', ?11, ?12, ?13, ?14, ?15, ?15)`,
+               status, expires_at, sent_document_number, link_source, created_by_user_id, created_at, updated_at, link_scope)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'open', ?11, ?12, ?13, ?14, ?15, ?15, ?16)`,
           )
-          .bind(r.id, r.prid, r.invoiceId, r.invoiceIvid, r.invoiceNumber, r.clientId, r.clientNumber, r.environment, r.tokenHash, r.tokenHint, r.expiresAt, r.sentDocumentNumber, r.linkSource, r.createdByUserId, r.now),
+          .bind(r.id, r.prid, r.invoiceId, r.invoiceIvid, r.invoiceNumber, r.clientId, r.clientNumber, r.environment, r.tokenHash, r.tokenHint, r.expiresAt, r.sentDocumentNumber, r.linkSource, r.createdByUserId, r.now, r.linkScope),
         auditStatement(db, audit),
       ])
     },
@@ -277,10 +287,10 @@ export function createPayLinkQueries(db: D1Database): PayLinkQueries {
         db
           .prepare(
             `INSERT INTO payment (id, payment_number, matter_id, client_id, received_date, amount, unapplied_amount, payment_type_lookup_id, reference_number, memo,
-               source_system, source_record_id, created_by_user_id, received_by_user_id, created_at, updated_at)
-             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${gate}`,
+               source_system, source_record_id, payer_name, created_by_user_id, received_by_user_id, created_at, updated_at)
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${gate}`,
           )
-          .bind(p.id, p.paymentNumber, p.matterId, plan.clientId, p.receivedDate, p.amount, p.unapplied, p.paymentTypeLookupId, plan.intentId, p.memo, p.sourceSystem, plan.intentId, plan.actor.userId, plan.actor.userId, plan.now, plan.now, plan.gateAuditId),
+          .bind(p.id, p.paymentNumber, p.matterId, plan.clientId, p.receivedDate, p.amount, p.unapplied, p.paymentTypeLookupId, plan.intentId, p.memo, p.sourceSystem, plan.intentId, p.payerName, plan.actor.userId, plan.actor.userId, plan.now, plan.now, plan.gateAuditId),
       ]
       const ledger = (id: string, invoiceId: string | null, matterId: string, amount: number, memo: string) =>
         db

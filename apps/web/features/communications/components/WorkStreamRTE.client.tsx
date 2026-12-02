@@ -318,8 +318,13 @@ export default function WorkStreamRTE({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assigneeKey, body, contextCue, contextMatches.length, workAt])
 
+  /** The page the editor is on: the main window's, or a pop-out's (web patch 627). */
+  function page(): Document {
+    return editorRef.current?.ownerDocument ?? document
+  }
+
   function rememberSelection(): string {
-    const selection = window.getSelection()
+    const selection = page().getSelection()
     if (selection?.rangeCount) {
       savedSelectionRef.current = selection.getRangeAt(0).cloneRange()
       return selection.toString().trim()
@@ -329,7 +334,7 @@ export default function WorkStreamRTE({
 
   function applyCommand(command: 'bold' | 'italic' | 'underline'): void {
     editorRef.current?.focus()
-    document.execCommand(command)
+    page().execCommand(command)
   }
 
   function openLinkEditor(): void {
@@ -349,15 +354,15 @@ export default function WorkStreamRTE({
   function applyLink(): void {
     if (!linkUrl.trim() || !editorRef.current) return
     editorRef.current.focus()
-    const selection = window.getSelection()
+    const selection = page().getSelection()
     if (selection && savedSelectionRef.current) {
       selection.removeAllRanges()
       selection.addRange(savedSelectionRef.current)
     }
     const range = savedSelectionRef.current
-    if (range && !range.collapsed) document.execCommand('createLink', false, linkUrl.trim())
+    if (range && !range.collapsed) page().execCommand('createLink', false, linkUrl.trim())
     else if (range && linkLabel.trim()) {
-      const anchor = document.createElement('a')
+      const anchor = page().createElement('a')
       anchor.href = linkUrl.trim()
       anchor.textContent = linkLabel.trim()
       range.deleteContents()

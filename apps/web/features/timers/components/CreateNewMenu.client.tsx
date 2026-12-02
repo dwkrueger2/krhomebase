@@ -203,6 +203,7 @@ export default function CreateNewMenu() {
         <MatterEditCard
           clientId={matter.clientId}
           clientNumber={matter.clientNumber}
+          clientName={contacts.find((row) => row.clientId === matter.clientId)?.clientDisplayName ?? contacts.find((row) => row.clientId === matter.clientId)?.displayName ?? null}
           matter={null}
           onClose={() => setMatter(null)}
           onDeleted={() => setMatter(null)}

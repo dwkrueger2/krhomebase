@@ -258,6 +258,8 @@ function InvoiceSummaryGrid({ data }: InvoiceReportOption1Props) {
       <div className={LAYOUT_STYLES.partyBlock} data-kr-element="invoice-matter">
         <span className={STYLES.sectionLabel}>Matter</span>
         <div className={LAYOUT_STYLES.partyLines}>
+          {/* Bill to (Dec 2, 2026): whose work it is, when someone else pays. */}
+          {data.forClient ? <span className={STYLES.partyText} data-kr-element="invoice-for-client">For: {data.forClient}</span> : null}
           <span className={`${STYLES.partyText} font-semibold text-[var(--kr-print-navy)]`}>{data.matterNumber}</span>
           {data.matterTitle ? <span className={STYLES.partyText}>{data.matterTitle}</span> : null}
           <span className={STYLES.partyMuted}>Responsible attorney: {data.responsibleAttorney}</span>

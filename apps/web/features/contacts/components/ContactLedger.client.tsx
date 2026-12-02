@@ -12,6 +12,7 @@
 import { useState, type ReactNode } from 'react'
 import KRLedgerTable from '@/components/tables/KRLedgerTable.client'
 import type { KRLedgerColumn } from '@/components/tables/ledgerTypes'
+import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import type { KRContactRecord } from '../types'
 
@@ -138,7 +139,7 @@ export function ContactLedgerRowHoverCard({ row, onSelectContact, onEditContact 
         <KRCopyButton value={row.displayName} label="name" />
       </h4>
       <p className={STYLES.summaryLine}><strong>Type:</strong> {row.typeLabel}</p>
-      <p className={STYLES.summaryLine}><strong>ICID:</strong> {row.icid?.trim() || '—'}</p>
+      <p className={STYLES.summaryLine}><strong>ICID:</strong> {row.icid?.trim() ? <KRCodeLink code={row.icid.trim()} kind="contact" /> : '—'}</p>
       <p className={STYLES.summaryLine}><strong>Client No:</strong> {contactClientNumberLabel(row)}</p>
       <ContactHoverCopyLine label="Email" value={row.email} emptyText="No email" />
       <ContactHoverCopyLine label="Phone" value={row.phone} emptyText="No phone" />

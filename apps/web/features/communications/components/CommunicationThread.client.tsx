@@ -34,6 +34,7 @@
  */
 
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
+import KRCodeText from '@/components/ui/KRCodeText.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRPhotoCircle, { type KRPhotoCrop } from '@/components/ui/KRPhotoCircle.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
@@ -41,7 +42,7 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useState, type ReactNode } from 'react'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
-import { followWorkstreamTag, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
+import { followWorkstreamTag, linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { sanitizeWorkstreamNoteHtml, subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 
@@ -155,11 +156,11 @@ const AVATAR_TONE_STYLES: Record<CommunicationEntry['author']['avatarTone'], str
 /** Converts safe URL and @mention tokens into accessible inline links/pills. */
 function renderBody(body: string, bodyHtml: string | undefined, contacts: readonly KRContactRecord[]) {
   // FB-0027: a tag chip in the note opens its record (`followWorkstreamTag`), not the row; web patch 597: its tip names it.
-  if (bodyHtml) return <span className={WORKSTREAM_TAG_CHIP_STYLES} dangerouslySetInnerHTML={{ __html: retitleWorkstreamTagChips(sanitizeWorkstreamNoteHtml(bodyHtml), contacts) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
+  if (bodyHtml) return <span className={WORKSTREAM_TAG_CHIP_STYLES} dangerouslySetInnerHTML={{ __html: linkCodesInNoteHtml(retitleWorkstreamTagChips(sanitizeWorkstreamNoteHtml(bodyHtml), contacts)) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
   return body.split(/(https?:\/\/[^\s]+|@[\w-]+)/g).map((part, index) => {
     if (/^https?:\/\//.test(part)) return <a className={STYLES.link} key={`${part}-${index}`} href={part} target="_blank" rel="noreferrer">{part}</a>
     if (/^@[\w-]+$/.test(part)) return <span key={`${part}-${index}`} className={STYLES.mention}>{part}</span>
-    return <span key={`${part}-${index}`}>{part}</span>
+    return <span key={`${part}-${index}`}><KRCodeText text={part} tone="dark" /></span>
   })
 }
 
@@ -232,7 +233,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
               })()}
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
                 {/* Message identity stays above the bubble to match the reference communication layout. */}
-                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" /></code></div>
+                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
                 {inPlace ? (
                   // The entry's full view in place (web patch 597); its own clicks never fold or select the row.
                   <div className={STYLES.inPlace} data-kr-element="communication-entry-in-place" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>

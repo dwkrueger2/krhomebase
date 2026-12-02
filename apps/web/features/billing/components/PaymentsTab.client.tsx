@@ -42,6 +42,10 @@
  * the reason) until OK; before, the only sign was a line under the form. A form error found before posting opens nothing.
  * Web patch 559: the posted answer is a heading and a list (the invoices, where the receipt was emailed, where to review
  * it) and the new payment's receipt as the Payment Receipt dialog shows it (found in the reloaded record by its id).
+ * Bill to (the requester, Dec 2, 2026): "Received from" says who paid. It starts with the person the chosen invoices
+ * are billed to, else the client, and can be typed over. "Email receipt to" follows it: the payer's address when the
+ * payer is the one billed, the client's when the client paid, and empty for any other name, so a receipt of someone
+ * else's payment never goes to the client by itself. Choosing invoices of another payer resets both.
  *
  * @returns The Payments tab.
  */
@@ -57,6 +61,7 @@ import { fetchStatementEmailInfo, sendReceiptEmail } from '../api.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { receiptFromBilling } from '../printDocuments.client'
 import type { BillingInvoice, BillingPayLink, BillingPayment } from '../types'
+import { payerNameToPost, sharedBillTo } from '../billToDraft'
 import { cardAllocationKey, friendlyCardError, useCardPayment } from '../useCardPayment.client'
 import BillingTabHeader from './BillingTabHeader.client'
 import InvoicePayLinkPanel from './InvoicePayLinkPanel.client'
@@ -206,7 +211,17 @@ export default function PaymentsTab({
   const [postError, setPostError] = useState<KrRequestErrorInfo | null>(null)
   /** Email a Payment Receipt after posting (default on; address prefilled with the client's primary email). */
   const [emailReceipt, setEmailReceipt] = useState(true)
-  const [receiptTo, setReceiptTo] = useState('')
+  /** The client's address(es), the card payer's email when there is none, and what was typed over them (null: nothing). */
+  const [clientReceiptTo, setClientReceiptTo] = useState('')
+  const [cardReceiptTo, setCardReceiptTo] = useState('')
+  const [typedReceiptTo, setTypedReceiptTo] = useState<string | null>(null)
+  /** Bill to: "Received from" as typed (null: the person billed, else the client). */
+  const [typedReceivedFrom, setTypedReceivedFrom] = useState<string | null>(null)
+  const billTo = useMemo(() => sharedBillTo(invoiceAllocations.map((allocation) => allocation.invoice)), [invoiceAllocations])
+  const defaultReceivedFrom = billTo?.name ?? clientDisplayName
+  const receivedFrom = typedReceivedFrom ?? defaultReceivedFrom
+  const receiptDefault = billTo && receivedFrom.trim() === billTo.name ? (billTo.email ?? '') : receivedFrom.trim() === clientDisplayName.trim() ? clientReceiptTo : ''
+  const receiptTo = typedReceiptTo ?? (receiptDefault || cardReceiptTo)
   const [receiptWarning, setReceiptWarning] = useState<string | null>(null)
   /** The posting modal (web patch 558): open from Post until the person presses OK on the answer. */
   const [postingPhase, setPostingPhase] = useState<PaymentPostingPhase | null>(null)
@@ -215,7 +230,7 @@ export default function PaymentsTab({
   const [postedPaymentId, setPostedPaymentId] = useState<string | null>(null)
   // The card side (Stripe settings, Banking Details, the charge); the receipt address falls back to the payer's email.
   // Part 7f: a billing reader (no `canPost`) never loads the Stripe settings (a write-role route that would answer 403).
-  const card = useCardPayment(canPost ? clientId : undefined, paymentType, (email) => setReceiptTo((current) => current || email))
+  const card = useCardPayment(canPost ? clientId : undefined, paymentType, setCardReceiptTo)
   /** A charged card waits to be recorded: the invoices and amounts stay as they were charged. */
   const charged = Boolean(card.chargedIntent)
 
@@ -232,17 +247,25 @@ export default function PaymentsTab({
     if (selectedId && !openInvoices.some((invoice) => invoice.id === selectedId)) setSelectedId(openInvoices[0]?.id ?? '')
   }, [openInvoices, selectedId])
 
+  // Invoices of another payer were chosen: what was typed belonged to the payer before.
+  useEffect(() => {
+    setTypedReceivedFrom(null)
+    setTypedReceiptTo(null)
+    setCardReceiptTo('')
+  }, [defaultReceivedFrom])
+
   // Receipt address: the client's primary email (or the only one).
   useEffect(() => {
     if (!clientId) return
     let alive = true
-    setReceiptTo('')
+    setClientReceiptTo('')
+    setTypedReceiptTo(null)
     fetchStatementEmailInfo(clientId, null)
       .then((info) => {
         if (!alive) return
         const primary = info.recipients.filter((item) => item.primary).map((item) => item.email)
         const seed = primary.length ? primary : info.recipients.slice(0, 1).map((item) => item.email)
-        setReceiptTo((current) => current || seed.join(', '))
+        setClientReceiptTo(seed.join(', '))
       })
       .catch(() => undefined)
     return () => {
@@ -268,8 +291,10 @@ export default function PaymentsTab({
     clientId && emailReceipt && (!receiptAddresses.length || receiptAddresses.some((item) => !EMAIL_PATTERN.test(item)))
       ? 'Enter the receipt email address, or uncheck Email receipt.'
       : undefined
+  const receivedFromError = receivedFrom.trim() ? undefined : 'Enter who the payment is from.'
   const allErrors: Record<string, string | undefined> = {
     amount: amountError,
+    receivedFrom: receivedFromError,
     ...bankingErrors,
     receiptTo: receiptError,
   }
@@ -285,6 +310,8 @@ export default function PaymentsTab({
   /** Resets the form after a successful post. */
   function resetForm(): void {
     setNotes('')
+    setTypedReceivedFrom(null)
+    setTypedReceiptTo(null)
     card.resetBanking()
     setTouched(new Set())
     setAttempted(false)
@@ -337,6 +364,9 @@ export default function PaymentsTab({
     let succeeded = false
     try {
       const matterIds = new Set(invoiceAllocations.map((allocation) => allocation.matterId))
+      const payerName = payerNameToPost(receivedFrom, clientDisplayName, billTo)
+      // Who the receipt goes to, in the modal's words.
+      const receiptPerson = payerName && payerName !== clientDisplayName.trim() ? payerName : 'the client'
       const base: PostPaymentInput = {
         ...(matterIds.size === 1 ? { matterId: invoiceAllocations[0]!.matterId } : {}),
         invoiceAllocations: invoiceAllocations.map(({ invoiceId, amount: allocationAmount }) => ({ invoiceId, amount: allocationAmount })),
@@ -344,6 +374,7 @@ export default function PaymentsTab({
         receivedDate: today(),
         paymentType,
         ...(notes.trim() ? { memo: notes.trim() } : {}),
+        ...(payerName ? { payerName } : {}),
       }
       let paymentId: string | void
       if (paymentType === 'Credit card') {
@@ -370,7 +401,7 @@ export default function PaymentsTab({
       const heading = `Payment of ${formatAccountingAmount(amount)} posted against ${invoiceLabel}.`
       const reviewPoint = 'You can review and resend the payment receipt in Clients > Billing > Payments > Posted Payments.'
       const willEmail = Boolean(clientId && emailReceipt && paymentId)
-      setPostedSummary({ heading, points: [willEmail ? 'Emailing the receipt to the client...' : 'No receipt email was sent (Email receipt to was not checked).', reviewPoint] })
+      setPostedSummary({ heading, points: [willEmail ? `Emailing the receipt to ${receiptPerson}...` : 'No receipt email was sent (Email receipt to was not checked).', reviewPoint] })
       if (paymentId) setPostedPaymentId(paymentId)
       setAllocationAmounts((current) => {
         const next = { ...current }
@@ -386,7 +417,7 @@ export default function PaymentsTab({
         try {
           const sent = await sendReceiptEmail(clientId, paymentId, { to: receiptAddresses, subject: '', message: '', includePdf: true })
           setPosted(`${postedText} Receipt emailed to ${sent.to.join(', ')}.`)
-          setPostedSummary((current) => (current ? { ...current, points: [`The receipt email has been sent to the client at ${sent.to.join(', ')}.`, ...current.points.slice(1)] } : current))
+          setPostedSummary((current) => (current ? { ...current, points: [`The receipt email has been sent to ${receiptPerson} at ${sent.to.join(', ')}.`, ...current.points.slice(1)] } : current))
         } catch (error) {
           setReceiptWarning(
             `The payment is posted, but the receipt was not emailed (${describeKrRequestError(error, 'KR_PAYMENTS', 'email-receipt').message}). Use the send icon in Posted Payments to try again.`,
@@ -433,6 +464,7 @@ export default function PaymentsTab({
               </span>
               <span className="text-[9pt] text-[var(--kr-theme-text-muted,#526172)]">
                 Matter {invoice.matterNumber} · {formatAccountingAmount(invoice.amountDue)}
+                {invoice.billTo ? ` · Bill to ${invoice.billTo.name}` : ''}
               </span>
             </button>
           ))}
@@ -489,6 +521,7 @@ export default function PaymentsTab({
                   />
                   <span className="min-w-0 truncate font-semibold">
                     Invoice #{invoice.invoiceNumber} {invoice.ivid ? <span className={STYLES.ivid}>(#{invoice.ivid})</span> : null} · Matter {invoice.matterNumber}
+                    {invoice.billTo ? ` · Bill to ${invoice.billTo.name}` : ''}
                   </span>
                   <U6CurrencyInput
                     aria-label={`Pay amount for invoice ${invoice.invoiceNumber}`}
@@ -535,6 +568,24 @@ export default function PaymentsTab({
           />
         </div>
 
+        {/* Received from: who paid; the person billed (Bill to), else the client, unless another name is typed. */}
+        <div className={LAYOUT_STYLES.receiptRow} data-kr-element="payment-received-from-row">
+          <label className={STYLES.label} htmlFor="payment-received-from">
+            Received from
+          </label>
+          <input
+            autoComplete="off"
+            className={`${STYLES.field} ${(attempted || touched.has('receivedFrom')) && receivedFromError ? STYLES.invalidField : ''}`}
+            data-kr-element="payment-received-from"
+            disabled={busy || charged}
+            id="payment-received-from"
+            maxLength={200}
+            onBlur={() => touch('receivedFrom')}
+            onChange={(event) => setTypedReceivedFrom(event.target.value)}
+            value={receivedFrom}
+          />
+        </div>
+
         {/* Payment Notes: free text from the person taking the payment (saved as the payment memo). The receipt shows the
             posted date only (C1, the requester, Nov 16, 2026), so the prompt asks for the day it was really received. */}
         <div className={LAYOUT_STYLES.notesRow} data-kr-element="payment-notes-row">
@@ -544,7 +595,7 @@ export default function PaymentsTab({
           <textarea className={`${STYLES.field} min-h-[52px]`} disabled={busy} id="payment-notes" maxLength={500} onChange={(event) => setNotes(event.target.value)} placeholder={'Notes from the person taking the payment. Example: "Received payment last Wednesday but posted today."'} rows={2} value={notes} />
         </div>
 
-        {/* Receipt: email a Payment Receipt (PDF attached) to the client after posting. */}
+        {/* Receipt: email a Payment Receipt (PDF attached) to the client, or to whoever paid, after posting. */}
         {clientId ? (
           <div className={LAYOUT_STYLES.receiptRow} data-kr-element="payment-receipt-row">
             <label className={STYLES.checkLabel}>
@@ -558,7 +609,7 @@ export default function PaymentsTab({
               data-kr-element="payment-receipt-to"
               disabled={busy || !emailReceipt}
               onBlur={() => touch('receiptTo')}
-              onChange={(event) => setReceiptTo(event.target.value)}
+              onChange={(event) => setTypedReceiptTo(event.target.value)}
               placeholder="client@example.com"
               value={receiptTo}
             />

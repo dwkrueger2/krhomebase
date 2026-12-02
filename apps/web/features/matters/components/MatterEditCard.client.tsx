@@ -17,14 +17,21 @@
  * - FB-0022 (web patch 585): editing a matter lists its saved notes above the note box (`MatterNotesList`), and the box
  *   is labeled "Add a note": each save with text adds a new note; the box always opens empty. Before, the saved notes
  *   were shown nowhere, so a note looked lost after Save Matter.
+ * - Bill to (the requester, Dec 2, 2026): a "Bill to" row holds the matter's usual payer when that is not the client
+ *   (`BillToField`); a new invoice on the matter starts with it, and bills already made do not change. With it the
+ *   dialog follows the Unsaved Changes Standard: the save button shows only while something changed (Signal Orange),
+ *   and Close, Cancel and Log out ask "Leave without saving?".
  * - The dialog is rendered into `document.body` (as `ContactEditDialog` is) with `data-kr-theme-scope`, so the shell's
  *   top bar and left panel cannot cover its header; the old one sat under the top bar through a shell height variable.
  */
 
-import type { Matter, MatterChoice } from '@krhomebase/contracts'
+import { sameBillTo, type BillTo, type Matter, type MatterChoice } from '@krhomebase/contracts'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import BillToField from '@/features/billing/components/BillToField.client'
 import { createMatter, MattersApiError, updateMatter } from '../api.client'
 import MatterDeletePrompt from './MatterDeletePrompt.client'
 import MatterNotesList from './MatterNotesList.client'
@@ -43,8 +50,9 @@ const STYLES = {
     'px-[6px] py-[3px] rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12.5px] leading-[1.3] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-accent)',
   hint: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-text-muted)',
   error: 'm-0 text-[12px] font-[600] text-(color:--kr-theme-danger)',
-  primaryButton:
-    'min-h-[24px] px-[10px] py-[2px] rounded-[3px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-[11px] font-[800] text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-[0.55]',
+  // The brightest button, shown only while something changed (Unsaved Changes Standard).
+  saveButton:
+    'min-h-[24px] px-[10px] py-[2px] rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[11px] font-[800] text-white disabled:cursor-not-allowed disabled:opacity-[0.55]',
   secondaryButton:
     'min-h-[24px] px-[8px] py-[2px] rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[11px] font-[700] text-(color:--kr-theme-text) disabled:cursor-not-allowed disabled:opacity-[0.55]',
   deleteButton:
@@ -65,7 +73,7 @@ const LAYOUT_STYLES = {
   dialog: 'relative w-[560px] max-w-[calc(100vw-20px)]',
   header: 'px-[10px] py-[6px] gap-[8px] flex items-start justify-between',
   form: 'p-[10px] gap-[6px] grid',
-  // Rows in visual order: title, status and opened date, description, initial notes.
+  // Rows in visual order: title, status and opened date, bill to, description, initial notes.
   titleRow: 'gap-x-[3px] gap-y-[2px] grid grid-cols-[96px_minmax(0,1fr)] items-center',
   titleHint: 'col-start-2',
   choiceRow: 'gap-x-[3px] gap-y-[4px] grid grid-cols-[96px_minmax(0,1fr)] items-center md:grid-cols-[96px_minmax(0,1fr)_72px_150px]',
@@ -81,6 +89,8 @@ export interface MatterEditCardProps {
   matter: Matter | null
   clientId: string
   clientNumber: string | null
+  /** The client's name, for the Bill to row; without it, "Client <number>". */
+  clientName?: string | null
   statuses: readonly MatterChoice[]
   /** The viewer may delete (super admin). */
   canDelete?: boolean
@@ -99,12 +109,14 @@ function chicagoToday(): string {
 const OPEN_STATUS = 'lk_matter_status_open'
 
 /** Persists one matter from a modal form; the API assigns the number and enforces every rule. */
-export default function MatterEditCard({ canDelete = false, inline = false, clientId, clientNumber, matter, onClose, onDeleted, onSaved, open, statuses }: MatterEditCardProps) {
+export default function MatterEditCard({ canDelete = false, inline = false, clientId, clientNumber, clientName, matter, onClose, onDeleted, onSaved, open, statuses }: MatterEditCardProps) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [statusLookupId, setStatusLookupId] = useState(OPEN_STATUS)
   const [openedDate, setOpenedDate] = useState('')
   const [initialNotes, setInitialNotes] = useState('')
+  const [billTo, setBillTo] = useState<BillTo | null>(matter?.billTo ?? null)
+  const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [deletePromptOpen, setDeletePromptOpen] = useState(false)
@@ -117,7 +129,9 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
     description !== (matter?.description ?? '') ||
     statusLookupId !== initialStatus ||
     openedDate !== initialOpenedDate ||
+    !sameBillTo(billTo, matter?.billTo) ||
     initialNotes.trim().length > 0
+  useReportUnsavedChanges('matter-edit', open && hasChanges)
 
   useEffect(() => {
     if (!open) return
@@ -126,6 +140,8 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
     setStatusLookupId(matter?.statusLookupId ?? OPEN_STATUS)
     setOpenedDate(matter ? (matter.openedDate ?? '') : chicagoToday())
     setInitialNotes('')
+    setBillTo(matter?.billTo ?? null)
+    setLeaving(false)
     setError(null)
     setDeletePromptOpen(false)
   }, [matter, open])
@@ -136,6 +152,12 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
   const statusChoices = statuses.some((choice) => choice.id === statusLookupId)
     ? statuses
     : [...statuses, { id: statusLookupId, label: matter?.statusLabel ?? statusLookupId }]
+
+  /** Close or Cancel: at once when nothing changed, else after "Leave without saving?". */
+  function leave(): void {
+    if (hasChanges) setLeaving(true)
+    else onClose()
+  }
 
   async function saveMatter(): Promise<void> {
     if (!hasChanges || saving) return
@@ -151,6 +173,8 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
         description: description.trim() || null,
         initialNotes: initialNotes.trim() || undefined,
         statusLookupId,
+        // Sent only when it changed, so a save of anything else leaves the matter's payer alone.
+        ...(sameBillTo(billTo, matter?.billTo) ? {} : { billTo }),
       }
       const saved = matter
         ? await updateMatter(matter.id, { ...common, openedDate: openedDate || null })
@@ -174,7 +198,7 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
               {matter ? `${matter.matterNumber} · ${matter.title}` : `Client ${clientNumber ?? 'selected client'} · the next matter number is assigned on save`}
             </p>
           </div>
-          <button aria-label="Close matter dialog" className={STYLES.secondaryButton} type="button" onClick={onClose}>Close</button>
+          <button aria-label="Close matter dialog" className={STYLES.secondaryButton} type="button" onClick={leave}>Close</button>
         </header>
         {/* Matter dialog form: the matter fields and the first activity note. */}
         <form className={LAYOUT_STYLES.form} onSubmit={(event) => { event.preventDefault(); void saveMatter() }}>
@@ -193,6 +217,15 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
             <label className={STYLES.label} htmlFor="matter-edit-opened">Opened</label>
             <input className={STYLES.field} id="matter-edit-opened" type="date" value={openedDate} onChange={(event) => setOpenedDate(event.target.value)} />
           </div>
+          {/* Bill to row: the matter's usual payer; the client unless someone else is named. */}
+          <BillToField
+            clientName={clientName || `Client ${clientNumber ?? ''}`.trim()}
+            dataKrElement="matter-edit-bill-to-row"
+            disabled={saving}
+            subject={matter ? `Matter ${matter.matterNumber}` : 'New matter'}
+            value={billTo}
+            onChange={setBillTo}
+          />
           {/* Description row: a tall field, so its label sits above it. */}
           <div className={LAYOUT_STYLES.stackRow} data-kr-element="matter-edit-description-row">
             <label className={STYLES.label} htmlFor="matter-edit-description">Matter Description</label>
@@ -218,12 +251,21 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
                 <button className={STYLES.deleteButton} data-kr-element="matter-edit-delete" disabled={saving} type="button" onClick={() => setDeletePromptOpen(true)}>Delete Matter</button>
               </div>
             ) : null}
-            <button className={STYLES.secondaryButton} disabled={saving} type="button" onClick={onClose}>Cancel</button>
-            <button className={STYLES.primaryButton} data-kr-element="matter-edit-save" disabled={saving || !hasChanges} type="submit">{saving ? 'Saving...' : 'Save Matter'}</button>
+            <button className={STYLES.secondaryButton} disabled={saving} type="button" onClick={leave}>Cancel</button>
+            <button className={`${STYLES.saveButton} ${hasChanges ? '' : 'invisible'}`} data-kr-element="matter-edit-save" disabled={saving || !hasChanges} type="submit">{saving ? 'Saving...' : matter ? 'Save Changes' : 'Save Matter'}</button>
           </footer>
         </form>
         {deletePromptOpen && matter ? <MatterDeletePrompt matter={matter} onClose={() => setDeletePromptOpen(false)} onDeleted={onDeleted} /> : null}
       </section>
+      <U6ConfirmationDialog
+        cancelLabel="Stay"
+        confirmLabel="Leave"
+        description="This matter has changes that are not saved. Leave throws them away."
+        onCancel={() => setLeaving(false)}
+        onConfirm={onClose}
+        open={leaving}
+        title="Leave without saving?"
+      />
     </div>
   )
   return inline ? dialog : createPortal(dialog, document.body)

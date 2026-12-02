@@ -24,12 +24,15 @@
  *    matter (item 4), so the Overview's Ending balance is the chosen matter's balance.
  *  - Tax line (the requester, Nov 16, 2026): an invoice on the record also carries its saved `taxAmount` (optional, so
  *    a reply without it still parses), which the invoice editor and the printed and emailed invoice show.
+ *  - Bill to (the requester, Dec 2, 2026): an invoice and a matter may name a payer who is not the client (billTo.ts), and
+ *    a payment may name who paid (payerName). All optional; left out means the client.
  *
  * Dates go out as `MM/DD/YYYY` (as the old projection did) and come in as `MM/DD/YYYY` or `YYYY-MM-DD`.
  */
 
 import { z } from 'zod'
 import { BillingRateClass } from './billingRates.ts'
+import { BillTo } from './billTo.ts'
 
 const text = (max: number) => z.string().trim().max(max)
 const id = z.string().trim().min(1).max(120)
@@ -98,6 +101,10 @@ export const BillingInvoice = z.object({
   lockedReason: z.string().optional(),
   status: BillingInvoiceStatus,
   entryIds: z.array(z.string()),
+  /** Bill to (Dec 2, 2026): the payer this bill is titled to; null or left out, the client. */
+  billTo: BillTo.nullable()
+    .optional()
+    .describe('Who the bill is titled to and who pays it, when that is not the client. Null or left out: the client.'),
 })
 export type BillingInvoice = z.infer<typeof BillingInvoice>
 
@@ -162,6 +169,8 @@ export const BillingPayment = z.object({
     .number()
     .optional()
     .describe('Money of this payment not applied to any invoice yet (0 for a voided payment). It can be applied to open invoices later (`POST .../payments/{paymentId}/apply`). Left out by older callers; read as 0.'),
+  /** Bill to (Dec 2, 2026): who paid, when that is not the client. */
+  payerName: z.string().nullable().optional().describe('Who paid, when that is not the client (the receipt\'s "Received from"). Null or left out: the client.'),
 })
 export type BillingPayment = z.infer<typeof BillingPayment>
 
@@ -193,7 +202,14 @@ export type BillingAccountTotals = z.infer<typeof BillingAccountTotals>
 
 export const BillingRecord = z.object({
   client: z.object({ id: z.string(), clientNumber: z.string(), displayName: z.string() }),
-  matters: z.array(z.object({ id: z.string(), matterNumber: z.string(), title: z.string() })),
+  matters: z.array(
+    z.object({
+      id: z.string(),
+      matterNumber: z.string(),
+      title: z.string(),
+      billTo: BillTo.nullable().optional().describe('The matter\'s usual payer, when that is not the client; a new invoice on the matter starts with it.'),
+    })
+  ),
   timeEntries: z.array(BillingTimeEntry),
   invoices: z.array(BillingInvoice),
   payments: z.array(BillingPayment),
@@ -267,6 +283,10 @@ export const InvoiceBody = z
     notes: text(4000)
       .optional()
       .describe('Notes kept with the invoice (not printed). Left out: none on create, the saved notes on a save; an empty text clears them.'),
+    /** Bill to (Dec 2, 2026). */
+    billTo: BillTo.nullable()
+      .optional()
+      .describe("Who the bill is titled to. Null: the client. Left out: the matter's usual payer on create, the saved one on a save. Changing it on a save closes the bill's open payment links."),
   })
   .strict()
 export type InvoiceBody = z.infer<typeof InvoiceBody>
@@ -289,6 +309,10 @@ export const PaymentBody = z
     referenceNumber: text(120).optional(),
     memo: text(1000).optional(),
     paymentNumber: text(60).optional(),
+    /** Bill to (Dec 2, 2026). */
+    payerName: text(200)
+      .optional()
+      .describe('Who paid, when that is not the client (printed on the receipt as "Received from"). Left out or blank: the payer the invoice is titled to, else the client.'),
     /** Billing part 7e: the card payment's Stripe PaymentIntent (`pi_…`); re-read from Stripe before anything is written. */
     stripePaymentIntentId: z
       .string()

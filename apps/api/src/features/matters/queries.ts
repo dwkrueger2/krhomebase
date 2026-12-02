@@ -82,6 +82,8 @@ export interface MatterRow {
   primary_attorney_user_id: string | null
   created_at: string
   updated_at: string | null
+  /** Bill to (Dec 2, 2026, migration 096): the matter's usual payer, when that is not the client. */
+  bill_to_json: string | null
 }
 
 /** One `matter_activity_log` note with its writer's name parts. */
@@ -123,6 +125,7 @@ export interface MatterInsert {
   openedDate: string
   primaryAttorneyUserId: string
   createdByUserId: string
+  billToJson: string | null
   now: string
 }
 
@@ -133,6 +136,7 @@ export interface MatterUpdate {
   description: string | null
   statusLookupId: string
   openedDate: string | null
+  billToJson: string | null
   now: string
 }
 
@@ -167,7 +171,7 @@ export interface MatterQueries {
 }
 
 const MATTER_COLUMNS = `m.id, m.matter_number, m.title, m.description, m.practice_area_lookup_id, pa.label AS practice_area_label,
-       m.status_lookup_id, st.label AS status_label, m.opened_date, m.closed_date, m.primary_attorney_user_id, m.created_at, m.updated_at`
+       m.status_lookup_id, st.label AS status_label, m.opened_date, m.closed_date, m.primary_attorney_user_id, m.created_at, m.updated_at, m.bill_to_json`
 const MATTER_JOINS = `LEFT JOIN lookup pa ON pa.id = m.practice_area_lookup_id
   LEFT JOIN lookup st ON st.id = m.status_lookup_id`
 
@@ -259,10 +263,10 @@ export function createMatterQueries(db: D1Database): MatterQueries {
         db
           .prepare(
             `INSERT INTO matter (id, matter_number, title, description, practice_area_lookup_id, status_lookup_id, opened_date,
-               primary_attorney_user_id, created_by_user_id, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)`,
+               primary_attorney_user_id, created_by_user_id, bill_to_json, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?11, ?10, ?10)`,
           )
-          .bind(row.id, row.matterNumber, row.title, row.description, row.practiceAreaLookupId, row.statusLookupId, row.openedDate, row.primaryAttorneyUserId, row.createdByUserId, row.now),
+          .bind(row.id, row.matterNumber, row.title, row.description, row.practiceAreaLookupId, row.statusLookupId, row.openedDate, row.primaryAttorneyUserId, row.createdByUserId, row.now, row.billToJson),
         db
           .prepare(
             `INSERT INTO matter_party (id, matter_id, client_id, individual_id, entity_id, party_role_lookup_id, is_primary_client,
@@ -286,8 +290,8 @@ export function createMatterQueries(db: D1Database): MatterQueries {
     async updateMatter(row, note, audit) {
       const statements = [
         db
-          .prepare('UPDATE matter SET title = ?2, description = ?3, status_lookup_id = ?4, opened_date = ?5, updated_at = ?6 WHERE id = ?1')
-          .bind(row.id, row.title, row.description, row.statusLookupId, row.openedDate, row.now),
+          .prepare('UPDATE matter SET title = ?2, description = ?3, status_lookup_id = ?4, opened_date = ?5, bill_to_json = ?7, updated_at = ?6 WHERE id = ?1')
+          .bind(row.id, row.title, row.description, row.statusLookupId, row.openedDate, row.now, row.billToJson),
       ]
       if (note) statements.push(noteStatement(note))
       statements.push(auditStatement(db, audit))

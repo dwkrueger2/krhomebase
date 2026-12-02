@@ -68,6 +68,12 @@ export const BillingEmailInfoData = z.object({
   clientDisplayName: z.string().describe('The client name.'),
   recipients: z.array(BillingEmailRecipient).describe("The client's current email addresses, primary first."),
   sent: z.array(BillingSentDocument).describe('Copies sent before, newest first.'),
+  /** Bill to (Dec 2, 2026): an invoice titled to someone else is emailed to that person, not to the client. */
+  billTo: z
+    .object({ name: z.string(), email: z.string().nullable() })
+    .nullable()
+    .optional()
+    .describe('An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email.'),
 })
 export type BillingEmailInfoData = z.infer<typeof BillingEmailInfoData>
 
@@ -76,6 +82,8 @@ export const BillingPaymentDetails = z.object({
   receiptNumber: z.string(),
   paymentDate: z.string(),
   receivedFrom: z.string(),
+  /** Bill to (Dec 2, 2026): the client, when someone else paid. */
+  onBehalfOf: z.string().nullable().optional().describe('The client the payment was made for, when someone else paid it; null or left out otherwise.'),
   clientNumber: z.string(),
   matterNumber: z.string(),
   matterTitle: z.string(),

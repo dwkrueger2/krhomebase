@@ -1,11 +1,13 @@
 # Deployed Architecture
 
-<small>Version 3.7</small><br>
-<small>Updated Dec 2, 2026 1:24pm</small>
+<small>Version 3.8</small><br>
+<small>Updated Dec 2, 2026 4:32pm</small>
 
 **Status:** live since Nov 6, 2026. Read this file before any work that touches a Worker, a binding, a web address, a secret or a deploy command. Update it in the same change as any of those.
 
 **Last deploy (Dec 2, 2026 1:02pm; checked read-only with `wrangler deployments status` on Dec 2, 2026):** `krhomebase-api` version `cd7d2a16-0807-4ecb-a184-bce7c336f939` and `krhomebase-web` version `f4e8b3a9-7d42-456f-a4bb-35869c248601`, each serving 100%, from commit `999c113` (repository patch 92, API patch 78, web patch 620). `krhomebase.com/login` reports `1.1.5 p620 (12-02)`. `deploy-state\last.json` holds the last deploy the script made and the previous version ids (the rollback target). **The same facts are on screen** for a super admin: Settings → Firm IT → IT Overview (section 8).
+
+**Waiting to deploy (Dec 2, 2026 4:32pm): Bill to** (repository patch 96, API patch 81, web patch 628). In this order: migration 096, then `pnpm deploy:pay`, then the API and web together. The pay page goes first because the old one would show the client's whole account on a link that must show one bill.
 
 **Headline:** eleven Workers run this application. Five answer on the internet: `krhomebase-web` (`krhomebase.com`), `kr-pay-worker-live` (`pay.krhomebase.com`), and three on `workers.dev` addresses, `krhomebase-feedback-viewer` (an outside tool, framed by `krhomebase.com`), `krhomebase-public-article-worker` (the public site's article reader) and `krhomebase-sandbox-api` (made-up data for tool developers). The other six have no address of their own: another Worker reaches them through a service binding (`krhomebase-external-api` waits for a Custom Domain, section 7).
 

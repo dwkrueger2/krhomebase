@@ -11,6 +11,7 @@
  *   most). Without them the lead tag still lists the people who are not clients.
  * - The client tag also lists the firm's users (web patch 609, the requester, Dec 1, 2026), read once per page the first
  *   time it is typed (`fetchWorkstreamAssignees`). A user chip (`data-ws-tag="user"`) opens Tasks.
+ * - Works on the editor's own page, so tags also work in a pop-out window (web patch 627).
  * - A chip cannot be typed into (`contenteditable="false"`); Backspace removes it whole.
  */
 
@@ -67,7 +68,8 @@ interface UseWorkstreamTaggingOptions {
 
 /** The text of the caret's text node up to the caret, with the node and offset, or null when the caret is elsewhere. */
 function caretText(editor: HTMLElement): { node: Text; offset: number; before: string } | null {
-  const selection = window.getSelection()
+  // The editor's own page (it may be in a pop-out window), whose Node is not the main window's.
+  const selection = editor.ownerDocument.getSelection()
   if (!selection?.rangeCount || !selection.isCollapsed) return null
   const range = selection.getRangeAt(0)
   const node = range.startContainer
@@ -126,19 +128,20 @@ export function useWorkstreamTagging({ clientId, contacts, editorRef, matters, o
     const current = caret ? findWorkstreamTagTrigger(caret.before, prefixes) : null
     setTrigger(null)
     if (!editor || !caret || !current) return
-    const chip = document.createElement('span')
+    const page = editor.ownerDocument
+    const chip = page.createElement('span')
     for (const [name, value] of Object.entries(workstreamTagChipAttributes(candidate))) chip.setAttribute(name, value)
     chip.setAttribute('contenteditable', 'false')
     chip.textContent = candidate.label
-    const range = document.createRange()
+    const range = page.createRange()
     range.setStart(caret.node, current.start)
     range.setEnd(caret.node, caret.offset)
     range.deleteContents()
-    const space = document.createTextNode(' ')
+    const space = page.createTextNode(' ')
     range.insertNode(space)
     range.insertNode(chip)
-    const selection = window.getSelection()
-    const after = document.createRange()
+    const selection = page.getSelection()
+    const after = page.createRange()
     after.setStart(space, 1)
     after.collapse(true)
     selection?.removeAllRanges()

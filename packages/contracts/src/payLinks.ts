@@ -69,6 +69,11 @@ export const BillingPayLink = z.object({
   revokeReason: z.string().nullable().describe('Why it was revoked.'),
   sentDocumentNumber: z.string().nullable().describe('The stored sent copy (email) that carried the link.'),
   linkSource: PayLinkSource.describe("Where the link went out: 'email' (invoice email or receipt) or 'print' (printed invoice)."),
+  /** Bill to (Dec 2, 2026). */
+  linkScope: z
+    .enum(['account', 'invoice'])
+    .optional()
+    .describe("What the link shows and pays: 'account' = every open invoice of the client; 'invoice' = only its own invoice (a bill titled to someone else). Left out by an older API: 'account'."),
 })
 export type BillingPayLink = z.infer<typeof BillingPayLink>
 

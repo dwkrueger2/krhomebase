@@ -14,7 +14,10 @@
 // `viewer.canWrite`) hides New Invoice, the row Send and the lock button from a billing reader (the lock column shows
 // the lock state as a plain icon), opens the editor read only, and prints without the print-intent prompt and without a
 // send context (so the print view has no Send and asks for no pay link). The old tab showed them and the API refused.
+// Bill to (the requester, Dec 2, 2026): a new invoice starts with its matter's usual payer (`matterBillTo`), and a row
+// whose bill is titled to someone else says so under the matter number (`data-kr-element="invoice-row-bill-to"`).
 
+import type { BillTo } from '@krhomebase/contracts'
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import InvoiceEditDialog from './InvoiceEditDialog.client'
@@ -36,6 +39,7 @@ const STYLES = {
   header:
     'bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[9pt] font-semibold uppercase text-[var(--kr-theme-text-muted,#526172)]',
   cell: 'p-[1px] text-[10pt] leading-tight',
+  billTo: 'text-[8.5pt] leading-tight text-[var(--kr-theme-text-muted,#526172)]',
   status: 'px-1.5 py-0.5 inline-flex rounded-full border text-[9pt] leading-none',
   button:
     'px-2 py-1 rounded border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[10pt] font-semibold',
@@ -64,6 +68,7 @@ const LAYOUT_STYLES = {
   rowGrid:
     'w-full grid grid-cols-[1fr_1fr_1.15fr_1.15fr_1.35fr_1.25fr_0.7fr_84px] items-center cursor-pointer',
   cellCenter: 'p-[1px] text-center',
+  billTo: 'block truncate',
   cellAmount: 'p-[1px] text-right',
   lockCell: 'p-[1px] flex items-center justify-center cursor-default',
   utilityCell: 'p-[1px] gap-0.5 flex items-center justify-center',
@@ -120,6 +125,8 @@ export interface InvoicesTabProps {
   matterNumbers: readonly string[]
   /** Each matter's title by its number, for the time entry dialog's matter lists. */
   matterTitles?: Readonly<Record<string, string>>
+  /** Each matter's usual payer by its number, when that is not the client (Bill to); a new invoice starts with it. */
+  matterBillTo?: Readonly<Record<string, BillTo | null | undefined>>
   staffOptions: readonly { id: string; label: string; staffCode?: string | null; defaultRateClassId?: string | null }[]
   /** FB-0008: the rate classes and the signed-in person, for a new time entry's rate. */
   billingRates?: BillingRatesForEntry
@@ -154,6 +161,7 @@ export default function InvoicesTab({
   entries,
   matterNumbers,
   matterTitles,
+  matterBillTo,
   billingRates,
   staffOptions,
   onSave,
@@ -264,6 +272,7 @@ export default function InvoicesTab({
       locked: false,
       status: 'Unpaid',
       entryIds: [],
+      billTo: matterBillTo?.[matterNumber] ?? null,
     })
   }
   return (
@@ -332,7 +341,14 @@ export default function InvoicesTab({
                     <span className={`${LAYOUT_STYLES.cellCenter} font-semibold`}>
                       #{invoice.invoiceNumber || 'Draft'}
                     </span>
-                    <span className={LAYOUT_STYLES.cellCenter}>{invoice.matterNumber}</span>
+                    <span className={`${LAYOUT_STYLES.cellCenter} min-w-0`}>
+                      {invoice.matterNumber}
+                      {invoice.billTo ? (
+                        <span className={`${LAYOUT_STYLES.billTo} ${STYLES.billTo}`} data-kr-element="invoice-row-bill-to" title={`Billed to ${invoice.billTo.name}`}>
+                          to {invoice.billTo.name}
+                        </span>
+                      ) : null}
+                    </span>
                     <span className={LAYOUT_STYLES.cellCenter}>{invoice.dateInvoiced}</span>
                     <span className={LAYOUT_STYLES.cellCenter}>{invoice.dueDate || '—'}</span>
                     <span className={`${LAYOUT_STYLES.cellAmount} font-semibold tabular-nums`}>
@@ -394,7 +410,7 @@ export default function InvoicesTab({
                           className={STYLES.utilityButton}
                           data-kr-action="invoice-row-send"
                           disabled={!canSend || invoice.id.startsWith('new_')}
-                          title={!canSend ? 'Sending is unavailable for this account' : invoice.id.startsWith('new_') ? SAVE_BEFORE_SENDING : 'Email invoice to the client'}
+                          title={!canSend ? 'Sending is unavailable for this account' : invoice.id.startsWith('new_') ? SAVE_BEFORE_SENDING : invoice.billTo ? `Email invoice to ${invoice.billTo.name}` : 'Email invoice to the client'}
                           type="button"
                           onClick={(event) => sendRow(event, invoice)}
                         >

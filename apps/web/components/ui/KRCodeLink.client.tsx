@@ -54,7 +54,7 @@ export default function KRCodeLink({ children, clientId, code, kind, onBeforeOpe
       onClick={(event) => {
         event.stopPropagation()
         onBeforeOpen?.()
-        openKRCode(target)
+        openKRCode(target, { from: event.currentTarget })
       }}
     >
       {children ?? code}

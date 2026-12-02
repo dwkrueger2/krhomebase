@@ -30,7 +30,7 @@
  */
 
 import type { WorkstreamTagPrefixesPreference } from '@krhomebase/contracts'
-import { openKRCode, type KRCodeKind, type KRCodeTarget } from '@/components/ui/codeLinks'
+import { codeLinkTitle, codeTextParts, openKRCode, type KRCodeKind, type KRCodeTarget } from '@/components/ui/codeLinks'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { contactSearchText } from './workStreamContacts'
 
@@ -277,8 +277,8 @@ function matterTitleWords(client: KRContactRecord | undefined, number: string, t
 export function workstreamTagTitle(candidate: WorkstreamTagCandidate): string {
   if (candidate.kind === 'client' && candidate.contact) return openClientWords(candidate.contact)
   if (candidate.kind === 'matter') return matterTitleWords(candidate.contact, candidate.label, candidate.matter?.label)
-  if (candidate.target.kind === 'user') return `Open Tasks · ${candidate.label}`
-  const words: Record<KRCodeKind, string> = { client: 'client', contact: 'contact', lead: 'lead', matter: 'matter', task: 'task', workstream: 'WorkStream entry', user: 'user' }
+  if (candidate.target.kind === 'user') return `Open ${candidate.label}`
+  const words: Record<KRCodeKind, string> = { client: 'client', contact: 'contact', lead: 'lead', matter: 'matter', task: 'task', workstream: 'WorkStream entry', user: 'user', any: 'ID' }
   return `Open ${words[candidate.target.kind]} ${candidate.label}`
 }
 
@@ -326,6 +326,30 @@ export function retitleWorkstreamTagChips(html: string, contacts: readonly KRCon
   })
 }
 
+/**
+ * Makes the task and WorkStream codes written in a note's (cleaned) HTML into links while it is drawn (web patch 625):
+ * `Task #ABC1234` and `WS #XYZ7890` (`codeTextParts`) become chips like the tags. The saved note does not change. Words
+ * inside a link or a tag chip are left alone.
+ */
+export function linkCodesInNoteHtml(html: string): string {
+  if (!html.includes('#')) return html
+  let insideLink = 0
+  const spans: boolean[] = []
+  return html.replace(/<[^>]*>|[^<]+/g, (piece) => {
+    if (!piece.startsWith('<')) {
+      if (insideLink || spans.includes(true)) return piece
+      return codeTextParts(piece)
+        .map((part) => (typeof part === 'string' ? part : `<span data-ws-tag="${part.target.kind}" data-ws-code="${part.target.code}" role="link" tabindex="0" title="${codeLinkTitle(part.target)}">${part.label}</span>`))
+        .join('')
+    }
+    if (/^<a\b/i.test(piece)) insideLink += 1
+    else if (/^<\/a\b/i.test(piece)) insideLink = Math.max(0, insideLink - 1)
+    else if (/^<span\b/i.test(piece)) spans.push(piece.includes('data-ws-tag'))
+    else if (/^<\/span\b/i.test(piece)) spans.pop()
+    return piece
+  })
+}
+
 /** The attributes of a chip in the saved note (see the file comment). */
 export function workstreamTagChipAttributes(candidate: WorkstreamTagCandidate): Record<string, string> {
   return {
@@ -338,7 +362,7 @@ export function workstreamTagChipAttributes(candidate: WorkstreamTagCandidate): 
   }
 }
 
-const TAG_KINDS: readonly KRCodeKind[] = ['client', 'contact', 'lead', 'matter', 'user']
+const TAG_KINDS: readonly KRCodeKind[] = ['client', 'contact', 'lead', 'matter', 'user', 'task', 'workstream']
 
 /** The code a chip in a saved note leads to, or null for anything else. */
 export function workstreamTagTarget(element: Element | null): KRCodeTarget | null {

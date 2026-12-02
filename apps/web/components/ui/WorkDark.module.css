@@ -1,0 +1,37 @@
+/**
+ * file: apps/web/components/ui/WorkDark.module.css
+ *
+ * The dark work colors: Tasks and the ID panel are always dark, like WorkStream (the requester, Dec 2, 2026). Inside
+ * `dark` the ordinary `--kr-theme-*` names take the Communication Colors, so a component written with the ordinary names
+ * (the task card, the task editor) needs no second set of classes. A CSS file is allowed here by AGENTS_05 ("When a
+ * separate CSS file is appropriate": component-scoped custom properties). Read both classes where it is used (`CodePanel`,
+ * `TasksPanel`, `TaskPopup`, `TaskEditDialog`); a module that is only imported is dropped from the production build.
+ */
+
+/** On an outer element: reds and greens that can be read on dark, worked out before the names below change. */
+.scope {
+  --WorkDarkDanger: color-mix(in srgb, var(--kr-theme-danger) 45%, white);
+  --WorkDarkSuccess: color-mix(in srgb, var(--kr-theme-success) 45%, white);
+}
+
+/** On an element inside it: the ordinary names in the dark colors. `color-scheme` darkens the browser's own lists. */
+.dark {
+  color-scheme: dark;
+  --kr-theme-card-surface: var(--kr-theme-communication-surface-elevated);
+  --kr-theme-muted-surface: var(--kr-theme-communication-surface-raised);
+  --kr-theme-shell-surface: var(--kr-theme-communication-surface);
+  --kr-theme-line: var(--kr-theme-communication-line);
+  --kr-theme-text: var(--kr-theme-communication-text);
+  --kr-theme-text-muted: var(--kr-theme-communication-text-muted);
+  --kr-theme-text-inverse: var(--kr-theme-communication-surface);
+  --kr-theme-accent: var(--kr-theme-communication-accent);
+  --kr-theme-accent-dark: var(--kr-theme-communication-accent);
+  --kr-theme-brand-primary: var(--kr-theme-communication-accent);
+  --kr-theme-brand-primary-active: var(--kr-theme-communication-accent-strong);
+  --kr-theme-button-primary-background: var(--kr-theme-communication-accent-strong);
+  --kr-theme-button-primary-hover-background: var(--kr-theme-communication-accent);
+  --kr-theme-table-row-hover: var(--kr-theme-communication-surface-raised);
+  --kr-theme-table-row-selected: var(--kr-theme-communication-reaction-surface);
+  --kr-theme-danger: var(--WorkDarkDanger);
+  --kr-theme-success: var(--WorkDarkSuccess);
+}
