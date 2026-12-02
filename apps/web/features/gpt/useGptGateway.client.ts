@@ -43,6 +43,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GptGatewayData, GptModelConnection, GptModelSettings, GptReadinessData } from '@krhomebase/contracts'
 import { checkGptReadiness, deleteGptConnection, fetchGptGateway, fetchGptUsage, GptApiError, gptErrorSentence, removeGptCredential, saveGptCredential, saveGptSettings, setGptDefault } from '@/features/gpt/api.client'
+import type { GptProblem } from '@/features/gpt/gptDiagnosis'
 import { credentialDraftFor, credentialStatusFor, formChanged, formSnapshot, modelFromConnection, modelRows, readinessCopyText, renamedModelDisplayName, settingsFor, type GptCredentialDraft, type GptEditorBusy, type GptFormSnapshot, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 export type GptLoadState = 'loading' | 'ready' | 'unavailable' | 'error'
@@ -80,6 +81,8 @@ export function useGptGateway(initialData?: GptGatewayData) {
   const [status, setStatus] = useState<GptStatus>({ text: initialData ? 'Saved connections loaded. Select a model to configure its connection.' : 'Loading GPT Gateway catalog...', error: false })
   const [readiness, setReadiness] = useState<GptReadinessData | null>(null)
   const [readinessStatus, setReadinessStatus] = useState('')
+  // Why the last readiness check failed, when the API explained it (web patch 612).
+  const [readinessProblem, setReadinessProblem] = useState<GptProblem | null>(null)
   const [dialog, setDialog] = useState<GptDialogState>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -150,6 +153,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     setPendingRow(null)
     setSelectedId(row.id)
     setReadiness(null)
+    setReadinessProblem(null)
     setReadinessStatus('')
     say(`Editing ${row.displayName}.`)
   }
@@ -255,6 +259,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     setConfirmClose(false)
     setSelectedId(null)
     setReadiness(null)
+    setReadinessProblem(null)
     setReadinessStatus('')
   }
 
@@ -268,6 +273,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     if (!selected || !settings || !credential) return
     setBusy('readiness')
     setReadiness(null)
+    setReadinessProblem(null)
     setReadinessStatus(`Checking ${selected.displayName}...`)
     say(`Checking ${selected.displayName}...`)
     try {
@@ -279,6 +285,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     } catch (error) {
       const message = gptErrorSentence(error, 'GPT readiness check failed.')
       setReadinessStatus(`Readiness check failed: ${message}`)
+      setReadinessProblem(error instanceof GptApiError && error.diagnosis ? { ...error.diagnosis, requestId: error.requestId } : null)
       say(message, true)
     } finally {
       setBusy(null)
@@ -287,7 +294,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
 
   /** Copies the latest safe readiness status and response details without exposing credentials. */
   async function copyReadiness(): Promise<void> {
-    const text = readinessCopyText(readinessStatus, readiness)
+    const text = readinessCopyText(readinessStatus, readiness, readinessProblem)
     if (!text) return
     try {
       if (!navigator.clipboard) throw new Error('Clipboard access is unavailable.')
@@ -392,7 +399,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
       if (wantDefault !== savedDefault) {
         const result = await setGptDefault({ model: { ...modelRef(selected), krGptConnectionId: selected.krGptConnectionId }, isDefault: wantDefault })
         // The connection takes its new value; when it became the default, no other connection is the default any more.
-        setGateway((current) => (current ? { ...current, connections: current.connections.map((item) => (item.id === result.connection.id ? result.connection : wantDefault ? { ...item, isDefault: false } : item)) } : current))
+        setGateway((current) => (current ? { ...current, connections: current.connections.map((item) => (item.id === result.connection.id ? { ...result.connection, savedSettings: result.connection.savedSettings ?? item.savedSettings } : wantDefault ? { ...item, isDefault: false } : item)) } : current))
         if (wantDefault) setSavedForms((current) => Object.fromEntries(Object.entries(current).map(([id, form]) => [id, id === selected.id ? form : { ...form, isDefault: false }])))
         defaultNote = wantDefault ? ` ${selected.displayName} is now the default model.` : ' No model is the default now.'
       }
@@ -434,6 +441,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
       setGateway((current) => (current ? { ...current, connections: current.connections.filter((item) => item.id !== selected.id) } : current))
       setSelectedId(null)
       setReadiness(null)
+      setReadinessProblem(null)
       setConfirmDelete(false)
       say('Connection deleted.')
     } catch (error) {
@@ -459,6 +467,7 @@ export function useGptGateway(initialData?: GptGatewayData) {
     }
     setSelectedId(connection.id)
     setReadiness(null)
+    setReadinessProblem(null)
     setReadinessStatus('')
     say(edited ? 'Model connection updated with State: Unconfigured.' : 'Connection saved with State: Unconfigured.')
   }
@@ -468,11 +477,12 @@ export function useGptGateway(initialData?: GptGatewayData) {
     setGateway((current) => (current ? { ...current, connections: current.connections.filter((item) => item.id !== connection.id) } : current))
     if (connection.id === selectedId) setSelectedId(null)
     setReadiness(null)
+    setReadinessProblem(null)
     say('Model connection deleted.')
   }
 
   return {
-    gateway, loadState, load, rows, selected, settings, credential, settingsSaved, hasUnsavedWork, credentialStatus, busy, status, readiness, readinessStatus,
+    gateway, loadState, load, rows, selected, settings, credential, settingsSaved, hasUnsavedWork, credentialStatus, busy, status, readiness, readinessStatus, readinessProblem,
     dialog, setDialog, confirmDelete, setConfirmDelete, pendingRow, confirmRemoveKey, setConfirmRemoveKey,
     selectRow, updateSetting, updateModel, updateCredential, checkReadiness, copyReadiness, saveCredential, saveSettings, loadUsageReport, deleteSelected, connectionSaved, connectionDeleted,
     discardChanges, savePending, discardPending, stayOnPending, removeSavedKey,

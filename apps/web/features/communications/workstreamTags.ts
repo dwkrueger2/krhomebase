@@ -64,6 +64,13 @@ export interface WorkstreamTagLead {
   phone: string | null
 }
 
+/** A staff user the client tag also offers (web patch 609; the WorkStream assignees, read once). */
+export interface WorkstreamTagUser {
+  id: string
+  displayName: string
+  staffCode: string | null
+}
+
 /** One line in the tag list. */
 export interface WorkstreamTagCandidate {
   kind: WorkstreamTagKind
@@ -83,7 +90,7 @@ export interface WorkstreamTagCandidate {
 
 /** The words a tag kind is called by in the list and the prompts. */
 export const WORKSTREAM_TAG_KIND_LABELS: Record<WorkstreamTagKind, string> = {
-  client: 'Clients',
+  client: 'Clients and users',
   entity: 'Businesses',
   person: 'Leads and non-clients',
   matter: 'Matters',
@@ -94,7 +101,7 @@ export const WORKSTREAM_TAG_KIND_LABELS: Record<WorkstreamTagKind, string> = {
  * "Type a note. Tags: @@ client, ## matter no., !! lead, $$ business. Commands: /pc /email /n /t /sub: /help"
  */
 export function workstreamComposerPrompt(prefixes: WorkstreamTagPrefixesPreference): string {
-  return `Type a note. Tags: ${prefixes.client} client, ${prefixes.matter} matter no., ${prefixes.person} lead, ${prefixes.entity} business. Commands: /pc /email /n /t /sub: /help`
+  return `Type a note. Tags: ${prefixes.client} client or user, ${prefixes.matter} matter no., ${prefixes.person} lead, ${prefixes.entity} business. Commands: /pc /email /n /t /sub: /help`
 }
 
 /** The longest query a tag list follows; past it the words are ordinary text again. */
@@ -141,7 +148,7 @@ function score(query: string, label: string, code: string | null, searchText: st
 /** The best lines for a tag being typed, at most six. */
 export function workstreamTagCandidates(
   trigger: Pick<WorkstreamTagTrigger, 'kind' | 'query'>,
-  sources: { contacts: readonly KRContactRecord[]; matters: readonly WorkstreamTagMatter[]; leads: readonly WorkstreamTagLead[]; clientId?: string | null },
+  sources: { contacts: readonly KRContactRecord[]; matters: readonly WorkstreamTagMatter[]; leads: readonly WorkstreamTagLead[]; users?: readonly WorkstreamTagUser[]; clientId?: string | null },
 ): WorkstreamTagCandidate[] {
   const query = trigger.query.trim().toLowerCase()
   const scored: Array<{ candidate: WorkstreamTagCandidate; score: number }> = []
@@ -162,6 +169,17 @@ export function workstreamTagCandidates(
         target: { kind: 'client', code: contact.clientNumber ?? contact.clientId },
         contact,
       }, score(query, name, contact.clientNumber, contactSearchText(contact)))
+    }
+    // The same tag offers the firm's users (web patch 609, the requester, Dec 1, 2026: users will be tagged often).
+    // A user chip opens Tasks; it never sets the entry's client.
+    for (const user of sources.users ?? []) {
+      add({
+        kind: 'client',
+        key: `user:${user.id}`,
+        label: user.displayName,
+        meta: user.staffCode ? `User · ${user.staffCode}` : 'User',
+        target: { kind: 'user', code: user.id },
+      }, score(query, user.displayName, user.staffCode, `${user.displayName} ${user.staffCode ?? ''}`.toLowerCase()))
     }
   } else if (trigger.kind === 'entity') {
     for (const contact of sources.contacts) {
@@ -259,7 +277,8 @@ function matterTitleWords(client: KRContactRecord | undefined, number: string, t
 export function workstreamTagTitle(candidate: WorkstreamTagCandidate): string {
   if (candidate.kind === 'client' && candidate.contact) return openClientWords(candidate.contact)
   if (candidate.kind === 'matter') return matterTitleWords(candidate.contact, candidate.label, candidate.matter?.label)
-  const words: Record<KRCodeKind, string> = { client: 'client', contact: 'contact', lead: 'lead', matter: 'matter', task: 'task', workstream: 'WorkStream entry' }
+  if (candidate.target.kind === 'user') return `Open Tasks · ${candidate.label}`
+  const words: Record<KRCodeKind, string> = { client: 'client', contact: 'contact', lead: 'lead', matter: 'matter', task: 'task', workstream: 'WorkStream entry', user: 'user' }
   return `Open ${words[candidate.target.kind]} ${candidate.label}`
 }
 
@@ -319,7 +338,7 @@ export function workstreamTagChipAttributes(candidate: WorkstreamTagCandidate): 
   }
 }
 
-const TAG_KINDS: readonly KRCodeKind[] = ['client', 'contact', 'lead', 'matter']
+const TAG_KINDS: readonly KRCodeKind[] = ['client', 'contact', 'lead', 'matter', 'user']
 
 /** The code a chip in a saved note leads to, or null for anything else. */
 export function workstreamTagTarget(element: Element | null): KRCodeTarget | null {

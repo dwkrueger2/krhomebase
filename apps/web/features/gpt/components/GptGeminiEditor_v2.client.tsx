@@ -180,7 +180,7 @@ export default function GptGeminiEditorV2(props: GptEditorProps) {
       <DenseEditorActions {...props} variant="gemini" />
 
       {/* Readiness feedback: the original's status line, spinner and orange result well */}
-      <GptReadinessPanel busy={busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessStatus={props.readinessStatus} />
+      <GptReadinessPanel busy={busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessProblem={props.readinessProblem} readinessStatus={props.readinessStatus} />
     </section>
   )
 }

@@ -73,6 +73,11 @@ export interface EditTimeAndFeeDialogProps {
   onSave: (entry: BillingTimeEntry) => Promise<void>
   /** Part 7f: a billing reader. Every field is off and the footer has only Close. */
   readOnly?: boolean
+  /**
+   * A new entry's best-guess values (web patch 609, the AI billing note's "Create Billing Entry"): laid over the blank
+   * entry, so the form opens dirty and Save Changes shows at once. Ignored when `entry` is given.
+   */
+  prefill?: Partial<Pick<BillingTimeEntry, 'matterNumber' | 'date' | 'description' | 'activityCategory' | 'hours'>>
 }
 
 /** FB-0008: what the dialog needs from the billing record to fill a rate. */
@@ -216,20 +221,22 @@ export default function EditTimeAndFeeDialog({
   onDelete,
   onSave,
   readOnly = false,
+  prefill,
 }: EditTimeAndFeeDialogProps) {
   // What the entry started as: the form is dirty while it differs (Unsaved Changes Standard).
   const [initial] = useState(() => initialEntry(entry, matterNumbers, staffOptions, billingRates))
-  const [draft, setDraft] = useState(initial)
+  // A prefilled new entry (web patch 609) starts as the blank entry with the suggestion on top, so it is dirty at once.
+  const [draft, setDraft] = useState(() => (entry || !prefill ? initial : { ...initial, ...Object.fromEntries(Object.entries(prefill).filter(([, value]) => value !== undefined && value !== null && value !== '')) }))
   const rateClasses = billingRates?.classes ?? []
   // FB-0007: the category list's choice and the "Type your own" words; red only once the person has worked on it.
-  const [categoryChoice, setCategoryChoice] = useState<CategoryChoice>(() => categoryChoiceOf(initial.activityCategory))
-  const [ownCategory, setOwnCategory] = useState(() => (categoryChoiceOf(initial.activityCategory) === TYPE_OWN_CATEGORY ? initial.activityCategory : ''))
+  const [categoryChoice, setCategoryChoice] = useState<CategoryChoice>(() => categoryChoiceOf(draft.activityCategory))
+  const [ownCategory, setOwnCategory] = useState(() => (categoryChoiceOf(draft.activityCategory) === TYPE_OWN_CATEGORY ? draft.activityCategory : ''))
   const [categoryTouched, setCategoryTouched] = useState(false)
   // FB-0008: the rate list's choice; once a rate is chosen by hand (or the entry is saved), staff changes leave it.
   const [rateChoice, setRateChoice] = useState(() => rateChoiceFor(initial.rate, initial.staffId, staffOptions, rateClasses))
   const [rateChosen, setRateChosen] = useState(Boolean(entry))
   // FB-0007: what the hours and rate boxes show; their decimals are written out when the box is left.
-  const [hoursText, setHoursText] = useState(() => formatHours(initial.hours))
+  const [hoursText, setHoursText] = useState(() => formatHours(draft.hours))
   const [rateText, setRateText] = useState(() => formatRate(initial.rate))
   // "Leave without saving?": what happens on Leave, while the dialog asks.
   const [leaveTo, setLeaveTo] = useState<(() => void) | null>(null)

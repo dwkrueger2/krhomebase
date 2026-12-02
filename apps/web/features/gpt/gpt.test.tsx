@@ -18,10 +18,11 @@ import GptConnectionEditorV2 from '@/features/gpt/components/GptConnectionEditor
 import GptModelsLedger from '@/features/gpt/components/GptModelsLedger.client'
 import GptGeminiEditorV2 from '@/features/gpt/components/GptGeminiEditor_v2.client'
 import GptGatewayInfoDialog, { modelDocLinks } from '@/features/gpt/components/GptGatewayInfoDialog.client'
-import type { GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
+import { readDiagnosis } from '@/features/gpt/gptDiagnosis'
+import { GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 import GptGeminiEditor from '@/features/gpt/components/GptGeminiEditor.client'
 import GptModelGatewayPage, { GptUnavailableNotice } from '@/features/gpt/components/GptModelGatewayPage.client'
-import { credentialDraftFor, credentialStatusText, defaultSettings, formChanged, formSnapshot, modelFromConnection, modelRows, providerLabel, readinessCopyText, renamedModelDisplayName, settingsFor, type GptModelRow } from '@/features/gpt/gptGatewayRows'
+import { credentialDraftFor, credentialStatusText, defaultSettings, formChanged, formSnapshot, modelFromConnection, modelRows, providerLabel, readinessCopyText, readinessJson, renamedModelDisplayName, settingsFor, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 const connection = (id: string, type: GptModelConnection['connection'], provider: string, model: string, extra: Partial<GptModelConnection> = {}): GptModelConnection => ({
   id,
@@ -88,8 +89,34 @@ describe('display helpers', () => {
   })
 
   it('copies the readiness status and reply', () => {
-    const text = readinessCopyText('Readiness check succeeded.', { text: 'YES', provider: 'gemini', model: 'gemini-3.7-flash', latencyMs: 210, usage: { inputTokens: 20, cachedTokens: 0, outputTokens: 1, totalTokens: 21 }, cost: { input: 0, cached: 0, output: 0, total: 0.0000188 } })
-    expect(text.split('\n')).toEqual(['Readiness check succeeded.', 'Response: YES', 'Provider: gemini', 'Model: gemini-3.7-flash', 'Latency: 210 ms', 'Total tokens: 21', 'Cost: $0.000019'])
+    const text = readinessCopyText('Readiness check succeeded.', { sent: 'Are you there?', text: 'YES', provider: 'gemini', model: 'gemini-3.7-flash', latencyMs: 210, usage: { inputTokens: 20, cachedTokens: 0, outputTokens: 1, totalTokens: 21 }, cost: { input: 0, cached: 0, output: 0, total: 0.0000188 } })
+    expect(text.split('\n')).toEqual(['Readiness check succeeded.', 'Sent: "Are you there?"', 'Readiness Response: "YES"', 'Provider: gemini', 'Model: gemini-3.7-flash', 'Latency: 210 ms', 'Total tokens: 21', 'Cost: $0.000019'])
+  })
+})
+
+describe('readiness result (web patch 611)', () => {
+  const readiness = { sent: 'Are you there?', text: 'YES', provider: 'gemini', model: 'gemini-3.7-flash', latencyMs: 210, usage: { inputTokens: 20, cachedTokens: 0, outputTokens: 1, totalTokens: 21 }, cost: { input: 0, cached: 0, output: 0, total: 0.0000188 } }
+  const draw = (text: string) => renderToStaticMarkup(<GptReadinessPanel busy={null} copyReadiness={() => undefined} model={modelRows(GATEWAY.connections)[0]!} readiness={{ ...readiness, text }} readinessStatus="" />)
+
+  it('shows what was sent and the reply in quotes, with a JSON copy button', () => {
+    const html = draw('YES')
+    expect(html).toContain('Sent: &quot;Are you there?&quot;')
+    expect(html).toContain('Readiness Response: &quot;YES&quot;')
+    expect(html).toContain('title="Copy JSON response"')
+    expect(draw('')).toContain('Readiness Response: No text returned')
+  })
+
+  it('shows a failed check in the same well: what was sent, the kind of problem, what to do and the provider words', () => {
+    const problem = { kind: 'configuration' as const, summary: 'The id has no provider.', nextStep: 'Enter the full id.', code: 'PROVIDER_AI_BINDING_FAILED', providerMessage: '5007: No such model', provider: 'cloudflare-ai-gateway', model: 'gpt-6.2-sol', sent: 'Are you there?', requestId: 'req-9' }
+    const html = renderToStaticMarkup(<GptReadinessPanel busy={null} copyReadiness={() => undefined} model={modelRows(GATEWAY.connections)[0]!} readiness={null} readinessProblem={problem} readinessStatus="" />)
+    for (const words of ['Sent: &quot;Are you there?&quot;', 'Readiness Response: none. Setup problem', 'What to do: Enter the full id.', '5007: No such model', 'request req-9', 'title="Copy JSON response"']) expect(html).toContain(words)
+    expect(readinessCopyText('Failed.', null, problem)).toContain('Setup problem')
+    expect(readDiagnosis({ diagnosis: problem })?.kind).toBe('configuration')
+    expect(readDiagnosis({ workerError: 'X' })).toBeNull()
+  })
+
+  it('copies the whole reply as JSON', () => {
+    expect(JSON.parse(readinessJson(readiness))).toEqual(readiness)
   })
 })
 

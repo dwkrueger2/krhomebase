@@ -12,6 +12,10 @@
  *
  * Changed from the old editors: the readiness status line with Copy shows in both editors (the old shared card did
  * not show it); the copy button is the shared `KRCopyButton`.
+ *
+ * Dec 2, 2026 (web patch 611, the requester): the result well shows the sentence sent and the model's reply, both in
+ * quotes, with a button that copies the reply as JSON. Web patch 612: a failed check shows the same well, for every
+ * provider: what was sent, the kind of problem, what to do, the provider's words and the code, with the same button.
  */
 
 import type { ReactNode } from 'react'
@@ -20,7 +24,8 @@ import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import GptInfoTip from '@/features/gpt/components/GptInfoTip.client'
 import { LAYOUT_STYLES, STYLES } from '@/features/gpt/components/gptPanelStyles'
-import { credentialStatusText, type GptCredentialDraft, type GptEditorBusy, type GptModelRow } from '@/features/gpt/gptGatewayRows'
+import { diagnosisLabel, diagnosisLines, type GptProblem } from '@/features/gpt/gptDiagnosis'
+import { credentialStatusText, readinessJson, readinessQuote, type GptCredentialDraft, type GptEditorBusy, type GptModelRow } from '@/features/gpt/gptGatewayRows'
 
 /** What the page gives an editor (old `GptSelectedConnectionCardProps`). The page owns every value and handler. */
 export interface GptEditorProps {
@@ -29,6 +34,8 @@ export interface GptEditorProps {
   credential: GptCredentialDraft
   credentialStatus: GptCredentialStatus | null
   readiness: GptReadinessData | null
+  /** Why the last check failed, when the API explained it (web patch 612). */
+  readinessProblem?: GptProblem | null
   /** Safe readiness status text shown beneath the action row. */
   readinessStatus: string
   busy: GptEditorBusy
@@ -158,7 +165,7 @@ export function GptEditorActions(props: GptEditorProps & { variant: 'gemini' | '
 }
 
 /** Readiness feedback: the status line with Copy, then the spinner while checking, or the result well afterwards. */
-export function GptReadinessPanel({ busy, model, readiness, readinessStatus, copyReadiness }: Pick<GptEditorProps, 'busy' | 'model' | 'readiness' | 'readinessStatus' | 'copyReadiness'>) {
+export function GptReadinessPanel({ busy, model, readiness, readinessProblem = null, readinessStatus, copyReadiness }: Pick<GptEditorProps, 'busy' | 'model' | 'readiness' | 'readinessProblem' | 'readinessStatus' | 'copyReadiness'>) {
   return (
     <>
       {readinessStatus ? (
@@ -174,10 +181,26 @@ export function GptReadinessPanel({ busy, model, readiness, readinessStatus, cop
         </div>
       ) : readiness ? (
         <div aria-live="polite" className={`${LAYOUT_STYLES.result} ${STYLES.result}`} data-kr-element="gpt-readiness-result">
-          <strong className={STYLES.resultStrong}>Readiness response: {readiness.text || 'No text returned'}</strong>
+          <span className={STYLES.resultSent} data-kr-element="gpt-readiness-sent">Sent: {readinessQuote(readiness.sent)}</span>
+          <span className={LAYOUT_STYLES.resultReply} data-kr-element="gpt-readiness-reply">
+            <strong className={STYLES.resultStrong}>Readiness Response: {readinessQuote(readiness.text)}</strong>
+            <KRCopyButton label="readiness response" title="Copy JSON response" value={readinessJson(readiness)} />
+          </span>
           <span className={STYLES.resultLine}>
             {readiness.provider} · {readiness.model} · {readiness.latencyMs ?? '—'} ms · {readiness.usage.totalTokens ?? 0} total tokens · ${Number(readiness.cost.total || 0).toFixed(6)}
           </span>
+        </div>
+      ) : readinessProblem ? (
+        // A failed check: the same well, so every provider reports the same way
+        <div aria-live="polite" className={`${LAYOUT_STYLES.result} ${STYLES.result}`} data-kr-element="gpt-readiness-problem">
+          {readinessProblem.sent ? <span className={STYLES.resultSent}>Sent: {readinessQuote(readinessProblem.sent)}</span> : null}
+          <span className={LAYOUT_STYLES.resultReply}>
+            <strong className={STYLES.resultStrong}>Readiness Response: none. {diagnosisLabel(readinessProblem.kind)}</strong>
+            <KRCopyButton label="readiness failure" title="Copy JSON response" value={readinessJson(readinessProblem)} />
+          </span>
+          {diagnosisLines(readinessProblem).map((line, index, lines) => (
+            <span className={index === lines.length - 1 ? STYLES.resultLine : STYLES.resultSent} key={line}>{line}</span>
+          ))}
         </div>
       ) : null}
     </>

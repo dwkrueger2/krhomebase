@@ -19,6 +19,8 @@
  *   workstream   {"workstreamTypes": ["PhoneCalls", "Notes"]}   (plan 10, Nov 13, 2026; empty means All)
  *   workstream-tags   {"workstreamTagPrefixes": {"client": "@@", "entity": "$$", "person": "!!", "matter": "##"}}   (FB-0027, Nov 24, 2026; ## and $$ swapped in web patch 591)
  *   tasks        {"assignCreatorByDefault": true}   (plan 10, stage 5, decision D20 of Nov 13, 2026)
+ *   ai           {"aiModelCode": "ABC1234" | null}   (the billing note, Dec 1, 2026; null means the firm default model)
+ *   billing-note {"billingNoteContext": {"pastBilling": true, "workstreamMonths": "none"}}   (the billing note's last context choice)
  *   theme        {"personalTheme": {"themeId": "firm-default", "density": "compact", "light": {...}, "dark": {...}}}   (stage 2b, themes.ts)
  *
  * Changes from the old Preferences card: the theme is light or dark (the old list of administrator themes stays with
@@ -132,6 +134,32 @@ export const AssignCreatorByDefaultPreference = z
   .describe('A new task with no assignees given is assigned to the person creating it (true) or to nobody (false).')
 export type AssignCreatorByDefaultPreference = z.infer<typeof AssignCreatorByDefaultPreference>
 
+/**
+ * The person's own AI model (the requester, Dec 1, 2026: "The user choice can override the default model in the user
+ * settings"): a GPT code from the GPT Model Gateway (`GptModelConnection.gptCode`), or null for the firm default.
+ */
+export const AiModelCodePreference = z
+  .string()
+  .regex(/^[A-Z0-9]{7}$/)
+  .nullable()
+  .describe('The GPT code of the AI model this person uses, or null for the firm default model.')
+export type AiModelCodePreference = z.infer<typeof AiModelCodePreference>
+
+/** How far back the billing note reads the client's WorkStream notes (None is the default). */
+export const BILLING_NOTE_WORKSTREAM_MONTHS = ['none', '1', '3', '6', 'all'] as const
+export const BillingNoteWorkstreamMonths = z.enum(BILLING_NOTE_WORKSTREAM_MONTHS).describe('Past WorkStream notes sent with a billing note request: none, the last 1, 3 or 6 months, or all.')
+export type BillingNoteWorkstreamMonths = z.infer<typeof BillingNoteWorkstreamMonths>
+
+/** The context a billing note request sends besides the note itself (the current note is always sent). */
+export const BillingNoteContextChoice = z
+  .object({
+    pastBilling: z.boolean().describe("Send the client's latest time entries (by anyone), so the model can match the firm's wording and warn of similar entries."),
+    workstreamMonths: BillingNoteWorkstreamMonths,
+  })
+  .describe("What the billing note sends besides the note; the person's last choice is kept.")
+export type BillingNoteContextChoice = z.infer<typeof BillingNoteContextChoice>
+export const DEFAULT_BILLING_NOTE_CONTEXT: BillingNoteContextChoice = { pastBilling: true, workstreamMonths: 'none' }
+
 /** One person's preferences, every field filled. */
 export const UserPreferences = z.object({
   theme: ThemeName,
@@ -143,6 +171,8 @@ export const UserPreferences = z.object({
   workstreamTypes: WorkstreamTypesPreference,
   workstreamTagPrefixes: WorkstreamTagPrefixesPreference,
   assignCreatorByDefault: AssignCreatorByDefaultPreference,
+  aiModelCode: AiModelCodePreference,
+  billingNoteContext: BillingNoteContextChoice,
 })
 export type UserPreferences = z.infer<typeof UserPreferences>
 
@@ -157,6 +187,8 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   workstreamTypes: [],
   workstreamTagPrefixes: DEFAULT_WORKSTREAM_TAG_PREFIXES,
   assignCreatorByDefault: true,
+  aiModelCode: null,
+  billingNoteContext: DEFAULT_BILLING_NOTE_CONTEXT,
 }
 
 /** Reply of both routes. */

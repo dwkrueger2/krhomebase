@@ -13,6 +13,7 @@
  *   DELETE /api/v1/gpt/credentials                 remove a saved provider key (web patch 606)
  *   PUT    /api/v1/gpt/default                     make a connection the firm default model, or clear it (web patch 607)
  *   GET    /api/v1/gpt/usage                       the usage report
+ *   GET    /api/v1/gpt/models                      the models a person may choose (web patch 609; every staff role)
  *
  * Replaces the old `fetch` calls to `/krhomebase/api/kr-gpt` inside `GptModelsPanel` and `GptModelConnectionsCard`.
  * Replies are checked against the shared contract; a failure throws `GptApiError` with a plain sentence. The key
@@ -27,6 +28,7 @@ import {
   GptCredentialSavedData,
   GptDefaultSavedData,
   GptGatewayData,
+  GptModelChoicesData,
   GptReadinessData,
   GptSettingsSavedData,
   GptUsageData,
@@ -35,10 +37,12 @@ import {
   type GptCredentialBody,
   type GptCredentialRemoveBody,
   type GptDefaultBody,
+  type GptDiagnosis,
   type GptReadinessBody,
   type GptSettingsBody,
 } from '@krhomebase/contracts'
 import type { z } from 'zod'
+import { readDiagnosis } from '@/features/gpt/gptDiagnosis'
 import { L } from '@/lib/KRUtilities'
 
 /** The sentence shown when the Worker or its binding is missing (the page's "cannot be reached" state). */
@@ -52,6 +56,8 @@ export class GptApiError extends Error {
     readonly status: number,
     readonly requestId: string | null,
     readonly workerError: string | null = null,
+    /** What went wrong and what to do, when the API explained it (web patch 612; the readiness check). */
+    readonly diagnosis: GptDiagnosis | null = null,
   ) {
     super(message)
     this.name = 'GptApiError'
@@ -112,7 +118,7 @@ async function send<T extends z.ZodTypeAny>(schema: T, method: 'GET' | 'PUT' | '
   const details = refusal.success ? (refusal.data.error.details as { workerError?: unknown } | undefined) : undefined
   const workerError = typeof details?.workerError === 'string' ? details.workerError : null
   L(`[GPT_API:96] refused method=${method} path=${path} status=${response.status} code=${code} workerError=${workerError ?? '-'} requestId=${requestId ?? '-'}`)
-  throw new GptApiError(code, ERROR_SENTENCES[code] ?? 'The GPT Model Gateway request did not complete.', response.status, requestId, workerError)
+  throw new GptApiError(code, ERROR_SENTENCES[code] ?? 'The GPT Model Gateway request did not complete.', response.status, requestId, workerError, refusal.success ? readDiagnosis(refusal.data.error.details) : null)
 }
 
 const base = '/api/v1/gpt'
@@ -137,3 +143,5 @@ export const saveGptCredential = (body: GptCredentialBody) => send(GptCredential
 export const removeGptCredential = (body: GptCredentialRemoveBody) => send(GptCredentialRemovedData, 'DELETE', `${base}/credentials`, body)
 /** Makes a connection the firm's default model (clearing the earlier default), or clears it (web patch 607). */
 export const setGptDefault = (body: GptDefaultBody) => send(GptDefaultSavedData, 'PUT', `${base}/default`, body)
+/** The AI models a person may choose (web patch 609; every staff role): codes and names, never keys or settings. */
+export const fetchGptModels = () => send(GptModelChoicesData, 'GET', `${base}/models`)

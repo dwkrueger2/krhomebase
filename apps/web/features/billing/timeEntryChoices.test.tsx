@@ -93,4 +93,23 @@ describe('EditTimeAndFeeDialog', () => {
   it('shows the rate box for a person without a default class', () => {
     expect(render('u-new')).toContain('data-kr-element="edit-time-fee-rate"')
   })
+
+  it('opens a prefilled new entry (the AI billing note, web patch 609) with the values and Save Changes showing', () => {
+    const html = renderToStaticMarkup(
+      <EditTimeAndFeeDialog
+        billingRates={{ classes, viewerUserId: 'u-amy' }}
+        matterNumbers={['501.0', '501.1']}
+        prefill={{ matterNumber: '501.1', date: '11/28/2026', description: 'Telephone conference with client.', activityCategory: 'Client communication', hours: 0.3 }}
+        staffOptions={staff}
+        onCancel={() => {}}
+        onSave={async () => {}}
+      />,
+    )
+    expect(html).toContain('Telephone conference with client.')
+    expect(html).toContain('value="11/28/2026"')
+    expect(html).toContain('value="0.3"')
+    expect(html).toContain('<option value="Client communication" selected="">Client communication</option>')
+    expect(html).toMatch(/<option value="501.1" selected="">501.1<\/option>/)
+    expect(html).not.toMatch(/class="[^"]*invisible[^"]*"[^>]*data-kr-action="edit-time-fee-save"/)
+  })
 })

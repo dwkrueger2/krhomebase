@@ -23,6 +23,7 @@
  */
 
 import {
+  GPT_CONNECTION_LABELS,
   GPT_CONNECTION_TYPES,
   GPT_DEFAULT_GENERATION_SETTINGS,
   GPT_DEFAULT_RATE_SETTINGS,
@@ -42,6 +43,8 @@ import {
   type GptCredentialMetadata,
   type GptCredentialSavedData,
   type GptGatewayData,
+  type GptModelChoice,
+  type GptModelChoicesData,
   type GptModelConnection,
   type GptModelRef,
   type GptModelSettings,
@@ -127,6 +130,11 @@ export function toConnection(raw: unknown): GptModelConnection | null {
     // API patch 71: the seven-character code and the firm default (migration GPT004).
     gptCode: typeof raw.gptCode === 'string' && /^[A-Z0-9]{7}$/.test(raw.gptCode) ? raw.gptCode : null,
     isDefault: raw.isDefault === true,
+    // API patch 72 (migration GPT005): the settings saved for this connection, or null.
+    savedSettings: (() => {
+      const saved = GptSavedSettings.safeParse(raw.savedSettings)
+      return saved.success ? saved.data : null
+    })(),
   }
 }
 
@@ -222,6 +230,37 @@ export async function loadGateway(q: GptQueries, actor: GptActor): Promise<GptGa
   return toGateway(await q.command({ ...base(actor), action: 'REPORT_USAGE', limit: GPT_DEFAULT_USAGE_LIMIT }))
 }
 
+/**
+ * The models a person may choose (API patch 72, `GET /v1/gpt/models`): every connection with a GPT code, the firm
+ * default first, then by name. No keys, settings or usage leave here.
+ */
+export function modelChoicesFrom(gateway: Pick<GptGatewayData, 'connections'>): GptModelChoicesData {
+  const models: GptModelChoice[] = gateway.connections
+    .filter((connection): connection is GptModelConnection & { gptCode: string } => typeof connection.gptCode === 'string')
+    .map((connection) => ({
+      gptCode: connection.gptCode,
+      name: `${GPT_CONNECTION_LABELS[connection.connection]} · ${connection.model}`,
+      connection: connection.connection,
+      model: connection.model,
+      isDefault: connection.isDefault === true,
+      ready: connection.state === 'configured',
+      usable: connection.connection === 'gemini' || connection.connection === 'openai' || connection.connection === 'cloudflare-ai-gateway',
+    }))
+    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name))
+  return { models, firmDefaultCode: models.find((model) => model.isDefault)?.gptCode ?? null }
+}
+
+/** The models a person may choose, read from the Worker (REPORT_USAGE with one usage row). Writes nothing. */
+export async function loadModelChoices(q: GptQueries, actor: GptActor): Promise<GptModelChoicesData> {
+  return modelChoicesFrom(toGateway(await q.command({ ...base(actor), action: 'REPORT_USAGE', limit: 1 })))
+}
+
+/** The connection with a GPT code, for a feature that asks a model for text (the billing note). */
+export async function loadConnectionByCode(q: GptQueries, actor: GptActor, gptCode: string): Promise<GptModelConnection | null> {
+  const gateway = toGateway(await q.command({ ...base(actor), action: 'REPORT_USAGE', limit: 1 }))
+  return gateway.connections.find((connection) => connection.gptCode === gptCode) ?? null
+}
+
 /** The usage report only (REPORT_USAGE with a limit, 1 to 200). Writes nothing. */
 export async function loadUsage(q: GptQueries, actor: GptActor, limit = GPT_DEFAULT_USAGE_LIMIT): Promise<GptUsageData> {
   return toUsage(await q.command({ ...base(actor), action: 'REPORT_USAGE', limit }))
@@ -278,6 +317,7 @@ export async function checkReadiness(q: GptQueries, actor: GptActor, body: GptRe
   const usage = isRecord(reply.usage) ? reply.usage : {}
   const cost = isRecord(reply.cost) ? reply.cost : {}
   return GptReadinessData.parse({
+    sent: GPT_READINESS_PROMPT,
     text: text(reply.text),
     provider: text(reply.provider) || body.model.provider,
     model: text(reply.model) || body.model.model,
@@ -287,9 +327,28 @@ export async function checkReadiness(q: GptQueries, actor: GptActor, body: GptRe
   })
 }
 
-/** Saves the approved application settings and the connection's non-secret credential values. */
+/**
+ * Writes a model id changed in the editor onto its connection (API patch 75). `SAVE_SETTINGS` leaves the connection's
+ * model alone, so a model edited with the pencil was lost on the next load and the old id was called. The connection
+ * goes back to Unconfigured until its next readiness check. A key is stored per model, so it must be saved again.
+ */
+async function saveChangedModel(q: GptQueries, actor: GptActor, body: GptSettingsBody): Promise<void> {
+  if (!body.model.krGptConnectionId) return
+  const gateway = toGateway(await q.command({ ...base(actor), action: 'REPORT_USAGE', limit: 1 }))
+  const existing = gateway.connections.find((row) => row.krGptConnectionId === body.model.krGptConnectionId)
+  if (!existing || existing.model === body.model.model) return
+  await saveConnection(
+    q,
+    actor,
+    { connection: existing.connection, provider: existing.provider, model: body.model.model, credentialName: existing.credentialName, config1: existing.config1, config2: existing.config2, config3: existing.config3 } as GptConnectionBody,
+    existing.id,
+  )
+}
+
+/** Saves the approved application settings, the connection's model id and its non-secret credential values. */
 export async function saveSettings(q: GptQueries, actor: GptActor, body: GptSettingsBody): Promise<GptSettingsSavedData> {
   const settings = fullSettings(body.settings, body.model)
+  await saveChangedModel(q, actor, body)
   const reply = await q.command<Raw>({
     ...base(actor),
     action: 'SAVE_SETTINGS',

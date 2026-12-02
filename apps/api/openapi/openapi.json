@@ -40044,6 +40044,39 @@
                             "assignCreatorByDefault": {
                               "type": "boolean",
                               "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
+                            },
+                            "aiModelCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[A-Z0-9]{7}$",
+                              "description": "The GPT code of the AI model this person uses, or null for the firm default model."
+                            },
+                            "billingNoteContext": {
+                              "type": "object",
+                              "properties": {
+                                "pastBilling": {
+                                  "type": "boolean",
+                                  "description": "Send the client's latest time entries (by anyone), so the model can match the firm's wording and warn of similar entries."
+                                },
+                                "workstreamMonths": {
+                                  "type": "string",
+                                  "enum": [
+                                    "1",
+                                    "3",
+                                    "6",
+                                    "none",
+                                    "all"
+                                  ],
+                                  "description": "Past WorkStream notes sent with a billing note request: none, the last 1, 3 or 6 months, or all."
+                                }
+                              },
+                              "required": [
+                                "pastBilling",
+                                "workstreamMonths"
+                              ],
+                              "description": "What the billing note sends besides the note; the person's last choice is kept."
                             }
                           },
                           "required": [
@@ -40055,7 +40088,9 @@
                             "personalTheme",
                             "workstreamTypes",
                             "workstreamTagPrefixes",
-                            "assignCreatorByDefault"
+                            "assignCreatorByDefault",
+                            "aiModelCode",
+                            "billingNoteContext"
                           ],
                           "description": "The preferences now in effect. Fields never saved, or saved with a value no longer allowed, show their default."
                         },
@@ -40453,6 +40488,39 @@
                   "assignCreatorByDefault": {
                     "type": "boolean",
                     "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
+                  },
+                  "aiModelCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z0-9]{7}$",
+                    "description": "The GPT code of the AI model this person uses, or null for the firm default model."
+                  },
+                  "billingNoteContext": {
+                    "type": "object",
+                    "properties": {
+                      "pastBilling": {
+                        "type": "boolean",
+                        "description": "Send the client's latest time entries (by anyone), so the model can match the firm's wording and warn of similar entries."
+                      },
+                      "workstreamMonths": {
+                        "type": "string",
+                        "enum": [
+                          "1",
+                          "3",
+                          "6",
+                          "none",
+                          "all"
+                        ],
+                        "description": "Past WorkStream notes sent with a billing note request: none, the last 1, 3 or 6 months, or all."
+                      }
+                    },
+                    "required": [
+                      "pastBilling",
+                      "workstreamMonths"
+                    ],
+                    "description": "What the billing note sends besides the note; the person's last choice is kept."
                   }
                 },
                 "additionalProperties": false,
@@ -40666,6 +40734,39 @@
                             "assignCreatorByDefault": {
                               "type": "boolean",
                               "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
+                            },
+                            "aiModelCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "pattern": "^[A-Z0-9]{7}$",
+                              "description": "The GPT code of the AI model this person uses, or null for the firm default model."
+                            },
+                            "billingNoteContext": {
+                              "type": "object",
+                              "properties": {
+                                "pastBilling": {
+                                  "type": "boolean",
+                                  "description": "Send the client's latest time entries (by anyone), so the model can match the firm's wording and warn of similar entries."
+                                },
+                                "workstreamMonths": {
+                                  "type": "string",
+                                  "enum": [
+                                    "1",
+                                    "3",
+                                    "6",
+                                    "none",
+                                    "all"
+                                  ],
+                                  "description": "Past WorkStream notes sent with a billing note request: none, the last 1, 3 or 6 months, or all."
+                                }
+                              },
+                              "required": [
+                                "pastBilling",
+                                "workstreamMonths"
+                              ],
+                              "description": "What the billing note sends besides the note; the person's last choice is kept."
                             }
                           },
                           "required": [
@@ -40677,7 +40778,9 @@
                             "personalTheme",
                             "workstreamTypes",
                             "workstreamTagPrefixes",
-                            "assignCreatorByDefault"
+                            "assignCreatorByDefault",
+                            "aiModelCode",
+                            "billingNoteContext"
                           ],
                           "description": "The preferences now in effect. Fields never saved, or saved with a value no longer allowed, show their default."
                         },
@@ -69978,6 +70081,161 @@
                               "isDefault": {
                                 "type": "boolean",
                                 "description": "True on the firm's default model connection (at most one)."
+                              },
+                              "savedSettings": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "model": {
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "cloudflare-ai-gateway",
+                                          "gemini",
+                                          "openai"
+                                        ],
+                                        "description": "Provider adapter: Cloudflare AI Gateway, Gemini or OpenAI."
+                                      },
+                                      "model": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 160,
+                                        "description": "Exact provider model identifier."
+                                      },
+                                      "krGptConnectionId": {
+                                        "type": "string",
+                                        "maxLength": 96,
+                                        "description": "The connection id, so usage and settings are tied to the right connection."
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "maxLength": 160,
+                                        "description": "Readable model label."
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "model"
+                                    ],
+                                    "description": "The model the settings were saved for."
+                                  },
+                                  "settings": {
+                                    "type": "object",
+                                    "properties": {
+                                      "maxOutputTokens": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 65536,
+                                        "description": "Most tokens the model may write (readiness always uses 1,024)."
+                                      },
+                                      "temperature": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2,
+                                        "description": "Sampling temperature."
+                                      },
+                                      "topP": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1,
+                                        "description": "Nucleus sampling value."
+                                      },
+                                      "topK": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 100,
+                                        "description": "Gemini top-k; ignored by providers that do not use it."
+                                      },
+                                      "systemInstruction": {
+                                        "type": "string",
+                                        "maxLength": 4000,
+                                        "description": "Optional provider-side system instruction."
+                                      },
+                                      "endpointUrl": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "description": "Gemini endpoint template ({model} is replaced); an https address or empty."
+                                      },
+                                      "thinkingLevel": {
+                                        "type": "string",
+                                        "enum": [
+                                          "minimal",
+                                          "low",
+                                          "medium",
+                                          "high"
+                                        ],
+                                        "description": "Gemini thinking level."
+                                      },
+                                      "inputRatePerMillion": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 100000,
+                                        "description": "Input token rate in dollars per one million tokens."
+                                      },
+                                      "cachedRatePerMillion": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 100000,
+                                        "description": "Cached input token rate in dollars per one million tokens."
+                                      },
+                                      "outputRatePerMillion": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 100000,
+                                        "description": "Output token rate in dollars per one million tokens."
+                                      },
+                                      "approvedApiKey": {
+                                        "type": "string",
+                                        "maxLength": 120,
+                                        "description": "Non-secret reference to the approved key, for example gemini-primary."
+                                      },
+                                      "enabled": {
+                                        "type": "boolean",
+                                        "description": "Whether the connection is enabled for application modules (kept in the screen only, as before)."
+                                      },
+                                      "storePromptAndResponse": {
+                                        "type": "boolean",
+                                        "description": "Whether future content storage is allowed (not stored by the usage schema)."
+                                      }
+                                    },
+                                    "description": "The saved generation settings and rates."
+                                  },
+                                  "credentialMetadata": {
+                                    "type": "object",
+                                    "properties": {
+                                      "keyName": {
+                                        "type": "string",
+                                        "description": "Credential name saved with the settings."
+                                      },
+                                      "credential": {
+                                        "type": "string",
+                                        "description": "Credential name (old duplicate of keyName)."
+                                      },
+                                      "config1": {
+                                        "type": "string",
+                                        "description": "Non-secret value 1."
+                                      },
+                                      "config2": {
+                                        "type": "string",
+                                        "description": "Non-secret value 2."
+                                      },
+                                      "config3": {
+                                        "type": "string",
+                                        "description": "Non-secret value 3."
+                                      }
+                                    },
+                                    "description": "Non-secret credential details saved with the settings."
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "settings"
+                                ],
+                                "description": "The approved settings saved for this connection, or null when none were saved for it yet."
                               }
                             },
                             "required": [
@@ -70360,6 +70618,323 @@
                         "credentials",
                         "savedSettings",
                         "usage"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Worker refused or failed the command (GPT_WORKER_REQUEST_FAILED; the Worker's code in details.workerError).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The GPT models Worker cannot be reached or is not set up (GPT_GATEWAY_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/gpt/models": {
+      "get": {
+        "summary": "The AI models a person may choose (User Settings → Preferences, the billing note): each connection's GPT code, name and whether it is the firm default. No keys or settings.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, INTERNAL_ERROR.",
+        "tags": [
+          "gpt"
+        ],
+        "responses": {
+          "200": {
+            "description": "The models, the firm default first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "models": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "gptCode": {
+                                "type": "string",
+                                "pattern": "^[A-Z0-9]{7}$",
+                                "description": "The connection's seven-character GPT code."
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "The connection type and model, for example \"Gemini · gemini-3.7-flash\"."
+                              },
+                              "connection": {
+                                "type": "string",
+                                "enum": [
+                                  "cloudflare-ai-gateway",
+                                  "gemini",
+                                  "openai",
+                                  "anthropic-claude",
+                                  "other"
+                                ],
+                                "description": "Connection type: how the AI engine is reached."
+                              },
+                              "model": {
+                                "type": "string",
+                                "description": "Exact provider model identifier."
+                              },
+                              "isDefault": {
+                                "type": "boolean",
+                                "description": "True on the firm's default model."
+                              },
+                              "ready": {
+                                "type": "boolean",
+                                "description": "True once a readiness check has succeeded (State: Configured)."
+                              },
+                              "usable": {
+                                "type": "boolean",
+                                "description": "False for a connection type the GPT Worker cannot call (Anthropic-Claude, Other)."
+                              }
+                            },
+                            "required": [
+                              "gptCode",
+                              "name",
+                              "connection",
+                              "model",
+                              "isDefault",
+                              "ready",
+                              "usable"
+                            ]
+                          },
+                          "description": "The models, the firm default first, then by name."
+                        },
+                        "firmDefaultCode": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The firm default model's GPT code, or null when none is set."
+                        }
+                      },
+                      "required": [
+                        "models",
+                        "firmDefaultCode"
                       ]
                     },
                     "requestId": {
@@ -71194,6 +71769,161 @@
                             "isDefault": {
                               "type": "boolean",
                               "description": "True on the firm's default model connection (at most one)."
+                            },
+                            "savedSettings": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "model": {
+                                  "type": "object",
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string",
+                                      "enum": [
+                                        "cloudflare-ai-gateway",
+                                        "gemini",
+                                        "openai"
+                                      ],
+                                      "description": "Provider adapter: Cloudflare AI Gateway, Gemini or OpenAI."
+                                    },
+                                    "model": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 160,
+                                      "description": "Exact provider model identifier."
+                                    },
+                                    "krGptConnectionId": {
+                                      "type": "string",
+                                      "maxLength": 96,
+                                      "description": "The connection id, so usage and settings are tied to the right connection."
+                                    },
+                                    "displayName": {
+                                      "type": "string",
+                                      "maxLength": 160,
+                                      "description": "Readable model label."
+                                    }
+                                  },
+                                  "required": [
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "description": "The model the settings were saved for."
+                                },
+                                "settings": {
+                                  "type": "object",
+                                  "properties": {
+                                    "maxOutputTokens": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 65536,
+                                      "description": "Most tokens the model may write (readiness always uses 1,024)."
+                                    },
+                                    "temperature": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 2,
+                                      "description": "Sampling temperature."
+                                    },
+                                    "topP": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1,
+                                      "description": "Nucleus sampling value."
+                                    },
+                                    "topK": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 100,
+                                      "description": "Gemini top-k; ignored by providers that do not use it."
+                                    },
+                                    "systemInstruction": {
+                                      "type": "string",
+                                      "maxLength": 4000,
+                                      "description": "Optional provider-side system instruction."
+                                    },
+                                    "endpointUrl": {
+                                      "type": "string",
+                                      "maxLength": 500,
+                                      "description": "Gemini endpoint template ({model} is replaced); an https address or empty."
+                                    },
+                                    "thinkingLevel": {
+                                      "type": "string",
+                                      "enum": [
+                                        "minimal",
+                                        "low",
+                                        "medium",
+                                        "high"
+                                      ],
+                                      "description": "Gemini thinking level."
+                                    },
+                                    "inputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Input token rate in dollars per one million tokens."
+                                    },
+                                    "cachedRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Cached input token rate in dollars per one million tokens."
+                                    },
+                                    "outputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Output token rate in dollars per one million tokens."
+                                    },
+                                    "approvedApiKey": {
+                                      "type": "string",
+                                      "maxLength": 120,
+                                      "description": "Non-secret reference to the approved key, for example gemini-primary."
+                                    },
+                                    "enabled": {
+                                      "type": "boolean",
+                                      "description": "Whether the connection is enabled for application modules (kept in the screen only, as before)."
+                                    },
+                                    "storePromptAndResponse": {
+                                      "type": "boolean",
+                                      "description": "Whether future content storage is allowed (not stored by the usage schema)."
+                                    }
+                                  },
+                                  "description": "The saved generation settings and rates."
+                                },
+                                "credentialMetadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "keyName": {
+                                      "type": "string",
+                                      "description": "Credential name saved with the settings."
+                                    },
+                                    "credential": {
+                                      "type": "string",
+                                      "description": "Credential name (old duplicate of keyName)."
+                                    },
+                                    "config1": {
+                                      "type": "string",
+                                      "description": "Non-secret value 1."
+                                    },
+                                    "config2": {
+                                      "type": "string",
+                                      "description": "Non-secret value 2."
+                                    },
+                                    "config3": {
+                                      "type": "string",
+                                      "description": "Non-secret value 3."
+                                    }
+                                  },
+                                  "description": "Non-secret credential details saved with the settings."
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "settings"
+                              ],
+                              "description": "The approved settings saved for this connection, or null when none were saved for it yet."
                             }
                           },
                           "required": [
@@ -71712,6 +72442,161 @@
                             "isDefault": {
                               "type": "boolean",
                               "description": "True on the firm's default model connection (at most one)."
+                            },
+                            "savedSettings": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "model": {
+                                  "type": "object",
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string",
+                                      "enum": [
+                                        "cloudflare-ai-gateway",
+                                        "gemini",
+                                        "openai"
+                                      ],
+                                      "description": "Provider adapter: Cloudflare AI Gateway, Gemini or OpenAI."
+                                    },
+                                    "model": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 160,
+                                      "description": "Exact provider model identifier."
+                                    },
+                                    "krGptConnectionId": {
+                                      "type": "string",
+                                      "maxLength": 96,
+                                      "description": "The connection id, so usage and settings are tied to the right connection."
+                                    },
+                                    "displayName": {
+                                      "type": "string",
+                                      "maxLength": 160,
+                                      "description": "Readable model label."
+                                    }
+                                  },
+                                  "required": [
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "description": "The model the settings were saved for."
+                                },
+                                "settings": {
+                                  "type": "object",
+                                  "properties": {
+                                    "maxOutputTokens": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 65536,
+                                      "description": "Most tokens the model may write (readiness always uses 1,024)."
+                                    },
+                                    "temperature": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 2,
+                                      "description": "Sampling temperature."
+                                    },
+                                    "topP": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1,
+                                      "description": "Nucleus sampling value."
+                                    },
+                                    "topK": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 100,
+                                      "description": "Gemini top-k; ignored by providers that do not use it."
+                                    },
+                                    "systemInstruction": {
+                                      "type": "string",
+                                      "maxLength": 4000,
+                                      "description": "Optional provider-side system instruction."
+                                    },
+                                    "endpointUrl": {
+                                      "type": "string",
+                                      "maxLength": 500,
+                                      "description": "Gemini endpoint template ({model} is replaced); an https address or empty."
+                                    },
+                                    "thinkingLevel": {
+                                      "type": "string",
+                                      "enum": [
+                                        "minimal",
+                                        "low",
+                                        "medium",
+                                        "high"
+                                      ],
+                                      "description": "Gemini thinking level."
+                                    },
+                                    "inputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Input token rate in dollars per one million tokens."
+                                    },
+                                    "cachedRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Cached input token rate in dollars per one million tokens."
+                                    },
+                                    "outputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Output token rate in dollars per one million tokens."
+                                    },
+                                    "approvedApiKey": {
+                                      "type": "string",
+                                      "maxLength": 120,
+                                      "description": "Non-secret reference to the approved key, for example gemini-primary."
+                                    },
+                                    "enabled": {
+                                      "type": "boolean",
+                                      "description": "Whether the connection is enabled for application modules (kept in the screen only, as before)."
+                                    },
+                                    "storePromptAndResponse": {
+                                      "type": "boolean",
+                                      "description": "Whether future content storage is allowed (not stored by the usage schema)."
+                                    }
+                                  },
+                                  "description": "The saved generation settings and rates."
+                                },
+                                "credentialMetadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "keyName": {
+                                      "type": "string",
+                                      "description": "Credential name saved with the settings."
+                                    },
+                                    "credential": {
+                                      "type": "string",
+                                      "description": "Credential name (old duplicate of keyName)."
+                                    },
+                                    "config1": {
+                                      "type": "string",
+                                      "description": "Non-secret value 1."
+                                    },
+                                    "config2": {
+                                      "type": "string",
+                                      "description": "Non-secret value 2."
+                                    },
+                                    "config3": {
+                                      "type": "string",
+                                      "description": "Non-secret value 3."
+                                    }
+                                  },
+                                  "description": "Non-secret credential details saved with the settings."
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "settings"
+                              ],
+                              "description": "The approved settings saved for this connection, or null when none were saved for it yet."
                             }
                           },
                           "required": [
@@ -72597,6 +73482,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "sent": {
+                          "type": "string",
+                          "description": "The fixed sentence sent to the model (API patch 74)."
+                        },
                         "text": {
                           "type": "string",
                           "description": "The model's reply."
@@ -72680,6 +73569,7 @@
                         }
                       },
                       "required": [
+                        "sent",
                         "text",
                         "provider",
                         "model",
@@ -73239,6 +74129,161 @@
                             "isDefault": {
                               "type": "boolean",
                               "description": "True on the firm's default model connection (at most one)."
+                            },
+                            "savedSettings": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "model": {
+                                  "type": "object",
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string",
+                                      "enum": [
+                                        "cloudflare-ai-gateway",
+                                        "gemini",
+                                        "openai"
+                                      ],
+                                      "description": "Provider adapter: Cloudflare AI Gateway, Gemini or OpenAI."
+                                    },
+                                    "model": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 160,
+                                      "description": "Exact provider model identifier."
+                                    },
+                                    "krGptConnectionId": {
+                                      "type": "string",
+                                      "maxLength": 96,
+                                      "description": "The connection id, so usage and settings are tied to the right connection."
+                                    },
+                                    "displayName": {
+                                      "type": "string",
+                                      "maxLength": 160,
+                                      "description": "Readable model label."
+                                    }
+                                  },
+                                  "required": [
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "description": "The model the settings were saved for."
+                                },
+                                "settings": {
+                                  "type": "object",
+                                  "properties": {
+                                    "maxOutputTokens": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 65536,
+                                      "description": "Most tokens the model may write (readiness always uses 1,024)."
+                                    },
+                                    "temperature": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 2,
+                                      "description": "Sampling temperature."
+                                    },
+                                    "topP": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1,
+                                      "description": "Nucleus sampling value."
+                                    },
+                                    "topK": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 100,
+                                      "description": "Gemini top-k; ignored by providers that do not use it."
+                                    },
+                                    "systemInstruction": {
+                                      "type": "string",
+                                      "maxLength": 4000,
+                                      "description": "Optional provider-side system instruction."
+                                    },
+                                    "endpointUrl": {
+                                      "type": "string",
+                                      "maxLength": 500,
+                                      "description": "Gemini endpoint template ({model} is replaced); an https address or empty."
+                                    },
+                                    "thinkingLevel": {
+                                      "type": "string",
+                                      "enum": [
+                                        "minimal",
+                                        "low",
+                                        "medium",
+                                        "high"
+                                      ],
+                                      "description": "Gemini thinking level."
+                                    },
+                                    "inputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Input token rate in dollars per one million tokens."
+                                    },
+                                    "cachedRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Cached input token rate in dollars per one million tokens."
+                                    },
+                                    "outputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Output token rate in dollars per one million tokens."
+                                    },
+                                    "approvedApiKey": {
+                                      "type": "string",
+                                      "maxLength": 120,
+                                      "description": "Non-secret reference to the approved key, for example gemini-primary."
+                                    },
+                                    "enabled": {
+                                      "type": "boolean",
+                                      "description": "Whether the connection is enabled for application modules (kept in the screen only, as before)."
+                                    },
+                                    "storePromptAndResponse": {
+                                      "type": "boolean",
+                                      "description": "Whether future content storage is allowed (not stored by the usage schema)."
+                                    }
+                                  },
+                                  "description": "The saved generation settings and rates."
+                                },
+                                "credentialMetadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "keyName": {
+                                      "type": "string",
+                                      "description": "Credential name saved with the settings."
+                                    },
+                                    "credential": {
+                                      "type": "string",
+                                      "description": "Credential name (old duplicate of keyName)."
+                                    },
+                                    "config1": {
+                                      "type": "string",
+                                      "description": "Non-secret value 1."
+                                    },
+                                    "config2": {
+                                      "type": "string",
+                                      "description": "Non-secret value 2."
+                                    },
+                                    "config3": {
+                                      "type": "string",
+                                      "description": "Non-secret value 3."
+                                    }
+                                  },
+                                  "description": "Non-secret credential details saved with the settings."
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "settings"
+                              ],
+                              "description": "The approved settings saved for this connection, or null when none were saved for it yet."
                             }
                           },
                           "required": [
@@ -74510,6 +75555,161 @@
                             "isDefault": {
                               "type": "boolean",
                               "description": "True on the firm's default model connection (at most one)."
+                            },
+                            "savedSettings": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "model": {
+                                  "type": "object",
+                                  "properties": {
+                                    "provider": {
+                                      "type": "string",
+                                      "enum": [
+                                        "cloudflare-ai-gateway",
+                                        "gemini",
+                                        "openai"
+                                      ],
+                                      "description": "Provider adapter: Cloudflare AI Gateway, Gemini or OpenAI."
+                                    },
+                                    "model": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 160,
+                                      "description": "Exact provider model identifier."
+                                    },
+                                    "krGptConnectionId": {
+                                      "type": "string",
+                                      "maxLength": 96,
+                                      "description": "The connection id, so usage and settings are tied to the right connection."
+                                    },
+                                    "displayName": {
+                                      "type": "string",
+                                      "maxLength": 160,
+                                      "description": "Readable model label."
+                                    }
+                                  },
+                                  "required": [
+                                    "provider",
+                                    "model"
+                                  ],
+                                  "description": "The model the settings were saved for."
+                                },
+                                "settings": {
+                                  "type": "object",
+                                  "properties": {
+                                    "maxOutputTokens": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 65536,
+                                      "description": "Most tokens the model may write (readiness always uses 1,024)."
+                                    },
+                                    "temperature": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 2,
+                                      "description": "Sampling temperature."
+                                    },
+                                    "topP": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1,
+                                      "description": "Nucleus sampling value."
+                                    },
+                                    "topK": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 100,
+                                      "description": "Gemini top-k; ignored by providers that do not use it."
+                                    },
+                                    "systemInstruction": {
+                                      "type": "string",
+                                      "maxLength": 4000,
+                                      "description": "Optional provider-side system instruction."
+                                    },
+                                    "endpointUrl": {
+                                      "type": "string",
+                                      "maxLength": 500,
+                                      "description": "Gemini endpoint template ({model} is replaced); an https address or empty."
+                                    },
+                                    "thinkingLevel": {
+                                      "type": "string",
+                                      "enum": [
+                                        "minimal",
+                                        "low",
+                                        "medium",
+                                        "high"
+                                      ],
+                                      "description": "Gemini thinking level."
+                                    },
+                                    "inputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Input token rate in dollars per one million tokens."
+                                    },
+                                    "cachedRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Cached input token rate in dollars per one million tokens."
+                                    },
+                                    "outputRatePerMillion": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100000,
+                                      "description": "Output token rate in dollars per one million tokens."
+                                    },
+                                    "approvedApiKey": {
+                                      "type": "string",
+                                      "maxLength": 120,
+                                      "description": "Non-secret reference to the approved key, for example gemini-primary."
+                                    },
+                                    "enabled": {
+                                      "type": "boolean",
+                                      "description": "Whether the connection is enabled for application modules (kept in the screen only, as before)."
+                                    },
+                                    "storePromptAndResponse": {
+                                      "type": "boolean",
+                                      "description": "Whether future content storage is allowed (not stored by the usage schema)."
+                                    }
+                                  },
+                                  "description": "The saved generation settings and rates."
+                                },
+                                "credentialMetadata": {
+                                  "type": "object",
+                                  "properties": {
+                                    "keyName": {
+                                      "type": "string",
+                                      "description": "Credential name saved with the settings."
+                                    },
+                                    "credential": {
+                                      "type": "string",
+                                      "description": "Credential name (old duplicate of keyName)."
+                                    },
+                                    "config1": {
+                                      "type": "string",
+                                      "description": "Non-secret value 1."
+                                    },
+                                    "config2": {
+                                      "type": "string",
+                                      "description": "Non-secret value 2."
+                                    },
+                                    "config3": {
+                                      "type": "string",
+                                      "description": "Non-secret value 3."
+                                    }
+                                  },
+                                  "description": "Non-secret credential details saved with the settings."
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "settings"
+                              ],
+                              "description": "The approved settings saved for this connection, or null when none were saved for it yet."
                             }
                           },
                           "required": [
@@ -84183,6 +85383,1836 @@
           },
           "503": {
             "description": "WorkStream cannot be read or saved right now (WORKSTREAM_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/firm/billing-note-ai": {
+      "get": {
+        "summary": "The AI billing note's firm settings and the firm's GPT instructions file (Markdown).",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, BILLING_NOTE_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing-note"
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings (defaults until saved) and the instructions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "enabled": {
+                              "type": "boolean",
+                              "description": "Whether staff may ask for billing note suggestions."
+                            },
+                            "pastEntries": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 50,
+                              "description": "How many of the client's latest time entries are sent when Past billing is on."
+                            },
+                            "hourlyLimit": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 200,
+                              "description": "Most suggestions one person may ask for in an hour."
+                            }
+                          },
+                          "required": [
+                            "enabled",
+                            "pastEntries",
+                            "hourlyLimit"
+                          ]
+                        },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "exists": {
+                              "type": "boolean",
+                              "description": "False until a super admin uploads the file; the built-in frame alone is used then."
+                            },
+                            "markdown": {
+                              "type": "string",
+                              "description": "The instructions, Markdown."
+                            },
+                            "updatedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the file was last uploaded (ISO time)."
+                            },
+                            "updatedByName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Who uploaded it last."
+                            }
+                          },
+                          "required": [
+                            "exists",
+                            "markdown",
+                            "updatedAt",
+                            "updatedByName"
+                          ]
+                        },
+                        "canEdit": {
+                          "type": "boolean",
+                          "description": "True for a super admin, who may change the settings and upload the instructions."
+                        }
+                      },
+                      "required": [
+                        "settings",
+                        "instructions",
+                        "canEdit"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings, the instructions or the AI model cannot be reached right now (BILLING_NOTE_UNAVAILABLE, BILLING_NOTE_MODEL_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Changes the AI billing note's settings and/or uploads the firm's GPT instructions file (the earlier file is kept in the history folder).",
+        "description": "Roles: super_admin.\n\nSide effects: Writes lookup (row lk_kr_billing_note_ai); Writes R2 DOCUMENTS (firm-settings/ai-instructions/billing-note.md and its history); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_NOTE_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing-note"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean",
+                        "description": "Whether staff may ask for billing note suggestions."
+                      },
+                      "pastEntries": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 50,
+                        "description": "How many of the client's latest time entries are sent when Past billing is on."
+                      },
+                      "hourlyLimit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 200,
+                        "description": "Most suggestions one person may ask for in an hour."
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "pastEntries",
+                      "hourlyLimit"
+                    ],
+                    "description": "The new settings; left out, they stay."
+                  },
+                  "instructionsMarkdown": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50000,
+                    "description": "The new instructions file (Markdown); left out, it stays. The earlier copy is kept in the history folder."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings and instructions after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "enabled": {
+                              "type": "boolean",
+                              "description": "Whether staff may ask for billing note suggestions."
+                            },
+                            "pastEntries": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 50,
+                              "description": "How many of the client's latest time entries are sent when Past billing is on."
+                            },
+                            "hourlyLimit": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 200,
+                              "description": "Most suggestions one person may ask for in an hour."
+                            }
+                          },
+                          "required": [
+                            "enabled",
+                            "pastEntries",
+                            "hourlyLimit"
+                          ]
+                        },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "exists": {
+                              "type": "boolean",
+                              "description": "False until a super admin uploads the file; the built-in frame alone is used then."
+                            },
+                            "markdown": {
+                              "type": "string",
+                              "description": "The instructions, Markdown."
+                            },
+                            "updatedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the file was last uploaded (ISO time)."
+                            },
+                            "updatedByName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Who uploaded it last."
+                            }
+                          },
+                          "required": [
+                            "exists",
+                            "markdown",
+                            "updatedAt",
+                            "updatedByName"
+                          ]
+                        },
+                        "canEdit": {
+                          "type": "boolean",
+                          "description": "True for a super admin, who may change the settings and upload the instructions."
+                        }
+                      },
+                      "required": [
+                        "settings",
+                        "instructions",
+                        "canEdit"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings, the instructions or the AI model cannot be reached right now (BILLING_NOTE_UNAVAILABLE, BILLING_NOTE_MODEL_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workstream/billing-note-suggestion": {
+      "post": {
+        "summary": "Asks the person's AI model (else the firm default) for a billing description, hours and category from a WorkStream note, with the client's past entries that sound similar. Writes no time entry.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row); Reads R2 DOCUMENTS (the instructions file); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_NOTE_AI_OFF, BILLING_NOTE_LIMIT, BILLING_NOTE_CLIENT_NOT_FOUND, BILLING_NOTE_MATTER_NOT_FOR_CLIENT, BILLING_NOTE_NO_MODEL, BILLING_NOTE_REPLY_UNREADABLE, BILLING_NOTE_MODEL_FAILED, BILLING_NOTE_MODEL_UNAVAILABLE, BILLING_NOTE_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing-note"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The client account the work was for."
+                  },
+                  "matterId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The matter chosen in the composer, or null (the client's General Matter)."
+                  },
+                  "noteText": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000,
+                    "description": "The WorkStream note, as plain text. Always sent."
+                  },
+                  "workDate": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "The date of the work (YYYY-MM-DD)."
+                  },
+                  "types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "PhoneCalls",
+                        "Emails",
+                        "Notes",
+                        "Tasks",
+                        "ReceivedFiles",
+                        "SentFiles",
+                        "WIP"
+                      ],
+                      "description": "Activity type."
+                    },
+                    "maxItems": 7,
+                    "description": "The activity types chosen for the note."
+                  },
+                  "context": {
+                    "type": "object",
+                    "properties": {
+                      "pastBilling": {
+                        "type": "boolean",
+                        "description": "Send the client's latest time entries (by anyone), so the model can match the firm's wording and warn of similar entries."
+                      },
+                      "workstreamMonths": {
+                        "type": "string",
+                        "enum": [
+                          "1",
+                          "3",
+                          "6",
+                          "none",
+                          "all"
+                        ],
+                        "description": "Past WorkStream notes sent with a billing note request: none, the last 1, 3 or 6 months, or all."
+                      }
+                    },
+                    "required": [
+                      "pastBilling",
+                      "workstreamMonths"
+                    ],
+                    "description": "What the billing note sends besides the note; the person's last choice is kept."
+                  }
+                },
+                "required": [
+                  "clientId",
+                  "noteText",
+                  "workDate",
+                  "context"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestion, the model used and what was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "description": {
+                          "type": "string",
+                          "description": "The suggested billing description."
+                        },
+                        "hours": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 24,
+                          "description": "Suggested hours (to 0.1), or null when the firm's instructions give no guidance."
+                        },
+                        "activityCategory": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Suggested activity category, or null."
+                        },
+                        "similarEntries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "type": "string",
+                                "description": "The past entry's date, as the model gave it."
+                              },
+                              "matterNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Its matter number, when given."
+                              },
+                              "reason": {
+                                "type": "string",
+                                "description": "Why it sounds similar, in a few words."
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "matterNumber",
+                              "reason"
+                            ]
+                          },
+                          "description": "Past entries that sound similar; a warning only."
+                        },
+                        "model": {
+                          "type": "object",
+                          "properties": {
+                            "gptCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The GPT code of the model used."
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "Its name, for example \"Cloudflare AI Gateway · @cf/meta/llama-3.3-70b-instruct-fp8-fast\"."
+                            }
+                          },
+                          "required": [
+                            "gptCode",
+                            "name"
+                          ],
+                          "description": "The model that answered."
+                        },
+                        "sent": {
+                          "type": "object",
+                          "properties": {
+                            "pastEntries": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Past time entries sent."
+                            },
+                            "workstreamNotes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Past WorkStream notes sent."
+                            },
+                            "instructions": {
+                              "type": "boolean",
+                              "description": "Whether the firm's instructions file was sent."
+                            }
+                          },
+                          "required": [
+                            "pastEntries",
+                            "workstreamNotes",
+                            "instructions"
+                          ],
+                          "description": "What was sent besides the note."
+                        },
+                        "totalTokens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Tokens used."
+                        },
+                        "totalCost": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "Cost in dollars, from the model's saved rates."
+                        },
+                        "modelMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "How long the model took, in milliseconds (API patch 75)."
+                        }
+                      },
+                      "required": [
+                        "description",
+                        "hours",
+                        "activityCategory",
+                        "similarEntries",
+                        "model",
+                        "sent",
+                        "totalTokens",
+                        "totalCost",
+                        "modelMs"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client account (BILLING_NOTE_CLIENT_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The feature is off, or no AI model is set up (BILLING_NOTE_AI_OFF, BILLING_NOTE_NO_MODEL).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The matter is not the client's (BILLING_NOTE_MATTER_NOT_FOR_CLIENT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The person reached the firm's hourly limit (BILLING_NOTE_LIMIT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model failed or answered in another form (BILLING_NOTE_MODEL_FAILED, BILLING_NOTE_REPLY_UNREADABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings, the instructions or the AI model cannot be reached right now (BILLING_NOTE_UNAVAILABLE, BILLING_NOTE_MODEL_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/firm/billing-note-ai/test": {
+      "post": {
+        "summary": "Tests the billing note on a chosen model (or the firm default): an editable sample note with the firm's GPT instructions and, if asked, made-up past entries; no client's records. Answers the reply as written, the messages sent and the times.",
+        "description": "Roles: super_admin.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row); Reads R2 DOCUMENTS (the instructions file); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_NOTE_NO_MODEL, BILLING_NOTE_MODEL_FAILED, BILLING_NOTE_MODEL_UNAVAILABLE, BILLING_NOTE_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing-note"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "gptCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z0-9]{7}$",
+                    "description": "The GPT code of the model to test, or null for the firm default."
+                  },
+                  "noteText": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000,
+                    "description": "The note to send (the sample note, as edited)."
+                  },
+                  "workDate": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "The date of the work (YYYY-MM-DD)."
+                  },
+                  "samplePastEntries": {
+                    "type": "boolean",
+                    "description": "Send the made-up sample past entries, so the similar-entry warning can be tried."
+                  }
+                },
+                "required": [
+                  "gptCode",
+                  "noteText",
+                  "workDate",
+                  "samplePastEntries"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The reply (read as a suggestion when it can be), the messages sent, tokens, cost and times.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "suggestion": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "description": {
+                              "type": "string",
+                              "description": "The suggested billing description."
+                            },
+                            "hours": {
+                              "type": [
+                                "number",
+                                "null"
+                              ],
+                              "minimum": 0,
+                              "maximum": 24,
+                              "description": "Suggested hours (to 0.1), or null when the firm's instructions give no guidance."
+                            },
+                            "activityCategory": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Suggested activity category, or null."
+                            },
+                            "similarEntries": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "date": {
+                                    "type": "string",
+                                    "description": "The past entry's date, as the model gave it."
+                                  },
+                                  "matterNumber": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its matter number, when given."
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "description": "Why it sounds similar, in a few words."
+                                  }
+                                },
+                                "required": [
+                                  "date",
+                                  "matterNumber",
+                                  "reason"
+                                ]
+                              },
+                              "description": "Past entries that sound similar; a warning only."
+                            }
+                          },
+                          "required": [
+                            "description",
+                            "hours",
+                            "activityCategory",
+                            "similarEntries"
+                          ],
+                          "description": "The reply read as a suggestion, or null when it could not be read."
+                        },
+                        "replyText": {
+                          "type": "string",
+                          "description": "The model's reply exactly as written."
+                        },
+                        "model": {
+                          "type": "object",
+                          "properties": {
+                            "gptCode": {
+                              "type": "string",
+                              "description": "The GPT code of the model used."
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "Its name."
+                            }
+                          },
+                          "required": [
+                            "gptCode",
+                            "name"
+                          ],
+                          "description": "The model that answered."
+                        },
+                        "route": {
+                          "type": "string",
+                          "description": "How the request went: direct, gateway-endpoint, ai-binding or ai-binding-gateway."
+                        },
+                        "sent": {
+                          "type": "object",
+                          "properties": {
+                            "pastEntries": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Sample past entries sent."
+                            },
+                            "instructions": {
+                              "type": "boolean",
+                              "description": "Whether the firm's instructions file was sent."
+                            }
+                          },
+                          "required": [
+                            "pastEntries",
+                            "instructions"
+                          ],
+                          "description": "What was sent besides the note."
+                        },
+                        "messages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "system",
+                                  "user",
+                                  "assistant"
+                                ],
+                                "description": "Who the message is from: the instructions, the person, or an earlier model reply."
+                              },
+                              "content": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60000,
+                                "description": "The message text."
+                              }
+                            },
+                            "required": [
+                              "role",
+                              "content"
+                            ]
+                          },
+                          "description": "The messages sent to the model (system, then user)."
+                        },
+                        "inputTokens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Tokens read."
+                        },
+                        "outputTokens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Tokens written (with thinking, for a model that reports it so)."
+                        },
+                        "totalTokens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Tokens used."
+                        },
+                        "totalCost": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "Cost in dollars, from the model's saved rates."
+                        },
+                        "modelMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Milliseconds the model took, as the GPT Worker measured it."
+                        },
+                        "elapsedMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Milliseconds the whole test took in the API."
+                        }
+                      },
+                      "required": [
+                        "suggestion",
+                        "replyText",
+                        "model",
+                        "route",
+                        "sent",
+                        "messages",
+                        "inputTokens",
+                        "outputTokens",
+                        "totalTokens",
+                        "totalCost",
+                        "modelMs",
+                        "elapsedMs"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The model was not found or cannot be called (BILLING_NOTE_NO_MODEL).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model failed (BILLING_NOTE_MODEL_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings, the instructions or the AI model cannot be reached right now (BILLING_NOTE_UNAVAILABLE, BILLING_NOTE_MODEL_UNAVAILABLE).",
             "content": {
               "application/json": {
                 "schema": {

@@ -329,7 +329,7 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
 
       {/* Actions, then readiness feedback */}
       <DenseEditorActions {...props} credentialDisabled={keyFieldsOff} variant="shared" />
-      <GptReadinessPanel busy={props.busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessStatus={props.readinessStatus} />
+      <GptReadinessPanel busy={props.busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessProblem={props.readinessProblem} readinessStatus={props.readinessStatus} />
       {isGateway ? <GptGatewayInfoDialog hasKey={hasKey} model={model.model} onClose={() => setInfoOpen(false)} open={infoOpen} /> : null}
     </section>
   )

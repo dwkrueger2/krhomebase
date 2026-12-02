@@ -93,6 +93,12 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
           if (!navigation.openSection('leads', target.code)) setNotice(`Lead ${target.code} could not be opened here.`)
           return
         }
+        // A user (web patch 609, the requester, Dec 1, 2026: "have it open the Tasks list with that user"). Tasks opens;
+        // choosing that user's tasks there comes with the later Tasks change.
+        if (target.kind === 'user') {
+          if (!navigation.openSection('tasks')) setNotice('Tasks could not be opened here.')
+          return
+        }
         const contact = target.kind === 'contact' ? contactForContactCode(contacts, target.code) : contactForClientCode(contacts, target.kind === 'matter' ? (target.clientId ?? '') : target.code)
         if (!contact) {
           setNotice(contacts.length ? `No contact with the code ${target.kind === 'matter' ? (target.clientId ?? target.code) : target.code} is in the contact list.` : 'The contact list is still loading. Try again in a moment.')

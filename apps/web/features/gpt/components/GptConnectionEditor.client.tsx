@@ -130,7 +130,7 @@ export default function GptConnectionEditor(props: GptConnectionEditorProps) {
 
       {/* Actions, then readiness feedback */}
       <GptEditorActions {...props} variant="shared" />
-      <GptReadinessPanel busy={props.busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessStatus={props.readinessStatus} />
+      <GptReadinessPanel busy={props.busy} copyReadiness={props.copyReadiness} model={model} readiness={props.readiness} readinessProblem={props.readinessProblem} readinessStatus={props.readinessStatus} />
     </section>
   )
 }

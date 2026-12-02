@@ -22,6 +22,7 @@ import {
   type GptProvider,
   type GptReadinessData,
 } from '@krhomebase/contracts'
+import { diagnosisLabel, diagnosisLines, type GptProblem } from '@/features/gpt/gptDiagnosis'
 
 /** A row of the "Models in use" ledger: a saved connection whose type has an editor. */
 export interface GptModelRow {
@@ -157,9 +158,20 @@ export function credentialStatusFor(gateway: Pick<GptGatewayData, 'credentials'>
   return forModel.find((item) => !keyName || item.credential === keyName) ?? forModel[0] ?? null
 }
 
+/**
+ * The settings saved for a row (web patch 609, migration GPT005): the connection's own, else the application's one
+ * saved row when it was saved for this model (before GPT005 every model shared that row).
+ */
+export function savedSettingsFor(gateway: GptGatewayData | null, row: GptModelRow): GptGatewayData['savedSettings'] {
+  const own = gateway?.connections.find((connection) => connection.id === row.id)?.savedSettings
+  if (own) return own
+  const shared = gateway?.savedSettings
+  return shared && shared.model.provider === row.provider && shared.model.model === row.model ? shared : null
+}
+
 /** The editor's credential fields from the saved connection, the saved settings and the stored key (old load). */
 export function credentialDraftFor(gateway: GptGatewayData | null, connection: GptModelConnection | undefined, row: GptModelRow): GptCredentialDraft {
-  const saved = gateway?.savedSettings
+  const saved = savedSettingsFor(gateway, row)
   const metadata = saved && saved.model.provider === row.provider && saved.model.model === row.model ? saved.credentialMetadata : undefined
   const stored = credentialStatusFor(gateway, row, connection?.credentialName)
   const keyName = connection?.credentialName || metadata?.keyName || metadata?.credential || stored?.credential || 'api-key'
@@ -172,11 +184,11 @@ export function credentialDraftFor(gateway: GptGatewayData | null, connection: G
   }
 }
 
-/** The editor's settings for a row: defaults, then the saved settings when they were saved for this model. */
+/** The editor's settings for a row: defaults, then the settings saved for this model (`savedSettingsFor`). */
 export function settingsFor(gateway: GptGatewayData | null, row: GptModelRow): { settings: GptModelSettings; saved: boolean } {
-  const saved = gateway?.savedSettings
+  const saved = savedSettingsFor(gateway, row)
   const defaults = defaultSettings(row)
-  if (!saved || saved.model.provider !== row.provider || saved.model.model !== row.model) return { settings: defaults, saved: false }
+  if (!saved) return { settings: defaults, saved: false }
   return { settings: { ...defaults, ...saved.settings }, saved: true }
 }
 
@@ -188,12 +200,24 @@ export function credentialStatusText(status: GptCredentialStatus | null): string
   return 'configured and Worker-encrypted'
 }
 
+/** A sentence in quotes for the readiness result, or "No text returned" when the model sent none (web patch 611). */
+export function readinessQuote(text: string): string {
+  return text.trim() ? `"${text.trim()}"` : 'No text returned'
+}
+
+/** The readiness reply (or why it failed) as JSON for "Copy JSON response" (web patch 611): what was sent, the reply, tokens and cost; never a key. */
+export function readinessJson(readiness: GptReadinessData | GptProblem): string {
+  return JSON.stringify(readiness, null, 2)
+}
+
 /** The text Copy puts on the clipboard (old `copyReadiness`; never a key). */
-export function readinessCopyText(status: string, readiness: GptReadinessData | null): string {
+export function readinessCopyText(status: string, readiness: GptReadinessData | null, problem: GptProblem | null = null): string {
   const lines = [status]
+  if (problem) lines.push(diagnosisLabel(problem.kind), ...diagnosisLines(problem))
   if (readiness) {
     lines.push(
-      `Response: ${readiness.text || 'No text returned'}`,
+      `Sent: ${readinessQuote(readiness.sent)}`,
+      `Readiness Response: ${readinessQuote(readiness.text)}`,
       `Provider: ${readiness.provider || '—'}`,
       `Model: ${readiness.model || '—'}`,
       `Latency: ${readiness.latencyMs ?? '—'} ms`,

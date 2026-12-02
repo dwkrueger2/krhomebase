@@ -53,25 +53,6 @@ export type GptConnectionState = z.infer<typeof GptConnectionState>
 
 const configValue = (which: string) => z.string().max(2000).nullable().optional().describe(`Provider-specific, non-secret ${which} value.`)
 
-/** One saved model connection (no secret). */
-export const GptModelConnection = z.object({
-  id: z.string().describe('Row id in gpt_model_connection.'),
-  krGptConnectionId: z.string().describe('Short stable connection id used by application modules and display surfaces.'),
-  connection: GptConnectionType,
-  provider: z.string().describe('Provider name (the connection label, or the typed name for Other).'),
-  model: z.string().describe('Exact provider model identifier, for example gemini-3.7-flash.'),
-  credentialName: z.string().describe('Name of the stored credential row this connection uses (non-secret).'),
-  config1: z.string().nullable().describe('Provider-specific, non-secret value (Gemini: Google Cloud project id).'),
-  config2: z.string().nullable().describe('Provider-specific, non-secret value (Gemini: Google Cloud project name).'),
-  config3: z.string().nullable().describe('Provider-specific, non-secret value.'),
-  state: GptConnectionState,
-  enabled: z.boolean().describe('Whether the connection is offered to application modules (always true today).'),
-  // API patch 71 (the requester, Dec 1, 2026; migration GPT004 of the GPT usage database).
-  gptCode: z.string().regex(/^[A-Z0-9]{7}$/).nullable().optional().describe('Seven capital letters and digits, like a WSID: the short code that names this connection.'),
-  isDefault: z.boolean().optional().describe("True on the firm's default model connection (at most one)."),
-})
-export type GptModelConnection = z.infer<typeof GptModelConnection>
-
 /** What is stored about one provider key; the key itself is never sent. */
 export const GptCredentialStatus = z.object({
   provider: z.string().describe('Provider adapter the key belongs to.'),
@@ -138,6 +119,27 @@ export const GptSavedSettings = z.object({
     .describe('Non-secret credential details saved with the settings.'),
 })
 export type GptSavedSettings = z.infer<typeof GptSavedSettings>
+
+/** One saved model connection (no secret). */
+export const GptModelConnection = z.object({
+  id: z.string().describe('Row id in gpt_model_connection.'),
+  krGptConnectionId: z.string().describe('Short stable connection id used by application modules and display surfaces.'),
+  connection: GptConnectionType,
+  provider: z.string().describe('Provider name (the connection label, or the typed name for Other).'),
+  model: z.string().describe('Exact provider model identifier, for example gemini-3.7-flash.'),
+  credentialName: z.string().describe('Name of the stored credential row this connection uses (non-secret).'),
+  config1: z.string().nullable().describe('Provider-specific, non-secret value (Gemini: Google Cloud project id).'),
+  config2: z.string().nullable().describe('Provider-specific, non-secret value (Gemini: Google Cloud project name).'),
+  config3: z.string().nullable().describe('Provider-specific, non-secret value.'),
+  state: GptConnectionState,
+  enabled: z.boolean().describe('Whether the connection is offered to application modules (always true today).'),
+  // API patch 71 (the requester, Dec 1, 2026; migration GPT004 of the GPT usage database).
+  gptCode: z.string().regex(/^[A-Z0-9]{7}$/).nullable().optional().describe('Seven capital letters and digits, like a WSID: the short code that names this connection.'),
+  isDefault: z.boolean().optional().describe("True on the firm's default model connection (at most one)."),
+  // API patch 72 (the requester, Dec 1, 2026; migration GPT005): each model keeps its own approved settings.
+  savedSettings: GptSavedSettings.nullable().optional().describe('The approved settings saved for this connection, or null when none were saved for it yet.'),
+})
+export type GptModelConnection = z.infer<typeof GptModelConnection>
 
 const tokenCount = (what: string) => z.number().int().min(0).describe(`${what} tokens.`)
 
@@ -224,6 +226,7 @@ export const GptReadinessBody = z.object({
 export type GptReadinessBody = z.infer<typeof GptReadinessBody>
 
 export const GptReadinessData = z.object({
+  sent: z.string().describe('The fixed sentence sent to the model (API patch 74).'),
   text: z.string().describe("The model's reply."),
   provider: z.string().describe('Provider adapter that answered.'),
   model: z.string().describe('Provider model identifier that answered.'),
@@ -241,6 +244,20 @@ export const GptReadinessData = z.object({
     .describe('Cost worked out from the saved rates.'),
 })
 export type GptReadinessData = z.infer<typeof GptReadinessData>
+
+/** Where a failed model request went wrong, for the super admin (API patch 75, the requester, Dec 2, 2026). */
+export const GPT_DIAGNOSIS_KINDS = ['configuration', 'provider', 'code', 'unclear'] as const
+export const GptDiagnosis = z.object({
+  kind: z.enum(GPT_DIAGNOSIS_KINDS).describe('configuration: a setting or key to correct; provider: the AI provider refused or failed; code: KR Homebase sent something wrong; unclear: not known.'),
+  summary: z.string().describe('What went wrong, in one sentence.'),
+  nextStep: z.string().describe('What to do next.'),
+  code: z.string().describe("The GPT Worker's stable code."),
+  providerMessage: z.string().nullable().describe("The provider's own words, with keys removed; null when it gave none."),
+  provider: z.string().describe('Connection type used.'),
+  model: z.string().describe('Model identifier sent.'),
+  sent: z.string().nullable().describe('The fixed sentence sent, for a readiness check.'),
+})
+export type GptDiagnosis = z.infer<typeof GptDiagnosis>
 
 /** Save the approved application settings (no secret). */
 export const GptSettingsBody = z.object({
@@ -339,3 +356,43 @@ export type GptChatMessage = z.infer<typeof GptChatMessage>
 
 /** Output tokens a readiness check may use (the old screen forced it; the API now does). */
 export const GPT_READINESS_MAX_OUTPUT_TOKENS = 1024
+
+/**
+ * One AI model a person may choose (API patch 72, the requester, Dec 1, 2026): the connections of the GPT Model Gateway
+ * that have a GPT code, without keys or settings. Read by every staff role (`GET /v1/gpt/models`) for User Settings →
+ * Preferences and the billing note.
+ */
+export const GptModelChoice = z.object({
+  gptCode: z.string().regex(/^[A-Z0-9]{7}$/).describe('The connection\'s seven-character GPT code.'),
+  name: z.string().describe('The connection type and model, for example "Gemini · gemini-3.7-flash".'),
+  connection: GptConnectionType,
+  model: z.string().describe('Exact provider model identifier.'),
+  isDefault: z.boolean().describe("True on the firm's default model."),
+  ready: z.boolean().describe('True once a readiness check has succeeded (State: Configured).'),
+  usable: z.boolean().describe('False for a connection type the GPT Worker cannot call (Anthropic-Claude, Other).'),
+})
+export type GptModelChoice = z.infer<typeof GptModelChoice>
+
+export const GptModelChoicesData = z.object({
+  models: z.array(GptModelChoice).describe('The models, the firm default first, then by name.'),
+  firmDefaultCode: z.string().nullable().describe("The firm default model's GPT code, or null when none is set."),
+})
+export type GptModelChoicesData = z.infer<typeof GptModelChoicesData>
+
+/** Which model a request uses, and why (`chooseGptModel`). */
+export type GptModelChoiceResult =
+  | { model: GptModelChoice; source: 'personal' | 'firm-default' }
+  | { model: null; reason: 'no-model' }
+
+/**
+ * The model a person's request uses (the requester, Dec 1, 2026): their own choice when it still exists and can be
+ * used, else the firm default when it can, else none. Shared by the API (which decides) and the screens (which show it).
+ */
+export function chooseGptModel(models: readonly GptModelChoice[], personalCode: string | null | undefined): GptModelChoiceResult {
+  const usable = (model: GptModelChoice | undefined): model is GptModelChoice => !!model && model.usable
+  const personal = personalCode ? models.find((model) => model.gptCode === personalCode) : undefined
+  if (usable(personal)) return { model: personal, source: 'personal' }
+  const firm = models.find((model) => model.isDefault)
+  if (usable(firm)) return { model: firm, source: 'firm-default' }
+  return { model: null, reason: 'no-model' }
+}

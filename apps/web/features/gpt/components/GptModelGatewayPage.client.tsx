@@ -82,7 +82,7 @@ function SelectedEditor({ state }: { state: GptGatewayState }) {
   const { selected, settings, credential } = state
   if (!selected || !settings || !credential) return null
   const props: GptEditorProps = {
-    model: selected, settings, credential, credentialStatus: state.credentialStatus, readiness: state.readiness, readinessStatus: state.readinessStatus, busy: state.busy, settingsSaved: state.settingsSaved,
+    model: selected, settings, credential, credentialStatus: state.credentialStatus, readiness: state.readiness, readinessStatus: state.readinessStatus, readinessProblem: state.readinessProblem, busy: state.busy, settingsSaved: state.settingsSaved,
     updateSetting: state.updateSetting, updateModel: state.updateModel, updateCredential: state.updateCredential,
     checkReadiness: () => void state.checkReadiness(), saveCredential: () => void state.saveCredential(), saveSettings: () => void state.saveSettings(), loadUsageReport: () => void state.loadUsageReport(), copyReadiness: () => void state.copyReadiness(), onDelete: () => state.setConfirmDelete(true),
     // Web patch 606: real change tracking, Discard Changes and Remove Saved Key.

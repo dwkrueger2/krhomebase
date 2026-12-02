@@ -33,6 +33,7 @@ import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import SaveButton from '@/components/ui/SaveButton.client'
 import { PreferencesApiError } from '@/features/preferences/api.client'
 import ThemePreferencesCard from '@/features/preferences/components/ThemePreferencesCard.client'
+import AiModelPreferencesCard from './AiModelPreferencesCard.client'
 import TaskPreferencesCard from './TaskPreferencesCard.client'
 import WorkstreamPreferencesCard from './WorkstreamPreferencesCard.client'
 import WorkstreamTagPreferencesCard from './WorkstreamTagPreferencesCard.client'
@@ -227,6 +228,9 @@ export default function PreferencesPage() {
 
     {/* Task Settings: assign new tasks to the creator by default (plan 10, stage 5, D20) */}
     <TaskPreferencesCard />
+
+    {/* AI model: the person's own model or the firm default (web patch 609) */}
+    <AiModelPreferencesCard />
 
     {/* Theme: firm theme, text size and own colors (stage 2b) */}
     <ThemePreferencesCard />

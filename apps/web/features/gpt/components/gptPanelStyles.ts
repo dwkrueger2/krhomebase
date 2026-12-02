@@ -69,6 +69,8 @@ export const LAYOUT_STYLES = {
   readinessStatus: 'py-[7px] px-[8px] gap-[8px] flex items-center justify-between',
   /** Old `.result`. */
   result: 'py-[8px] px-[10px] gap-[3px] grid',
+  /** The readiness reply with its copy button (web patch 611). */
+  resultReply: 'gap-[4px] flex min-w-0 items-center',
   /** Old `.readinessSpinnerBox` (added to `.result` while checking). */
   resultSpinner: 'min-h-[34px] items-center',
   /** Old `.advancedSettings`. */
@@ -167,6 +169,8 @@ export const STYLES = {
   /** Old `.result`, `.result strong`, `.result span`. */
   result: 'border border-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_42%,var(--kr-theme-line,#d7dee5))] bg-[color-mix(in_srgb,var(--kr-theme-orange,#e45e25)_9%,var(--kr-theme-card-surface,#fff))]',
   resultStrong: 'text-[12px] font-bold text-[var(--kr-theme-orange,#e45e25)]',
+  /** The sentence sent, above the reply (web patch 611). */
+  resultSent: 'text-[12px] text-[var(--kr-theme-text,#243142)]',
   resultLine: 'text-[11px] text-[var(--kr-theme-text-muted,#526172)]',
   /** Old `.status` (the `.muted` text plus a 3px navy bar) and `.statusError`. */
   status: 'border-l-[3px] border-l-[var(--kr-theme-brand-primary,#21394f)] text-[12px] font-semibold leading-[1.45] text-[var(--kr-theme-text-muted,#526172)]',

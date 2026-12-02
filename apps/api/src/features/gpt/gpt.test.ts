@@ -191,7 +191,7 @@ describe('provider keys and readiness', () => {
     expect(JSON.parse(stored.k)).toMatchObject({ alg: 'A256GCM', v: 1 })
 
     const readiness = await data(await call('POST', '/v1/gpt/readiness', { model: { ...geminiModel, krGptConnectionId: connection.krGptConnectionId }, settings: { maxOutputTokens: 65536, inputRatePerMillion: 0.75, outputRatePerMillion: 3.75 } }), GptReadinessData)
-    expect(readiness).toMatchObject({ text: 'YES', provider: 'gemini', model: 'gemini-3.7-flash', usage: { inputTokens: 20, outputTokens: 1, totalTokens: 21 } })
+    expect(readiness).toMatchObject({ sent: GPT_READINESS_PROMPT, text: 'YES', provider: 'gemini', model: 'gemini-3.7-flash', usage: { inputTokens: 20, outputTokens: 1, totalTokens: 21 } })
     expect(readiness.cost.total).toBeCloseTo((20 / 1e6) * 0.75 + (1 / 1e6) * 3.75, 10)
     expect(providerCalls).toHaveLength(1)
     expect(providerCalls[0]!.url).toContain(`key=${PROVIDER_KEY}`)
@@ -357,6 +357,54 @@ describe('AI Gateway routes (repository patch 82)', () => {
   })
 })
 
+describe('a failed readiness check is explained (API patch 75)', () => {
+  const ready = (model: string, krGptConnectionId: string) => call('POST', '/v1/gpt/readiness', { model: { provider: 'cloudflare-ai-gateway', model, krGptConnectionId }, credential: { credentialName: 'api-key', config2: 'krhomebase' } })
+  const failingAi = (message: string) => {
+    workerEnv.AI = {
+      run: async () => {
+        throw new Error(message)
+      },
+    }
+  }
+
+  it('names a model id without its provider as a setup problem, with the provider words and no key', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    failingAi('5007: No such model gpt-6.2-sol or task\nkey=abc123secret Bearer tok-999')
+    const connection = await addGateway('gpt-6.2-sol')
+    const details = (await refusal(await ready('gpt-6.2-sol', connection.krGptConnectionId), 502)).details as { diagnosis: Record<string, string> }
+    expect(details.diagnosis).toMatchObject({ kind: 'configuration', code: 'PROVIDER_AI_BINDING_FAILED', model: 'gpt-6.2-sol', sent: GPT_READINESS_PROMPT })
+    expect(details.diagnosis.nextStep).toContain('openai/gpt-6.2-sol')
+    expect(details.diagnosis.providerMessage).toContain('5007: No such model')
+    expect(JSON.stringify(details)).not.toMatch(/abc123secret|tok-999/)
+  })
+
+  it('tells setup, provider and code problems apart, and does not guess', async () => {
+    const { diagnoseGptFailure } = await import('./diagnosis.ts')
+    const { GptWorkerCommandError, GptWorkerUnavailableError } = await import('../../platform/gptWorkerClient.ts')
+    const kind = (code: string, words: string | null = null) => diagnoseGptFailure(new GptWorkerCommandError(code, words), { provider: 'cloudflare-ai-gateway', model: 'openai/gpt-6.2-sol', sent: null })!.kind
+    expect(kind('PROVIDER_AI_BINDING_FAILED', 'Insufficient credits')).toBe('configuration')
+    expect(kind('PROVIDER_AI_BINDING_FAILED', 'Unauthorized')).toBe('configuration')
+    expect(kind('PROVIDER_AI_BINDING_FAILED', '3040: Capacity temporarily exceeded')).toBe('provider')
+    expect(kind('PROVIDER_AI_BINDING_FAILED', "Unsupported parameter: 'reasoning_effort'")).toBe('code')
+    expect(kind('PROVIDER_AI_BINDING_FAILED')).toBe('unclear')
+    expect(kind('PROVIDER_AI_BINDING_FAILED', 'Something new')).toBe('unclear')
+    expect(kind('CONFIG_MISSING_GPT_LLM_CREDENTIAL')).toBe('configuration')
+    expect(kind('PROVIDER_HTTP_503')).toBe('provider')
+    expect(kind('VALIDATION_MODEL_REQUIRED')).toBe('code')
+    expect(diagnoseGptFailure(new GptWorkerUnavailableError('GPT_WORKER_TIMEOUT'), { provider: 'gemini', model: 'm', sent: null })!.kind).toBe('provider')
+    expect(diagnoseGptFailure(new Error('x'), { provider: 'gemini', model: 'm', sent: null })).toBeNull()
+  })
+
+  it('keeps a model id changed in the editor, with its GPT code, when the settings are saved', async () => {
+    const connection = await addGateway('gpt-6.2-sol')
+    const model = { provider: 'cloudflare-ai-gateway', model: 'openai/gpt-6.2-sol', krGptConnectionId: connection.krGptConnectionId }
+    const saved = await data(await call('PUT', '/v1/gpt/settings', { model, settings: {}, credential: { credentialName: 'api-key', config2: 'krhomebase' } }), GptSettingsSavedData)
+    expect(saved.connection).toMatchObject({ id: connection.id, model: 'openai/gpt-6.2-sol', state: 'unconfigured', config2: 'krhomebase' })
+    const gateway = await data(await call('GET', '/v1/gpt/gateway'), GptGatewayData)
+    expect(gateway.connections.map((row) => [row.model, row.gptCode])).toEqual([['openai/gpt-6.2-sol', connection.gptCode]])
+  })
+})
+
 describe('GENERATE (repository patch 82, API patch 67)', () => {
   it('asks the model for an allowed purpose with the saved settings, and keeps the usage metadata for review', async () => {
     const calls = standInAi()
@@ -367,7 +415,7 @@ describe('GENERATE (repository patch 82, API patch 67)', () => {
       requestId: 'req-generate-1',
       purpose: 'billing-note-suggestion',
       moduleName: 'krhomebase/workstream/billing-note',
-      connection: { connection: 'cloudflare-ai-gateway', model: workersAiModel, krGptConnectionId: connection.krGptConnectionId },
+      connection: { connection: 'cloudflare-ai-gateway', model: workersAiModel, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName },
       messages: [{ role: 'system', content: 'Write a billing note.' }, { role: 'user', content: 'Called Ann about the formation.' }],
       metadata: { clientId: 'cl-90', workstreamMonths: 3, pastBilling: true },
       maxOutputTokens: 300,
@@ -391,7 +439,7 @@ describe('GENERATE (repository patch 82, API patch 67)', () => {
   it('refuses a purpose, a connection or metadata it does not allow, here and in the Worker', async () => {
     const { generateGptText, generateRequestProblem } = await import('../../platform/gptGenerate.ts')
     const { callGptWorker } = await import('../../platform/gptWorkerClient.ts')
-    const base = { requestId: 'req-2', purpose: 'billing-note-suggestion' as const, moduleName: 'm', connection: { connection: 'cloudflare-ai-gateway' as const, model: workersAiModel, krGptConnectionId: 'kr-gpt-x' }, messages: [{ role: 'user' as const, content: 'Hello' }] }
+    const base = { requestId: 'req-2', purpose: 'billing-note-suggestion' as const, moduleName: 'm', connection: { connection: 'cloudflare-ai-gateway' as const, model: workersAiModel, krGptConnectionId: 'kr-gpt-x', credentialName: 'api-key' }, messages: [{ role: 'user' as const, content: 'Hello' }] }
     expect(generateRequestProblem(base)).toBeNull()
     expect(generateRequestProblem({ ...base, purpose: 'anything' as never })).toBe('GENERATE_PURPOSE_NOT_ALLOWED')
     expect(generateRequestProblem({ ...base, connection: { ...base.connection, connection: 'other' } })).toBe('GENERATE_CONNECTION_NOT_USABLE')
@@ -462,11 +510,11 @@ describe('GPT usage migration log (repository patch 84)', () => {
   it('records every migration, and a second run of any of them fails and changes nothing', () => {
     // The test database has every migration applied (beforeEach), as the live one does.
     const ids = () => (gptDb.sqlite.prepare('SELECT id FROM kr_schema_migration ORDER BY id').all() as { id: string }[]).map((row) => row.id)
-    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004'])
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004', 'GPT005'])
     expect(() => gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))).toThrow(/already exists/)
     expect(() => gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))).toThrow(/duplicate column/)
     expect(() => gptDb.sqlite.exec(readFileSync(join(GPT_MIGRATIONS, 'Migration_GPT004_12_01_connection_code_default.sql'), 'utf8'))).toThrow(/UNIQUE constraint failed: kr_schema_migration.id/)
-    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004'])
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004', 'GPT005'])
   })
 
   it('refuses an id or file name outside the numbering', () => {

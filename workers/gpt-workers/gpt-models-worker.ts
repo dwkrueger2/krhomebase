@@ -68,6 +68,10 @@
  *    `openai/gpt-6.2-sol`): a third-party model is sent `max_completion_tokens` and `reasoning_effort` (no Temperature
  *    or Top P), and its Responses-shaped reply (`output_text`, `input_tokens`) is read (`callAiBinding`,
  *    `responsesText`, `openAiUsage`).
+ *  - **Failure detail** (repository patch 88, the requester, Dec 2, 2026: the super admin needs the detail to tell a
+ *    setup problem from a code problem): when a provider or the `AI` binding refuses a request, the reply carries its own
+ *    words in `detail` beside the fixed code (`ProviderFailure`, `safeDetail`: one line, 300 characters, keys and tokens
+ *    removed). The API shows it only to a super admin (readiness and the billing note test). Other errors carry none.
  */
 
 import rootPackage from '../../package.json'
@@ -608,7 +612,38 @@ async function loadCredential(
   }
 }
 
-/** Reads a JSON provider response while keeping error text out of the API. */
+/** A provider's refusal: the fixed code, and the provider's own words for the super admin (see the file comment). */
+class ProviderFailure extends Error {
+  constructor(code: string, readonly detail: string | null) {
+    super(code)
+    this.name = 'ProviderFailure'
+  }
+}
+
+/** One line of a provider's message: 300 characters at most, with anything that looks like a key or token removed. */
+function safeDetail(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value
+    .replace(/\s+/g, ' ')
+    .replace(/\bkey=[^&\s"']+/gi, 'key=[removed]')
+    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [removed]')
+    .replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_*-]{6,}/g, '[key removed]')
+    .replace(/\bAIza[A-Za-z0-9_-]{6,}/g, '[key removed]')
+    .trim()
+  return text ? text.slice(0, 300) : null
+}
+
+/** The message in a provider's error body: Google's and OpenAI's `error.message`, or Cloudflare's `errors[0].message`. */
+function providerMessage(body: unknown): string | null {
+  if (!isRecord(body)) return null
+  if (isRecord(body.error)) return safeDetail(body.error.message)
+  if (typeof body.error === 'string') return safeDetail(body.error)
+  const list = Array.isArray(body.errors) ? body.errors : Array.isArray(body.error) ? body.error : []
+  const first = isRecord(list[0]) ? list[0] : {}
+  return safeDetail(first.message) ?? safeDetail(body.message)
+}
+
+/** Reads a JSON provider response; a refusal throws its code with the provider's message as the detail. */
 async function fetchJson(url: string, init: RequestInit): Promise<JsonObject> {
   const response = await fetch(url, init)
   const raw = await response.text()
@@ -618,7 +653,7 @@ async function fetchJson(url: string, init: RequestInit): Promise<JsonObject> {
   } catch {
     body = null
   }
-  if (!response.ok) throw new Error(`PROVIDER_HTTP_${response.status}`)
+  if (!response.ok) throw new ProviderFailure(`PROVIDER_HTTP_${response.status}`, providerMessage(body))
   if (!isRecord(body)) throw new Error('PROVIDER_INVALID_JSON_RESPONSE')
   return body
 }
@@ -838,9 +873,9 @@ async function callAiBinding(command: GptWorkerCommand, env: GptWorkerEnv, setti
   try {
     raw = await env.AI.run(model, inputs, options)
   } catch (error) {
-    // The binding's message (for example an unknown model) is logged here; only a fixed code leaves.
+    // The binding's message (for example an unknown model) is logged here and leaves as the detail (repository patch 88).
     console.error(JSON.stringify({ area: 'GPT_MODELS_WORKER', requestId: command.requestId, ai: 'run_failed', model: model.slice(0, 120), message: (error instanceof Error ? error.message : String(error)).slice(0, 300) }))
-    throw new Error('PROVIDER_AI_BINDING_FAILED')
+    throw new ProviderFailure('PROVIDER_AI_BINDING_FAILED', safeDetail(error instanceof Error ? error.message : String(error)))
   }
   const reply = readAiBindingReply(raw)
   return {
@@ -920,12 +955,53 @@ async function executeProvider(command: GptWorkerCommand, env: GptWorkerEnv): Pr
   return callCloudflareGateway(command, env, settings)
 }
 
+/** True for the error D1 gives before a migration has added a column this file reads or writes. */
+function isMissingColumn(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /no such column|has no column named/i.test(message)
+}
+
+/** A stored settings JSON text as `{ model, settings }`, or null when it is empty or cannot be read. */
+function parseSavedSettings(value: unknown): JsonObject | null {
+  if (typeof value !== 'string' || !value.trim()) return null
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return isRecord(parsed) && isRecord(parsed.model) && isRecord(parsed.settings) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 /**
- * The settings a GENERATE request uses: the approved settings saved for this model (GPT Model Gateway page), else the
- * defaults; the caller's own settings (for example a smaller output limit) go on top.
+ * The settings saved on one connection's own row (migration GPT005, repository patch 87), or null: none saved yet, no
+ * connection id, or the column not there yet. Each model keeps its own settings, so saving one never overwrites another.
+ */
+async function connectionSettings(command: GptWorkerCommand, env: GptWorkerEnv, applicationId: string): Promise<JsonObject | null> {
+  const connectionId = command.model?.krGptConnectionId
+  if (!connectionId) return null
+  try {
+    const row = await env.GPT_USAGE_DB.prepare(`
+      SELECT settings_json AS settingsJson
+      FROM gpt_model_connection
+      WHERE application_id = ? AND kr_gpt_connection_id = ?
+      LIMIT 1
+    `).bind(applicationId, connectionId).first()
+    return isRecord(row) ? parseSavedSettings(row.settingsJson) : null
+  } catch (error) {
+    if (isMissingColumn(error)) return null
+    throw error
+  }
+}
+
+/**
+ * The settings a GENERATE request uses: the settings saved on the connection's own row (repository patch 87), else the
+ * application's one saved row when it was saved for this model (before migration GPT005), else the defaults; the
+ * caller's own settings (for example a smaller output limit) go on top.
  */
 async function approvedSettingsFor(command: GptWorkerCommand, env: GptWorkerEnv): Promise<GptWorkerCommand['settings']> {
   const applicationId = command.applicationId || env.GPT_APPLICATION_ID || DEFAULT_APPLICATION_ID
+  const own = await connectionSettings(command, env, applicationId)
+  if (own) return { ...(own.settings as GptWorkerCommand['settings']), ...(command.settings ?? {}) }
   const row = await env.GPT_USAGE_DB.prepare(`
     SELECT settings_json AS settingsJson
     FROM gpt_approved_application
@@ -1022,8 +1098,7 @@ async function writeUsageRecord(command: GptWorkerCommand, providerResult: GptPr
     `).bind(...values, record.latencyMs, record.requestMetadata).run()
   } catch (error) {
     // Until migration GPT002 (Migration_GPT002_12_01_usage_metadata.sql) is applied, the two columns do not exist: keep the row without them.
-    const message = error instanceof Error ? error.message : String(error)
-    if (!/no such column|has no column named/i.test(message)) throw error
+    if (!isMissingColumn(error)) throw error
     console.error(JSON.stringify({ area: 'GPT_MODELS_WORKER', requestId: command.requestId, usage: 'metadata_columns_missing' }))
     await env.GPT_USAGE_DB.prepare(`
       INSERT INTO gpt_usage (
@@ -1133,6 +1208,8 @@ function modelConnectionRow(row: JsonObject): JsonObject {
     // Repository patch 86 (migration GPT004): the seven-character code and the firm default.
     gptCode: typeof row.gptCode === 'string' ? row.gptCode : null,
     isDefault: row.isDefault === 1 || row.isDefault === true,
+    // Repository patch 87 (migration GPT005): the settings saved for this connection, or null.
+    savedSettings: parseSavedSettings(row.settingsJson),
   }
 }
 
@@ -1238,7 +1315,30 @@ async function saveApprovedSettings(command: GptWorkerCommand, env: GptWorkerEnv
     command.requestedBy?.email || null,
     now,
   ).run()
-  return { applicationId, approvedApiKey, settings: JSON.parse(settingsJson), connection }
+  // Repository patch 87 (migration GPT005): the settings are kept on the connection's own row too, so each model keeps
+  // its own. The application row above stays as it was (the settings saved last), read by the page before GPT005.
+  try {
+    await env.GPT_USAGE_DB.prepare(`
+      UPDATE gpt_model_connection
+      SET settings_json = ?
+      WHERE application_id = ?
+        AND (
+          kr_gpt_connection_id = ?
+          OR (? IS NULL AND connection_type = ? AND llm_model = ?)
+        )
+    `).bind(
+      settingsJson,
+      applicationId,
+      command.model.krGptConnectionId || null,
+      command.model.krGptConnectionId || null,
+      command.model.provider,
+      command.model.model,
+    ).run()
+  } catch (error) {
+    if (!isMissingColumn(error)) throw error
+    console.error(JSON.stringify({ area: 'GPT_MODELS_WORKER', requestId: command.requestId, settings: 'connection_settings_column_missing' }))
+  }
+  return { applicationId, approvedApiKey, settings: JSON.parse(settingsJson), connection: connection ? { ...connection, savedSettings: JSON.parse(settingsJson) } : connection }
 }
 
 /** Saves one display-safe model connection; readiness changes its state later. */
@@ -1513,7 +1613,8 @@ async function reportUsage(command: GptWorkerCommand, env: GptWorkerEnv): Promis
     config2: typeof row.config2 === 'string' ? row.config2 : null,
     config3: typeof row.config3 === 'string' ? row.config3 : null,
   }))
-  const connectionsResult = await env.GPT_USAGE_DB.prepare(`
+  // Repository patch 87: each connection with its own saved settings (migration GPT005); before it, without them.
+  const connectionSelect = (settingsColumn: string) => `
     SELECT
       id,
       kr_gpt_connection_id AS krGptConnectionId,
@@ -1526,11 +1627,18 @@ async function reportUsage(command: GptWorkerCommand, env: GptWorkerEnv): Promis
       config3,
       state,
       gpt_code AS gptCode,
-      is_default AS isDefault
+      is_default AS isDefault${settingsColumn}
     FROM gpt_model_connection
     WHERE application_id = ?
     ORDER BY provider, llm_model
-  `).bind(applicationId).all()
+  `
+  let connectionsResult: D1Result
+  try {
+    connectionsResult = await env.GPT_USAGE_DB.prepare(connectionSelect(',\n      settings_json AS settingsJson')).bind(applicationId).all()
+  } catch (error) {
+    if (!isMissingColumn(error)) throw error
+    connectionsResult = await env.GPT_USAGE_DB.prepare(connectionSelect('')).bind(applicationId).all()
+  }
   const connections = (connectionsResult.results || []).map((row) => modelConnectionRow(row as JsonObject))
   return { applicationId, rows, totals, credentials, savedSettings, connections }
 }
@@ -1598,7 +1706,7 @@ function healthMeta(env: GptWorkerEnv): JsonObject {
 /**
  * Handles Worker health, authentication, provider execution, and reporting.
  *
- * Replies: `{ ok: true, requestId, action, data }`, or `{ ok: false, error }` with 401 (wrong or missing shared
+ * Replies: `{ ok: true, requestId, action, data }`, or `{ ok: false, error, detail? }` with 401 (wrong or missing shared
  * secret), 400 (unreadable or invalid command), 500 (the shared secret is not configured), or 200 with `ok: false`
  * and a stable code when the command itself failed (provider, credential or database).
  */
@@ -1635,7 +1743,7 @@ async function handleRequest(request: Request, env: GptWorkerEnv): Promise<Respo
     const data = await executeCommand(command, env)
     return json({ ok: true, requestId: command.requestId, action: command.action, data })
   } catch (error) {
-    return json({ ok: false, requestId: command.requestId, action: command.action, error: safeErrorCode(error, 'GPT_PROVIDER_REQUEST_FAILED', command.requestId) })
+    return json({ ok: false, requestId: command.requestId, action: command.action, error: safeErrorCode(error, 'GPT_PROVIDER_REQUEST_FAILED', command.requestId), ...(error instanceof ProviderFailure && error.detail ? { detail: error.detail } : {}) })
   }
 }
 

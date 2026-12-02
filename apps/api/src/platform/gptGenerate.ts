@@ -11,6 +11,9 @@
  *  - `metadata` is flat values only (at most 10; text up to 200 characters, numbers, true/false), kept on the usage
  *    row for later review and sent to the AI Gateway's logs: the context options, the client and matter ids. Never
  *    put prompt or note text in it.
+ *  - The key is looked up by provider, model and key name. The connection's own `credentialName` goes with the request
+ *    (Dec 2, 2026, API patch 74): without it the Worker looks for the name `api-key`, and a key saved under another
+ *    name answers `CONFIG_MISSING_GPT_LLM_CREDENTIAL` although the readiness check, which sends the name, succeeds.
  *  - Failures are the client's two kinds (`gptWorkerClient.ts`): `GptWorkerUnavailableError` and
  *    `GptWorkerCommandError` (a stable code, for example `PROVIDER_AI_BINDING_FAILED`). A request this file refuses
  *    before sending throws `GptWorkerCommandError` too, with a `GENERATE_` code.
@@ -31,6 +34,8 @@ export interface GptGenerateConnection {
   connection: GptConnectionType
   model: string
   krGptConnectionId: string
+  /** The name its key is saved under (the connection's "Credential type"; never the key). */
+  credentialName: string
 }
 
 export interface GptGenerateRequest {
@@ -106,6 +111,8 @@ export async function generateGptText(config: GptWorkerClientConfig, request: Gp
     moduleName: request.moduleName,
     applicationId: APPLICATION_ID,
     model: { provider, model: request.connection.model, krGptConnectionId: request.connection.krGptConnectionId },
+    // Only the name: Config 1 to 3 are left out so the Worker uses the saved connection's own.
+    credential: { provider, llmModel: request.connection.model, credential: request.connection.credentialName.trim() || 'api-key' },
     ...(request.maxOutputTokens ? { settings: { maxOutputTokens: request.maxOutputTokens } } : {}),
     purpose: request.purpose,
     messages: request.messages.map((message) => ({ role: message.role, content: message.content })),

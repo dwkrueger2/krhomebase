@@ -94,9 +94,13 @@ export class GptWorkerUnavailableError extends Error {
   }
 }
 
-/** The Worker refused or failed the command. `code` is the Worker's stable code. */
+/**
+ * The Worker refused or failed the command. `code` is the Worker's stable code. `detail` is the provider's own words
+ * (API patch 75; null from an older Worker): shown only to a super admin and never logged, since a provider may repeat
+ * part of what it was sent.
+ */
 export class GptWorkerCommandError extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, readonly detail: string | null = null) {
     super(code)
     this.name = 'GptWorkerCommandError'
   }
@@ -140,10 +144,10 @@ export async function callGptWorker<T = Record<string, unknown>>(config: GptWork
     clearTimeout(timer)
   }
 
-  const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: unknown; data?: unknown } | null
+  const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: unknown; detail?: unknown; data?: unknown } | null
   if (!body || typeof body !== 'object') throw new GptWorkerUnavailableError(`GPT_WORKER_NON_JSON_RESPONSE_${response.status}`)
   // 401: the secrets differ; 5xx: the Worker is not configured or failed before the command ran.
   if (response.status === 401 || response.status >= 500) throw new GptWorkerUnavailableError(safeWorkerCode(body.error, `GPT_WORKER_HTTP_${response.status}`))
-  if (!response.ok || body.ok !== true) throw new GptWorkerCommandError(safeWorkerCode(body.error, 'GPT_WORKER_REQUEST_FAILED'))
+  if (!response.ok || body.ok !== true) throw new GptWorkerCommandError(safeWorkerCode(body.error, 'GPT_WORKER_REQUEST_FAILED'), typeof body.detail === 'string' && body.detail.trim() ? body.detail.trim().slice(0, 300) : null)
   return (body.data ?? {}) as T
 }

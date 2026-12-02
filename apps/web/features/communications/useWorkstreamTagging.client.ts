@@ -9,6 +9,8 @@
  * - The prefixes are the person's own (`usePreferences`, `workstreamTagPrefixes`; the defaults outside the provider).
  * - Leads are read from the API once per page, the first time the lead tag is typed (`fetchLeads`, open leads, 500 at
  *   most). Without them the lead tag still lists the people who are not clients.
+ * - The client tag also lists the firm's users (web patch 609, the requester, Dec 1, 2026), read once per page the first
+ *   time it is typed (`fetchWorkstreamAssignees`). A user chip (`data-ws-tag="user"`) opens Tasks.
  * - A chip cannot be typed into (`contenteditable="false"`); Backspace removes it whole.
  */
 
@@ -18,7 +20,8 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { fetchLeads } from '@/features/leads/api.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
-import { findWorkstreamTagTrigger, workstreamTagCandidates, workstreamTagChipAttributes, type WorkstreamTagCandidate, type WorkstreamTagLead, type WorkstreamTagMatter, type WorkstreamTagTrigger } from './workstreamTags'
+import { fetchWorkstreamAssignees } from './api.client'
+import { findWorkstreamTagTrigger, workstreamTagCandidates, workstreamTagChipAttributes, type WorkstreamTagCandidate, type WorkstreamTagLead, type WorkstreamTagMatter, type WorkstreamTagTrigger, type WorkstreamTagUser } from './workstreamTags'
 
 /** The leads for the person tag, read once per page and shared by every editor. */
 let leadsRequest: Promise<WorkstreamTagLead[]> | null = null
@@ -35,6 +38,22 @@ function loadTagLeads(): Promise<WorkstreamTagLead[]> {
 }
 
 const NO_LEADS: readonly WorkstreamTagLead[] = []
+
+/** The staff users for the client tag (web patch 609), read once per page and shared by every editor. */
+let usersRequest: Promise<WorkstreamTagUser[]> | null = null
+
+function loadTagUsers(): Promise<WorkstreamTagUser[]> {
+  usersRequest ??= fetchWorkstreamAssignees()
+    .then((data) => data.users.map((user) => ({ id: user.id, displayName: user.displayName, staffCode: user.staffCode })))
+    .catch((error: unknown) => {
+      L(`[WORKSTREAM_TAGS:47] users not read error=${error instanceof Error ? error.message : 'unknown'}`)
+      usersRequest = null
+      return []
+    })
+  return usersRequest
+}
+
+const NO_USERS: readonly WorkstreamTagUser[] = []
 
 interface UseWorkstreamTaggingOptions {
   editorRef: RefObject<HTMLDivElement | null>
@@ -62,6 +81,7 @@ export function useWorkstreamTagging({ clientId, contacts, editorRef, matters, o
   const [trigger, setTrigger] = useState<WorkstreamTagTrigger | null>(null)
   const [highlighted, setHighlighted] = useState(0)
   const [leads, setLeads] = useState<readonly WorkstreamTagLead[]>(NO_LEADS)
+  const [users, setUsers] = useState<readonly WorkstreamTagUser[]>(NO_USERS)
   const onTaggedRef = useRef(onTagged)
   onTaggedRef.current = onTagged
 
@@ -74,9 +94,18 @@ export function useWorkstreamTagging({ clientId, contacts, editorRef, matters, o
     return () => { cancelled = true }
   }, [leads, wantsLeads])
 
+  // The client tag reads the users the first time it is typed (web patch 609).
+  const wantsUsers = trigger?.kind === 'client'
+  useEffect(() => {
+    if (!wantsUsers || users !== NO_USERS) return undefined
+    let cancelled = false
+    void loadTagUsers().then((loaded) => { if (!cancelled && loaded.length) setUsers(loaded) })
+    return () => { cancelled = true }
+  }, [users, wantsUsers])
+
   const candidates = useMemo(
-    () => (trigger ? workstreamTagCandidates(trigger, { contacts, matters, leads, clientId }) : []),
-    [clientId, contacts, leads, matters, trigger],
+    () => (trigger ? workstreamTagCandidates(trigger, { contacts, matters, leads, users, clientId }) : []),
+    [clientId, contacts, leads, matters, trigger, users],
   )
 
   /** Looks for a tag before the caret; call after every input. */

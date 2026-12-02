@@ -25,6 +25,7 @@ import { registerTeams } from './features/teams/routes.ts'
 import { registerRoleSets } from './features/role-sets/routes.ts'
 import { registerUsers } from './features/users/routes.ts'
 import { registerFirm } from './features/firm/routes.ts'
+import { registerBillingNote } from './features/billing-note/routes.ts'
 import { registerEmployeeDocuments } from './features/employee-documents/routes.ts'
 import { registerPaymentProviders } from './features/payment-providers/routes.ts'
 import { registerMaintenance } from './features/maintenance/routes.ts'
@@ -99,6 +100,7 @@ export function createApp() {
   registerGpt(app)
   registerMatters(app)
   registerWorkstream(app)
+  registerBillingNote(app)
   registerLeads(app)
   registerTasks(app)
   registerHomebaseFeedback(app)

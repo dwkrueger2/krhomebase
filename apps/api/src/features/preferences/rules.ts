@@ -33,6 +33,8 @@ import {
   WorkstreamTagPrefixesPreference,
   WorkstreamTypesPreference,
   AssignCreatorByDefaultPreference,
+  AiModelCodePreference,
+  BillingNoteContextChoice,
   TeamStatusRoster,
   ThemeName,
   type UpdateUserPreferencesBody,
@@ -103,6 +105,9 @@ export const PREFERENCE_FIELDS: { readonly [F in Field]: { key: string; schema: 
   // A key of its own (FB-0027): each write stores one field, so sharing "workstream" would drop workstreamTypes.
   workstreamTagPrefixes: { key: 'workstream-tags', schema: WorkstreamTagPrefixesPreference },
   assignCreatorByDefault: { key: 'tasks', schema: AssignCreatorByDefaultPreference },
+  // The billing note (API patch 72, the requester, Dec 1, 2026): the person's own AI model and their last context choice.
+  aiModelCode: { key: 'ai', schema: AiModelCodePreference },
+  billingNoteContext: { key: 'billing-note', schema: BillingNoteContextChoice },
 }
 
 const FIELDS = Object.keys(PREFERENCE_FIELDS) as Field[]

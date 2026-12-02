@@ -21,11 +21,17 @@
  * Dec 1, 2026 (web patch 602, the requester): Copy and Insert are icons (`copy`, and `insert`, an arrow into a bar),
  * named in their tips.
  *
+ * Dec 1, 2026 (web patch 609, the requester): the **Billing note** block sits under the header while a client is chosen
+ * (`billingNote`, drawn by the billing note feature's `BillingNoteSuggestBlock`, placed by `CommunicationsPanel`).
+ *
+ * Dec 2, 2026 (web patch 612, the requester): a 3px bar on the left marks each section without taking space: Sea Teal for
+ * the Billing note, blue for each client or tagged contact.
+ *
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
 import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -43,6 +49,8 @@ interface CommunicationAttributionPanelProps {
   matterId?: string | null
   /** The note's HTML as it is being written (its chips add context). */
   noteHtml?: string | null
+  /** The AI billing note block (web patch 609), shown under the header; null without a client. */
+  billingNote?: ReactNode
 }
 
 /** Reusable color, typography, border, and control treatments owned by this component. */
@@ -52,7 +60,7 @@ const STYLES = {
   eyebrow: 'text-[10px] font-black uppercase tracking-[.08em] text-(color:--kr-theme-communication-accent)',
   heading: 'text-[13px] font-bold leading-tight text-(color:--kr-theme-communication-text)',
   empty: 'text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text-muted)',
-  group: 'border-b border-(--kr-theme-communication-line) last:border-b-0',
+  group: 'border-b border-l-[3px] border-b-(--kr-theme-communication-line) border-l-(--kr-theme-communication-accent-strong) last:border-b-0',
   groupName: 'min-w-0 truncate text-[12px] font-bold text-(color:--kr-theme-communication-text)',
   matterTitle: 'min-w-0 truncate text-[11px] text-(color:--kr-theme-communication-text-muted)',
   person: 'border-t border-(--kr-theme-communication-line)',
@@ -80,7 +88,8 @@ const LAYOUT_STYLES = {
   panel: 'lg:sticky lg:top-[40px] lg:max-h-[calc(100vh-56px)] lg:overflow-y-auto',
   header: 'px-[8px] py-[4px]',
   empty: 'm-0 px-[8px] py-[6px]',
-  group: 'px-[8px] py-[4px] gap-[2px] grid',
+  // 5px after the 3px bar: the text stays 8px from the edge
+  group: 'pr-[8px] pl-[5px] py-[4px] gap-[2px] grid',
   line: 'gap-[4px] flex min-w-0 items-center',
   grow: 'min-w-0 flex-1',
   person: 'pt-[2px] gap-[1px] grid',
@@ -105,7 +114,7 @@ function RowActions({ label, onCopy, onInsert }: { label: string; onCopy: () => 
 }
 
 /** Entry Context: see the file comment. */
-export default function CommunicationAttributionPanel({ clientId = null, contacts, matterId = null, noteHtml = null }: CommunicationAttributionPanelProps) {
+export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, matterId = null, noteHtml = null }: CommunicationAttributionPanelProps) {
   const prefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
   const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
   const [status, setStatus] = useState('')
@@ -140,6 +149,8 @@ export default function CommunicationAttributionPanel({ clientId = null, contact
         <span className={STYLES.eyebrow}>Entry context</span>
         <h2 className={STYLES.heading}>{groups.length ? 'Copy or insert into the note' : 'Nothing tagged yet'}</h2>
       </div>
+      {/* Billing note: the AI suggestion from the note (web patch 609) */}
+      {billingNote}
       {!groups.length ? (
         // Empty: no client chosen and nothing tagged
         <p className={`${LAYOUT_STYLES.empty} ${STYLES.empty}`} data-kr-element="entry-context-empty">

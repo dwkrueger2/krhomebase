@@ -53,6 +53,17 @@ describe('WorkStream tags (FB-0027)', () => {
     expect(findWorkstreamTagTrigger('x @@ann', { client: '@', entity: '#', person: '!', matter: '$' })).toEqual({ kind: 'client', prefix: '@', query: '@ann', start: 2 })
   })
 
+  it('lists the firm users under the client tag; a user chip opens Tasks and sets no client (web patch 609)', () => {
+    const users = [{ id: 'user-dk', displayName: 'Dana Keeper', staffCode: 'DK1' }, { id: 'user-ann', displayName: 'Ann Staffer', staffCode: null }]
+    const found = workstreamTagCandidates({ kind: 'client', query: 'dk1' }, { ...SOURCES, users })
+    expect(found.map((candidate) => [candidate.label, candidate.meta])).toEqual([['Dana Keeper', 'User · DK1']])
+    expect(found[0]!.target).toEqual({ kind: 'user', code: 'user-dk' })
+    expect(found[0]!.contact).toBeUndefined()
+    expect(workstreamTagTitle(found[0]!)).toBe('Open Tasks · Dana Keeper')
+    const ann = workstreamTagCandidates({ kind: 'client', query: 'ann' }, { ...SOURCES, users })
+    expect(ann.map((candidate) => candidate.label)).toEqual(['077 Ann Example', 'Ann Staffer'])
+  })
+
   it('lists one line per client account, businesses, leads and non-clients, and the chosen client\'s matters', () => {
     const clients = workstreamTagCandidates({ kind: 'client', query: 'ann' }, SOURCES)
     expect(clients.map((candidate) => candidate.label)).toEqual(['077 Ann Example'])
@@ -125,7 +136,7 @@ describe('WorkStream tags (FB-0027)', () => {
   })
 
   it('names the tags in the composer prompt and draws Auto AI greyed above Send (web patch 591)', () => {
-    expect(workstreamComposerPrompt(DEFAULT_WORKSTREAM_TAG_PREFIXES)).toBe('Type a note. Tags: @@ client, ## matter no., !! lead, $$ business. Commands: /pc /email /n /t /sub: /help')
+    expect(workstreamComposerPrompt(DEFAULT_WORKSTREAM_TAG_PREFIXES)).toBe('Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business. Commands: /pc /email /n /t /sub: /help')
     const html = renderToStaticMarkup(
       <CommunicationComposer
         activityTypes={['PhoneCalls']}
@@ -137,7 +148,7 @@ describe('WorkStream tags (FB-0027)', () => {
         onSubmit={async () => {}}
       />,
     )
-    expect(html).toContain('data-placeholder="Type a note. Tags: @@ client, ## matter no., !! lead, $$ business.')
+    expect(html).toContain('data-placeholder="Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business.')
     expect(html).toMatch(/aria-checked="false"[^>]*data-kr-element="workstream-auto-ai-toggle" disabled=""/)
     expect(html.indexOf('workstream-auto-ai-toggle')).toBeLessThan(html.indexOf('communications-composer-send-button'))
   })

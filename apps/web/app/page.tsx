@@ -80,6 +80,7 @@ import ApplicationSettingsPanel from '@/features/settings/components/Application
 import FirmSettingsPanel from '@/features/settings/components/FirmSettingsPanel.client'
 import EmployeePoliciesCard from '@/features/firm/components/EmployeePoliciesCard.client'
 import BillingRatesCard from '@/features/firm/components/BillingRatesCard.client'
+import BillingNoteAiCard from '@/features/billing-note/components/BillingNoteAiCard.client'
 import FirmProfileCard from '@/features/firm/components/FirmProfileCard.client'
 import EmployeeDocumentsCard from '@/features/employee-documents/components/EmployeeDocumentsCard.client'
 import { StripePaymentConfigurationPage } from '@/features/payment-providers/components/StripePaymentConfigurationPage.client'
@@ -173,7 +174,13 @@ export default async function HomePage() {
     'firm-settings': (
       <FirmSettingsPanel
         employeePolicies={<EmployeePoliciesCard />}
-        billingRates={<BillingRatesCard />}
+        billingRates={
+          <div className="gap-[8px] grid" data-kr-element="billing-rates-page">
+            <BillingRatesCard />
+            {/* The AI billing note's settings and GPT instructions (web patch 609) */}
+            <BillingNoteAiCard />
+          </div>
+        }
         isSuperAdmin={isSuperAdmin}
         profile={<FirmProfileCard />}
         employeeDocuments={<EmployeeDocumentsCard />}

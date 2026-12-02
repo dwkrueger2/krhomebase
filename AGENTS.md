@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.40</small><br>
-<small>Updated Dec 1, 2026 7:34am</small>
+<small>Version 2.41</small><br>
+<small>Updated Dec 1, 2026 1:57pm</small>
 
 ## Agent Guide Index
 
@@ -211,6 +211,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/10_WorkStream_Leads_Publishing_Plan.md` is the next port plan (Projects & Matters, WorkStream, Leads, Tasks, Front End Publishing, the Billing and Stripe checks, deploy). `docs/08_Settings_Dashboard_Plan.md` is the finished Settings port.
 - `docs/11_Deployment_PromptStart.md` starts a deployment session in a new chat: the project summary, what is live, what is waiting, and the deploy process in order. `docs/12_Homebase_Feedback_Plan.md` is the plan for feedback about KR Homebase itself, with the requester's decisions (section 7.1, Nov 13, 2026; decision 3 changed Nov 14, 2026); stages F1 to F6 are built and deployed (F3 the screenshots, F4 Dev View for Internal Developers in the deployed app and Pick from page, F5 the viewer as the registered outside tool "KRH FB Viewer"; checked Nov 16, 2026). How to ask Claude about a request: "Homebase Feedback: asking Claude" below.
 - `docs/13_Tool_Kit_Shortcomings_Hello_KRH.md` lists the gaps in the tool kit and the tool routes found while building Hello KRH (the kit's Hello World sample, developed in `D:\Repos\krhomebase-sdk\hello-krhomebase`), each with a prompt for this repository. It stays here: the SDK repository is readable by outside developers.
+- `docs/14_Future_Low_Probability_Bugs.md` lists known problems set aside on purpose because they are unlikely (the first: FB-0028 stage 2, releasing a client account that has history; the requester, Dec 1, 2026). Moving one into a plan is the requester's decision.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.
 - `docs/04_Deployed_Architecture.md` states what is deployed now: every Worker (ten on Nov 16, 2026), addresses, bindings, settings and deploy commands. Update it whenever one of those changes.

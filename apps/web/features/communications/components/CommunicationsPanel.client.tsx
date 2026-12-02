@@ -60,6 +60,7 @@ import { workstreamNoteChipKey } from '../workstreamEntryContext'
 import { writerPhotosOf } from '../writerPhotos'
 import CommunicationActivityFilters from './CommunicationActivityFilters.client'
 import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
+import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingNoteSuggestBlock.client'
 import CommunicationComposer from './CommunicationComposer.client'
 import CommunicationThread from './CommunicationThread.client'
 import { taskProblemSentence } from './ClientWorkstreamTab.client'
@@ -157,6 +158,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [matterOptions, setMatterOptions] = useState<WorkStreamRTEMatterOption[]>([])
   // The note's HTML for Entry Context (web patch 601), kept only when its chips change, so typing does not redraw the feed.
   const [composerHtml, setComposerHtml] = useState('')
+  // The note's text and date of work as they are now, read by the billing note block when Suggest is pressed (web
+  // patch 609); a ref, so typing does not redraw Entry Context.
+  const composerNoteRef = useRef<{ text: string; activityAt: string | null }>({ text: '', activityAt: null })
   const composerChipKeyRef = useRef('')
   // Web patch 602 (the requester, Dec 1, 2026): whether the person has written in the note since it was last empty or
   // sent, so emptying it by hand lets go of the client and matter it chose, and a send does not.
@@ -381,6 +385,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             tagClientId={ownerClientId}
             onDraftChange={(draft) => {
               workstreamDraft.onDraftChange(draft)
+              composerNoteRef.current = { text: draft.body, activityAt: draft.activityAt }
               const chipKey = workstreamNoteChipKey(draft.html)
               if (draft.body.trim() || chipKey) composerHadTextRef.current = true
               else if (composerHadTextRef.current) {
@@ -447,7 +452,13 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         </div>
         {/* Entry Context (web patch 601): the chosen client and what the note tags, to copy or insert */}
         <div className={LAYOUT_STYLES.aside}>
-          <CommunicationAttributionPanel clientId={ownerClientId} contacts={contacts} matterId={composerMatter?.id ?? context?.matterId ?? null} noteHtml={composerHtml} />
+          <CommunicationAttributionPanel
+            billingNote={ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: workstreamDraft.editor.body ?? '', activityAt: null })} types={composerActivityTypes} /> : null}
+            clientId={ownerClientId}
+            contacts={contacts}
+            matterId={composerMatter?.id ?? context?.matterId ?? null}
+            noteHtml={composerHtml}
+          />
         </div>
       </div>
       {/* Reassign (D16): moves an entry, typically an Internal one on 050.1, to a client's matter */}

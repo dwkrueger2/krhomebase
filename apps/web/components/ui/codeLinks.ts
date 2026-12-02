@@ -18,7 +18,7 @@
  */
 
 /** What a code points at. */
-export type KRCodeKind = 'workstream' | 'task' | 'client' | 'matter' | 'lead' | 'contact'
+export type KRCodeKind = 'workstream' | 'task' | 'client' | 'matter' | 'lead' | 'contact' | 'user'
 
 /** One code to follow. `clientId` goes with a `matter` (the client whose contact opens). */
 export interface KRCodeTarget {
@@ -60,6 +60,8 @@ export function codeLinkTitle(target: KRCodeTarget): string {
     matter: 'matter',
     lead: 'lead',
     contact: 'contact',
+    // A staff user (web patch 609, the requester, Dec 1, 2026): a user chip in a note opens Tasks.
+    user: 'tasks of user',
   }
   return `Open ${what[target.kind]} ${target.code}`
 }

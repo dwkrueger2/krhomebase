@@ -13,10 +13,10 @@
  * - **Hours and rate show their decimals** once the field is left: 2 reads 2.0 hours, 380 reads 380.00 (FB-0007).
  */
 
-import type { BillingRateClass } from '@krhomebase/contracts'
+import { TIME_ENTRY_ACTIVITY_CATEGORIES, type BillingRateClass } from '@krhomebase/contracts'
 
-/** The activity categories offered, in order; "Type your own" follows them. */
-export const ACTIVITY_CATEGORIES = ['Review', 'Drafting', 'Client communication', 'Accounting', 'Administration', 'General'] as const
+/** The activity categories offered, in order; "Type your own" follows them (the list is in the contracts since web patch 609, so the AI billing note offers the same one). */
+export const ACTIVITY_CATEGORIES = TIME_ENTRY_ACTIVITY_CATEGORIES
 
 /** The list value of "Type your own". */
 export const TYPE_OWN_CATEGORY = 'type-own'
