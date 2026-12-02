@@ -3,8 +3,8 @@
 /**
  * A screen's help tour: it opens by itself the first time, and again from the ? button or Preferences.
  *
- * The screen gives the element that holds it (`host`), says when it is `ready` (its data read, so the parts are there)
- * and draws `overlay` anywhere. The tour opens by itself at most once while the screen stays open.
+ * The screen gives the element that holds it (`host`), says when it is `loaded` (its data read, so the parts are there)
+ * and `ready` (nothing unsaved, the right page showing), and draws `overlay` anywhere. The tour opens by itself at most once while the screen stays open.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -17,13 +17,15 @@ export interface TrainerTourOptions {
   host: HTMLElement | null
   cover: 'window' | 'host'
   isDeveloper: boolean
-  /** False while the screen is loading or holds unsaved work: the tour does not open by itself. */
+  /** False while the screen is loading, or shows another page: no tour opens, not even one asked for. */
+  loaded: boolean
+  /** False while the screen holds unsaved work: the tour does not open by itself. */
   ready: boolean
   onOpenSettings?: () => void
 }
 
 /** @returns Whether the tour exists, its name, how to start it, and the open tour to draw. */
-export function useTrainerTour({ tourId, host, cover, isDeveloper, ready, onOpenSettings }: TrainerTourOptions): { available: boolean; name: string; start: () => void; overlay: ReactNode } {
+export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready, onOpenSettings }: TrainerTourOptions): { available: boolean; name: string; start: () => void; overlay: ReactNode } {
   const trainer = useTrainer()
   const { clearRequest, requested, shouldOffer } = trainer
   const tour = trainer.tours.find((item) => item.id === tourId)
@@ -31,14 +33,14 @@ export function useTrainerTour({ tourId, host, cover, isDeveloper, ready, onOpen
   const offered = useRef(false)
 
   useEffect(() => {
-    if (!tour || !host || open) return
+    if (!tour || !host || !loaded || open) return
     const asked = requested === tourId
     if (!asked && (!ready || offered.current || !shouldOffer(tourId))) return
     offered.current = true
     if (asked) clearRequest()
     L(`[TRAINER_TOUR:42] open tour=${tourId} asked=${asked}`)
     setOpen(true)
-  }, [clearRequest, host, open, ready, requested, shouldOffer, tour, tourId])
+  }, [clearRequest, host, loaded, open, ready, requested, shouldOffer, tour, tourId])
 
   const overlay =
     open && tour && host ? (

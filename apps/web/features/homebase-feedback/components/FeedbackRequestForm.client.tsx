@@ -23,6 +23,8 @@
  *   so Ctrl+Z takes it back. Until the person puts the cursor elsewhere, it is on the line just below Problem Statement
  *   (`feedbackInsertPoint`, web patch 620), when the form opens and after it starts again.
  * - The suggested title may be sent as it is, or changed (web patch 620).
+ * - Markers are for Internal Developers (the requester, Dec 2, 2026, web patch 622): the chip row and the marker words
+ *   in the text box's hint show only for them. Staff use screenshots, and a developer refines the request afterwards.
  * - Clear asks first in `U6ConfirmationDialog` when there is text or a screenshot. A sent request shows its number (`FB-0012`) and
  *   the form starts again. `disabledReason` (the migration not applied yet) keeps Send off and says why.
  *
@@ -108,6 +110,8 @@ const STYLES = {
 // const b3 = STYLES.b3
 // const b4 = STYLES.b4
 
+/** The hint for people who do not work with markers. */
+const PLACEHOLDER_STAFF = 'What should change, or what went wrong? A screenshot helps.'
 const PLACEHOLDER = 'What should change, or what went wrong? To point at a part of the page, paste its marker, for example data-kr-id="TopTitleBar".'
 
 /**
@@ -301,21 +305,22 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
       >
         {/* Kind and title: one row, labels beside their fields */}
         <div className={LAYOUT_STYLES.headRow} data-kr-element="feedback-kind-title-row">
-          <label className={STYLES.label} htmlFor="homebase-feedback-kind">
+          <label className={STYLES.label} data-kr-element="feedback-kind-label" htmlFor="homebase-feedback-kind">
             Kind
           </label>
-          <select id="homebase-feedback-kind" className={STYLES.field} value={kind} disabled={sending} onChange={(event) => setKind(event.target.value as HomebaseFeedbackKind)}>
+          <select id="homebase-feedback-kind" data-kr-element="feedback-kind-field" className={STYLES.field} value={kind} disabled={sending} onChange={(event) => setKind(event.target.value as HomebaseFeedbackKind)}>
             {HOMEBASE_FEEDBACK_KINDS.map((value) => (
               <option key={value} value={value}>
                 {HOMEBASE_FEEDBACK_KIND_LABELS[value]}
               </option>
             ))}
           </select>
-          <label className={`${LAYOUT_STYLES.headLabelGap} ${STYLES.label}`} htmlFor="homebase-feedback-title">
+          <label className={`${LAYOUT_STYLES.headLabelGap} ${STYLES.label}`} data-kr-element="feedback-title-label" htmlFor="homebase-feedback-title">
             Title
           </label>
           <input
             id="homebase-feedback-title"
+            data-kr-element="feedback-title-field"
             className={STYLES.field}
             maxLength={200}
             placeholder="A short title"
@@ -328,15 +333,17 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
           />
         </div>
 
-        {/* Marker chips: one per marker the text names, live or grey by the source page */}
-        <MarkerChipRow
-          markers={markers}
-          presence={presence}
-          selected={selection.selected}
-          onToggle={selection.toggle}
-          onToggleAll={selection.toggleAll}
-          emptyHint='None yet. Paste data-kr-id="..." or data-kr-element="..." into the text.'
-        />
+        {/* Marker chips (Internal Developers): one per marker the text names, live or grey by the source page */}
+        {isDeveloper ? (
+          <MarkerChipRow
+            markers={markers}
+            presence={presence}
+            selected={selection.selected}
+            onToggle={selection.toggle}
+            onToggleAll={selection.toggleAll}
+            emptyHint='None yet. Paste data-kr-id="..." or data-kr-element="..." into the text.'
+          />
+        ) : null}
 
         {/* Pick from page (stage F4, Internal Developers): put a marker from the main window into the text */}
         {isDeveloper ? (
@@ -364,7 +371,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
           className={`${LAYOUT_STYLES.text} ${STYLES.text}`}
           data-kr-element="feedback-request-text"
           maxLength={20000}
-          placeholder={PLACEHOLDER}
+          placeholder={isDeveloper ? PLACEHOLDER : PLACEHOLDER_STAFF}
           value={body}
           disabled={sending}
           onChange={(event) => {

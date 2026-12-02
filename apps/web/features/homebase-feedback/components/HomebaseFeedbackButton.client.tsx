@@ -13,7 +13,7 @@
  * window's Dev View (`devViewFor="opener"`), so the overlays appear on the page the request is about.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import PopOutWindow from '@/components/shell/PopOutWindow.client'
 import { useUnloadWarning } from '@/components/shell/useUnloadWarning.client'
@@ -21,8 +21,10 @@ import DevViewLoader from '@/components/dev-view/DevViewLoader.client'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { sendDevViewCommand } from '@/components/dev-view/devViewRemote'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import { useTrainer } from '@/components/trainer/trainerContext'
 import { L } from '@/lib/KRUtilities'
 import { clearMarkerHighlight } from '../markerHighlight'
+import { FEEDBACK_TOUR_ID } from '../trainer/feedbackTour'
 import HomebaseFeedbackPanel from './HomebaseFeedbackPanel.client'
 
 /**
@@ -87,6 +89,14 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
     setPlace(popup ? { kind: 'window', popup } : { kind: 'in-page' })
   }
 
+  // Preferences opens Feedback for its help tour, inside the same click, so the pop-out is not blocked (web patch 622).
+  const { registerOpener } = useTrainer()
+  const openRef = useRef(open)
+  useEffect(() => {
+    openRef.current = open
+  })
+  useEffect(() => registerOpener(FEEDBACK_TOUR_ID, () => openRef.current()), [registerOpener])
+
   function close(): void {
     clearMarkerHighlight(window)
     // In the deployed app Dev View has no button of its own on the main window: it ends with Feedback (Nov 15, 2026).
@@ -103,7 +113,7 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
   }
 
   // Made only once open (after a click, in the browser): `window` does not exist while the server draws the page.
-  const panel = place ? <HomebaseFeedbackPanel sourceWindow={window} onDirtyChange={onDirtyChange} submitterName={submitterName} /> : null
+  const panel = place ? <HomebaseFeedbackPanel sourceWindow={window} onDirtyChange={onDirtyChange} submitterName={submitterName} tourCover={place.kind === 'window' ? 'window' : 'host'} /> : null
 
   return (
     <>

@@ -21,6 +21,8 @@ export interface TrainerState {
   endTour: (tourId: string, end: 'done' | 'skipped') => void
   /** Records that the one-time message after Skip was shown. */
   markNoticeSeen: () => void
+  /** How the last change made in Preferences went. */
+  settingsSave: 'idle' | 'saving' | 'failed'
   /** Turns every tour on or off. */
   setEnabled: (enabled: boolean) => void
   /** Switches one tour off, or back on (not seen). */
@@ -45,6 +47,7 @@ export const TrainerContext = createContext<TrainerState>({
   shouldOffer: () => false,
   endTour: nothing,
   markNoticeSeen: nothing,
+  settingsSave: 'idle',
   setEnabled: nothing,
   setTourOff: nothing,
   showAllAgain: nothing,

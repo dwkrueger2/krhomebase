@@ -37,6 +37,8 @@ export interface FeedbackRequestListProps {
   refreshKey: number
   /** The window the pop-out was opened from, for the chips. */
   sourceWindow: Window
+  /** An Internal Developer: show a request's marker chips (staff do not work with markers; web patch 622). */
+  isDeveloper: boolean
   /** Show the sender column (the full list). */
   showSender: boolean
   /** Text when there is nothing to list. */
@@ -136,7 +138,7 @@ function CopyForClaudeButton({ code }: { code: string }) {
 }
 
 /** The chosen request: text, chips, captured page and notes. */
-function RequestDetail({ feedback, sourceWindow }: { feedback: HomebaseFeedbackDetail; sourceWindow: Window }) {
+function RequestDetail({ feedback, sourceWindow, isDeveloper }: { feedback: HomebaseFeedbackDetail; sourceWindow: Window; isDeveloper: boolean }) {
   const pageVersion = useSourcePageWatch(sourceWindow)
   const markers: FeedbackMarkerReference[] = useMemo(() => feedback.markers.map(({ attribute, value, pattern }) => ({ attribute, value, pattern })), [feedback])
   const presence = useMemo(() => markerPresence(sourceWindow.document, markers), [sourceWindow, markers, pageVersion])
@@ -152,15 +154,17 @@ function RequestDetail({ feedback, sourceWindow }: { feedback: HomebaseFeedbackD
         </span>
         <CopyForClaudeButton code={feedback.code} />
       </div>
-      {/* Marker chips of the saved text, checked against the page now */}
-      <MarkerChipRow
-        markers={markers}
-        presence={presence}
-        selected={selection.selected}
-        onToggle={selection.toggle}
-        onToggleAll={selection.toggleAll}
-        emptyHint="The text names no marker."
-      />
+      {/* Marker chips of the saved text (Internal Developers), checked against the page now */}
+      {isDeveloper ? (
+        <MarkerChipRow
+          markers={markers}
+          presence={presence}
+          selected={selection.selected}
+          onToggle={selection.toggle}
+          onToggleAll={selection.toggleAll}
+          emptyHint="The text names no marker."
+        />
+      ) : null}
       {/* The request text as sent */}
       <pre className={`${LAYOUT_STYLES.body} ${STYLES.body}`}>{feedback.body}</pre>
       {/* The page it was sent from */}
@@ -189,7 +193,7 @@ function RequestDetail({ feedback, sourceWindow }: { feedback: HomebaseFeedbackD
  * @param props - How to load a page, when to reload, the source window and the list's options.
  * @returns `<div data-kr-id={markerId}>`.
  */
-export default function FeedbackRequestList({ load, refreshKey, sourceWindow, showSender, emptyText, markerId }: FeedbackRequestListProps) {
+export default function FeedbackRequestList({ load, refreshKey, sourceWindow, isDeveloper, showSender, emptyText, markerId }: FeedbackRequestListProps) {
   const [items, setItems] = useState<HomebaseFeedbackSummary[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -299,7 +303,7 @@ export default function FeedbackRequestList({ load, refreshKey, sourceWindow, sh
       {detailLoading ? (
         <RainbowBusySpinner busy label="Loading the request..." size={14} />
       ) : detail ? (
-        <RequestDetail key={detail.code} feedback={detail} sourceWindow={sourceWindow} />
+        <RequestDetail isDeveloper={isDeveloper} key={detail.code} feedback={detail} sourceWindow={sourceWindow} />
       ) : (
         <span className={STYLES.empty}>Choose a request to see it.</span>
       )}

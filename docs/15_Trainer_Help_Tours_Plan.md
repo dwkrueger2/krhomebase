@@ -1,9 +1,9 @@
 # Trainer (Help Tours) Plan
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 2, 2026 1:39pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 2, 2026 1:51pm</small>
 
-**Status:** stages 1 and 2 are built (Dec 2, 2026): look B, the trainer's own design, the shared tool and the saved setting. Nothing shows in the app until stage 3. The deploy waits until the requester is happy with the tool.
+**Status:** stages 1 to 3 are built (Dec 2, 2026): look B, the shared tool, the saved setting, the Feedback tour, the ? button, Help tours in Preferences, and no markers for staff. Stage 4 is next. The deploy waits until the requester is happy with the tool.
 
 **Headline:** a reusable help tour. It greys a window, lights up one part at a time, and explains it on a small card. The Feedback window is the test. Later screens add only a tour file. **No database change is needed.**
 
@@ -48,8 +48,8 @@ Five steps. "Part" is the marker it lights up.
 
 | # | Part | Title | Words |
 |---|---|---|---|
-| 1 | Kind (new marker `feedback-kind-field`) | What kind of request is it? | **Bug:** something is broken or gives a wrong result. **Usability:** it works, but it is hard to find or confusing. **Feature request:** something new. **Question:** you need an answer. |
-| 2 | Title (new marker `feedback-title-field`) | Give it a title | A title is required. It tells us what we are looking at. We fill in the area you are in, such as "Clients-Contacts>WorkStream:". You can send that as it is, or add a few words. |
+| 1 | Kind (new markers `feedback-kind-label`, `feedback-kind-field`) | What kind of request is it? | **Bug:** something is broken or gives a wrong result. **Usability:** it works, but it is hard to find or confusing. **Feature request:** something new. **Question:** you need an answer. |
+| 2 | Title (new markers `feedback-title-label`, `feedback-title-field`) | Give it a title | A title is required. It tells us what we are looking at. We fill in the area you are in, such as "Clients-Contacts>WorkStream:". You can send that as it is, or add a few words. |
 | 3 | `feedback-marker-chips` (Internal Developers) | Point to the exact spot | Each part of a screen has a name, called a marker. Markers in your text show up here. They tell the AI exactly where the problem or idea is. |
 | 4 | `feedback-pick-row` (Internal Developers) | Let us find the marker for you | Press Pick from page, then click a part of the main window. Its marker is added to your text at the cursor. *Picture: a click on the title bar adds* `data-kr-id="TopTitleBar"`. |
 | 5 | `feedback-request-text` and `feedback-screenshot-row` together | Tell us, and show us | Three overlapping pictures that fan out, one in front at a time (below). |

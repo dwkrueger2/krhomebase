@@ -6,7 +6,7 @@
  *
  * Progress is the preference `trainer`, saved through `usePreferences().save`. Each change starts from the newest
  * value, so two changes close together both stay. A save that fails is logged and nothing else: the tour has closed,
- * and it may open again the next time KR Homebase is opened.
+ * and it may open again the next time KR Homebase is opened. A change made in Preferences says so (`settingsSave`).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -27,6 +27,7 @@ export default function TrainerProvider({ tours, isSuperAdmin, children }: Train
   const { data, save } = usePreferences()
   const preference = data.preferences.trainer
   const [requested, setRequested] = useState<string | null>(null)
+  const [settingsSave, setSettingsSave] = useState<TrainerState['settingsSave']>('idle')
   const openers = useRef(new Map<string, () => void>())
   // The newest value, the saves still on their way included.
   const latest = useRef(preference)
@@ -38,21 +39,39 @@ export default function TrainerProvider({ tours, isSuperAdmin, children }: Train
   }, [preference])
 
   const change = useCallback(
-    async (make: (now: TrainerPreference) => TrainerPreference): Promise<void> => {
+    async (make: (now: TrainerPreference) => TrainerPreference): Promise<boolean> => {
       const next = make(latest.current)
-      if (JSON.stringify(next) === JSON.stringify(latest.current)) return
+      if (JSON.stringify(next) === JSON.stringify(latest.current)) return true
       latest.current = next
       saving.current += 1
       try {
         await save({ trainer: next })
+        return true
       } catch (caught) {
         L(`[TRAINER_PROVIDER:53] save failed error=${caught instanceof Error ? caught.message.slice(0, 120) : 'unknown'}`)
         if (saving.current === 1) latest.current = saved.current
+        return false
       } finally {
         saving.current -= 1
       }
     },
     [save],
+  )
+
+  const registerOpener = useCallback((id: string, open: () => void) => {
+    openers.current.set(id, open)
+    return () => {
+      if (openers.current.get(id) === open) openers.current.delete(id)
+    }
+  }, [])
+
+  /** A change made in Preferences: shown as saving, then done or failed. */
+  const changeSetting = useCallback(
+    async (make: (now: TrainerPreference) => TrainerPreference): Promise<void> => {
+      setSettingsSave('saving')
+      setSettingsSave((await change(make)) ? 'idle' : 'failed')
+    },
+    [change],
   )
 
   const value = useMemo<TrainerState>(() => {
@@ -70,12 +89,13 @@ export default function TrainerProvider({ tours, isSuperAdmin, children }: Train
         if (tour) void change((now) => afterTour(now, tour, end))
       },
       markNoticeSeen: () => void change((now) => ({ ...now, skipHintSeen: true })),
-      setEnabled: (enabled) => void change((now) => ({ ...now, enabled })),
+      settingsSave,
+      setEnabled: (enabled) => void changeSetting((now) => ({ ...now, enabled })),
       setTourOff: (id, off) => {
         const tour = find(id)
-        if (tour) void change((now) => (off ? withTourState(now, tour, 'off') : withoutTour(now, id)))
+        if (tour) void changeSetting((now) => (off ? withTourState(now, tour, 'off') : withoutTour(now, id)))
       },
-      showAllAgain: () => void change((now) => ({ ...now, tours: {} })),
+      showAllAgain: () => void changeSetting((now) => ({ ...now, tours: {} })),
       play: (id) => {
         if (!find(id)) return
         setRequested(id)
@@ -83,14 +103,9 @@ export default function TrainerProvider({ tours, isSuperAdmin, children }: Train
       },
       requested,
       clearRequest: () => setRequested(null),
-      registerOpener: (id, open) => {
-        openers.current.set(id, open)
-        return () => {
-          if (openers.current.get(id) === open) openers.current.delete(id)
-        }
-      },
+      registerOpener,
     }
-  }, [change, isSuperAdmin, preference, requested, tours])
+  }, [change, changeSetting, isSuperAdmin, preference, registerOpener, requested, settingsSave, tours])
 
   return <TrainerContext.Provider value={value}>{children}</TrainerContext.Provider>
 }

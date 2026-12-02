@@ -36,6 +36,8 @@
  * client, matter, lead or contact code opens its target; `features/code-links/CodeLinkHost.client.tsx`).
  * Above the top bar it places the maintenance feature's `MaintenanceBanner` (`topNotice`; repository patch 34): the
  * countdown before a deploy and the sign-out at its end, or the "updated" notice after a hot deploy.
+ * Around the frame it places the help tours (`TrainerProvider`, given `trainerTours.ts` and whether the person is a super
+ * admin, for whom tours start off; `docs/15_Trainer_Help_Tours_Plan.md`).
  * Keeping the list here, and not inside `components/shell`, is what lets the shell stay free of any
  * feature import (dependency rule in apps/web/AGENTS.md).
  */
@@ -98,6 +100,8 @@ import EmployeeClockInWidget from '@/features/timekeeping/components/EmployeeClo
 import TeamStatusWidget from '@/features/timekeeping/components/TeamStatusWidget.client'
 import OutsideToolsAdmin from '@/features/tools/components/OutsideToolsAdmin.client'
 import { fetchToolMenu } from '@/features/tools/tools.server'
+import TrainerProvider from '@/features/trainer/TrainerProvider.client'
+import { TRAINER_TOURS } from './trainerTours'
 
 /**
  * The Dashboard widgets (Settings plan, stage 3): each feature defines its widget (`defineWidget`) and draws its body;
@@ -212,6 +216,7 @@ export default async function HomePage() {
   return (
     <DataStoreProvider userId={session.userId}>
       <PreferencesProvider initial={preferences} firmThemes={firmThemes}>
+      <TrainerProvider isSuperAdmin={isSuperAdmin} tours={TRAINER_TOURS}>
       <SignedInShell
         user={user}
         panels={panels}
@@ -228,6 +233,7 @@ export default async function HomePage() {
         openItemPanels={{ contacts: <ContactDetailPanel viewer={viewer} />, billing: <BillingClientPanel /> }}
         storageScope={session.userId}
       />
+      </TrainerProvider>
       </PreferencesProvider>
     </DataStoreProvider>
   )

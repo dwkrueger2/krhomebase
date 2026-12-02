@@ -36,6 +36,7 @@ import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/prefer
 import ThemePreferencesCard from '@/features/preferences/components/ThemePreferencesCard.client'
 import AiModelPreferencesCard from './AiModelPreferencesCard.client'
 import TaskPreferencesCard from './TaskPreferencesCard.client'
+import TrainerPreferencesCard from './TrainerPreferencesCard.client'
 import WorkstreamPreferencesCard from './WorkstreamPreferencesCard.client'
 import WorkstreamTagPreferencesCard from './WorkstreamTagPreferencesCard.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
@@ -232,6 +233,9 @@ export default function PreferencesPage() {
 
     {/* AI model: the person's own model or the firm default (web patch 609) */}
     <AiModelPreferencesCard />
+
+    {/* Help tours: on or off, and each known tour (web patch 622) */}
+    <TrainerPreferencesCard />
 
     {/* Theme: firm theme, text size and own colors (stage 2b) */}
     <ThemePreferencesCard />

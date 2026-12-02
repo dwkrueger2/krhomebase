@@ -10,6 +10,10 @@
  * Style One: New request (`FeedbackRequestForm`), My requests (anyone) and, for developers, All requests
  * (`FeedbackRequestList`); (3) after a send, read the lists again.
  *
+ * Help tour (web patch 622; `docs/15_Trainer_Help_Tours_Plan.md`): `useTrainerTour` opens the Feedback tour over this
+ * window the first time, once the person's own requests were read (that answer says whether they see the developer
+ * steps) and New request shows with nothing typed. The ? in the header and Preferences start it again.
+ *
  * The panel is drawn by the main window's React into the pop-out (`HomebaseFeedbackButton` places it in
  * `PopOutBrowserWindow`), so `sourceWindow` is the main window: the chips, outlines and captured page read it. Its
  * root carries `data-kr-id="HomebaseFeedbackPanel"`, which `sourcePage.ts` leaves out of marker searches (needed when
@@ -18,12 +22,17 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { grantDevViewAccess } from '@/components/dev-view/devViewAccess'
+import { useShellNavigation } from '@/components/shell/shellNavigation'
+import { useTrainer } from '@/components/trainer/trainerContext'
+import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
+import { useTrainerTour } from '@/components/trainer/useTrainerTour.client'
 import MenuStyleOne from '@/components/ui/MenuStyleOne.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import { L } from '@/lib/KRUtilities'
 import ToolKitDownload from '@/features/tools/components/ToolKitDownload.client'
 import { fetchAllHomebaseFeedback, fetchMyHomebaseFeedback, HomebaseFeedbackApiError } from '../api.client'
 import { FEEDBACK_PANEL_ID } from '../sourcePage'
+import { FEEDBACK_TOUR_ID } from '../trainer/feedbackTour'
 import FeedbackRequestForm from './FeedbackRequestForm.client'
 import FeedbackRequestList from './FeedbackRequestList.client'
 
@@ -34,6 +43,8 @@ export interface HomebaseFeedbackPanelProps {
   onDirtyChange?: (dirty: boolean) => void
   /** The signed-in person's name, for the new request's starting text (FB-0006). */
   submitterName?: string
+  /** What the help tour greys: the panel's own window, or (pop-ups blocked) only the panel inside the main window. */
+  tourCover?: 'window' | 'host'
 }
 
 const LAYOUT_STYLES = {
@@ -67,12 +78,49 @@ type FeedbackTab = 'new' | 'mine' | 'all'
  * @param props - The source window.
  * @returns `<div data-kr-id="HomebaseFeedbackPanel">` with the header and the tabs.
  */
-export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, submitterName }: HomebaseFeedbackPanelProps) {
+export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, submitterName, tourCover = 'window' }: HomebaseFeedbackPanelProps) {
   const [tab, setTab] = useState<FeedbackTab>('new')
   const [isDeveloper, setIsDeveloper] = useState(false)
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
   // Moves on after each send, so both lists are read again.
   const [refreshKey, setRefreshKey] = useState(0)
+  // The help tour: waits for the viewer read below, and for a clean New request when it opens by itself.
+  const [viewerRead, setViewerRead] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [host, setHost] = useState<HTMLDivElement | null>(null)
+  const [startNext, setStartNext] = useState(false)
+  const { openSection } = useShellNavigation()
+  const { requested } = useTrainer()
+  const tour = useTrainerTour({
+    tourId: FEEDBACK_TOUR_ID,
+    host,
+    cover: tourCover,
+    isDeveloper,
+    loaded: viewerRead && tab === 'new',
+    ready: !dirty,
+    onOpenSettings: () => {
+      openSection('user-settings', 'user-settings')
+      sourceWindow.focus()
+    },
+  })
+  const reportDirty = useCallback(
+    (value: boolean) => {
+      setDirty(value)
+      onDirtyChange?.(value)
+    },
+    [onDirtyChange],
+  )
+  // Asked for in Preferences while another tab shows: New request first.
+  useEffect(() => {
+    if (requested === FEEDBACK_TOUR_ID) setTab('new')
+  }, [requested])
+  // The ? on another tab: New request first, then the tour once it is drawn.
+  const { start } = tour
+  useEffect(() => {
+    if (!startNext || tab !== 'new') return
+    setStartNext(false)
+    start()
+  }, [start, startNext, tab])
 
   // Stage 1: who the person is here, and whether the feature's tables exist yet.
   useEffect(() => {
@@ -84,10 +132,12 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
         // Stage F4: an Internal Developer gets Dev View in the deployed app (the chunk loads only now).
         if (page.viewer.isDeveloper) grantDevViewAccess()
         setDisabledReason(null)
+        setViewerRead(true)
       })
       .catch((caught) => {
         if (cancelled) return
         const code = caught instanceof HomebaseFeedbackApiError ? caught.code : 'UNKNOWN'
+        setViewerRead(true)
         L(`[HOMEBASE_FEEDBACK_PANEL:79] viewer read failed code=${code}`)
         if (code === 'HOMEBASE_FEEDBACK_MIGRATION_REQUIRED' || code === 'HOMEBASE_FEEDBACK_UNAVAILABLE') setDisabledReason((caught as HomebaseFeedbackApiError).message)
       })
@@ -103,7 +153,7 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
     {
       id: 'new',
       label: 'New request',
-      card: <FeedbackRequestForm sourceWindow={sourceWindow} disabledReason={disabledReason} isDeveloper={isDeveloper} onDirtyChange={onDirtyChange} submitterName={submitterName} onSent={() => setRefreshKey((value) => value + 1)} />,
+      card: <FeedbackRequestForm sourceWindow={sourceWindow} disabledReason={disabledReason} isDeveloper={isDeveloper} onDirtyChange={reportDirty} submitterName={submitterName} onSent={() => setRefreshKey((value) => value + 1)} />,
     },
     {
       id: 'mine',
@@ -113,6 +163,7 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
           load={loadMine}
           refreshKey={refreshKey}
           sourceWindow={sourceWindow}
+          isDeveloper={isDeveloper}
           showSender={false}
           emptyText="You have not sent any feedback yet."
           markerId="homebase-feedback-my-requests"
@@ -129,6 +180,7 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
                 load={loadAll}
                 refreshKey={refreshKey}
                 sourceWindow={sourceWindow}
+                isDeveloper={isDeveloper}
                 showSender
                 emptyText="No feedback has been sent yet."
                 markerId="homebase-feedback-all-requests"
@@ -140,13 +192,14 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
   ]
 
   return (
-    <div className={`${LAYOUT_STYLES.root} ${STYLES.root}`} data-kr-id={FEEDBACK_PANEL_ID}>
+    <div className={`${LAYOUT_STYLES.root} ${STYLES.root}`} data-kr-id={FEEDBACK_PANEL_ID} ref={setHost}>
       {/* Header: what this window is, and the developer mark */}
       <header className={`${LAYOUT_STYLES.header} ${STYLES.header}`} data-kr-element="feedback-panel-header">
         <KRHomebaseIcons.Feedback className={LAYOUT_STYLES.headerIcon} />
         <span className={STYLES.title}>Feedback about KR Homebase</span>
         {isDeveloper ? <span className={`${LAYOUT_STYLES.badge} ${STYLES.badge}`}>Internal Developer</span> : null}
         {isDeveloper ? <ToolKitDownload /> : null}
+        {tour.available ? <TrainerHelpButton name={tour.name} onStart={() => (tab === 'new' ? tour.start() : (setTab('new'), setStartNext(true)))} /> : null}
       </header>
 
       {/* Tabs: New request, My requests and (developers) All requests */}
@@ -160,6 +213,9 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
           menuKrId: 'homebase-feedback-tabs',
         }}
       />
+
+      {/* The open help tour, drawn over this window */}
+      {tour.overlay}
     </div>
   )
 }
