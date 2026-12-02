@@ -45,6 +45,9 @@ export interface HomebaseFeedbackPanelProps {
   submitterName?: string
   /** What the help tour greys: the panel's own window, or (pop-ups blocked) only the panel inside the main window. */
   tourCover?: 'window' | 'host'
+  /** A help tour marker someone reported, for the request's text. */
+  pendingMarker?: { label: string; key: number } | null
+  onPendingMarkerTaken?: () => void
 }
 
 const LAYOUT_STYLES = {
@@ -78,7 +81,7 @@ type FeedbackTab = 'new' | 'mine' | 'all'
  * @param props - The source window.
  * @returns `<div data-kr-id="HomebaseFeedbackPanel">` with the header and the tabs.
  */
-export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, submitterName, tourCover = 'window' }: HomebaseFeedbackPanelProps) {
+export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, submitterName, tourCover = 'window', pendingMarker = null, onPendingMarkerTaken }: HomebaseFeedbackPanelProps) {
   const [tab, setTab] = useState<FeedbackTab>('new')
   const [isDeveloper, setIsDeveloper] = useState(false)
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
@@ -89,6 +92,8 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
   const [dirty, setDirty] = useState(false)
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const [startNext, setStartNext] = useState(false)
+  // Pick in this window (Internal Developers): started by the form or by the tour's card.
+  const [pickingHere, setPickingHere] = useState(false)
   const { openSection } = useShellNavigation()
   const { requested } = useTrainer()
   const tour = useTrainerTour({
@@ -98,6 +103,8 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
     isDeveloper,
     loaded: viewerRead && tab === 'new',
     ready: !dirty,
+    onPick: () => setPickingHere(true),
+    hold: pickingHere,
     onOpenSettings: () => {
       openSection('user-settings', 'user-settings')
       sourceWindow.focus()
@@ -110,6 +117,14 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
     },
     [onDirtyChange],
   )
+  // A reported marker goes into New request.
+  useEffect(() => {
+    if (pendingMarker) setTab('new')
+  }, [pendingMarker])
+  // Pick here belongs to New request.
+  useEffect(() => {
+    if (tab !== 'new') setPickingHere(false)
+  }, [tab])
   // Asked for in Preferences while another tab shows: New request first.
   useEffect(() => {
     if (requested === FEEDBACK_TOUR_ID) setTab('new')
@@ -153,7 +168,7 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
     {
       id: 'new',
       label: 'New request',
-      card: <FeedbackRequestForm sourceWindow={sourceWindow} disabledReason={disabledReason} isDeveloper={isDeveloper} onDirtyChange={reportDirty} submitterName={submitterName} onSent={() => setRefreshKey((value) => value + 1)} />,
+      card: <FeedbackRequestForm sourceWindow={sourceWindow} disabledReason={disabledReason} isDeveloper={isDeveloper} onDirtyChange={reportDirty} onPendingMarkerTaken={onPendingMarkerTaken} pendingMarker={pendingMarker} pickingHere={pickingHere} onPickingHereChange={setPickingHere} submitterName={submitterName} onSent={() => setRefreshKey((value) => value + 1)} />,
     },
     {
       id: 'mine',

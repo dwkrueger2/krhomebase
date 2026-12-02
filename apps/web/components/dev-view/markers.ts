@@ -304,6 +304,14 @@ export function isInsideDevView(target: EventTarget | Node | null): boolean {
   return Boolean(element?.closest(`[${DEV_VIEW_ROOT_ATTRIBUTE}]`))
 }
 
+/**
+ * True for a help tour's grey layer (`components/trainer/TrainerBackdrop`): Pick looks through it to the page, while
+ * the tour's cards and notes can be picked (help tours stage 4, web patch 624).
+ */
+export function isPickedThrough(element: Element): boolean {
+  return element.closest('[data-kr-trainer-backdrop]') !== null
+}
+
 export function mutationIsInsideDevView(mutation: MutationRecord): boolean {
   return isInsideDevView(mutation.target)
 }

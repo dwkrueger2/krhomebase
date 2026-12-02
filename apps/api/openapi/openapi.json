@@ -93938,7 +93938,7 @@
                         },
                         "found": {
                           "type": "boolean",
-                          "description": "True when the source window had an element with this marker."
+                          "description": "True when the source window, or the Feedback window itself, had an element with this marker."
                         },
                         "box": {
                           "type": [

@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
-  findMarkedAncestor,
+  findMarkedAncestor, isPickedThrough,
   isDialogMarker,
   isDialogScopeElement,
   isElementMarker,
@@ -112,6 +112,12 @@ describe('Pick helpers', () => {
   it('climbs to the next marked ancestor from a parent', () => {
     expect(findMarkedAncestor(panel.parentElement)).toBe(shell)
     expect(findMarkedAncestor(shell.parentElement)).toBeNull()
+  })
+
+  it('looks through a help tour\'s grey layer, and not through its cards', () => {
+    const inside = (selector: string) => ({ closest: (asked: string) => (asked === selector ? {} : null) }) as unknown as Element
+    expect(isPickedThrough(inside('[data-kr-trainer-backdrop]'))).toBe(true)
+    expect(isPickedThrough(inside('[data-kr-id="KRTrainer"]'))).toBe(false)
   })
 
   it('ignores suppressed and empty markers', () => {

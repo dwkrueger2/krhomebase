@@ -1,9 +1,9 @@
 # Trainer (Help Tours) Plan
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 2, 2026 1:51pm</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 2, 2026 2:13pm</small>
 
-**Status:** stages 1 to 3 are built (Dec 2, 2026): look B, the shared tool, the saved setting, the Feedback tour, the ? button, Help tours in Preferences, and no markers for staff. Stage 4 is next. The deploy waits until the requester is happy with the tool.
+**Status:** stages 1 to 4 are built (Dec 2, 2026): look B, the shared tool, the saved setting, the Feedback tour, the ? button, Help tours in Preferences, no markers for staff, and Pick and Report for tours. Stage 5 (fix what the requester finds, then deploy) is next. The deploy waits until the requester is happy with the tool.
 
 **Headline:** a reusable help tour. It greys a window, lights up one part at a time, and explains it on a small card. The Feedback window is the test. Later screens add only a tour file. **No database change is needed.**
 
@@ -40,7 +40,7 @@ Today, Pick from page ignores only Dev View's own pieces. The plan:
 2. **The card has its own markers,** so it can be reported too: `data-kr-id="KRTrainer"`, and one for each step, such as `data-kr-element="trainer-step-feedback-title"`.
 3. **The page is not switched off with `inert`.** That would hide it from Pick. Clicks are stopped by the grey layer instead.
 4. **Report this step** (Internal Developers): a small button on the card. It closes the tour, opens Feedback, and puts the step's marker in the text.
-5. **Limit found:** Pick works only on the main window today, so it cannot pick parts of the Feedback window. Stage 4 lets Pick work there too. Until then, Report this step covers the trainer itself.
+5. **Limit found:** Pick works only on the main window today, so it cannot pick parts of the Feedback window. Since stage 4 **Pick here** (on the form) and **Pick** (on the tour's card) work there.
 
 ## 4. The Feedback tour
 

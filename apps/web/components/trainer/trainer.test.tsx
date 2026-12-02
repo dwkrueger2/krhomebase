@@ -49,6 +49,15 @@ describe('TrainerCard', () => {
     expect(html).toContain('trainer-back')
   })
 
+  it('offers Report and Pick only when they are given (Internal Developers)', () => {
+    expect(card(PLAIN, 0)).not.toMatch(/trainer-(report|pick)/)
+    const html = renderToStaticMarkup(
+      <TrainerCard count={2} index={0} nextLabel="Next" onBack={nothing} onNext={nothing} onPick={nothing} onPicture={nothing} onReport={nothing} onSkip={nothing} picture={0} step={PLAIN} tourId="sample" width={340} />,
+    )
+    expect(html).toContain('trainer-report')
+    expect(html).toContain('trainer-pick')
+  })
+
   it('has only buttons that cannot submit a form', () => {
     const html = card(PICTURES, 1)
     expect((html.match(/<button/g) ?? []).length).toBe((html.match(/type="button"/g) ?? []).length)

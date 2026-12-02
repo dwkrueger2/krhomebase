@@ -9,13 +9,15 @@
  * they are clicked off, leave the text, leave the page, or the panel closes. The outlines are drawn again after each
  * settled page change (`pageVersion`), so they follow the page. A newly selected marker is scrolled into view.
  *
+ * A marker of the Feedback window itself (`panel`; Pick in this window, web patch 624) is outlined there.
+ *
  * The chips show the selection (`MarkerChipRow`); the outlines are `markerHighlight.ts`.
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import type { FeedbackMarkerReference } from '@krhomebase/contracts'
 import { clearMarkerHighlight, highlightMarkers } from './markerHighlight'
-import { findMarkerElements, markerKey } from './sourcePage'
+import { findMarkerElements, findOwnElements, markerKey } from './sourcePage'
 
 export interface MarkerSelection {
   /** Keys (`markerKey`) of the selected markers that the text still names. */
@@ -31,13 +33,16 @@ export interface MarkerSelection {
  * @param markers - The markers the text names.
  * @param presence - Whether each marker is on the page now (by `markerKey`).
  * @param pageVersion - Moves on after each settled page change (`useSourcePageWatch`).
+ * @param panel - The Feedback panel's root, for markers of the Feedback window itself.
  */
 export function useMarkerSelection(
   sourceWindow: Window,
   markers: readonly FeedbackMarkerReference[],
   presence: Readonly<Record<string, boolean>>,
   pageVersion: number,
+  panel: Element | null = null,
 ): MarkerSelection {
+  const ownWindow = panel?.ownerDocument.defaultView ?? null
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set())
   // Only markers the text still names count as selected.
   const selected = useMemo(() => new Set(markers.map(markerKey).filter((key) => chosen.has(key))), [chosen, markers])
@@ -47,16 +52,28 @@ export function useMarkerSelection(
 
   // Draw the outlines of the selected markers on the page again after every change; none clears them.
   useEffect(() => {
-    if (outlined.length) highlightMarkers(sourceWindow, outlined, { persist: true, scroll: false })
+    const own = (marker: FeedbackMarkerReference) => findOwnElements(panel, marker)
+    const page = (marker: FeedbackMarkerReference) => findMarkerElements(sourceWindow.document, marker)
+    const together = ownWindow === sourceWindow
+    if (outlined.length) highlightMarkers(sourceWindow, outlined, { persist: true, scroll: false, find: together ? (marker) => [...page(marker), ...own(marker)] : page })
     else clearMarkerHighlight(sourceWindow)
+    if (!ownWindow || together) return
+    if (outlined.length) highlightMarkers(ownWindow, outlined, { persist: true, scroll: false, find: own })
+    else clearMarkerHighlight(ownWindow)
     // outlinedKey stands for `outlined`, so a new array with the same markers does not draw again.
-  }, [sourceWindow, outlinedKey, pageVersion])
+  }, [sourceWindow, ownWindow, panel, outlinedKey, pageVersion])
 
   // The outlines go when the panel closes.
-  useEffect(() => () => clearMarkerHighlight(sourceWindow), [sourceWindow])
+  useEffect(
+    () => () => {
+      clearMarkerHighlight(sourceWindow)
+      if (ownWindow) clearMarkerHighlight(ownWindow)
+    },
+    [sourceWindow, ownWindow],
+  )
 
   function scrollTo(marker: FeedbackMarkerReference): void {
-    findMarkerElements(sourceWindow.document, marker)[0]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    ;(findMarkerElements(sourceWindow.document, marker)[0] ?? findOwnElements(panel, marker)[0])?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   return {

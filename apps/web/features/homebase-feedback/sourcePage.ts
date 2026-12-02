@@ -35,6 +35,24 @@ export function isFeedbackOwn(element: Element): boolean {
   return Boolean(element.closest(`[data-kr-id="${FEEDBACK_PANEL_ID}"], [data-kr-id="${FEEDBACK_HIGHLIGHT_ID}"]`))
 }
 
+/** `data-kr-id` of an open help tour (`components/trainer`). */
+const TRAINER_ID = 'KRTrainer'
+
+/**
+ * The Feedback window's own elements that carry this marker: the panel, what is in it, and a help tour open over it
+ * (Pick in this window, web patch 624). They are not the page's; they have no place in the source window.
+ *
+ * @param panel - The panel's root element, or null before it is drawn.
+ */
+export function findOwnElements(panel: Element | null, marker: Pick<FeedbackMarkerReference, 'attribute' | 'value'>): Element[] {
+  if (!panel) return []
+  try {
+    return Array.from(panel.ownerDocument.querySelectorAll(markerSelector(marker))).filter((element) => panel.contains(element) || element.closest(`[data-kr-id="${TRAINER_ID}"]`) !== null)
+  } catch {
+    return []
+  }
+}
+
 /** The page's elements that carry this marker, in page order. */
 export function findMarkerElements(doc: Document, marker: Pick<FeedbackMarkerReference, 'attribute' | 'value'>): Element[] {
   try {
@@ -44,18 +62,18 @@ export function findMarkerElements(doc: Document, marker: Pick<FeedbackMarkerRef
   }
 }
 
-/** For each marker, whether the page has it now. */
-export function markerPresence(doc: Document, markers: readonly FeedbackMarkerReference[]): Record<string, boolean> {
+/** For each marker, whether the source window's page (or the Feedback window itself, given its panel) has it now. */
+export function markerPresence(doc: Document, markers: readonly FeedbackMarkerReference[], panel: Element | null = null): Record<string, boolean> {
   const presence: Record<string, boolean> = {}
-  for (const marker of markers) presence[markerKey(marker)] = findMarkerElements(doc, marker).length > 0
+  for (const marker of markers) presence[markerKey(marker)] = findMarkerElements(doc, marker).length > 0 || findOwnElements(panel, marker).length > 0
   return presence
 }
 
-/** What a request records for each marker: found or not, and where the first such element is in the window. */
-export function markerCaptures(doc: Document, markers: readonly FeedbackMarkerReference[]): HomebaseFeedbackMarkerCapture[] {
+/** What a request records for each marker: found or not, and where the first such element is in the source window (no place for one of the Feedback window itself). */
+export function markerCaptures(doc: Document, markers: readonly FeedbackMarkerReference[], panel: Element | null = null): HomebaseFeedbackMarkerCapture[] {
   return markers.map((marker) => {
     const element = findMarkerElements(doc, marker)[0]
-    if (!element) return { attribute: marker.attribute, value: marker.value, found: false, box: null }
+    if (!element) return { attribute: marker.attribute, value: marker.value, found: findOwnElements(panel, marker).length > 0, box: null }
     const rect = element.getBoundingClientRect()
     const round = (value: number) => Math.round(value * 10) / 10
     return { attribute: marker.attribute, value: marker.value, found: true, box: { x: round(rect.left), y: round(rect.top), width: round(rect.width), height: round(rect.height) } }

@@ -90,12 +90,25 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
   }
 
   // Preferences opens Feedback for its help tour, inside the same click, so the pop-out is not blocked (web patch 622).
-  const { registerOpener } = useTrainer()
+  // A help tour's Report (Internal Developers) opens Feedback the same way, with the step's marker for the text.
+  const { registerOpener, registerReporter } = useTrainer()
+  const [pendingMarker, setPendingMarker] = useState<{ label: string; key: number } | null>(null)
+  const reportCount = useRef(0)
+  const onPendingMarkerTaken = useCallback(() => setPendingMarker(null), [])
   const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
   })
   useEffect(() => registerOpener(FEEDBACK_TOUR_ID, () => openRef.current()), [registerOpener])
+  useEffect(
+    () =>
+      registerReporter((label) => {
+        openRef.current()
+        reportCount.current += 1
+        setPendingMarker({ label, key: reportCount.current })
+      }),
+    [registerReporter],
+  )
 
   function close(): void {
     clearMarkerHighlight(window)
@@ -103,6 +116,7 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
     if (process.env.NODE_ENV !== 'development') sendDevViewCommand(window, { action: 'off' })
     setAskDiscard(false)
     setDirty(false)
+    setPendingMarker(null)
     setPlace(null)
   }
 
@@ -113,7 +127,7 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
   }
 
   // Made only once open (after a click, in the browser): `window` does not exist while the server draws the page.
-  const panel = place ? <HomebaseFeedbackPanel sourceWindow={window} onDirtyChange={onDirtyChange} submitterName={submitterName} tourCover={place.kind === 'window' ? 'window' : 'host'} /> : null
+  const panel = place ? <HomebaseFeedbackPanel sourceWindow={window} onDirtyChange={onDirtyChange} submitterName={submitterName} onPendingMarkerTaken={onPendingMarkerTaken} pendingMarker={pendingMarker} tourCover={place.kind === 'window' ? 'window' : 'host'} /> : null
 
   return (
     <>

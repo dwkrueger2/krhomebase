@@ -144,7 +144,7 @@ export type HomebaseFeedbackContext = z.infer<typeof HomebaseFeedbackContext>
 export const HomebaseFeedbackMarkerCapture = z.object({
   attribute: HomebaseFeedbackMarkerAttribute,
   value: text(200).min(1).describe('The marker value.'),
-  found: z.boolean().describe('True when the source window had an element with this marker.'),
+  found: z.boolean().describe('True when the source window, or the Feedback window itself, had an element with this marker.'),
   box: HomebaseFeedbackBox.nullable().optional().describe('Where the first such element was, when found.'),
 })
 export type HomebaseFeedbackMarkerCapture = z.infer<typeof HomebaseFeedbackMarkerCapture>

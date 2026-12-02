@@ -9,7 +9,7 @@
 
 import type { CSSProperties, Ref } from 'react'
 import TrainerCascade from './TrainerCascade.client'
-import { TrainerButton, TrainerWords } from './TrainerParts.client'
+import { TrainerButton, TrainerDeveloperButtons, TrainerWords } from './TrainerParts.client'
 import type { TrainerStep } from './trainerTypes'
 
 const LAYOUT_STYLES = {
@@ -55,12 +55,15 @@ export interface TrainerCardProps {
   onBack: () => void
   onSkip: () => void
   onPicture: (index: number) => void
+  /** Internal Developers only. */
+  onReport?: () => void
+  onPick?: () => void
   cardRef?: Ref<HTMLDivElement>
   style?: CSSProperties
 }
 
 /** Renders the card (`data-kr-element="trainer-step-<tour>-<step>"`, so a step can be named in feedback). */
-export default function TrainerCard({ tourId, step, index, count, picture, width, nextLabel, onNext, onBack, onSkip, onPicture, cardRef, style }: TrainerCardProps) {
+export default function TrainerCard({ tourId, step, index, count, picture, width, nextLabel, onNext, onBack, onSkip, onPicture, onReport, onPick, cardRef, style }: TrainerCardProps) {
   const first = index === 0 && picture === 0
   return (
     <div
@@ -93,6 +96,7 @@ export default function TrainerCard({ tourId, step, index, count, picture, width
           <TrainerButton action="trainer-skip" look="quiet" onClick={onSkip}>
             Skip tour
           </TrainerButton>
+          <TrainerDeveloperButtons onPick={onPick} onReport={onReport} />
           <span className={LAYOUT_STYLES.spacer} />
           {first ? null : (
             <TrainerButton action="trainer-back" look="secondary" onClick={onBack}>

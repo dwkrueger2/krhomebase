@@ -7,7 +7,7 @@
  */
 
 import type { Ref } from 'react'
-import { TrainerButton, TrainerLines, TrainerWords } from './TrainerParts.client'
+import { TrainerButton, TrainerDeveloperButtons, TrainerLines, TrainerWords } from './TrainerParts.client'
 import type { SummaryLayout } from './trainerSummaryLayout'
 import type { TrainerBox, TrainerStep } from './trainerTypes'
 
@@ -55,12 +55,15 @@ export interface TrainerSummaryProps {
   layout: SummaryLayout | null
   onBack: () => void
   onDone: () => void
+  /** Internal Developers only. */
+  onReport?: () => void
+  onPick?: () => void
   footerRef?: Ref<HTMLDivElement>
   noteRef?: (id: string, element: HTMLElement | null) => void
 }
 
 /** Renders the summary (`data-kr-element="trainer-summary-<tour>"`). */
-export default function TrainerSummary({ tourId, steps, host, parts, layout, onBack, onDone, footerRef, noteRef }: TrainerSummaryProps) {
+export default function TrainerSummary({ tourId, steps, host, parts, layout, onBack, onDone, onReport, onPick, footerRef, noteRef }: TrainerSummaryProps) {
   const notes = layout?.mode === 'notes' ? layout.notes : null
   const asList = layout?.mode === 'list'
   return (
@@ -138,6 +141,7 @@ export default function TrainerSummary({ tourId, steps, host, parts, layout, onB
           <span className={LAYOUT_STYLES.footerWords}>
             <TrainerWords text="**That is everything.** Press **?** to see this again. Turn tours off or on in **User Settings, Preferences, Help tours**." />
           </span>
+          <TrainerDeveloperButtons onPick={onPick} onReport={onReport} />
           <TrainerButton action="trainer-back" look="secondary" onClick={onBack}>
             Back
           </TrainerButton>

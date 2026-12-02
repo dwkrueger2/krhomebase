@@ -100,7 +100,8 @@ export default function PopOutWindow({ title, onClose, children, size = 'section
   useEffect(() => {
     if (!closeOnEscape) return
     function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') onClose()
+      // An Escape already used inside the window (Pick, a help tour) does not close it.
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)

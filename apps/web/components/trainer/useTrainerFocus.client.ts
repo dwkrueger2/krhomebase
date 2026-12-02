@@ -27,8 +27,13 @@ export interface TrainerKeys {
  * @param rootRef - The trainer's root.
  * @param stage - Changes with each step; the focus moves to the new card's main button.
  * @param keys - What the keys do.
+ * @param hold - Lets go of the keyboard for a while (Pick is on in this window); the focus comes back after.
  */
-export function useTrainerFocus(doc: Document, rootRef: RefObject<HTMLElement | null>, stage: string, keys: TrainerKeys): void {
+export function useTrainerFocus(doc: Document, rootRef: RefObject<HTMLElement | null>, stage: string, keys: TrainerKeys, hold: boolean): void {
+  const holdRef = useRef(hold)
+  useEffect(() => {
+    holdRef.current = hold
+  })
   const keysRef = useRef(keys)
   useEffect(() => {
     keysRef.current = keys
@@ -43,12 +48,12 @@ export function useTrainerFocus(doc: Document, rootRef: RefObject<HTMLElement | 
   }, [doc])
 
   useEffect(() => {
-    rootRef.current?.querySelector<HTMLElement>(FIRST_FOCUS)?.focus({ preventScroll: true })
-  }, [rootRef, stage])
+    if (!hold) rootRef.current?.querySelector<HTMLElement>(FIRST_FOCUS)?.focus({ preventScroll: true })
+  }, [hold, rootRef, stage])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
+      if (holdRef.current || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
       const root = rootRef.current
       if (!root || (event.target as Element | null)?.closest?.(DEV_VIEW)) return
       if (event.key === 'Escape') keysRef.current.onSkip()
@@ -66,7 +71,7 @@ export function useTrainerFocus(doc: Document, rootRef: RefObject<HTMLElement | 
     const onFocusIn = (event: FocusEvent): void => {
       const root = rootRef.current
       const target = event.target as Element | null
-      if (!root || !target || root.contains(target) || target.closest?.(DEV_VIEW)) return
+      if (holdRef.current || !root || !target || root.contains(target) || target.closest?.(DEV_VIEW)) return
       root.querySelector<HTMLElement>(FIRST_FOCUS)?.focus({ preventScroll: true })
     }
     doc.addEventListener('keydown', onKeyDown, true)

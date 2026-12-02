@@ -71,14 +71,15 @@ export function clearMarkerHighlight(source: Window): void {
  * @param markers - The markers to outline (one chip, or every chip for "All").
  * @param options.persist - Keep the outlines until they are cleared (no time limit).
  * @param options.scroll - Scroll the first element into view (default true).
+ * @param options.find - Finds a marker's elements (default: the page's; the Feedback window's own outlines pass theirs).
  * @returns How many elements were outlined (0 when none of the markers is on the page).
  */
-export function highlightMarkers(source: Window, markers: readonly FeedbackMarkerReference[], options: { persist?: boolean; scroll?: boolean } = {}): number {
+export function highlightMarkers(source: Window, markers: readonly FeedbackMarkerReference[], options: { persist?: boolean; scroll?: boolean; find?: (marker: FeedbackMarkerReference) => Element[] } = {}): number {
   clearMarkerHighlight(source)
   const doc = source.document
   const targets: Array<{ element: Element; label: string }> = []
   for (const marker of markers) {
-    for (const element of findMarkerElements(doc, marker)) {
+    for (const element of options.find ? options.find(marker) : findMarkerElements(doc, marker)) {
       if (targets.length >= MAX_BOXES) break
       targets.push({ element, label: marker.pattern })
     }

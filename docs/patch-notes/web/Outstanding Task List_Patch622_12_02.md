@@ -1,7 +1,7 @@
 # Outstanding Task List: Web Patch 622
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 2, 2026 1:51pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 2, 2026 2:13pm</small>
 
 **Track:** Web (`apps/web/package.json`)
 **Version:** 1.1.5  **Patch:** 622  **Patch date:** 12-02
@@ -19,7 +19,7 @@
 ### Checks
 
 - 8 new tests; `pnpm check` and `pnpm build:web`: see the final report.
-- The real Feedback button, pop-out window and Preferences section in headless Chrome, outside the app, with made-up replies: 94 checks (staff, developer, Super Admin, pop-ups blocked, a failed save). Seen at 640 by 900, light and dark.
+- The real Feedback button, pop-out window and Preferences section in headless Chrome, outside the app, with made-up replies: 90 checks (staff, developer, Super Admin, pop-ups blocked, a failed save). Seen at 640 by 900, light and dark.
 - Not tried in the signed-in app.
 
 ## Found, not changed

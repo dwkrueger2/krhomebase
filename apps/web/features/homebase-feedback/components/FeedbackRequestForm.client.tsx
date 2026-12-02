@@ -23,6 +23,9 @@
  *   so Ctrl+Z takes it back. Until the person puts the cursor elsewhere, it is on the line just below Problem Statement
  *   (`feedbackInsertPoint`, web patch 620), when the form opens and after it starts again.
  * - The suggested title may be sent as it is, or changed (web patch 620).
+ * - Pick here (help tours stage 4, web patch 624, Internal Developers): the same Pick on the Feedback window itself
+ *   (`FeedbackWindowPicker`, loaded when pressed), for a part of this form or of a help tour over it. The panel owns
+ *   whether it is on, because the tour's card starts it too. `pendingMarker` is a help tour step someone reported.
  * - Markers are for Internal Developers (the requester, Dec 2, 2026, web patch 622): the chip row and the marker words
  *   in the text box's hint show only for them. Staff use screenshots, and a developer refines the request afterwards.
  * - Clear asks first in `U6ConfirmationDialog` when there is text or a screenshot. A sent request shows its number (`FB-0012`) and
@@ -31,7 +34,7 @@
  * The parent (`HomebaseFeedbackPanel`) owns the source window and is told about each sent request.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   findFeedbackMarkers,
   HOMEBASE_FEEDBACK_KIND_LABELS,
@@ -49,7 +52,7 @@ import { L } from '@/lib/KRUtilities'
 import { annotationColor, flattenScreenshot } from '../annotation'
 import { HomebaseFeedbackApiError, sendHomebaseFeedback, uploadHomebaseFeedbackImage } from '../api.client'
 import { captureSourceScreenshot } from '../screenshot'
-import { captureSourceContext, markerCaptures, markerPresence, readSourceArea } from '../sourcePage'
+import { captureSourceContext, FEEDBACK_PANEL_ID, markerCaptures, markerPresence, readSourceArea } from '../sourcePage'
 import { useMarkerSelection } from '../useMarkerSelection.client'
 import { useSourcePageWatch } from '../useSourcePageWatch.client'
 import { feedbackDefaultTitle, feedbackInsertPoint, feedbackReady, feedbackTemplate, hasOwnText, hasOwnTitle } from '../feedbackTemplate'
@@ -57,6 +60,8 @@ import CapturedContextCard from './CapturedContextCard.client'
 import FeedbackScreenshotRow, { type FeedbackShot } from './FeedbackScreenshotRow.client'
 import MarkerChipRow from './MarkerChipRow.client'
 import ScreenshotEditor from './ScreenshotEditor.client'
+
+const FeedbackWindowPicker = lazy(() => import('./FeedbackWindowPicker.client'))
 
 export interface FeedbackRequestFormProps {
   /** The window the pop-out was opened from: read for markers and the captured page. */
@@ -71,6 +76,13 @@ export interface FeedbackRequestFormProps {
   onDirtyChange?: (dirty: boolean) => void
   /** The signed-in person's name, written into the starting text (FB-0006). */
   submitterName?: string
+  /** Pick is on in the Feedback window itself. */
+  pickingHere?: boolean
+  onPickingHereChange?: (picking: boolean) => void
+  /** A marker to put into the text (a help tour step someone reported); `key` tells one from the next. */
+  pendingMarker?: { label: string; key: number } | null
+  /** The marker is in the text, so it is not put in again when the form is drawn anew (another tab and back). */
+  onPendingMarkerTaken?: () => void
 }
 
 const LAYOUT_STYLES = {
@@ -84,6 +96,8 @@ const LAYOUT_STYLES = {
   footerActions: 'gap-[6px] flex items-center',
   buttonIcon: 'size-[12px]',
   pickRow: 'gap-[6px] flex items-center',
+  // The Pick buttons keep their full width; the words beside them give way (the requester, Dec 2, 2026).
+  pickButton: 'shrink-0',
 } as const
 
 const STYLES = {
@@ -91,6 +105,9 @@ const STYLES = {
   field:
     'h-[24px] min-w-0 px-[4px] py-[2px] rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text) focus:outline-2 focus:outline-(--kr-theme-brand-primary-active) disabled:opacity-60',
   text: 'resize-none rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-[inherit] text-[12.5px] leading-[1.3] text-(color:--kr-theme-text) focus:outline-2 focus:outline-(--kr-theme-brand-primary-active) disabled:opacity-60',
+  pickButton: 'whitespace-nowrap',
+  // Wraps instead of cutting off, so a narrow window still shows all of it.
+  pickStatus: 'min-w-0 text-[12px] leading-[1.25] text-(color:--kr-theme-text-muted)',
   status: 'min-w-0 truncate text-[12px] text-(color:--kr-theme-text-muted)',
   statusError: 'min-w-0 text-[12px] text-(color:--kr-theme-danger)',
   statusSent: 'min-w-0 truncate text-[12px] font-semibold text-(color:--kr-theme-success)',
@@ -120,7 +137,7 @@ const PLACEHOLDER = 'What should change, or what went wrong? To point at a part 
  * @param props - The source window, why sending is off (if it is) and the sent callback.
  * @returns `<form data-kr-element="feedback-request-form">` and the Clear confirmation.
  */
-export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDeveloper, onSent, onDirtyChange, submitterName }: FeedbackRequestFormProps) {
+export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDeveloper, onSent, onDirtyChange, submitterName, pickingHere = false, onPickingHereChange, pendingMarker = null, onPendingMarkerTaken }: FeedbackRequestFormProps) {
   // The text starts as the request template (FB-0006): Submitter, Problem Statement, Recommended Solution Details.
   const template = useMemo(() => feedbackTemplate(submitterName), [submitterName])
   const [kind, setKind] = useState<HomebaseFeedbackKind>('issue')
@@ -137,9 +154,14 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
   const [capturing, setCapturing] = useState(false)
   const [captureError, setCaptureError] = useState('')
   // Moves on after each settled change of the source page; the chips and the captured page are read again then.
-  const pageVersion = useSourcePageWatch(sourceWindow)
+  // The Feedback panel and its window, once drawn: markers of this window itself are looked for there.
+  const [panel, setPanel] = useState<Element | null>(null)
+  const ownWindow = panel?.ownerDocument.defaultView ?? null
+  const sourceVersion = useSourcePageWatch(sourceWindow)
+  const ownVersion = useSourcePageWatch(isDeveloper && ownWindow && ownWindow !== sourceWindow ? ownWindow : null)
+  const pageVersion = sourceVersion + ownVersion
   const markers = useMemo(() => findFeedbackMarkers(body), [body])
-  const presence = useMemo(() => markerPresence(sourceWindow.document, markers), [sourceWindow, markers, pageVersion])
+  const presence = useMemo(() => markerPresence(sourceWindow.document, markers, panel), [sourceWindow, markers, pageVersion, panel])
   const context = useMemo(() => captureSourceContext(sourceWindow), [sourceWindow, pageVersion])
   // The default title follows the main window (the requester, Nov 16, 2026): "Clients-Contacts>WorkStream: ". While the
   // title is still the last default (or empty), a move to another area or tab replaces it; once the person types their
@@ -152,7 +174,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
     setTitle((current) => (current.trim() === '' || current === previous ? defaultTitle : current))
   }, [defaultTitle])
   // Selected chips and their lasting outlines in the source window.
-  const selection = useMarkerSelection(sourceWindow, markers, presence, pageVersion)
+  const selection = useMarkerSelection(sourceWindow, markers, presence, pageVersion, panel)
   // The template alone is not a request: some text of the person's own is needed to send.
   const ownText = hasOwnText(body, template)
   // The suggested title may be sent as it is (web patch 620); words of the person's own count as unsent work.
@@ -176,6 +198,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
     return () => window.clearTimeout(timer)
   }, [pickCopied])
   const textRef = useRef<HTMLTextAreaElement | null>(null)
+  useEffect(() => setPanel(textRef.current?.closest(`[data-kr-id="${FEEDBACK_PANEL_ID}"]`) ?? null), [])
   // The cursor starts on the line just below Problem Statement, when the form opens and each time it starts again
   // (`startCount`): setting the text moves the box's cursor to the end. The box takes the focus on opening only, so a
   // sent or cleared form does not pull the focus away from its buttons.
@@ -188,14 +211,53 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
     if (startCount === 0) field.focus({ preventScroll: true })
   }, [startCount])
 
-  // Stage F4: a picked marker goes into the text at the cursor (or at the end), with a space on each side, as one
-  // undoable edit (Ctrl+Z, web patch 585); where the browser refuses that, the text is set directly.
+  /**
+   * Puts a marker into the text at the cursor (or at the end), with a space on each side, as one undoable edit (Ctrl+Z,
+   * web patch 585); where the browser refuses that, the text is set directly.
+   */
+  function putMarker(label: string): void {
+    const field = textRef.current
+    // An untouched box whose cursor the browser left at the very start: the line below Problem Statement.
+    if (field && field.value === template && field.selectionEnd === 0) field.setSelectionRange(feedbackInsertPoint(template), feedbackInsertPoint(template))
+    if (!field || !insertUndoably(field, label)) {
+      setBody((current) => markerInserted(current, field && field.selectionStart <= current.length ? field.selectionStart : current.length, label))
+    }
+    setSentCode('')
+  }
+
+  // A help tour step someone reported: its marker goes in once (web patch 624).
+  const putKey = useRef(0)
+  useEffect(() => {
+    if (!pendingMarker || pendingMarker.key === putKey.current) return undefined
+    // After the screen has finished updating: during an update React puts the box's old text back, so the browser's
+    // insert looks refused and the marker would go in twice.
+    const timer = window.setTimeout(() => {
+      putKey.current = pendingMarker.key
+      putMarker(pendingMarker.label)
+      onPendingMarkerTaken?.()
+      L(`[HOMEBASE_FEEDBACK_FORM:205] reported ${pendingMarker.label.slice(0, 80)}`)
+    }, 0)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each reported marker
+  }, [pendingMarker])
+
+  /** A part of the Feedback window was picked. */
+  function pickedHere(label: string): void {
+    void ownWindow?.navigator.clipboard?.writeText(label).then(
+      () => setPickCopied(true),
+      () => L('[HOMEBASE_FEEDBACK_FORM:214] picked marker not copied: the clipboard refused'),
+    )
+    putMarker(label)
+    onPickingHereChange?.(false)
+    L(`[HOMEBASE_FEEDBACK_FORM:218] picked here ${label.slice(0, 80)}`)
+  }
+
+  // Stage F4: a picked marker comes back from the main window's Dev View.
   useEffect(() => {
     if (!picking) return
     const onPicked = (event: Event) => {
       const picked = readDevViewPicked(event)
       if (!picked) return
-      const field = textRef.current
       // The marker also goes to the clipboard, for pasting elsewhere (the requester, Nov 16, 2026). The main window
       // has the focus right after the pick, so its clipboard accepts the write; a refusal only skips the copy. Asked
       // before the text box takes the focus below.
@@ -203,12 +265,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
         () => setPickCopied(true),
         () => L('[HOMEBASE_FEEDBACK_FORM:160] picked marker not copied: the clipboard refused'),
       )
-      // An untouched box whose cursor the browser left at the very start: the line below Problem Statement.
-      if (field && field.value === template && field.selectionEnd === 0) field.setSelectionRange(feedbackInsertPoint(template), feedbackInsertPoint(template))
-      if (!field || !insertUndoably(field, picked.label)) {
-        setBody((current) => markerInserted(current, field && field.selectionStart <= current.length ? field.selectionStart : current.length, picked.label))
-      }
-      setSentCode('')
+      putMarker(picked.label)
       setPicking(false)
       L(`[HOMEBASE_FEEDBACK_FORM:150] picked ${picked.label.slice(0, 80)}`)
     }
@@ -264,7 +321,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
         title: title.trim(),
         body: body.trim(),
         context: captureSourceContext(sourceWindow),
-        markers: markerCaptures(sourceWindow.document, findFeedbackMarkers(body)),
+        markers: markerCaptures(sourceWindow.document, findFeedbackMarkers(body), panel),
       })
       L(`[HOMEBASE_FEEDBACK_FORM:152] sent code=${saved.feedback.code} markers=${saved.feedback.markerCount}`)
       let feedback = saved.feedback
@@ -350,7 +407,7 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
           <div className={LAYOUT_STYLES.pickRow} data-kr-element="feedback-pick-row">
             <button
               type="button"
-              className={`${STYLES.button} ${picking ? STYLES.pickOn : STYLES.secondary}`}
+              className={`${LAYOUT_STYLES.pickButton} ${STYLES.button} ${STYLES.pickButton} ${picking ? STYLES.pickOn : STYLES.secondary}`}
               aria-pressed={picking}
               disabled={sending}
               data-kr-action="feedback-pick-from-page"
@@ -360,7 +417,18 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
               <KRHomebaseIcons.OutlineTarget className={LAYOUT_STYLES.buttonIcon} />
               Pick from page
             </button>
-            <span className={STYLES.status}>{picking ? 'Click an element in the main window. Escape there stops.' : pickCopied ? 'Marker added to the text and copied to the clipboard.' : 'Internal Developers: Dev View and Pick work on the main window.'}</span>
+            <button
+              type="button"
+              className={`${LAYOUT_STYLES.pickButton} ${STYLES.button} ${STYLES.pickButton} ${pickingHere ? STYLES.pickOn : STYLES.secondary}`}
+              aria-pressed={pickingHere}
+              disabled={sending}
+              data-kr-action="feedback-pick-here"
+              title="Pick here: click a part of this Feedback window, and its marker goes into the text and onto the clipboard. Escape stops."
+              onClick={() => onPickingHereChange?.(!pickingHere)}
+            >
+              Pick here
+            </button>
+            <span className={STYLES.pickStatus} data-kr-element="feedback-pick-status">{pickingHere ? 'Click a part of this window. Escape stops.' : picking ? 'Click an element in the main window. Escape there stops.' : pickCopied ? 'Marker added to the text and copied to the clipboard.' : 'Internal Developers: Dev View and Pick work on the main window.'}</span>
           </div>
         ) : null}
 
@@ -427,6 +495,13 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
           </div>
         </div>
       </form>
+
+      {/* Pick here: Dev View's Pick on this window, loaded when pressed */}
+      {isDeveloper && pickingHere && ownWindow ? (
+        <Suspense fallback={null}>
+          <FeedbackWindowPicker onExit={() => onPickingHereChange?.(false)} onPick={pickedHere} targetWindow={ownWindow} />
+        </Suspense>
+      ) : null}
 
       {/* The annotation editor, over the whole pop-out */}
       {editing !== null && screenshots[editing] ? (

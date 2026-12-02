@@ -37,15 +37,34 @@ export interface TrainerButtonProps {
   look: 'primary' | 'secondary' | 'quiet'
   /** `data-kr-action` value. */
   action: string
+  title?: string
 }
 
 /** A help tour button. `type="button"`, so it never submits the form underneath in the React tree. */
-export function TrainerButton({ children, onClick, look, action }: TrainerButtonProps) {
+export function TrainerButton({ children, onClick, look, action, title }: TrainerButtonProps) {
   const classes = look === 'quiet' ? `${LAYOUT_STYLES.quiet} ${STYLES.quiet}` : `${LAYOUT_STYLES.button} ${STYLES.button} ${STYLES[look]}`
   return (
-    <button className={classes} data-kr-action={action} onClick={onClick} type="button">
+    <button className={classes} data-kr-action={action} onClick={onClick} title={title} type="button">
       {children}
     </button>
+  )
+}
+
+/** For Internal Developers: report this step, or pick a part of the window behind it. Nothing when neither is given. */
+export function TrainerDeveloperButtons({ onReport, onPick }: { onReport?: () => void; onPick?: () => void }) {
+  return (
+    <>
+      {onReport ? (
+        <TrainerButton action="trainer-report" look="quiet" onClick={onReport} title="Report this: closes the tour and puts its marker in a feedback request">
+          Report
+        </TrainerButton>
+      ) : null}
+      {onPick ? (
+        <TrainerButton action="trainer-pick" look="quiet" onClick={onPick} title="Pick: click any part of this window, the tour included, and its marker goes into your request. Escape stops.">
+          Pick
+        </TrainerButton>
+      ) : null}
+    </>
   )
 }
 

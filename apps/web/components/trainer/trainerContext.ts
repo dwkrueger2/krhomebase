@@ -34,6 +34,10 @@ export interface TrainerState {
   /** The tour `play` asked for, until its screen starts it. */
   requested: string | null
   clearRequest: () => void
+  /** Opens Feedback with a marker in its text (Internal Developers; a tour's Report). Call it inside a click. */
+  report: (marker: string) => void
+  /** Feedback says how to take a reported marker; returns the removal. */
+  registerReporter: (take: (marker: string) => void) => () => void
   /** A screen says how to open itself; returns the removal. */
   registerOpener: (tourId: string, open: () => void) => () => void
 }
@@ -54,6 +58,8 @@ export const TrainerContext = createContext<TrainerState>({
   play: nothing,
   requested: null,
   clearRequest: nothing,
+  report: nothing,
+  registerReporter: () => nothing,
   registerOpener: () => nothing,
 })
 

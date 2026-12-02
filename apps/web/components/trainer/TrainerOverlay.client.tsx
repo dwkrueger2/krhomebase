@@ -43,6 +43,12 @@ export interface TrainerOverlayProps {
   onNoticeShown: () => void
   onEnd: (end: TrainerEnd) => void
   onOpenSettings?: () => void
+  /** Internal Developers: report a marker of the tour; the tour closes. */
+  onReport?: (marker: string) => void
+  /** Internal Developers: pick a part of the window behind the tour. */
+  onPick?: () => void
+  /** Pick is on in this window: the tour lets go of the keyboard. */
+  hold?: boolean
 }
 
 const LAYOUT_STYLES = {
@@ -85,7 +91,7 @@ interface NoteSizes {
 }
 
 /** Draws the open tour. */
-export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeSeen, onNoticeShown, onEnd, onOpenSettings }: TrainerOverlayProps) {
+export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeSeen, onNoticeShown, onEnd, onOpenSettings, onReport, onPick, hold = false }: TrainerOverlayProps) {
   const doc = host.ownerDocument
   const { theme } = useShellPreferences()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -111,7 +117,17 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
   const next = (): void => setAt((now) => nextPosition(now, steps))
   const back = (): void => setAt((now) => backPosition(now, steps))
   const skip = (): void => setAt((now) => skipPosition(now, noticeSeen))
-  useTrainerFocus(doc, rootRef, `${at.phase}-${at.step}-${measured === null}`, { onNext: next, onBack: back, onSkip: skip })
+  useTrainerFocus(doc, rootRef, `${at.phase}-${at.step}-${measured === null}`, { onNext: next, onBack: back, onSkip: skip }, hold)
+
+  /** Closes the tour (it may open again another time) and hands its marker to a feedback request. */
+  const report = (element: string): (() => void) | undefined =>
+    isDeveloper && onReport
+      ? () => {
+          end('closed')
+          onReport(`data-kr-element="${element}"`)
+        }
+      : undefined
+  const pick = isDeveloper ? onPick : undefined
 
   // Stage 4: the tour ended, or had nothing to show.
   useEffect(() => {
@@ -207,7 +223,9 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
             nextLabel={nextIsSummary(at, steps) ? 'See it all' : 'Next'}
             onBack={back}
             onNext={next}
+            onPick={pick}
             onPicture={(picture) => setAt((now) => ({ ...now, picture }))}
+            onReport={report(`trainer-step-${tour.id}-${step.id}`)}
             onSkip={skip}
             picture={at.picture}
             step={step}
@@ -230,6 +248,8 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
           }}
           onBack={back}
           onDone={next}
+          onPick={pick}
+          onReport={report(`trainer-summary-${tour.id}`)}
           parts={measured?.parts ?? {}}
           steps={steps}
           tourId={tour.id}

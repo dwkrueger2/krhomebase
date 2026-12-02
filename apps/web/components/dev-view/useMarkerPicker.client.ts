@@ -14,13 +14,13 @@
  *    capture phase), so picking a button does not press it. Scrolling still works.
  *
  * Dev View's own controls (panel, trigger, overlay labels) are ignored: they keep working while picking, and
- * the pointer looks through them to the page.
+ * the pointer looks through them to the page. It also looks through the grey layer of a help tour.
  *
  * Every listener is added to the window Dev View inspects (`targetWindow`): the main window, or a pop-out window.
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { findMarkedAncestor, isInsideDevView, pickLabelForElement, type DevViewWindow } from './markers'
+import { findMarkedAncestor, isInsideDevView, isPickedThrough, pickLabelForElement, type DevViewWindow } from './markers'
 
 /** What the Pick highlight shows: the target's box in viewport coordinates and its first marker. */
 export interface PickHover {
@@ -106,7 +106,7 @@ export function useMarkerPicker(
 
     /** Finds the page element under a point, looking through Dev View's own controls. */
     const locate = (x: number, y: number): void => {
-      const under = doc.elementsFromPoint(x, y).find((element) => !isInsideDevView(element)) ?? null
+      const under = doc.elementsFromPoint(x, y).find((element) => !isInsideDevView(element) && !isPickedThrough(element)) ?? null
       const next = findMarkedAncestor(under as HTMLElement | null)
       if (next !== base) {
         base = next

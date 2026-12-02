@@ -1,7 +1,7 @@
 # Help Tours: how to write one
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 2, 2026 2:03pm</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 2, 2026 2:13pm</small>
 
 A help tour greys a window, lights up one part at a time and explains it. The plan is `docs/15_Trainer_Help_Tours_Plan.md`; the design is `DESIGN.md` in this folder.
 
@@ -58,6 +58,10 @@ Follow every decision in the Readme. Draw pictures only with TrainerPictureParts
 Use only markers that exist in the code, or add the missing ones and list them. Show me the steps and the
 summary notes in a table before you change any file.
 ```
+
+## Feedback about a tour
+
+Internal Developers see **Report** on the card and the summary: it closes the tour and puts the step's marker (`trainer-step-<tour>-<step>`) into a Feedback request. Give `useTrainerTour` an `onPick` and `hold` only where the screen has a Pick of its own (the Feedback window). On the main window, open Feedback and use Pick from page: it looks through the grey layer.
 
 ## The files
 

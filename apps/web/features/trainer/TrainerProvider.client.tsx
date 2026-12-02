@@ -65,6 +65,14 @@ export default function TrainerProvider({ tours, isSuperAdmin, children }: Train
     }
   }, [])
 
+  const reporter = useRef<((marker: string) => void) | null>(null)
+  const registerReporter = useCallback((take: (marker: string) => void) => {
+    reporter.current = take
+    return () => {
+      if (reporter.current === take) reporter.current = null
+    }
+  }, [])
+
   /** A change made in Preferences: shown as saving, then done or failed. */
   const changeSetting = useCallback(
     async (make: (now: TrainerPreference) => TrainerPreference): Promise<void> => {
@@ -103,9 +111,11 @@ export default function TrainerProvider({ tours, isSuperAdmin, children }: Train
       },
       requested,
       clearRequest: () => setRequested(null),
+      report: (marker) => reporter.current?.(marker),
+      registerReporter,
       registerOpener,
     }
-  }, [change, changeSetting, isSuperAdmin, preference, registerOpener, requested, settingsSave, tours])
+  }, [change, changeSetting, isSuperAdmin, preference, registerOpener, registerReporter, requested, settingsSave, tours])
 
   return <TrainerContext.Provider value={value}>{children}</TrainerContext.Provider>
 }
