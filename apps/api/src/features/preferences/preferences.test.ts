@@ -48,7 +48,7 @@ const auditRows = () => count(`SELECT COUNT(*) AS n FROM audit_log WHERE resourc
 describe('GET /v1/me/preferences', () => {
   it('gives a person who never saved anything the defaults (light, 60 minutes, Dashboard) and no time', async () => {
     expect(await preferencesOf(await send('GET'))).toEqual({
-      preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' } },
+      preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } },
       updatedAt: null,
     })
   })
@@ -59,7 +59,7 @@ describe('GET /v1/me/preferences', () => {
           ('u-ann', 'session', '{"autoLogoutMinutes":45}', 't1', 't2'),
           ('u-ann', 'navigation', '[]', 't1', 't1')`)
     const data = await preferencesOf(await send('GET'))
-    expect(data.preferences).toEqual({ theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' } })
+    expect(data.preferences).toEqual({ theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
     expect(data.updatedAt).toBe('t2')
     expect(auditRows()).toBe(0)
   })
@@ -68,7 +68,7 @@ describe('GET /v1/me/preferences', () => {
 describe('PUT /v1/me/preferences', () => {
   it('saves a change with its audit row and returns the whole set', async () => {
     const data = await preferencesOf(await send('PUT', { theme: 'dark', autoLogoutMinutes: 15 }))
-    expect(data.preferences).toEqual({ theme: 'dark', autoLogoutMinutes: 15, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' } })
+    expect(data.preferences).toEqual({ theme: 'dark', autoLogoutMinutes: 15, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
     expect(data.updatedAt).not.toBeNull()
     expect(count(`SELECT COUNT(*) AS n FROM user_preference WHERE user_id = 'u-ann'`)).toBe(2)
     expect(auditRows()).toBe(2)
@@ -133,6 +133,11 @@ describe('Task Settings (plan 10, stage 5, D20)', () => {
     expect(env.sqlite.prepare(`SELECT value_json FROM user_preference WHERE user_id = 'u-ann' AND preference_key = 'ai'`).get()).toEqual({ value_json: '{"aiModelCode":"ABC1234"}' })
     expect((await preferencesOf(await send('PUT', { aiModelCode: null }))).preferences.aiModelCode).toBeNull()
     expect((await send('PUT', { aiModelCode: 'abc' })).status).toBe(422)
+    // Help tours: kept under their own key, and read back whole.
+    const trainer = { enabled: false, skipHintSeen: true, tours: { 'homebase-feedback': { state: 'skipped', version: 1 } } }
+    expect((await preferencesOf(await send('PUT', { trainer }))).preferences.trainer).toEqual(trainer)
+    expect(env.sqlite.prepare(`SELECT value_json FROM user_preference WHERE user_id = 'u-ann' AND preference_key = 'trainer'`).get()).toEqual({ value_json: JSON.stringify({ trainer }) })
+    expect((await send('PUT', { trainer: { ...trainer, extra: 1 } })).status).toBe(422)
   })
 })
 
@@ -171,6 +176,6 @@ describe('preferencesFromRows', () => {
       { key: 'navigation', valueJson: '{"startingSection":"billing"}', updatedAt: '2026-11-10T10:00:00.000Z' },
       { key: 'appearance', valueJson: 'not json', updatedAt: '2026-11-11T10:00:00.000Z' },
     ])
-    expect(data).toEqual({ preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'billing', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' } }, updatedAt: '2026-11-11T10:00:00.000Z' })
+    expect(data).toEqual({ preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'billing', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T10:00:00.000Z' })
   })
 })

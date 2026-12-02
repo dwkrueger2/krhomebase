@@ -37,6 +37,7 @@ import {
   BillingNoteContextChoice,
   TeamStatusRoster,
   ThemeName,
+  TrainerPreference,
   type UpdateUserPreferencesBody,
   type UserPreferences,
   type UserPreferencesData,
@@ -108,6 +109,8 @@ export const PREFERENCE_FIELDS: { readonly [F in Field]: { key: string; schema: 
   // The billing note (API patch 72, the requester, Dec 1, 2026): the person's own AI model and their last context choice.
   aiModelCode: { key: 'ai', schema: AiModelCodePreference },
   billingNoteContext: { key: 'billing-note', schema: BillingNoteContextChoice },
+  // Help tours (API patch 79, the requester, Dec 2, 2026): a key of its own, as for every field.
+  trainer: { key: 'trainer', schema: TrainerPreference },
 }
 
 const FIELDS = Object.keys(PREFERENCE_FIELDS) as Field[]

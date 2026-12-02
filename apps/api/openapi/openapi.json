@@ -40077,6 +40077,57 @@
                                 "workstreamMonths"
                               ],
                               "description": "What the billing note sends besides the note; the person's last choice is kept."
+                            },
+                            "trainer": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ],
+                                  "description": "Help tours open by themselves (true), never do (false), or the person has not chosen (null)."
+                                },
+                                "skipHintSeen": {
+                                  "type": "boolean",
+                                  "description": "The one-time message after Skip, which says where to turn tours back on, was shown."
+                                },
+                                "tours": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "done",
+                                          "skipped",
+                                          "off"
+                                        ],
+                                        "description": "done: seen to the end; skipped: closed early; off: switched off in Preferences."
+                                      },
+                                      "version": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 10000,
+                                        "description": "The version of the tour the person saw. A tour with a higher version may open again."
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "version"
+                                    ]
+                                  },
+                                  "description": "Progress by help tour id."
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "skipHintSeen",
+                                "tours"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Help tours: on or off, and which the person has seen."
                             }
                           },
                           "required": [
@@ -40090,7 +40141,8 @@
                             "workstreamTagPrefixes",
                             "assignCreatorByDefault",
                             "aiModelCode",
-                            "billingNoteContext"
+                            "billingNoteContext",
+                            "trainer"
                           ],
                           "description": "The preferences now in effect. Fields never saved, or saved with a value no longer allowed, show their default."
                         },
@@ -40521,6 +40573,57 @@
                       "workstreamMonths"
                     ],
                     "description": "What the billing note sends besides the note; the person's last choice is kept."
+                  },
+                  "trainer": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "description": "Help tours open by themselves (true), never do (false), or the person has not chosen (null)."
+                      },
+                      "skipHintSeen": {
+                        "type": "boolean",
+                        "description": "The one-time message after Skip, which says where to turn tours back on, was shown."
+                      },
+                      "tours": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "done",
+                                "skipped",
+                                "off"
+                              ],
+                              "description": "done: seen to the end; skipped: closed early; off: switched off in Preferences."
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 10000,
+                              "description": "The version of the tour the person saw. A tour with a higher version may open again."
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "version"
+                          ]
+                        },
+                        "description": "Progress by help tour id."
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "skipHintSeen",
+                      "tours"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Help tours: on or off, and which the person has seen."
                   }
                 },
                 "additionalProperties": false,
@@ -40767,6 +40870,57 @@
                                 "workstreamMonths"
                               ],
                               "description": "What the billing note sends besides the note; the person's last choice is kept."
+                            },
+                            "trainer": {
+                              "type": "object",
+                              "properties": {
+                                "enabled": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ],
+                                  "description": "Help tours open by themselves (true), never do (false), or the person has not chosen (null)."
+                                },
+                                "skipHintSeen": {
+                                  "type": "boolean",
+                                  "description": "The one-time message after Skip, which says where to turn tours back on, was shown."
+                                },
+                                "tours": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "done",
+                                          "skipped",
+                                          "off"
+                                        ],
+                                        "description": "done: seen to the end; skipped: closed early; off: switched off in Preferences."
+                                      },
+                                      "version": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 10000,
+                                        "description": "The version of the tour the person saw. A tour with a higher version may open again."
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "version"
+                                    ]
+                                  },
+                                  "description": "Progress by help tour id."
+                                }
+                              },
+                              "required": [
+                                "enabled",
+                                "skipHintSeen",
+                                "tours"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Help tours: on or off, and which the person has seen."
                             }
                           },
                           "required": [
@@ -40780,7 +40934,8 @@
                             "workstreamTagPrefixes",
                             "assignCreatorByDefault",
                             "aiModelCode",
-                            "billingNoteContext"
+                            "billingNoteContext",
+                            "trainer"
                           ],
                           "description": "The preferences now in effect. Fields never saved, or saved with a value no longer allowed, show their default."
                         },

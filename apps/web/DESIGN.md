@@ -186,8 +186,8 @@ components:
 
 # Design System: KR Homebase
 
-<small>Version 1.25</small><br>
-<small>Updated Dec 2, 2026 12:29pm</small>
+<small>Version 1.26</small><br>
+<small>Updated Dec 2, 2026 1:39pm</small>
 
 This file records the visual system that is already in the code (`apps/web/styles/theme.css`, the component `STYLES` maps) and in the old app's reference pages (`/tests/krh/u/default-theme`, `/tests/krh/u5`, `/tests/krh/u1`). The YAML block above must stay at the very top of the file for design tools to read it, so this file's title and version sit below it. Product facts are in `PRODUCT.md`. Layout rules for code (widths, spacing, corners, label placement) are binding in `apps/web/AGENTS.md`; this file describes them and does not override them.
 
@@ -410,6 +410,7 @@ A few features depart from this system on purpose. Each departure is listed here
 - **Front End Publishing bars.** Front End Publishing keeps the old screen's dark brand-color bars (the article list's top bar, the Article Details header and table heading, the dialog headers), at the requester's direction (decision D11, Nov 13, 2026: "copy Publishing as it is"), and its public card preview keeps the public site's type sizes (22px and 18px titles), since it shows the public card. Everything else follows this system (`features/publishing/`).
 - **Workstream and Tasks menu text.** In the left menu these two rows have their icon and text in their own setting (`--kr-theme-nav-highlight`, Signal Orange `#e45e25` in light and dark, changeable per person), bold, on the navy menu, at the requester's direction (web patch 619, Dec 2, 2026; it replaced the orange fill of web patch 617). Open, they look like any open row: white on Active Blue, because orange on that blue is too faint (`components/shell/LeftPanelNavList.client.tsx`).
 - **Preferences section bars.** Each section of User Settings → Preferences has a 3px Identifier Blue left bar, as Entry Context's groups have, at the requester's direction (web patch 617, Dec 2, 2026), so the sections are easy to tell apart (`features/preferences/components/preferenceSectionStyles.ts`).
+- **Help tours.** The trainer (`components/trainer/`) has its own design, `components/trainer/DESIGN.md`, and its own `--kr-trainer-*` settings, at the requester's direction (web patch 621, Dec 2, 2026). Its notes may be roomier than the Density Contract.
 - **Top bar search.** The application search has a 3px Signal Orange bar on its left side, at the requester's direction (web patch 614, Dec 2, 2026), so the search box is easy to find. It is 32px tall, as the buttons beside it; the bar stays orange while typing and shows on the narrow-screen search too (`features/contacts/components/ApplicationSearch.client.tsx`, `components/shell/TopTitleBar.client.tsx`).
 ## Do's and Don'ts
 

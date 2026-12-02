@@ -21,6 +21,7 @@
  *   tasks        {"assignCreatorByDefault": true}   (plan 10, stage 5, decision D20 of Nov 13, 2026)
  *   ai           {"aiModelCode": "ABC1234" | null}   (the billing note, Dec 1, 2026; null means the firm default model)
  *   billing-note {"billingNoteContext": {"pastBilling": true, "workstreamMonths": "none"}}   (the billing note's last context choice)
+ *   trainer      {"trainer": {"enabled": null, "skipHintSeen": false, "tours": {...}}}   (help tours, docs/15_Trainer_Help_Tours_Plan.md)
  *   theme        {"personalTheme": {"themeId": "firm-default", "density": "compact", "light": {...}, "dark": {...}}}   (stage 2b, themes.ts)
  *
  * Changes from the old Preferences card: the theme is light or dark (the old list of administrator themes stays with
@@ -160,6 +161,32 @@ export const BillingNoteContextChoice = z
 export type BillingNoteContextChoice = z.infer<typeof BillingNoteContextChoice>
 export const DEFAULT_BILLING_NOTE_CONTEXT: BillingNoteContextChoice = { pastBilling: true, workstreamMonths: 'none' }
 
+/** What became of one help tour: finished, skipped, or switched off by the person. */
+export const TrainerTourProgress = z.object({
+  state: z.enum(['done', 'skipped', 'off']).describe('done: seen to the end; skipped: closed early; off: switched off in Preferences.'),
+  version: z.number().int().min(1).max(10000).describe('The version of the tour the person saw. A tour with a higher version may open again.'),
+})
+export type TrainerTourProgress = z.infer<typeof TrainerTourProgress>
+
+/**
+ * Help tours (`docs/15_Trainer_Help_Tours_Plan.md`, the requester, Dec 2, 2026): whether they open by themselves, and
+ * which the person has seen. A tour missing here has not been seen. `enabled: null` means the person has not chosen:
+ * on for everyone but a Super Admin (the web app applies it, `features/trainer/trainerProgress.ts`).
+ */
+export const TrainerPreference = z
+  .object({
+    enabled: z.boolean().nullable().describe('Help tours open by themselves (true), never do (false), or the person has not chosen (null).'),
+    skipHintSeen: z.boolean().describe('The one-time message after Skip, which says where to turn tours back on, was shown.'),
+    tours: z
+      .record(z.string().regex(/^[a-z][a-z0-9-]{1,47}$/), TrainerTourProgress)
+      .refine((tours) => Object.keys(tours).length <= 200, { message: 'At most 200 help tours.' })
+      .describe('Progress by help tour id.'),
+  })
+  .strict()
+  .describe('Help tours: on or off, and which the person has seen.')
+export type TrainerPreference = z.infer<typeof TrainerPreference>
+export const DEFAULT_TRAINER_PREFERENCE: TrainerPreference = { enabled: null, skipHintSeen: false, tours: {} }
+
 /** One person's preferences, every field filled. */
 export const UserPreferences = z.object({
   theme: ThemeName,
@@ -173,6 +200,7 @@ export const UserPreferences = z.object({
   assignCreatorByDefault: AssignCreatorByDefaultPreference,
   aiModelCode: AiModelCodePreference,
   billingNoteContext: BillingNoteContextChoice,
+  trainer: TrainerPreference,
 })
 export type UserPreferences = z.infer<typeof UserPreferences>
 
@@ -189,6 +217,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   assignCreatorByDefault: true,
   aiModelCode: null,
   billingNoteContext: DEFAULT_BILLING_NOTE_CONTEXT,
+  trainer: DEFAULT_TRAINER_PREFERENCE,
 }
 
 /** Reply of both routes. */

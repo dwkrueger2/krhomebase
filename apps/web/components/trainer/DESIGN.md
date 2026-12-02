@@ -1,0 +1,102 @@
+---
+name: KR Homebase help tours
+description: A filing-folder note laid over a greyed screen. One bright part, one note, one line between them.
+colors:
+  trainer-tab: "#8a715c"
+  trainer-on-tab: "#ffffff"
+  trainer-paper: "#f9f8f7"
+  trainer-text: "#243142"
+  trainer-muted: "#5a6775"
+  trainer-rule: "#d7dee5"
+typography:
+  title:
+    fontFamily: "Raleway, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "17px"
+    fontWeight: 700
+    lineHeight: 1.2
+  notice-title:
+    fontFamily: "Raleway, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 700
+  body:
+    fontFamily: "Raleway, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "13px"
+    lineHeight: 1.4
+  note:
+    fontFamily: "Raleway, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "12px"
+    lineHeight: 1.3
+  tab:
+    fontFamily: "Raleway, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "11px"
+    fontWeight: 800
+rounded:
+  part: "3px"
+  sheet: "4px"
+  tab: "10px"
+---
+
+# Design System: KR Homebase help tours
+
+<small>Version 1.0</small><br>
+<small>Updated Dec 2, 2026 1:39pm</small>
+
+This is the design of the help tours only (`apps/web/components/trainer/`). Impeccable loads one main design file for all of `apps/web`, so it reaches this file through the trainer's brief (`.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`), which it loads by itself for any file of this folder and which says to read this file first. Here this file comes before `apps/web/DESIGN.md`. Nothing here changes any other screen. The AGENTS files come first (root `AGENTS.md`, "Impeccable").
+
+## Overview
+
+**Look B, the folder tab** (the requester, Dec 2, 2026). A tour is a note clipped to one part of a greyed screen. A person reads it once, so the note may have a little more room than the Density Contract allows. The screen under it never moves or changes.
+
+## Colors
+
+- Every color is a `--kr-trainer-*` setting in `trainer.css`, read only inside the trainer.
+- **Tab** is the person's accent (Warm Camel): the tab, the part's outline, the main button, the numbers.
+- **Paper** is the card color with a touch of the accent. **Line** is the same, paler.
+- **Backdrop** is a dark grey that lets the screen show through. It is not a theme color.
+- No orange, red or green: those mean a state elsewhere.
+- **Dark theme:** deeper grey, dark words on the pale tab.
+
+## Typography
+
+One family, as the app. Title 17px bold, words 13px, summary notes 12px, tab 11px extra-bold. Nothing smaller than 11px.
+
+## Layout
+
+| Thing | Size |
+|---|---|
+| Card | 340px wide; 420px with pictures; never wider than the window less 16px |
+| Card padding | 10px top, 14px sides, 12px bottom |
+| Part to card | 30px, crossed by the joining line |
+| Part outline | 2px, 4px outside the part (1px in the summary) |
+| Summary note | at most 296px or 46% of the window; wider with pictures |
+| Button | 26px tall |
+
+- **Where the card goes:** under the part, else over it, else beside it, else at the far end of the window (`trainerPlacement.ts`).
+- **Summary:** no note covers another note or a bright part. A note may sit on the empty right side of a large part. No room, or under 480px wide: one numbered list (`trainerSummaryLayout.ts`).
+
+## Elevation & Depth
+
+Cards and notes float, so they have a soft shadow. The grey layer sits over pages and in-page pop-outs and under the app's dialogs.
+
+## Shapes
+
+Sheet corners 4px. The tab's outer corner is 10px, which makes it read as a folder. The line ends in a dot on the part.
+
+## Components
+
+- **Card:** tab ("Step 2 of 5"), sheet with a 3px top line, title, words, drawing or pictures, then Skip tour (a quiet link), Back, Next. The last Next reads **See it all**.
+- **Cascade:** two or three overlapping pictures, each 14px lower. The front one is full strength.
+- **Summary:** a number on the corner of each part, every note, and one last line with Back and Done.
+- **Message after Skip:** shown once. It says where to turn tours back on.
+- **? button:** 20px circle in the color of the words around it.
+
+## Motion
+
+Cards and notes rise 6px in 180ms. Pictures slide in 180ms. No motion when the computer asks for less.
+
+## Do's and Don'ts
+
+- **Do** keep a step to about 35 words, and a tour to 3 to 7 steps.
+- **Do** draw pictures in code with made-up content. **Don't** use real screenshots: they can show client data.
+- **Do** keep every press inside the tour. **Don't** switch the page off with `inert`: Pick could not see it.
+- **Don't** read or change a `--kr-trainer-*` setting outside this folder.

@@ -17,6 +17,51 @@
         ],
         "createdAt": "2026-12-01T14:10:15.220Z",
         "reason": "The requester (Nov 14, 2026): keep the 4px Signal Orange left bar on the GPT editors; DESIGN.md Feature variations (GPT Model Gateway) marks it intended; moved unchanged from GptGeminiEditor_v2"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "black mango",
+        "files": [
+          "apps/web/app/globals.css"
+        ],
+        "createdAt": "2026-12-02T19:42:15.037Z",
+        "reason": "DESIGN.md Login Exception Rule: sign-in card fonts ported from the old login; already excepted in apps/web/.impeccable/config.json, which this hook does not read"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "dm serif display",
+        "files": [
+          "apps/web/app/globals.css"
+        ],
+        "createdAt": "2026-12-02T19:42:15.119Z",
+        "reason": "DESIGN.md Login Exception Rule: sign-in card fonts ported from the old login; already excepted in apps/web/.impeccable/config.json, which this hook does not read"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "geist",
+        "files": [
+          "apps/web/app/globals.css"
+        ],
+        "createdAt": "2026-12-02T19:42:15.198Z",
+        "reason": "DESIGN.md Login Exception Rule: sign-in card fonts ported from the old login; already excepted in apps/web/.impeccable/config.json, which this hook does not read"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "files": [
+          "apps/web/app/globals.css"
+        ],
+        "createdAt": "2026-12-02T19:42:15.276Z",
+        "reason": "DESIGN.md Login Exception Rule: sign-in card fonts ported from the old login; already excepted in apps/web/.impeccable/config.json, which this hook does not read"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "dm sans",
+        "files": [
+          "apps/web/app/globals.css"
+        ],
+        "createdAt": "2026-12-02T19:42:15.352Z",
+        "reason": "apps/web/AGENTS.md (Billing, Print): globals.css declares DM Sans for the printed billing documents, outside the application frame"
       }
     ]
   }

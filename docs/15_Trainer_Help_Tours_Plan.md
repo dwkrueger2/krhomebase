@@ -1,9 +1,9 @@
 # Trainer (Help Tours) Plan
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 2, 2026 1:00pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 2, 2026 1:39pm</small>
 
-**Status:** waiting for the requester's approval and the answers in section 9. Nothing is built.
+**Status:** stages 1 and 2 are built (Dec 2, 2026): look B, the trainer's own design, the shared tool and the saved setting. Nothing shows in the app until stage 3. The deploy waits until the requester is happy with the tool.
 
 **Headline:** a reusable help tour. It greys a window, lights up one part at a time, and explains it on a small card. The Feedback window is the test. Later screens add only a tour file. **No database change is needed.**
 
@@ -11,9 +11,12 @@
 
 1. They open a screen for the first time. The window turns grey and one part stays bright.
 2. A card points at the bright part. It has **Back**, **Next**, a step count ("2 of 5") and **Skip**.
-3. After the last step, or Skip, the tour does not open by itself again.
-4. A **?** button on the screen starts the tour again at any time.
-5. User Settings → Preferences has a **Help tours** section to turn tours off and on.
+3. After the last step comes the **summary**: every part bright and numbered, with all the notes at once (section 4a).
+4. After the summary, or Skip, the tour does not open by itself again. Skip shows one short message that says where to turn tours back on.
+5. A **?** button on the screen starts the tour again at any time.
+6. User Settings → Preferences has a **Help tours** section to turn tours off and on.
+
+**Who starts with tours on:** everyone except Super Admins, who start with tours off and can turn them on. Internal Developers start on. An account that is both is a Super Admin here.
 
 ## 2. How it behaves
 
@@ -47,7 +50,7 @@ Five steps. "Part" is the marker it lights up.
 |---|---|---|---|
 | 1 | Kind (new marker `feedback-kind-field`) | What kind of request is it? | **Bug:** something is broken or gives a wrong result. **Usability:** it works, but it is hard to find or confusing. **Feature request:** something new. **Question:** you need an answer. |
 | 2 | Title (new marker `feedback-title-field`) | Give it a title | A title is required. It tells us what we are looking at. We fill in the area you are in, such as "Clients-Contacts>WorkStream:". You can send that as it is, or add a few words. |
-| 3 | `feedback-marker-chips` | Point to the exact spot | Each part of a screen has a name, called a marker. Markers in your text show up here. They tell the AI exactly where the problem or idea is. |
+| 3 | `feedback-marker-chips` (Internal Developers) | Point to the exact spot | Each part of a screen has a name, called a marker. Markers in your text show up here. They tell the AI exactly where the problem or idea is. |
 | 4 | `feedback-pick-row` (Internal Developers) | Let us find the marker for you | Press Pick from page, then click a part of the main window. Its marker is added to your text at the cursor. *Picture: a click on the title bar adds* `data-kr-id="TopTitleBar"`. |
 | 5 | `feedback-request-text` and `feedback-screenshot-row` together | Tell us, and show us | Three overlapping pictures that fan out, one in front at a time (below). |
 
@@ -59,7 +62,18 @@ Five steps. "Part" is the marker it lights up.
 
 The pictures are drawn in code with made-up content. They are never real screenshots, so no client data can appear.
 
-**Two facts to settle (section 9):** people who are not Internal Developers have no Pick button, so step 4 is left out for them and step 3 needs other words. And details do not move a request up the list today.
+**Everyone else gets three steps:** Kind, Title, and Details with screenshots. Their step shows two pictures (no marker picture), and no words about markers.
+
+**The form changes for them too (stage 3):** the Markers row, and the marker words in the text box's hint, show only for people with developer access. Staff rely on screenshots. An Internal Developer refines the problem afterwards.
+
+## 4a. The summary
+
+- **All parts are bright and numbered,** and every short note shows at once. The notes are shorter than the steps.
+- **Each step says where its summary note goes** (`summary: { text, place }`), so the author plans them together. The tool then checks the room on the real window.
+- **A note never covers another note, or the words of a bright part.** It may sit on an empty area of a large part, such as the blank right side of the text box.
+- **No room:** the notes become one numbered list at the bottom. The numbers still match the parts.
+- **Last line:** how to see the tour again (**?**) and where to turn tours off or on. Buttons: Back and Done.
+- **Numbers sit on the corner of each part.** The pictures moved the form a little to make room for them; the real tool does not move a screen.
 
 ## 5. Files and folders
 
@@ -72,17 +86,20 @@ The pictures are drawn in code with made-up content. They are never real screens
 | `trainer.css` | The trainer's own colors, sizes and motion; imported once by `app/globals.css` |
 | `trainerTypes.ts` | The shape of a tour and a step |
 | `trainerContext.ts` | How a screen offers its tour, and how Settings reads the list |
+| `TrainerParts.client.tsx`, `useTrainerTour.client.tsx` | Shared buttons, words and lines; a screen's own tour |
 | `trainerSteps.ts`, `.test.ts` | Next, Back, Skip, missing steps (pure rules) |
 | `trainerPlacement.ts`, `.test.ts` | Where the card and its pointer go (pure arithmetic) |
-| `trainerTargets.ts`, `.test.ts` | Finds and measures the bright part; joins two parts into one |
+| `trainerTargets.ts` | Finds and measures the bright part; joins two parts into one |
 | `TrainerOverlay.client.tsx` | Draws one open tour into the right window |
 | `TrainerBackdrop.client.tsx` | The grey layer and the bright opening |
 | `TrainerCard.client.tsx` | The card, pointer, buttons and step count |
 | `TrainerCascade.client.tsx` | The overlapping pictures |
+| `TrainerSummary.client.tsx`, `trainerSummaryLayout.ts`, `.test.ts` | The summary, and where its notes go (pure arithmetic) |
+| `TrainerSkipNotice.client.tsx` | The one-time message after Skip |
 | `TrainerHelpButton.client.tsx` | The **?** button |
-| `useTrainerTarget.client.ts` | Follows the part while the window scrolls or resizes |
+| `useTrainerFrame.client.ts` | Follows the part while the window scrolls or resizes; notices other dialogs |
 | `useTrainerFocus.client.ts` | Keeps the keyboard in the card and gives the cursor back |
-| `trainer.test.tsx` | Draws each kind of step |
+| `trainer.test.tsx` | Draws each kind of step, the summary and the Skip message |
 
 **Who has seen what** (`apps/web/features/trainer/`)
 
@@ -123,8 +140,8 @@ A tour is plain data, so an AI can write one and a test can check it:
   name: 'Sending feedback',
   area: 'Feedback',
   steps: [
-    { id: 'kind', target: ['feedback-kind-field'], title: '...', body: '...' },
-    { id: 'title', target: ['feedback-title-field'], title: '...', body: '...' },
+    { id: 'kind', target: ['feedback-kind-field'], title: '...', body: '...', summary: { text: '...', place: 'above' } },
+    { id: 'markers', audience: 'developer', target: ['feedback-marker-chips'], title: '...', body: '...', summary: { text: '...', place: 'inside-right' } },
     { id: 'details', target: ['feedback-request-text', 'feedback-screenshot-row'], title: '...', pictures: [/* three */] },
   ],
 }
@@ -133,10 +150,10 @@ A tour is plain data, so an AI can write one and a test can check it:
 **Saved per person** in the existing `user_preference` table, under a new key `trainer`:
 
 ```json
-{ "trainer": { "enabled": true, "tours": { "homebase-feedback": { "state": "done", "version": 1 } } } }
+{ "trainer": { "enabled": null, "skipHintSeen": false, "tours": { "homebase-feedback": { "state": "done", "version": 1 } } } }
 ```
 
-- `state` is `done`, `skipped` or `off`. A tour not listed has not been seen. Everyone starts with tours on and none seen.
+- `state` is `done`, `skipped` or `off`. A tour not listed has not been seen. `enabled` is `null` until the person chooses; the web app then uses on, or off for a Super Admin (`trainerProgress.ts`). `skipHintSeen` keeps the Skip message to one time.
 - The table accepts any key, so **no migration is needed**. Each save writes one audit row, as other preferences do.
 - **Deploy the API and the web app together.** An older API refuses a preference it does not know. If a save fails, the tour still closes and opens again next time.
 - With two windows open, the last save wins. At worst a tour shows once more.
@@ -147,11 +164,12 @@ A tour is plain data, so an AI can write one and a test can check it:
 - A **list that folds**, grouped by area. Each tour shows its name and state (Not seen, Seen, Skipped, Off) and its own on/off box.
 - **Clicking a tour** opens that screen and starts it. For Feedback, the window opens in that same click, so the browser does not block it.
 - **Show all again** sets every tour back to not seen.
+- The **Open settings** button on the Skip message opens this section.
 
 ## 7. Its own Impeccable design
 
-- **How:** `apps/web/components/trainer/DESIGN.md`. I tested this in a scratch folder: with a target inside that folder, Impeccable reads that file in place of the main `DESIGN.md`, and still reads `PRODUCT.md`.
-- **To change only the trainer:** run `/impeccable polish apps/web/components/trainer` (or another command with that target).
+- **How:** `apps/web/components/trainer/DESIGN.md`. Impeccable does not pick it up by itself in this project (one design file for all of `apps/web`; the first scratch test had no such setup). It does load the trainer's brief by itself for every trainer file, and the brief says to read this file first.
+- **To change only the trainer:** run `/impeccable polish apps/web/components/trainer/TrainerOverlay.client.tsx` (name a file, not the folder: a folder does not load the brief).
 - **Its own colors:** `--kr-trainer-*` settings in `trainer.css`. They start from the person's theme, so light, dark and personal colors keep working. Nothing outside the trainer reads them.
 - **The main `DESIGN.md`** gets one line naming the trainer as a listed exception.
 - **Spacing:** the card may be roomier than the Density Contract, because it is read once. The trainer's `DESIGN.md` sets its numbers.
@@ -161,29 +179,32 @@ A tour is plain data, so an AI can write one and a test can check it:
 
 | Stage | Work | You check |
 |---|---|---|
-| 1 | Three pictures of the look; then the trainer's `DESIGN.md` and brief | Choose one look |
+| 1 | Three pictures of the look (drawn Dec 2, 2026); then the trainer's `DESIGN.md` and brief | Choose one look |
 | 2 | The engine, the preference and its tests | Tests only; nothing shows yet |
-| 3 | The Feedback tour, the ? button and Help tours in Preferences | Try it in the app |
+| 3 | The Feedback tour with its summary, the ? button, Help tours in Preferences, and no Markers row for staff | Try it on a staff account and a developer account |
 | 4 | Pick through the grey layer, Pick in the Feedback window, Report this step | Report a trainer step |
-| 5 | Deploy to the first group, fix what they report, then everyone | Approve the next screen |
+| 5 | Fix what the requester finds, then deploy to everyone at once | Approve the next screen |
 
 **Versions:** stage 2 moves the API and web tracks; the others move the web track. Each stage ends with `pnpm check`, a look at 390, 640, 768 and 1280 pixels in light and dark, and a task list.
 
 **Risks**
 
-- **Two sessions in one folder:** another session is changing the Feedback form now (web patch 620). Its work is committed before stage 3 starts.
+- **Two sessions in one folder:** another session may change the Feedback form. Its work is committed before stage 3 starts.
 - **A renamed marker breaks a step:** `tours.test.ts` fails when a tour names a marker that is not in the code.
 - **Tours become annoying:** 3 to 7 steps, Skip always shows, and no tour opens over unsaved typing.
 - **Pop-out styles:** the window copies the page's styles when it opens, so `trainer.css` is loaded with the page and not later.
 
-## 9. Decisions for the requester
+## 9. The requester's decisions (Dec 2, 2026)
 
-| # | Question | My suggestion |
+| # | Question | Decision |
 |---|---|---|
-| T1 | Who sees the test first? | Internal Developers, then everyone |
-| T2 | People who are not developers have no Pick button. What do they see? | Leave out step 4. Step 3 says: "You do not need to know these. Say where you were, and add a screenshot." |
-| T3 | Your words say details move a request up the list. Today the list puts developers first, then the most urgent. | "Detailed notes help us fix it sooner." Or change how the list is ordered, as separate work |
-| T4 | How different should it look? | KR Homebase colors, with its own card shape and spacing |
-| T5 | What does Skip mean? | Do not open it again by itself; the ? button still works |
-| T6 | When you improve a tour, does it open again? | Only when its `version` is raised on purpose |
-| T7 | May the AI inside KR Homebase write tours on its own? | Not now. An AI writes the file, you read it, and it ships with a deploy |
+| T1 | Who sees it first? | Everyone, after the requester tests it. The deploy waits for that. |
+| T2 | What do people without Pick see? | No marker or Pick steps, other words, and no Markers row in the form. Staff use screenshots; an Internal Developer refines the problem. |
+| T3 | The promise about details | "Detailed notes help us fix it sooner." |
+| T4 | The look | KR Homebase colors, with its own card shape and spacing. **Look B, the folder tab.** |
+| T5 | What Skip means | It does not open by itself again. A one-time message says where to turn tours back on. On at first for everyone, Internal Developers included; off at first for Super Admins (changed Dec 2, 2026). |
+| T6 | An improved tour | Opens again only when its `version` is raised on purpose. |
+| T7 | A button in the app that lets AI write tours | Explained again to the requester. Until decided: no such button; an AI writes the file outside the app, and a person reads it before a deploy. |
+| T8 | Summary (new) | Every tour ends with one (section 4a). |
+
+The three looks' pictures are in `apps/web/.impeccable/mocks/trainer/` (not kept in Git).

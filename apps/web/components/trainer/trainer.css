@@ -1,0 +1,65 @@
+/**
+ * The help tours' own settings and motion (components/trainer, docs/15_Trainer_Help_Tours_Plan.md). Imported once by
+ * app/globals.css, so it is in the page's styles before a pop-out window copies them.
+ *
+ * Every `--kr-trainer-*` setting is defined on the trainer's root and read only inside it, so a change here changes
+ * help tours and nothing else. Colors start from the person's theme, so light, dark and personal colors keep working.
+ * The design they serve: components/trainer/DESIGN.md. AGENTS_05 allows this file (custom properties and animation).
+ */
+[data-kr-id="KRTrainer"] {
+  --kr-trainer-backdrop: rgb(38 44 52 / 0.66);
+  --kr-trainer-paper: color-mix(in srgb, var(--kr-theme-accent) 5%, var(--kr-theme-card-surface));
+  --kr-trainer-text: var(--kr-theme-text);
+  --kr-trainer-muted: var(--kr-theme-text-muted);
+  --kr-trainer-rule: var(--kr-theme-line);
+  --kr-trainer-tab: var(--kr-theme-accent);
+  --kr-trainer-on-tab: #ffffff;
+  --kr-trainer-line: color-mix(in srgb, var(--kr-theme-accent) 5%, #ffffff);
+  --kr-trainer-shadow: 0 14px 36px rgb(0 20 40 / 0.35);
+  --kr-trainer-note-shadow: 0 8px 22px rgb(0 20 40 / 0.32);
+  --kr-trainer-enter-ms: 180ms;
+}
+
+/* Dark theme: a deeper grey, and dark words on the tab, because the dark theme's camel is pale. */
+@media screen {
+  :root[data-kr-theme="dark"] [data-kr-id="KRTrainer"] {
+    --kr-trainer-backdrop: rgb(0 0 0 / 0.66);
+    --kr-trainer-paper: color-mix(in srgb, var(--kr-theme-accent) 9%, var(--kr-theme-card-surface));
+    --kr-trainer-on-tab: #10161d;
+    --kr-trainer-line: var(--kr-theme-accent);
+  }
+}
+
+/** The card and the notes: a short rise as each one appears. Owned by TrainerCard, TrainerSummary, TrainerSkipNotice. */
+@keyframes kr-trainer-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.kr-trainer-enter {
+  animation: kr-trainer-enter var(--kr-trainer-enter-ms) cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/** The cascade's pictures slide to their new places. Owned by TrainerCascade. */
+.kr-trainer-slide {
+  transition:
+    left var(--kr-trainer-enter-ms) cubic-bezier(0.16, 1, 0.3, 1),
+    top var(--kr-trainer-enter-ms) cubic-bezier(0.16, 1, 0.3, 1),
+    filter var(--kr-trainer-enter-ms) linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kr-trainer-enter {
+    animation: none;
+  }
+  .kr-trainer-slide {
+    transition: none;
+  }
+}
+
+@media print {
+  [data-kr-id="KRTrainer"] {
+    display: none;
+  }
+}

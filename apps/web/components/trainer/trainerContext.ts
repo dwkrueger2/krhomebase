@@ -1,0 +1,57 @@
+// file: apps/web/components/trainer/trainerContext.ts
+/**
+ * How screens and Preferences reach the help tours. `features/trainer/TrainerProvider` fills this from the person's
+ * saved preference; outside it (tests, a screen on its own) there are no tours and nothing is saved. The components
+ * here import no feature, as with `ShellPreferencesContext`.
+ */
+
+import { createContext, useContext } from 'react'
+import { DEFAULT_TRAINER_PREFERENCE, type TrainerPreference } from '@krhomebase/contracts'
+import type { TrainerTour } from './trainerTypes'
+
+export interface TrainerState {
+  /** Every known tour, for the list in Preferences. */
+  tours: readonly TrainerTour[]
+  /** Whether tours open by themselves for this person. */
+  enabled: boolean
+  preference: TrainerPreference
+  /** Whether this tour should open by itself now. */
+  shouldOffer: (tourId: string) => boolean
+  /** Records that a tour was seen to the end or skipped. */
+  endTour: (tourId: string, end: 'done' | 'skipped') => void
+  /** Records that the one-time message after Skip was shown. */
+  markNoticeSeen: () => void
+  /** Turns every tour on or off. */
+  setEnabled: (enabled: boolean) => void
+  /** Switches one tour off, or back on (not seen). */
+  setTourOff: (tourId: string, off: boolean) => void
+  /** Sets every tour back to not seen. */
+  showAllAgain: () => void
+  /** Opens a tour's screen and starts it. Call it inside a click, so a pop-out window is not blocked. */
+  play: (tourId: string) => void
+  /** The tour `play` asked for, until its screen starts it. */
+  requested: string | null
+  clearRequest: () => void
+  /** A screen says how to open itself; returns the removal. */
+  registerOpener: (tourId: string, open: () => void) => () => void
+}
+
+const nothing = () => undefined
+
+export const TrainerContext = createContext<TrainerState>({
+  tours: [],
+  enabled: false,
+  preference: DEFAULT_TRAINER_PREFERENCE,
+  shouldOffer: () => false,
+  endTour: nothing,
+  markNoticeSeen: nothing,
+  setEnabled: nothing,
+  setTourOff: nothing,
+  showAllAgain: nothing,
+  play: nothing,
+  requested: null,
+  clearRequest: nothing,
+  registerOpener: () => nothing,
+})
+
+export const useTrainer = (): TrainerState => useContext(TrainerContext)
