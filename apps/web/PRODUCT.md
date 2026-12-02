@@ -1,7 +1,7 @@
 # Product
 
-<small>Version 1.3</small><br>
-<small>Updated Nov 12, 2026 6:09pm</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 2, 2026 12:03pm</small>
 
 <!-- impeccable:product-schema 1 -->
 
@@ -36,11 +36,11 @@ It is built for one firm and its own way of working, not as a general product. I
 - **The application frame:** left menu of business areas; top bar with the application search (searches the browser's encrypted copy of the contact list, at least 3 characters, top 5 results) and the sync light (updating, current, stale, error; right-click "Refresh Data"); a "recently accessed" menu; open lists under Contacts and Billing (five at most); pop-outs that close on a browser refresh while the open lists stay.
 - **Sign-in:** Google sign-in with a Cloudflare Turnstile check.
 - **Data:** the screens never touch the database. Every read and write goes through the API, and every reply carries a `requestId`.
-- **Dev View:** a development-only inspector reads `data-kr-id` and `data-kr-element` markers on the screens.
+- **Dev View:** an inspector that reads the `data-kr-id` and `data-kr-element` markers on the screens. It runs in development, and for Internal Developers in the deployed app.
 
 ## Capabilities and Constraints
 
-- **Business areas.** Done: sign-in, the application frame, Contacts Manager, Billing (Overview register, Time & Fees, Invoices, Payments, Trust, Help). Next in Billing: Print and Send (stage 5), then card and ACH payments, refunds and pay links (stage 6). Planned (phase D, order not yet agreed): Leads, Tasks and workstream, Attendance (time), Communications, Front End Publishing, Reports, Dashboard, Settings (user, application, firm, roles). Menu rows marked "Module [TBD]" are these areas. Plan: `docs/06_Contacts_Billing_Port_Plan.md`.
+- **Business areas.** Every menu row has a working screen: Dashboard, Clients & Contacts (with Projects & Matters and a client's WorkStream), Leads, Workstream, Tasks, Attendance, Billing, Front End Publishing, Reports, and Settings (user, application and firm). Billing has the Overview register, Time & Fees, Invoices, Payments, Trust and Help, with printing, email, pay links, card payments and refunds. Reports holds Billing Document Samples only; the old time card reports are not ported (Attendance prints its own time card). The top bar adds timers, Create new and Homebase Feedback. No menu row is a "Module [TBD]" placeholder. What is left to do: the newest list in `docs/patch-notes/web`.
 - **Outside tools** open in a frame inside the workspace or in a pop-out (`docs/05_Outside_Tools.md`).
 - **Roles matter.** Some actions are reserved (for example, a super admin may void a payment or unlock an invoice).
 - **Confirmations** use the custom `U6ConfirmationDialog`, never the browser's own alert, confirm or prompt.

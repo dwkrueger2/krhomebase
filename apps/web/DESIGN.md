@@ -185,8 +185,8 @@ components:
 
 # Design System: KR Homebase
 
-<small>Version 1.22</small><br>
-<small>Updated Dec 1, 2026 7:56am</small>
+<small>Version 1.23</small><br>
+<small>Updated Dec 2, 2026 12:03pm</small>
 
 This file records the visual system that is already in the code (`apps/web/styles/theme.css`, the component `STYLES` maps) and in the old app's reference pages (`/tests/krh/u/default-theme`, `/tests/krh/u5`, `/tests/krh/u1`). The YAML block above must stay at the very top of the file for design tools to read it, so this file's title and version sit below it. Product facts are in `PRODUCT.md`. Layout rules for code (widths, spacing, corners, label placement) are binding in `apps/web/AGENTS.md`; this file describes them and does not override them.
 
@@ -256,7 +256,7 @@ Since Settings stage 2b (plan section 13) a firm theme (made by a super admin, k
 ### Named Rules
 **The Token Only Rule.** Never write a color into a component when a `--kr-theme-*` token names it. Users can change these values, so a hard-coded color is a bug.
 
-**The State Color Rule.** Red, orange, green and amber mean state. They never decorate.
+**The State Color Rule.** Red, orange, green and amber mean state. They never decorate, except where "Feature variations" lists it.
 
 ## Typography
 
@@ -407,6 +407,7 @@ A few features depart from this system on purpose. Each departure is listed here
 - **Attendance header.** Attendance keeps the old screen's header (`AttendanceHeader.client.tsx`) instead of the shared module header, at the requester's direction: a serif title on the left and three Pale Denim context boxes on the right (Pay Period, Regular Period Hours, View), with no eyebrow. The four hour boxes (RH, OH, PTO, HOL, with their full names) sit in the time-card card header. Its card notes use the dark, semibold `noteTone="strong"` of `KRModuleCard` instead of the gray note. Same brief.
 - **Settings IT cards.** The Settings landing page keeps the old Firm Settings menu's three IT cards in their own orange styles, at the requester's direction (`features/settings/components/SettingsChoiceCard.client.tsx`): Data Import (`FirmSettingsMenu-option-data-management`) with a Signal Orange outline mixed 48% into the hairline and an orange badge; GPT Model Gateway (`firm-settings-gpt-model-gateway-card`) and Stripe Payment Configuration (`firm-settings-stripe-payment-configuration-card`) solid Signal Orange with white text and a translucent badge. A fourth card, IT Overview (`firm-settings-it-overview-card`, web patch 574, the requester, Nov 18, 2026), takes the same outline style as Data Import; the page it opens follows this system (register rows, the Density Contract). The plain choice cards around them follow this system. The pages they open keep their own looks too: Stripe Payment Configuration ported exactly, and the GPT Model Gateway ported exactly as well (the requester, Nov 14, 2026: "make exception for the style of this feature and bring it over exactly as it is implemented in the old project"): the old module's paddings, gaps, button and title sizes, labels above their fields and its two widths (900px and 640px) instead of the Density Contract and the designed widths, with the 4px orange left bar and the Edit Model Connection dialog (reference `docs/API/Settings_AsIs_Reference.md` sections 5 and 6; `features/gpt/components/gptPanelStyles.ts`). **The two connection editors are the denser `_v2` layout** (the requester: the Gemini editor Nov 14, 2026; the OpenAI Direct and Cloudflare AI Gateway editor Dec 1, 2026, modeled on it): the original header, then labels beside their fields in a ruled column, two pairs a row from 1024px, every help text an info tip (`GptInfoTip`), short numbers and the rates on one row each, 22px fields and 24px buttons. Both draw from `features/gpt/components/GptDenseEditorParts.client.tsx`; the originals stay in the folder, one import away. Its surfaces still read `--kr-theme-card-surface`, so the dark theme works. Brief: `.impeccable/surfaces/settings-it-cards.md`.
 - **Front End Publishing bars.** Front End Publishing keeps the old screen's dark brand-color bars (the article list's top bar, the Article Details header and table heading, the dialog headers), at the requester's direction (decision D11, Nov 13, 2026: "copy Publishing as it is"), and its public card preview keeps the public site's type sizes (22px and 18px titles), since it shows the public card. Everything else follows this system (`features/publishing/`).
+- **Top bar search.** The application search has a 3px Signal Orange bar on its left side, at the requester's direction (web patch 614, Dec 2, 2026), so the search box is easy to find. It is 32px tall, as the buttons beside it; the bar stays orange while typing and shows on the narrow-screen search too (`features/contacts/components/ApplicationSearch.client.tsx`, `components/shell/TopTitleBar.client.tsx`).
 ## Do's and Don'ts
 
 ### Intended patterns
