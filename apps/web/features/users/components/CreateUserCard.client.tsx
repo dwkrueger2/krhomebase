@@ -23,6 +23,9 @@ import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import { createUser } from '@/features/users/api.client'
 
+/** Why the address matters (web patch 644, the requester, Dec 3, 2026): Google sign-in reports one address, and it must match exactly. */
+const GOOGLE_EMAIL_HINT = "Use the person's main (primary) Google address. An alias, or another domain of the same Google Workspace, will not let them sign in."
+
 const LAYOUT_STYLES = {
   card: 'p-[6px] gap-[6px] grid',
   head: 'gap-[6px] flex flex-wrap items-center justify-between',
@@ -178,9 +181,9 @@ export default function CreateUserCard({ roleSets, onCreated, onClose }: CreateU
           <span className={STYLES.label}>Last name</span>
           <input className={`${STYLES.field} ${form.lastName.trim() ? '' : STYLES.required}`} disabled={busy || !!result} maxLength={100} onChange={(event) => set('lastName', event.target.value)} value={form.lastName} />
         </label>
-        <label className={LAYOUT_STYLES.field}>
-          <span className={STYLES.label}>Email</span>
-          <input className={`${STYLES.field} ${form.email.trim() ? '' : STYLES.required}`} disabled={busy || !!result} maxLength={254} onChange={(event) => set('email', event.target.value)} type="email" value={form.email} />
+        <label className={LAYOUT_STYLES.field} title={GOOGLE_EMAIL_HINT}>
+          <span className={STYLES.label}>Google email</span>
+          <input className={`${STYLES.field} ${form.email.trim() ? '' : STYLES.required}`} disabled={busy || !!result} maxLength={254} onChange={(event) => set('email', event.target.value)} placeholder="Main Google address" type="email" value={form.email} />
         </label>
         <label className={LAYOUT_STYLES.field}>
           <span className={STYLES.label}>Phone</span>

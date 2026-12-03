@@ -25,6 +25,9 @@
  *   Both are elements that read the person's ids from `PersonSlotContext`, which this card provides. Close returns to Users; leaving the tab with changes asks first.
  * - Nov 17, 2026 (FB-0008, the requester, web patch 565): **Default rate** beside User Status, the billing rate class
  *   that fills this person's new time entries (Firm Settings → Billing Rates holds the classes). Saved with Save user.
+ * - Dec 3, 2026 (the requester, web patch 644): an account that is waiting (Pending) with no invitation shows **Send
+ *   invitation**, so it can never be stuck. An invitation made for an earlier address says so, and Resend names the
+ *   address it goes to: always the account's email now.
  *
  * @returns The card (`data-kr-element="selected-user-card"`).
  */
@@ -37,7 +40,7 @@ import MenuStyleOne, { type MenuStyleOneItem } from '@/components/ui/MenuStyleOn
 import SaveButton from '@/components/ui/SaveButton.client'
 import { PersonSlotContext } from '@/components/ui/editTarget.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
-import { cancelInvite, deleteInvite, enrollEmployee, resendInvite, updateUser } from '@/features/users/api.client'
+import { cancelInvite, deleteInvite, enrollEmployee, inviteExistingUser, resendInvite, updateUser } from '@/features/users/api.client'
 import BarAdmissionsEditor from '@/features/users/components/BarAdmissionsEditor.client'
 import { UserDangerZoneTab, UserNotificationsTab, UserSecurityTab } from '@/features/users/components/UserAccountTabs.client'
 import UserIdentityHeader from '@/features/users/components/UserIdentityHeader.client'
@@ -45,6 +48,7 @@ import {
   clearsBarAdmissions,
   draftFromUser,
   effectiveGrants,
+  invitationMessage,
   sameUserDraft,
   toggleRoleSet,
   updateBodyFromDraft,
@@ -149,11 +153,12 @@ export default function UserDetailCard({ row, data, onSaved, onClose, onDirtyCha
     onDirtyChange?.(Boolean(saved && !sameUserDraft(saved, next)))
   }
 
-  async function run(action: () => Promise<UserSavedData>, message: string): Promise<void> {
+  async function run(action: () => Promise<UserSavedData>, words: string | ((reply: UserSavedData) => string)): Promise<void> {
     setBusy(true)
     setError(null)
     try {
       const reply = await action()
+      const message = typeof words === 'string' ? words : words(reply)
       setConfirm(null)
       setStatus(message)
       onDirtyChange?.(false)
@@ -163,6 +168,12 @@ export default function UserDetailCard({ row, data, onSaved, onClose, onDirtyCha
     } finally {
       setBusy(false)
     }
+  }
+
+  /** The result of an invitation, naming the address it really went to (read from the reply, not from this page). */
+  function invitedWords(reply: UserSavedData): string {
+    const sent = reply.users.invites.find((candidate) => candidate.id === reply.invitation?.inviteId)
+    return invitationMessage(sent?.email ?? row.email, Boolean(reply.invitation?.emailSent))
   }
 
   function save() {
@@ -327,6 +338,7 @@ export default function UserDetailCard({ row, data, onSaved, onClose, onDirtyCha
             <span className={STYLES.meta}>
               {invite.roleSetLabel ? `${invite.roleSetLabel} · ` : ''}Expires {formatDate(invite.expiresAt)}
               {invite.sentAt ? ` · Sent ${formatDate(invite.sentAt)}` : ' · Email not sent'}
+              {invite.email.toLowerCase() !== row.email.toLowerCase() ? ` · Made for the earlier address ${invite.email}` : ''}
             </span>
           </div>
           <div className={LAYOUT_STYLES.row}>
@@ -335,7 +347,7 @@ export default function UserDetailCard({ row, data, onSaved, onClose, onDirtyCha
               <input aria-label="Resend expires in days" className={`${STYLES.field} ${STYLES.days}`} disabled={busy} max={30} min={1} onChange={(event) => setDays(event.target.value)} type="number" value={days} />
               <span className={STYLES.meta}>days</span>
             </label>
-            <button className={STYLES.ghostButton} data-kr-action="resend-invite" disabled={busy || !daysOk} onClick={() => void run(() => resendInvite(invite.id, resendDays), 'Invitation resent.')} type="button">
+            <button className={STYLES.ghostButton} data-kr-action="resend-invite" disabled={busy || !daysOk} onClick={() => void run(() => resendInvite(invite.id, resendDays), invitedWords)} title={`Send a new invitation to ${row.email}`} type="button">
               Resend request
             </button>
             {invite.displayStatus === 'pending' ? (
@@ -347,6 +359,27 @@ export default function UserDetailCard({ row, data, onSaved, onClose, onDirtyCha
                 Delete stale request
               </button>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Waiting with no invitation: send one, to the account's email now (web patch 644) */}
+      {user && !invite && user.accountStatus === 'pending' ? (
+        <div className={`${LAYOUT_STYLES.section} ${STYLES.inviteBox}`} data-kr-element="send-invitation-card">
+          <div className={LAYOUT_STYLES.row}>
+            <h5 className={STYLES.sectionTitle}>Invitation</h5>
+            <span className={STYLES.pill}>None</span>
+            <span className={STYLES.meta}>This person cannot sign in yet. {row.email} must be their main Google address.</span>
+          </div>
+          <div className={LAYOUT_STYLES.row} data-kr-element="send-invitation-row">
+            <label className={LAYOUT_STYLES.field}>
+              <span className={STYLES.label}>Expires in</span>
+              <input aria-label="Invitation expires in days" className={`${STYLES.field} ${STYLES.days}`} disabled={busy} max={30} min={1} onChange={(event) => setDays(event.target.value)} type="number" value={days} />
+              <span className={STYLES.meta}>days</span>
+            </label>
+            <button className={STYLES.ghostButton} data-kr-action="send-invitation" disabled={busy || !daysOk} onClick={() => void run(() => inviteExistingUser(user.id, resendDays), invitedWords)} title={`Send an invitation to ${row.email}`} type="button">
+              Send invitation
+            </button>
           </div>
         </div>
       ) : null}

@@ -330,6 +330,7 @@ export const toolTokenRoute = defineRoute({
   summary: 'Trade a tool client id and secret for a 15-minute access token (server path only).',
   access: 'public',
   toolAccess: 'any',
+  callNumber: 1,
   errors: ['TOOL_GATEWAY_REQUIRED', 'TOOL_TOKEN_INVALID', 'TOOL_FORBIDDEN', 'TOOLS_UNAVAILABLE'],
   sideEffects: ['Writes workspace_tool_token', 'Deletes ended workspace_tool_token rows', 'Writes workspace_tool_audit'],
   request: { body: { required: true, content: json(ToolTokenBody) } },
@@ -348,6 +349,7 @@ export const toolContextRoute = defineRoute({
   summary: 'Tell an outside tool who is calling: the tool, its permissions and, for frame calls, the person.',
   access: 'signed-in',
   toolAccess: 'any',
+  callNumber: 1,
   errors: ['TOOL_CALLER_REQUIRED'],
   sideEffects: ['Writes workspace_tool_audit'],
   responses: {
@@ -363,6 +365,7 @@ export const toolPermittedUsersRoute = defineRoute({
   summary: 'For a registered tool server, return the permitted sign-in emails for its own registration.',
   access: 'signed-in',
   toolAccess: 'tool-registration:read',
+  callNumber: 1,
   toolChannels: ['server'],
   errors: ['TOOL_CALLER_REQUIRED', 'TOOL_FORBIDDEN', 'TOOLS_UNAVAILABLE'],
   sideEffects: ['Writes workspace_tool_audit'],

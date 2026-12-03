@@ -108,7 +108,7 @@ const sendResponses = {
   503: err('Storage, the mailbox or the database is not available.'),
 }
 
-const infoRoute = (path: string, summary: string, params: z.ZodObject, data: z.ZodType, errors: string[], query?: z.ZodObject) =>
+const infoRoute = (path: string, callNumber: number, summary: string, params: z.ZodObject, data: z.ZodType, errors: string[], query?: z.ZodObject) =>
   defineRoute({
     method: 'get',
     path,
@@ -116,6 +116,7 @@ const infoRoute = (path: string, summary: string, params: z.ZodObject, data: z.Z
     summary,
     access: { roles: BILLING_READ_ROLES },
     toolAccess: 'billing:read',
+    callNumber,
     errors,
     sideEffects: ['None'],
     request: { params, ...(query ? { query } : {}) },
@@ -159,16 +160,16 @@ const RECEIPT_ERRORS = ['VALIDATION_PAYMENT_NOT_FOUND', 'VALIDATION_PAYMENT_VOID
 const REFUND_PATH = '/v1/billing/clients/{clientId}/payments/{paymentId}/refund-notice/email'
 const REFUND_ERRORS = ['VALIDATION_PAYMENT_NOT_FOUND', 'VALIDATION_PAYMENT_HAS_NO_REFUND']
 
-export const invoiceEmailInfoRoute = infoRoute(INVOICE_PATH, "An invoice's email recipients and its sent copies.", BillingInvoiceEmailParams, BillingEmailInfoData, READ_ERRORS)
+export const invoiceEmailInfoRoute = infoRoute(INVOICE_PATH, 1, "An invoice's email recipients and its sent copies.", BillingInvoiceEmailParams, BillingEmailInfoData, READ_ERRORS)
 export const invoiceEmailPreviewRoute = previewRoute(`${INVOICE_PATH}/preview`, 'The invoice email as it will look (nothing is sent or stored).', BillingInvoiceEmailParams, InvoiceEmailBody, INVOICE_ERRORS)
 export const invoiceEmailSendRoute = sendRoute(INVOICE_PATH, 'Email the invoice: PDF, stored copy, Gmail, sent_at (a draft becomes sent and locked), WorkStream entry.', BillingInvoiceEmailParams, InvoiceEmailBody, INVOICE_ERRORS, ['Writes invoice (sent_at, status)', ...PAY_LINK_EFFECTS])
-export const statementEmailInfoRoute = infoRoute(STATEMENT_PATH, "The client's (or one matter's) statement recipients and sent statements.", BillingClientParams, BillingEmailInfoData, READ_ERRORS, StatementEmailQuery)
+export const statementEmailInfoRoute = infoRoute(STATEMENT_PATH, 1, "The client's (or one matter's) statement recipients and sent statements.", BillingClientParams, BillingEmailInfoData, READ_ERRORS, StatementEmailQuery)
 export const statementEmailPreviewRoute = previewRoute(`${STATEMENT_PATH}/preview`, 'The Statement of Account email as it will look (nothing is sent or stored).', BillingClientParams, StatementEmailBody, ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT'])
 export const statementEmailSendRoute = sendRoute(STATEMENT_PATH, 'Email the Statement of Account (whole client or one matter): PDF, stored copy, Gmail, WorkStream entry.', BillingClientParams, StatementEmailBody, ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT'])
-export const receiptEmailInfoRoute = infoRoute(RECEIPT_PATH, "A payment's receipt details, recipients, default wording and sent receipts.", BillingReceiptParams, BillingReceiptInfoData, [...READ_ERRORS, ...RECEIPT_ERRORS])
+export const receiptEmailInfoRoute = infoRoute(RECEIPT_PATH, 1, "A payment's receipt details, recipients, default wording and sent receipts.", BillingReceiptParams, BillingReceiptInfoData, [...READ_ERRORS, ...RECEIPT_ERRORS])
 export const receiptEmailPreviewRoute = previewRoute(`${RECEIPT_PATH}/preview`, 'The payment receipt email as it will look (nothing is sent or stored).', BillingReceiptParams, ReceiptEmailBody, RECEIPT_ERRORS)
 export const receiptEmailSendRoute = sendRoute(RECEIPT_PATH, 'Email the payment receipt: PDF, stored copy, Gmail, WorkStream entry.', BillingReceiptParams, ReceiptEmailBody, RECEIPT_ERRORS, PAY_LINK_EFFECTS)
-export const refundNoticeEmailInfoRoute = infoRoute(REFUND_PATH, "A voided payment's Stripe refund, the refund notice's recipients, default wording and sent notices (Billing part 7e).", BillingReceiptParams, BillingRefundNoticeInfoData, [...READ_ERRORS, ...REFUND_ERRORS])
+export const refundNoticeEmailInfoRoute = infoRoute(REFUND_PATH, 1, "A voided payment's Stripe refund, the refund notice's recipients, default wording and sent notices (Billing part 7e).", BillingReceiptParams, BillingRefundNoticeInfoData, [...READ_ERRORS, ...REFUND_ERRORS])
 export const refundNoticeEmailPreviewRoute = previewRoute(`${REFUND_PATH}/preview`, 'The refund notice email as it will look (nothing is sent or stored).', BillingReceiptParams, RefundNoticeEmailBody, REFUND_ERRORS)
 export const refundNoticeEmailSendRoute = defineRoute({
   method: 'post',
@@ -199,6 +200,7 @@ export const documentFileRoute = defineRoute({
   summary: 'A stored copy of a sent invoice, statement, receipt or refund notice (the PDF, or the email HTML with `format=html`), shown inline and not cached.',
   access: { roles: BILLING_READ_ROLES },
   toolAccess: 'billing:read',
+  callNumber: 1,
   errors: ['BILLING_DOCUMENT_NOT_FOUND', 'BILLING_DOCUMENT_FILE_MISSING', 'BILLING_DOCUMENT_STORAGE_UNAVAILABLE', UNAVAILABLE],
   sideEffects: ['None'],
   request: { params: BillingDocumentParams, query: BillingDocumentFileQuery },

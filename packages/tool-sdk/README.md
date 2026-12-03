@@ -1,10 +1,10 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 2.6</small><br>
-<small>Updated Dec 3, 2026 7:46am</small>
+<small>Version 2.7</small><br>
+<small>Updated Dec 3, 2026 1:19pm</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
-**Kit version:** 1.3.1 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
+**Kit version:** 1.3.2 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
 
 **What you build:** a web page you host yourself. A KR Homebase super admin adds it to the left menu. When someone opens it, KR Homebase shows your page in its workspace inside a sealed frame, and in its own window when the person pops it out. Your page reads and writes KR Homebase data only through this kit and only within the permissions the super admin granted.
 
@@ -17,7 +17,7 @@ KR Homebase is private. Nothing about a tool is self-service: a KR Homebase supe
 1. **Get the kit.** The kit lives in the private GitHub repository `dwkrueger2/krhomebase-sdk`. Ask the super admin to give your GitHub account access. Once you have it, the repository's front page names the current version, and `releases/krhomebase-sdk-<version>.zip` holds the kit file (`krhomebase-tool-sdk-<version>.tgz`), this guide, `CHANGELOG.md`, the API reference (section 6) and the example tool. Without access, GitHub shows "Page not found"; that is GitHub hiding a private repository, not a broken link.
 2. **Build and test on your own computer, against the tool sandbox** (sections 3 to 5 and 9). The sandbox answers every route open to tools with made-up sample data, so you never touch live data while you build. It needs a **sandbox secret** from the super admin (step 4).
 3. **Send the registration sheet.** `registrationSheet(tool)` prints what the super admin types in: the label, description, version, your address, the roles and Shown options you suggest, the permissions you need and whether your own server will call KR Homebase. It holds no secret; email or chat is fine.
-4. **The super admin registers the tool** in KR Homebase (Settings → Application Settings → Outside tools → **Register tool**) and presses **Check health**, which reads your `/health-check` (section 5.3). KR Homebase then issues the tool's identity:
+4. **The super admin registers the tool** in KR Homebase (Settings → Application Settings → Plugins → **Register tool**) and presses **Check health**, which reads your `/health-check` (section 5.3). KR Homebase then issues the tool's identity:
 
 | Issued | What it is | How you get it |
 |---|---|---|
@@ -60,13 +60,13 @@ The super admin needs from you: the label, description, version, your page's add
 
 ## 3. Install
 
-The kit is delivered as a file, `krhomebase-tool-sdk-1.3.1.tgz`, inside the release zip (section 0). Copy it into your project and install it:
+The kit is delivered as a file, `krhomebase-tool-sdk-1.3.2.tgz`, inside the release zip (section 0). Copy it into your project and install it:
 
 ```powershell
-pnpm add ./krhomebase-tool-sdk-1.3.1.tgz
+pnpm add ./krhomebase-tool-sdk-1.3.2.tgz
 ```
 
-`npm install ./krhomebase-tool-sdk-1.3.1.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
+`npm install ./krhomebase-tool-sdk-1.3.2.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
 
 | Import | Use |
 |---|---|
@@ -333,7 +333,7 @@ When the tool works in the sandbox, host it at its https address and send the re
 
 ```powershell
 $Example = "C:\path\to\hello-tool"   # copy the example folder out of the kit
-Copy-Item .\krhomebase-tool-sdk-1.3.1.tgz $Example
+Copy-Item .\krhomebase-tool-sdk-1.3.2.tgz $Example
 Set-Location $Example
 pnpm install
 pnpm dev        # serves http://localhost:5173

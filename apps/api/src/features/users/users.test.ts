@@ -248,6 +248,51 @@ describe('enrollment and invitations', () => {
   })
 })
 
+describe('an invitation goes to the email the account has now (API patch 95)', () => {
+  // Google sign-in matches one exact email. A person invited at an alias, whose login email was then corrected.
+  beforeEach(() => {
+    run(`INSERT INTO individual (id, first_name, last_name) VALUES ('i-bea', 'Bea', 'Waiting')`)
+    run(`INSERT INTO user (id, individual_id, email, password_hash, role, role_set_id, is_active, account_status) VALUES ('u-bea', 'i-bea', 'bea@main.example.com', 'x', 'staff', 'role_staff', 0, 'pending')`)
+    run(`INSERT INTO employee (id, user_id, employee_number, staff_code, employment_status, login_status) VALUES ('emp-bea', 'u-bea', '009', '009', 'inactive', 'pending')`)
+    run(`INSERT INTO user_role_set (id, user_id, role_set_id, is_primary) VALUES ('urs-b', 'u-bea', 'role_staff', 1)`)
+  })
+  const oldInvite = (status: string) =>
+    run(`INSERT INTO user_invite (id, email, role, invited_user_id, invite_token_hash, status, expires_at, created_at) VALUES ('inv-bea', 'bea@alias.example.com', 'staff', 'u-bea', 'h-bea', '${status}', '${FUTURE}', '2026-12-01T00:00:00.000Z')`)
+  const openInvites = () => env.sqlite.prepare(`SELECT email FROM user_invite WHERE invited_user_id = 'u-bea' AND status = 'pending'`).all()
+
+  it('resends to the corrected email, not to the address of the earlier invitation', async () => {
+    oldInvite('pending')
+    const before = UsersData.parse(((await (await call('GET', '/v1/users')).json()) as { data: unknown }).data)
+    expect(before.users.find((row) => row.id === 'u-bea')!.inviteId).toBe('inv-bea')
+    const resent = await saved(await call('POST', '/v1/user-invites/inv-bea/resend', { expirationDays: 7 }))
+    expect(openInvites()).toEqual([{ email: 'bea@main.example.com' }])
+    expect(resent.users.invites.find((row) => row.id === resent.invitation!.inviteId)).toMatchObject({ email: 'bea@main.example.com', invitedUserId: 'u-bea' })
+  })
+
+  it('resends a cancelled invitation to the corrected email too', async () => {
+    oldInvite('revoked')
+    await saved(await call('POST', '/v1/user-invites/inv-bea/resend', { expirationDays: 7 }))
+    expect(openInvites()).toEqual([{ email: 'bea@main.example.com' }])
+  })
+
+  it('invites a waiting account with no invitation again: no second account, person or employee, and the same role sets', async () => {
+    const again = await saved(await call('POST', '/v1/users', { firstName: 'Bea', lastName: 'Waiting', email: 'bea@main.example.com', roleSetId: 'role_staff', workerClassification: 'employee', activation: 'invite', inviteExpirationDays: 7 }))
+    expect(again.userId).toBe('u-bea')
+    expect(openInvites()).toEqual([{ email: 'bea@main.example.com' }])
+    expect(one<{ n: number }>(`SELECT COUNT(*) AS n FROM user WHERE email LIKE 'bea@%'`).n).toBe(1)
+    expect(one<{ n: number }>(`SELECT COUNT(*) AS n FROM individual WHERE first_name = 'Bea'`).n).toBe(1)
+    expect(one<{ n: number; code: string }>(`SELECT COUNT(*) AS n, MAX(staff_code) AS code FROM employee WHERE user_id = 'u-bea'`)).toEqual({ n: 1, code: '009' })
+    expect(env.sqlite.prepare(`SELECT role_set_id FROM user_role_set WHERE user_id = 'u-bea' AND is_active = 1`).all()).toEqual([{ role_set_id: 'role_staff' }])
+  })
+
+  it('closes an open invitation to the earlier address when the account is invited again', async () => {
+    oldInvite('pending')
+    await saved(await call('POST', '/v1/users', { firstName: 'Bea', lastName: 'Waiting', email: 'bea@main.example.com', roleSetId: 'role_staff', workerClassification: 'employee', activation: 'invite', inviteExpirationDays: 7 }))
+    expect(openInvites()).toEqual([{ email: 'bea@main.example.com' }])
+    expect(one<{ status: string }>(`SELECT status FROM user_invite WHERE id = 'inv-bea'`).status).toBe('revoked')
+  })
+})
+
 describe('user helpers', () => {
   it('stores a role the column allows, keeping super admin', () => {
     const sets = [{ id: 'role_manager', roleKey: 'manager' }, { id: 'role_attorney', roleKey: 'attorney' }] as never

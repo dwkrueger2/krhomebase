@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.47</small><br>
-<small>Updated Dec 2, 2026 10:56pm</small>
+<small>Version 2.48</small><br>
+<small>Updated Dec 3, 2026 2:03pm</small>
 
 ## Agent Guide Index
 
@@ -274,6 +274,7 @@ pnpm dev:feedback-viewer  # the Feedback Viewer tool page on port 5174 (open it 
 pnpm dev:feedback-viewer:worker  # the same port, built and run with its image Worker: shows the screenshots (no hot reload)
 pnpm check            # type check + all tests; must pass before the requester commits
 pnpm openapi          # rewrite apps/api/openapi/openapi.json after changing any route
+pnpm tool-calls       # then rewrite apps/api/openapi/tool-calls.json (the calls open to tools); refuses while a change that could break a tool is not settled
 pnpm documents:css    # rewrite the PDF stylesheet (packages/documents/src/generated) after changing a document template
 pnpm build:web        # build the web app (apps/web)
 pnpm deploy:hot       # API and web as Worker versions, live at once (nobody else working); the requester runs it
@@ -331,6 +332,7 @@ pnpm listScripts      # show the root scripts
 | `pack:tool-sdk` | `packages/tool-sdk` | build, then `pnpm pack` into `dist/tool-sdk` |
 | `release:tool-sdk` | root | `scripts/Release-ToolSdk.ps1`: builds the kit and release zip with the tools-only API reference (`scripts/write-tool-sdk-api-reference.mjs`), checks for secrets, and prints (does not run) R2 upload commands for `krhomebase-media-dev/tool-sdk/krhomebase-sdk-<version>.zip` and `tool-sdk/latest.json`; `-PublishTo <clone>` copies the release into the private GitHub repository clone (nothing committed) |
 | `openapi` | `apps/api` | `tsx scripts/write-openapi.ts` |
+| `tool-calls` | `apps/api` | `tsx scripts/write-tool-calls.ts` (writes `openapi/tool-calls.json`; repository patch 110) |
 | `documents:css` | `packages/documents` | `node scripts/write-document-css.mjs` |
 | `feedback:get` | root | `scripts/Get-Feedback.ps1 -Number <n>` (or `-Open`): read-only `wrangler d1 execute` SELECTs on `krhomebase` (config `apps/api/kr-api-wrangler.jsonc`), then writes `feedback-cache/FB-000n/FB-000n.md` (or `feedback-cache/index.md`) |
 | `dev:crud`, `dev:session` | `workers/d1-workers/...` | `wrangler dev` with that Worker's config |

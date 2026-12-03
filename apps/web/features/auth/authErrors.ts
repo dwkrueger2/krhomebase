@@ -52,6 +52,13 @@ export const AUTH_ERROR_MESSAGES: Record<string, string> = {
   UNKNOWN: 'Sign-in failed. Please try again.',
 }
 
+/** Refusals that name the Google address chosen (web patch 644, the requester, Dec 3, 2026): the fix is another account, or an invitation. */
+const WITH_GOOGLE_EMAIL: Record<string, (email: string) => string> = {
+  SSO_USER_NOT_FOUND: (email) => `You chose ${email}. KR Homebase has no account or invitation for that address. Choose the Google account you were invited with, or ask an administrator to invite this one.`,
+  USER_INACTIVE: (email) => `You chose ${email}. That account is not active, and it has no open invitation. Ask an administrator to send you one.`,
+  LOGIN_EMAIL_CHANGED_USE_CURRENT_EMAIL: (email) => `You chose ${email}. Your login email in KR Homebase is different now. Choose the Google account for your current login email, or ask an administrator.`,
+}
+
 /** Codes that are a plain reminder, not a failure. The card shows them without the "Sign-in failed" label. */
 export const AUTH_NOTICE_CODES: readonly string[] = ['missing_session_cookie', 'session_expired', 'session_revoked', 'idle_timeout', 'maintenance', 'MAINTENANCE_IN_PROGRESS']
 
@@ -59,9 +66,12 @@ export const AUTH_NOTICE_CODES: readonly string[] = ['missing_session_cookie', '
  * Turns a code into the sentence the card shows.
  *
  * @param code - The `auth_error` value, or null when there is none.
+ * @param googleEmail - The Google address of the refused sign-in, when the API passed one on; some refusals name it.
  * @returns The sentence, or null when there is no code.
  */
-export function describeAuthError(code: string | null | undefined): string | null {
+export function describeAuthError(code: string | null | undefined, googleEmail?: string | null): string | null {
   if (!code) return null
+  const named = googleEmail ? WITH_GOOGLE_EMAIL[code] : undefined
+  if (named && googleEmail) return named(googleEmail)
   return AUTH_ERROR_MESSAGES[code] ?? AUTH_ERROR_MESSAGES.UNKNOWN ?? null
 }

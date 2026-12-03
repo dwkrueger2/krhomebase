@@ -22,6 +22,8 @@ import {
   draftFromUser,
   effectiveGrants,
   filterUserRows,
+  invitationMessage,
+  inviteBodyFor,
   newBarAdmission,
   sameUserDraft,
   toggleRoleSet,
@@ -59,6 +61,33 @@ const DATA: UsersData = {
     { id: 'inv-2', email: 'outside@example.com', roleSetLabel: null, workerClassification: 'unspecified', status: 'revoked', displayStatus: 'cancelled', invitedUserId: null, expiresAt: '2026-01-01T00:00:00.000Z', sentAt: null, createdAt: '2026-10-01T00:00:00.000Z' },
   ],
 }
+
+describe('invitations (web patch 644)', () => {
+  const waiting: UsersData['users'][number] = { ...DATA.users.find((user) => user.id === 'u-new')!, firstName: 'Nora', lastName: 'New', inviteId: null }
+  const withUser = (user: typeof waiting, invites: UsersData['invites']): UsersData => ({ ...DATA, users: [...DATA.users.filter((row) => row.id !== 'u-new'), user], invites })
+  const draw = (data: UsersData, key = 'u-new') => renderToStaticMarkup(<UserDetailCard data={data} onClose={() => {}} onSaved={() => {}} row={userListRows(data).find((row) => row.key === key)!} />)
+
+  it('gives a waiting account with no invitation a Send invitation button, and no other account one', () => {
+    const html = draw(withUser(waiting, []))
+    expect(html).toContain('data-kr-action="send-invitation"')
+    expect(html).toContain('new@example.com must be their main Google address')
+    expect(draw(DATA, 'u-sam')).not.toContain('send-invitation')
+    expect(draw(DATA)).not.toContain('send-invitation')
+    expect(draw(DATA)).toContain('Send a new invitation to new@example.com')
+  })
+
+  it('keeps an invitation to an earlier address on the person, and says so', () => {
+    const data = withUser({ ...waiting, inviteId: 'inv-1' }, [{ ...DATA.invites[0]!, email: 'alias@example.com', status: 'revoked', displayStatus: 'cancelled' }])
+    expect(userListRows(data).some((row) => row.key === 'invite:inv-1')).toBe(false)
+    expect(draw(data)).toContain('Made for the earlier address alias@example.com')
+  })
+
+  it('invites an existing account with what it has, and says where the invitation went', () => {
+    expect(inviteBodyFor(waiting, DATA.roleSets, 7)).toEqual({ firstName: 'Nora', lastName: 'New', email: 'new@example.com', roleSetId: 'role_staff', workerClassification: 'unspecified', activation: 'invite', inviteExpirationDays: 7 })
+    expect(invitationMessage('new@example.com', true)).toBe('Invitation emailed to new@example.com.')
+    expect(invitationMessage('new@example.com', false)).toContain('was not sent')
+  })
+})
 
 describe('user list rows', () => {
   it('lists users and invitation-only rows with the old status words', () => {

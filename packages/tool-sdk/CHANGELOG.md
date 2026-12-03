@@ -1,15 +1,17 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 1.7</small><br>
-<small>Updated Dec 3, 2026 7:46am</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 3, 2026 1:19pm</small>
 
 Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit keeps working.
 
-## Not released yet
+## 1.3.2 (Dec 3, 2026)
 
 **Changed**
 
-- KR Homebase and the sandbox accept a tool's `Time` entry with 0 hours and a 0 amount as `Delay Bill` too, not only as `Not Billable`, so a no-charge call or text can go on an invoice at $0.00. Guide section 6.1. The kit's code is the same as in 1.3.0.
+- KR Homebase and the sandbox accept a tool's `Time` entry with 0 hours and a 0 amount as `Delay Bill` too, not only as `Not Billable`, so a no-charge call or text can go on an invoice at $0.00. Guide section 6.1.
+- The screen where the super admin registers a tool is now called **Plugins** (it was "Outside tools").
+- The kit's code is the same as in 1.3.0. A tool built with an earlier kit does not need to be rebuilt.
 
 ## 1.3.1 (Dec 3, 2026)
 

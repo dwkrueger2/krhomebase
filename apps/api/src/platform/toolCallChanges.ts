@@ -1,0 +1,38 @@
+// file: apps/api/src/platform/toolCallChanges.ts
+/**
+ * The log of changes to the API calls open to outside tools (API patch 96; stage 1 of the tool compatibility plan, the
+ * requester, Dec 3, 2026: "We do have to force breaking a tool if it becomes non-compliant").
+ *
+ * Every call open to tools carries a number (`callNumber` in `defineRoute()`). A change a tool built for the old call
+ * could get wrong raises the number by one and adds an entry here, the way a migration adds its row to the migration
+ * log. A later stage refuses a tool whose list names another number; until then nothing is refused.
+ *
+ * `pnpm tool-calls` compares the calls with `openapi/tool-calls.json` and refuses to rewrite it while a change is not
+ * settled here (`scripts/toolCallShapes.ts` holds the rules). A computer cannot see every unsafe change: **a field
+ * whose meaning changed, or a rule made stricter, looks the same.** Raise the number and add the entry by hand.
+ *
+ * Entries are added at the end. An entry already in `tool-calls.json` is never changed or removed.
+ */
+
+export interface ToolCallChange {
+  /** The call, for example `POST /v1/leads`. */
+  call: string
+  /** The call's number after the change. */
+  callNumber: number
+  /** The day, `YYYY-MM-DD`. */
+  date: string
+  /** The API patch that made the change. */
+  apiPatch: string
+  /**
+   * `stops-tools`: a tool built for the number before is not safe any more (the number went up by one).
+   * `keeps-tools`: the check asked for a decision, and a tool built before is safe (the number stays).
+   */
+  effect: 'stops-tools' | 'keeps-tools'
+  /** What changed, in a sentence a developer understands; for `keeps-tools`, why older tools are safe. */
+  what: string
+  /** True when the call was removed or closed to tools. Its number is never used again: opened later, it starts one higher. */
+  retired?: true
+}
+
+/** Every change since the calls were numbered, oldest first. */
+export const TOOL_CALL_CHANGES: readonly ToolCallChange[] = []

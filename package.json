@@ -1,7 +1,7 @@
 {
   "name": "krhomebase",
   "version": "1.2.0",
-  "patchNum": "108",
+  "patchNum": "110",
   "patchDate": "12-03",
   "private": true,
   "description": "KR Homebase: web (Next.js on vinext) and api (Hono on Cloudflare Workers).",
@@ -39,6 +39,7 @@
     "test": "pnpm --dir packages/contracts run test && pnpm --dir packages/tool-sdk run test && pnpm --dir packages/documents run test && pnpm --dir apps/api run test && pnpm --dir apps/external-api run test && pnpm --dir apps/sandbox-api run test && pnpm --dir workers/feedback-viewer run test && pnpm --dir apps/web run test",
     "check": "pnpm run typecheck && pnpm run test",
     "openapi": "pnpm --dir apps/api run openapi:write",
+    "tool-calls": "pnpm --dir apps/api run tool-calls:write",
     "documents:css": "pnpm --dir packages/documents run css",
     "types:cf": "pnpm --dir apps/api run types:cf",
     "pack:tool-sdk": "pnpm --dir packages/tool-sdk run pack",

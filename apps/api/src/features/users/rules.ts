@@ -12,6 +12,10 @@
  * - Invitations: a 32-byte token, stored only as its SHA-256; the link is `<KR_APP_BASE_URL>/login?invite=<token>`;
  *   1 to 30 days, 7 by default; the link is returned only when the email was not sent. Resend refuses an accepted
  *   invitation (409 `INVITE_ALREADY_ACCEPTED`), marks it revoked and makes a new one.
+ * - Where an invitation goes (API patch 95, the requester, Dec 3, 2026: Google sign-in matches one exact email): always
+ *   to the account's email now. Resend used the old invitation's address, so a corrected email was never invited. A
+ *   resend, or inviting an account again, also closes that account's other open invitations, whatever their address.
+ *   Changing the login email closes them too (`contact-edits/rules.ts`).
  * - Status: your own account and a Super Admin's stay active (422 `SUPER_ADMIN_OR_SELF_STATUS_CHANGE_BLOCKED`); you
  *   cannot take the Super Admin role set from yourself (422 `SELF_SUPER_ADMIN_DEMOTION_BLOCKED`); every role set given
  *   must be active and assignable (422 `ROLE_SET_NOT_ASSIGNABLE`); the primary must be one of them; the Staff role set
@@ -95,6 +99,13 @@ export function inviteDisplayStatus(row: Pick<InviteRow, 'status' | 'expires_at'
 
 const isOpen = (row: InviteRow, nowMs: number) => inviteDisplayStatus(row, nowMs) === 'pending'
 const appendNote = (existing: string | null, note: string) => [existing?.trim() || null, note].filter(Boolean).join(' | ')
+
+/** Closes (marks revoked) every other open invitation of this account or address, so only the newest one works. */
+function closeInviteOps(invites: readonly InviteRow[], userId: string | null, email: string, exceptId: string | null, note: string, now: string): UserWrite[] {
+  return invites
+    .filter((row) => row.status === 'pending' && row.id !== exceptId && ((userId !== null && row.invited_user_id === userId) || row.email.toLowerCase() === email.toLowerCase()))
+    .map((row) => ({ kind: 'updateInvite' as const, id: row.id, status: 'revoked', notes: appendNote(row.notes, note), now }))
+}
 
 function displayName(row: UserRow): string {
   const full = [row.first_name, row.last_name].map((part) => part?.trim()).filter(Boolean).join(' ')
@@ -199,7 +210,11 @@ export async function loadUsers(queries: UserQueries, roleSets: RoleSet[], viewe
             barAdmissions: shownAdmissions(certifications, employee.id),
           }
         : null,
-      inviteId: unaccepted.find((invite) => invite.email.toLowerCase() === row.email.toLowerCase())?.id ?? null,
+      // The invitation for this email, else (while the account is not active) the newest one made for this account, so
+      // an invitation to an earlier address stays on the person's row and its Resend goes to the email they have now.
+      inviteId:
+        unaccepted.find((invite) => invite.email.toLowerCase() === row.email.toLowerCase())?.id ??
+        (status === 'active' ? null : (unaccepted.find((invite) => invite.invited_user_id === row.id)?.id ?? null)),
       defaultRateClassId: rates.defaults[row.id] ?? null,
     }
   })
@@ -305,6 +320,8 @@ export async function createUser(context: UserContext, body: CreateUserBody): Pr
   let userId: string
   if (existing) {
     userId = existing.id
+    // An open invitation to this account's earlier address would keep working; only the new one should.
+    ops.push(...closeInviteOps(invites.filter((row) => row.email.toLowerCase() !== email), userId, email, null, `Superseded on ${now}: invited again at the account's current email.`, now))
     const employee = employees.find((row) => row.user_id === userId)
     if (employee && body.workerClassification !== 'unspecified') ops.push({ kind: 'updateEmployee', id: employee.id, isVendor: body.workerClassification === 'vendor' ? 1 : 0, now })
   } else {
@@ -460,7 +477,9 @@ export async function resendInvite(context: UserContext, inviteId: string, expir
   const { now } = context
   const invite = await inviteFor(context, inviteId)
   if (invite.status === 'accepted') throw new UserError('INVITE_ALREADY_ACCEPTED', 'That invitation was already accepted.', 409)
-  const roleSets = await context.loadRoleSets()
+  const [roleSets, users, invites] = await Promise.all([context.loadRoleSets(), context.queries.users(), context.queries.invites()])
+  // The account's email now (API patch 95); an invitation with no account keeps its own address.
+  const email = (users.find((row) => row.id === invite.invited_user_id)?.email ?? invite.email).trim().toLowerCase()
   const token = await inviteToken()
   const id = context.newId ?? (() => crypto.randomUUID())
   const newId = `uinv_${id()}`
@@ -471,17 +490,18 @@ export async function resendInvite(context: UserContext, inviteId: string, expir
   await context.queries.write(
     [
       { kind: 'updateInvite', id: invite.id, status: 'revoked', notes: appendNote(invite.notes, `${note} Previous invitation superseded.`), now },
-      { kind: 'insertInvite', id: newId, email: invite.email, role: invite.role, workerClassification: invite.worker_classification, invitedUserId: invite.invited_user_id, invitedBy: context.actor.userId, tokenHash: token.hash, expiresAt, notes, now },
+      ...closeInviteOps(invites, invite.invited_user_id, email, invite.id, `Superseded on ${now}: the invitation was sent again.`, now),
+      { kind: 'insertInvite', id: newId, email, role: invite.role, workerClassification: invite.worker_classification, invitedUserId: invite.invited_user_id, invitedBy: context.actor.userId, tokenHash: token.hash, expiresAt, notes, now },
     ],
     [audit(context, 'RESEND_INVITE', 'user_invite', newId, { previousInviteId: invite.id, expirationDays })],
   )
   const invitation = await sendInvitation(context, {
     id: newId,
-    email: invite.email,
+    email,
     token: token.token,
     expiresAt,
     notes,
-    displayName: invite.email,
+    displayName: email,
     roleLabel: roleSetLabelOfInvite(roleSets, invite) ?? 'Do Not Assign a Role',
   })
   return saved(context, invite.invited_user_id, invitation)

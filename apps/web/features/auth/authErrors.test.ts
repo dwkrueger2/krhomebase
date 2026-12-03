@@ -18,6 +18,14 @@ describe('describeAuthError', () => {
     expect(describeAuthError('SSO_USER_NOT_FOUND')).toBe(AUTH_ERROR_MESSAGES.SSO_USER_NOT_FOUND)
   })
 
+  it('names the Google address on the refusals another account or an invitation would fix, and on no other (web patch 644)', () => {
+    for (const code of ['SSO_USER_NOT_FOUND', 'USER_INACTIVE', 'LOGIN_EMAIL_CHANGED_USE_CURRENT_EMAIL']) {
+      expect(describeAuthError(code, 'bea@example.com')).toContain('You chose bea@example.com.')
+      expect(describeAuthError(code, null)).toBe(AUTH_ERROR_MESSAGES[code])
+    }
+    expect(describeAuthError('session_expired', 'bea@example.com')).toBe(AUTH_ERROR_MESSAGES.session_expired)
+  })
+
   it('falls back to the generic sentence for an unknown code', () => {
     expect(describeAuthError('NOT_A_REAL_CODE')).toBe(AUTH_ERROR_MESSAGES.UNKNOWN)
   })

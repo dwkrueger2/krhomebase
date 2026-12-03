@@ -1,7 +1,7 @@
 # AGENTS 06: Cloudflare D1 Migration Procedures
 
-<small>Version 1.6</small><br>
-<small>Updated Dec 1, 2026 7:34am</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 3, 2026 2:03pm</small>
 
 This guide defines the SQL compatibility rules for Cloudflare D1 migrations, data imports and read-only schema verification in this repository.
 
@@ -12,6 +12,7 @@ This guide defines the SQL compatibility rules for Cloudflare D1 migrations, dat
 - D1 enforces foreign keys. If schema changes temporarily violate relationships, put `PRAGMA defer_foreign_keys = on;` near the beginning of the migration and ensure every relationship is valid before the implicit transaction commits.
 - Create tables before declaring foreign keys that reference them. Do not rely on SQLite accepting a forward reference to a table that has not yet been created; D1 import guidance requires referenced tables to exist first.
 - Avoid circular foreign-key dependencies. If two tables need to refer to one another, choose one authoritative foreign key and keep the reverse value as an application-validated reference, or use a D1-supported two-stage design that does not declare either foreign key before its referenced table exists.
+- **Dropping or renaming a table or column** (repository patch 110): look the table up in `apps/api/openapi/tool-calls.json`. Every call that lists it may stop working for outside tools; settle each one as `apps/api/AGENTS.md`, "Call numbers", says, and name them to the requester with the migration.
 - Do not assume that `IF EXISTS` makes a destructive rebuild safe. Before dropping or renaming a table, inspect its incoming foreign keys and preserve any required rows in a temporary renamed table.
 - Prefer explicit column lists for data-preserving `INSERT ... SELECT` statements. Verify that the source schema exists on the target D1 database before relying on a migration path.
 - Keep migration statements reasonably small. Split large data imports rather than creating one oversized statement.

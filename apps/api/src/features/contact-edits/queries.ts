@@ -198,6 +198,8 @@ export interface ContactEditQueries {
   insertEntityContact(id: string, entityId: string, individualId: string, roleLookupId: string, isPrimary: 0 | 1, now: string): D1PreparedStatement
   updateLoginEmail(userId: string, email: string, now: string): D1PreparedStatement
   revokeSessionsOf(userId: string, now: string): D1PreparedStatement
+  /** Closes the account's open invitations; run it before `updateLoginEmail` (it also matches the account's email then). */
+  closeInvitesOf(userId: string, note: string, now: string): D1PreparedStatement
   insertClient(row: NewClient): D1PreparedStatement
   insertGeneralMatter(id: string, clientNumber: string, createdByUserId: string, now: string): D1PreparedStatement
   insertPrimaryClientParty(id: string, matterId: string, clientId: string, now: string): D1PreparedStatement
@@ -447,6 +449,14 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
     },
     revokeSessionsOf(userId, now) {
       return db.prepare("UPDATE kr_session SET revoked_at = ?2, revoked_reason = 'login_email_changed' WHERE user_id = ?1 AND revoked_at IS NULL").bind(userId, now)
+    },
+    closeInvitesOf(userId, note, now) {
+      return db
+        .prepare(
+          `UPDATE user_invite SET status = 'revoked', updated_at = ?3, notes = CASE WHEN COALESCE(notes, '') = '' THEN ?2 ELSE notes || ' | ' || ?2 END
+            WHERE status = 'pending' AND (invited_user_id = ?1 OR lower(trim(email)) = (SELECT lower(trim(email)) FROM user WHERE id = ?1))`,
+        )
+        .bind(userId, note, now)
     },
     insertClient(row) {
       const individualId = row.clientType === 'individual' ? row.contactId : null

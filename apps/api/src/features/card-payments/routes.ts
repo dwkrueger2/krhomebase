@@ -49,6 +49,7 @@ export const cardPaymentConfigRoute = defineRoute({
   summary: "Stripe.js settings for taking a card payment (the publishable key, the environment the server will use, whether this person may switch) and the client's name and email for the card rows.",
   access: { roles: BILLING_WRITE_ROLES },
   toolAccess: 'billing:read',
+  callNumber: 1,
   errors: ['VALIDATION_CLIENT_NOT_FOUND', UNAVAILABLE],
   sideEffects: ['None'],
   request: { params: BillingClientParams, query: CardPaymentConfigQuery },

@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 1.89</small><br>
-<small>Updated Dec 3, 2026 1:45am</small>
+<small>Version 1.91</small><br>
+<small>Updated Dec 3, 2026 2:06pm</small>
 
 ## Purpose
 
@@ -36,6 +36,7 @@ Every route is declared with `defineRoute()` from `src/platform/defineRoute.ts`.
 | `request` | zod descriptions from `@krhomebase/contracts` for params, query and body. |
 | `responses` | zod description of each success reply, wrapped with `successEnvelope()`. |
 | `toolAccess` | Optional. Opens the route to outside tools: `'any'`, or one permission such as `'contacts:read'`. Left out, every tool is refused. See "Outside tools" below. |
+| `callNumber` | Required with `toolAccess`, and only then: the call's number for outside tools, 1 when first opened. See "Call numbers" under "Outside tools". |
 | `toolChannels` | Optional. Restricts an opened route to `frame` or `server` outside-tool calls; omit it to allow both channels. Frame-only writes retain signed-in person authorization; server calls are refused because they have no person. |
 
 Rules:
@@ -268,6 +269,7 @@ Articles and answers (plan 10, stage 6; old `api/front-end-publishing` and its `
 
 - **One source of truth for roles.** `user.role` (the database allows only seven values) and `user.role_set_id` follow the primary role set in the same save as the `user_role_set` rows; a person holding Super Admin keeps `super_admin`.
 - **Invitation email** goes through `src/platform/googleWorkspaceMailer.ts` (ported from the old `krGoogleWorkspaceMailer.ts`, WebCrypto instead of `node:crypto`; tests pass a stand-in `fetch`). Sender settings are `vars` in `kr-api-wrangler.jsonc`; the key is the secret `KR_GOOGLE_WORKSPACE_MAILER_PRIVATE_KEY` (the whole JSON key file). Without the key the invitation is still saved and the reply carries the link (`inviteUrl`, only when no email went out). The rows are written first, then the email is sent, then its result is recorded (`sent_at`, provider, message id) with its own audit row.
+- **An invitation goes to the account's email now (API patch 95, the requester, Dec 3, 2026).** Google is the only sign-in and reports one address (the account's main one, never an alias), and it must match exactly. Resend uses the account's current email, not the old invitation's; resending, or inviting a waiting account again (`POST /v1/users`), closes its other open invitations; changing the login email (`contact-edits/rules.ts`) closes them too. The list keeps an invitation to an earlier address on its waiting account (`inviteId`). A refused sign-in passes the confirmed Google address to the login page in the two-minute HttpOnly cookie `kr_sso_refused_email` (path `/login`; `auth/routes.ts`), never in the address.
 - **Reads write nothing:** a pending invitation past its end is shown as expired; the old GET rewrote it on every read.
 - Each write is one batch with its `audit_log` rows (resource `users`) and clears the permission cache.
 - **Stage 4d-2:** the same `PUT` also saves the professional title (`employee.job_title`), the attorney flag (`individual.is_attorney`) and the bar admissions (`employee_certification` rows whose `certification_type_lookup_id` is the lookup row `lk_employee_cert_law_license`); each is optional and left out means kept. A removed admission is kept as an inactive row with its details cleared (old rule), and only an explicit `isAttorney: false` clears them all. An account that stops being active has its open `kr_session` rows ended in the same batch (new). The list carries the person's names, primary phone and `user_sso_identity` rows (Security tab).
@@ -376,6 +378,8 @@ The design and security model are in `docs/05_Outside_Tools.md`. In this folder:
 - **SDK download:** `GET /v1/tools/sdk` and `/download` have no `toolAccess`; they require `developer_tools.read` (which includes super admins). They read only the pointer and validated versioned ZIP under `DOCUMENTS` key prefix `tool-sdk/`. Missing archives answer `TOOL_SDK_NOT_FOUND`.
 - The tests use `test/fakes.ts`: a stand-in Session Worker and an in-memory D1 built from the real migration file with Node's `node:sqlite` (Node 22.13 or later).
 
+- **Call numbers (API patch 96, the requester, Dec 3, 2026; stage 1 of `docs/05_Outside_Tools.md`, section 4a):** every call open to tools has a `callNumber`. After changing one, or its contract, or the SQL behind it, run `pnpm openapi`, then `pnpm tool-calls`, which rewrites `openapi/tool-calls.json` (number, permission, tables used, every field). It refuses, and `test/toolCalls.test.ts` fails, while a change that could break a tool is not settled: raise `callNumber` by one and add an entry (`stops-tools`) to `src/platform/toolCallChanges.ts`, or, only where it asks for a decision, add an entry saying why older tools are safe (`keeps-tools`). **Raise the number by hand for what it cannot see: a field whose meaning changed, or a rule made stricter in code.** When unsure, raise it. The tables are read from the source (`scripts/toolCallTables.ts`); nobody lists them. Not listed: tables reached through another Worker.
+
 ## Documentation and review location
 
 The route specification is generated:
@@ -390,6 +394,7 @@ The route specification is generated:
 - [ ] The route uses `defineRoute()` with all required fields, and `toolAccess` only when the requester chose to open it to tools.
 - [ ] Request and response shapes come from `packages/contracts`.
 - [ ] `pnpm openapi` was run and the result is part of the change.
+- [ ] For a call open to tools: `pnpm tool-calls` was run, and a changed meaning or a stricter rule raised `callNumber`.
 - [ ] Business-rule tests were added.
 - [ ] `pnpm check` passes.
 - [ ] No secrets, tokens or client data in code, tests or logs.

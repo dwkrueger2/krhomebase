@@ -1,6 +1,6 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.8</small><br>
-<small>Updated Dec 3, 2026 7:46am</small>
+<small>Version 2.9</small><br>
+<small>Updated Dec 3, 2026 2:03pm</small>
 
 **Names** (the requester, Dec 3, 2026): KR Homebase's screens call these **Plugins**, and the left menu lists them under **Tools**, a heading that folds and opens no screen. The code, the routes, the addresses and the technical documents keep "outside tool".
 
@@ -166,6 +166,28 @@ The requester's choice: a tool uses the same route a person's save uses, one cal
 ### The environment
 
 `GET /v1/tools/context` answers `environment`: `live`, `development` (`pnpm dev`, which uses the live database) or `sandbox`, so a tool can tell the person which one they are in.
+
+## 4a. Keeping tools safe when KR Homebase changes (the requester, Dec 3, 2026)
+
+**The decision.** A tool that a KR Homebase change makes unsafe is shut down, the whole tool, the moment the change goes live. A super admin turns it on again after its developer fixes it. A tool with no list of the calls it uses, or that makes a call not on its list, is refused too.
+
+**How.** Every call open to tools has a number. A change that could make an older tool fail or save the wrong data raises the number. A tool's list names the numbers it was built for; when they do not match, the tool is refused. There is one live API: staying on an old kit does not keep a tool on the old API.
+
+| Change | Result |
+|---|---|
+| A new optional field, column or call; a rule made looser | Tools keep running |
+| Something a call uses removed or renamed; a rule made stricter; a new required field; a field's meaning changed; not sure | The number goes up; tools built for the old number stop |
+
+**The stages.**
+
+1. **Number the calls. Built (repository patch 110, API patch 96).** `callNumber` on all 64 calls, the record `apps/api/openapi/tool-calls.json` with the tables each call uses, the log `apps/api/src/platform/toolCallChanges.ts`, and checks that fail on an unsettled change. Nothing is refused yet. Rules for programmers: `apps/api/AGENTS.md`, "Call numbers".
+2. **Lists in the kit (1.4.0).** Not built. A developer lists the calls and numbers a tool uses; a command compares the list with a newer kit.
+3. **Lists for today's tools.** Not built. Written from each tool's code and its recorded calls (`workspace_tool_audit`).
+4. **The check before a deploy.** Not built. Compares the new API with the live one, looks for dropped or renamed tables and columns in waiting migrations, names the tools that would stop, waits for approval and requires the warn deploy.
+5. **Watch first.** Not built. KR Homebase records which tools it would stop, and stops none.
+6. **Turn it on.** Not built. Last, so a missing list cannot shut off a working tool.
+
+**What no check can see:** a field whose meaning changed, or a rule made stricter in code. A person raises that number.
 
 ## 5. Where the code is
 

@@ -132,7 +132,7 @@ export function defineTool(manifest: ToolManifest): Readonly<ToolManifest> {
 }
 
 /**
- * The values the super admin types into KR Homebase (Settings, Application Settings, Outside tools), as
+ * The values the super admin types into KR Homebase (Settings, Application Settings, Plugins), as
  * plain text to send them.
  *
  * @param manifest - A value returned by `defineTool`.

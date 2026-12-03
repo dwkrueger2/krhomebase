@@ -7,13 +7,18 @@
  * and, for an employee, their documents (both handed in by `app/page.tsx` as elements, since they belong to other
  * features).
  *
+ * Web patch 644 (Dec 3, 2026): when the person's email changes in the contact editor (the pencil on the identity card), the
+ * users are read again, so the card shows the new login email and that its earlier invitation was closed. The email comes
+ * from the shared contact list (`useOptionalDataStore`), as Billing reads it.
+ *
  * @returns The page (`data-kr-element="user-edit-page"`), the spinner while it loads, or a note when the user is gone.
  */
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { UsersData } from '@krhomebase/contracts'
 import { useEditTarget } from '@/components/ui/editTarget.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { fetchUsers } from '@/features/users/api.client'
 import UserDetailCard from '@/features/users/components/UserDetailCard.client'
 import { userListRows } from '@/features/users/userRows'
@@ -61,6 +66,23 @@ export default function UserEditPage({ userKey: userKeyProp, onClose: onClosePro
   }, [initialData, userKey])
 
   const row = data ? (userListRows(data).find((candidate) => candidate.key === userKey) ?? null) : null
+
+  // The contact's email as the contact list holds it; a change (not the first value) reads the users again.
+  const individualId = row?.user?.individualId ?? null
+  const contactEmail = useOptionalDataStore()?.contacts.find((contact) => contact.id === individualId)?.email ?? null
+  const seenEmail = useRef<{ individualId: string | null; email: string | null }>({ individualId: null, email: null })
+  useEffect(() => {
+    const seen = seenEmail.current
+    seenEmail.current = { individualId, email: contactEmail }
+    if (initialData || !individualId || seen.individualId !== individualId || !seen.email || seen.email === contactEmail) return
+    let live = true
+    fetchUsers()
+      .then((next) => live && setData(next))
+      .catch((caught: unknown) => live && setError(caught instanceof Error ? caught.message : 'The user could not be loaded.'))
+    return () => {
+      live = false
+    }
+  }, [contactEmail, individualId, initialData])
 
   if (!data || !row) {
     return (

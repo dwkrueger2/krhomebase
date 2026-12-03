@@ -6599,7 +6599,7 @@
     "/v1/tools/token": {
       "post": {
         "summary": "Trade a tool client id and secret for a 15-minute access token (server path only).",
-        "description": "Public (no sign-in).\n\nSide effects: Writes workspace_tool_token; Deletes ended workspace_tool_token rows; Writes workspace_tool_audit.\n\nOutside tools: any registered tool.\n\nError codes: VALIDATION_FAILED, TOOL_GATEWAY_REQUIRED, TOOL_TOKEN_INVALID, TOOL_FORBIDDEN, TOOLS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Public (no sign-in).\n\nSide effects: Writes workspace_tool_token; Deletes ended workspace_tool_token rows; Writes workspace_tool_audit.\n\nOutside tools: any registered tool.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, TOOL_GATEWAY_REQUIRED, TOOL_TOKEN_INVALID, TOOL_FORBIDDEN, TOOLS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tools"
         ],
@@ -6968,7 +6968,7 @@
     "/v1/tools/context": {
       "get": {
         "summary": "Tell an outside tool who is calling: the tool, its permissions and, for frame calls, the person.",
-        "description": "Any signed-in user.\n\nSide effects: Writes workspace_tool_audit.\n\nOutside tools: any registered tool.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes workspace_tool_audit.\n\nOutside tools: any registered tool.\n\nCall number: 1.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, INTERNAL_ERROR.",
         "tags": [
           "tools"
         ],
@@ -7235,7 +7235,7 @@
     "/v1/tools/permitted-users": {
       "get": {
         "summary": "For a registered tool server, return the permitted sign-in emails for its own registration.",
-        "description": "Any signed-in user.\n\nSide effects: Writes workspace_tool_audit.\n\nOutside tools: tools granted tool-registration:read (server channel only).\n\nError codes: UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, TOOL_FORBIDDEN, TOOLS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes workspace_tool_audit.\n\nOutside tools: tools granted tool-registration:read (server channel only).\n\nCall number: 1.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, TOOL_FORBIDDEN, TOOLS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tools"
         ],
@@ -7459,7 +7459,7 @@
     "/v1/contacts": {
       "get": {
         "summary": "List every contact, or with mode=delta only those changed since a time. No full SSN or date of birth.",
-        "description": "Any signed-in user.\n\nPermission: contacts.read.\n\nSide effects: None.\n\nOutside tools: tools granted contacts:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nPermission: contacts.read.\n\nSide effects: None.\n\nOutside tools: tools granted contacts:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -8366,7 +8366,7 @@
       },
       "post": {
         "summary": "Create a person or entity with its email, phone and address; with createClient, also its client account and General Matter; with duplicateCheck, refuse one that looks like an existing contact. One batch.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With an address: writes address and individual_address or entity_address; With createClient: writes client, matter, matter_party; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, CONTACT_POSSIBLE_DUPLICATE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With an address: writes address and individual_address or entity_address; With createClient: writes client, matter, matter_party; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, CONTACT_POSSIBLE_DUPLICATE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -8889,7 +8889,7 @@
     "/v1/contacts/{contactId}": {
       "get": {
         "summary": "Return one contact with the full SSN and date of birth, for Edit Details. Needs contacts.read, or the contact must be your own.",
-        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted contacts:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, CONTACT_NOT_FOUND, PERMISSION_REQUIRED, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted contacts:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, CONTACT_NOT_FOUND, PERMISSION_REQUIRED, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -9850,7 +9850,7 @@
       },
       "patch": {
         "summary": "Save the contact edit card in one batch. Needs contacts.update, or the contact must be your own. Refuses a stale expectedUpdatedAt.",
-        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact; When a login email changes: writes user, ends that account's kr_session rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact; When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -11530,7 +11530,7 @@
     "/v1/clients": {
       "get": {
         "summary": "Look client accounts up by client number (leading zeros ignored) or id. Used to check a number is free.",
-        "description": "Any signed-in user.\n\nPermission: contacts.read.\n\nSide effects: None.\n\nOutside tools: tools granted matters:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nPermission: contacts.read.\n\nSide effects: None.\n\nOutside tools: tools granted matters:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -11862,7 +11862,7 @@
     "/v1/clients/status": {
       "patch": {
         "summary": "Open, reactivate, renumber or close the client account of a contact. A new account gets its General Matter.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes client; New account: writes matter and matter_party; Renumbered: renames the General Matter; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, CONTACT_NOT_FOUND, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_CLIENT_NOT_LINKED, VALIDATION_MISSING_DISPLAY_NAME, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes client; New account: writes matter and matter_party; Renumbered: renames the General Matter; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, CONTACT_NOT_FOUND, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_CLIENT_NOT_LINKED, VALIDATION_MISSING_DISPLAY_NAME, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -17386,7 +17386,7 @@
     "/v1/billing/clients/{clientId}": {
       "get": {
         "summary": "One client's billing record: matters, time and fees, invoices, payments, the register, trust and the account totals.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -18487,7 +18487,7 @@
     "/v1/billing/time-entry-batches": {
       "get": {
         "summary": "The calling outside tool's own batches of time entries, newest first (never another tool's, and never the file they came from).",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -18853,7 +18853,7 @@
     "/v1/billing/time-entry-batches/{batchId}": {
       "get": {
         "summary": "One of the calling outside tool's own batches, with the entries that still exist.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, VALIDATION_TOOL_BATCH_NOT_FOUND, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, VALIDATION_TOOL_BATCH_NOT_FOUND, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -19346,7 +19346,7 @@
     "/v1/billing/clients/{clientId}/time-entries": {
       "post": {
         "summary": "Add a time or flat-fee entry to one of the client's matters. An outside tool sends tracking and may not use Billed; the same batch key and entry key again answer the entry already saved.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -20288,7 +20288,7 @@
       },
       "delete": {
         "summary": "Delete an unbilled time or flat-fee entry. An outside tool may delete only entries it saved itself.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -26603,7 +26603,7 @@
     "/v1/billing/clients/{clientId}/invoices/{invoiceId}/email": {
       "get": {
         "summary": "An invoice's email recipients and its sent copies.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -28026,7 +28026,7 @@
     "/v1/billing/clients/{clientId}/statement/email": {
       "get": {
         "summary": "The client's (or one matter's) statement recipients and sent statements.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -29449,7 +29449,7 @@
     "/v1/billing/clients/{clientId}/payments/{paymentId}/receipt/email": {
       "get": {
         "summary": "A payment's receipt details, recipients, default wording and sent receipts.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_VOIDED, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_VOIDED, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -30956,7 +30956,7 @@
     "/v1/billing/clients/{clientId}/payments/{paymentId}/refund-notice/email": {
       "get": {
         "summary": "A voided payment's Stripe refund, the refund notice's recipients, default wording and sent notices (Billing part 7e).",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_HAS_NO_REFUND, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_HAS_NO_REFUND, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -32921,7 +32921,7 @@
     "/v1/billing/clients/{clientId}/documents/{documentNumber}/file": {
       "get": {
         "summary": "A stored copy of a sent invoice, statement, receipt or refund notice (the PDF, or the email HTML with `format=html`), shown inline and not cached.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_DOCUMENT_NOT_FOUND, BILLING_DOCUMENT_FILE_MISSING, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_DOCUMENT_NOT_FOUND, BILLING_DOCUMENT_FILE_MISSING, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -33540,7 +33540,7 @@
     "/v1/billing/clients/{clientId}/pay-links": {
       "get": {
         "summary": "The client's online pay links, newest first (status, paid and posted details, post errors). Writes nothing.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -35207,7 +35207,7 @@
     "/v1/billing/clients/{clientId}/card-payment": {
       "get": {
         "summary": "Stripe.js settings for taking a card payment (the publishable key, the environment the server will use, whether this person may switch) and the client's name and email for the card rows.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, CARD_PAYMENTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, CARD_PAYMENTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -36066,7 +36066,7 @@
     "/v1/timekeeping/time-card": {
       "get": {
         "summary": "One employee's time card for the pay period holding a date: punches, worked spans, hand-entered hours, totals, what the viewer may do and whether they may approve now. Default: the viewer's own card, today. Another employee needs the attendance team or all scope.",
-        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, EMPLOYEE_NOT_FOUND, ATTENDANCE_SCOPE_NOT_AUTHORIZED, VALIDATION_INVALID_DATE, TOOL_EMPLOYEE_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, EMPLOYEE_NOT_FOUND, ATTENDANCE_SCOPE_NOT_AUTHORIZED, VALIDATION_INVALID_DATE, TOOL_EMPLOYEE_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -36943,7 +36943,7 @@
     "/v1/timekeeping/clock-state": {
       "get": {
         "summary": "The signed-in person's clock: clocked in or out, minutes worked today, the open shift, any older clock-in that needs repair, and whether they may use the clock. A server tool has no person and receives an empty clock state.",
-        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nCall number: 1.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -37300,7 +37300,7 @@
     "/v1/timekeeping/employees": {
       "get": {
         "summary": "The employees whose time cards the viewer may open, for the Attendance picker: their own record first, then everyone (all scope or super admin) or the members of the teams they lead (team scope).",
-        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nCall number: 1.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -37557,7 +37557,7 @@
     "/v1/timekeeping/team-status": {
       "get": {
         "summary": "Reads the selected employees' current official clock state and per-shift status, limited by Attendance scope.",
-        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted timekeeping:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -37889,7 +37889,7 @@
       },
       "put": {
         "summary": "Saves a short note and optional location for one employee's current shift.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_shift_status; Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, NO_OPEN_CLOCK_IN, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_shift_status; Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, NO_OPEN_CLOCK_IN, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -38272,7 +38272,7 @@
     "/v1/timekeeping/clock-in": {
       "post": {
         "summary": "Clock the signed-in person in now (the exact time; only hours are rounded). Refused while a shift is open. A repeated idempotency key returns the first punch.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Writes pay_period and employee_time_card when missing; Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_ACTIVE, TIME_CARD_LOCKED, ATTENDANCE_STATE_CONFLICT, TIME_CARD_NOT_FOUND, ALREADY_CLOCKED_IN, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Writes pay_period and employee_time_card when missing; Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_ACTIVE, TIME_CARD_LOCKED, ATTENDANCE_STATE_CONFLICT, TIME_CARD_NOT_FOUND, ALREADY_CLOCKED_IN, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -38649,7 +38649,7 @@
     "/v1/timekeeping/clock-out": {
       "post": {
         "summary": "Clock the signed-in person out now. With no open shift: NO_OPEN_CLOCK_IN (details name an older open punch to repair). Last night's shift still open before 3 am: MISSED_CLOCK_OUT_REQUIRES_REVIEW, answered with the missed clock-out route.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Clears employee_shift_status; Writes employee_time_event (each pair's stored hours, time_type 'regular'); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_ACTIVE, TIME_CARD_LOCKED, ATTENDANCE_STATE_CONFLICT, TIME_CARD_NOT_FOUND, NO_OPEN_CLOCK_IN, MISSED_CLOCK_OUT_REQUIRES_REVIEW, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Clears employee_shift_status; Writes employee_time_event (each pair's stored hours, time_type 'regular'); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_ACTIVE, TIME_CARD_LOCKED, ATTENDANCE_STATE_CONFLICT, TIME_CARD_NOT_FOUND, NO_OPEN_CLOCK_IN, MISSED_CLOCK_OUT_REQUIRES_REVIEW, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -39026,7 +39026,7 @@
     "/v1/timekeeping/missed-clock-out": {
       "post": {
         "summary": "Close last night's open shift, before 3 am: `enter_time` saves the given clock-out on that date; `split_midnight` closes it at midnight, starts today at midnight and clocks out now (three punches, one save).",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Clears employee_shift_status; Writes pay_period and employee_time_card when missing; Writes employee_time_event (each pair's stored hours, time_type 'regular'); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_ACTIVE, TIME_CARD_LOCKED, ATTENDANCE_STATE_CONFLICT, TIME_CARD_NOT_FOUND, NO_OPEN_CLOCK_IN, MISSED_CLOCK_OUT_REPAIR_REQUIRED, MISSED_CLOCK_OUT_TIME_REQUIRED, MISSED_CLOCK_OUT_MUST_USE_OPEN_WORK_DATE, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Clears employee_shift_status; Writes pay_period and employee_time_card when missing; Writes employee_time_event (each pair's stored hours, time_type 'regular'); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_ACTIVE, TIME_CARD_LOCKED, ATTENDANCE_STATE_CONFLICT, TIME_CARD_NOT_FOUND, NO_OPEN_CLOCK_IN, MISSED_CLOCK_OUT_REPAIR_REQUIRED, MISSED_CLOCK_OUT_TIME_REQUIRED, MISSED_CLOCK_OUT_MUST_USE_OPEN_WORK_DATE, TEAM_STATUS_MIGRATION_REQUIRED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -39405,7 +39405,7 @@
     "/v1/timekeeping/punches": {
       "post": {
         "summary": "Add a punch to an employee's time card, or replace one (the original is voided in the same save). The work date must be inside the edit window (from the work date through the employee's or manager's window; super admins are exempt). A manager's change clears the employee's approval.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Writes pay_period and employee_time_card when missing; Writes employee_time_event (each pair's stored hours, time_type 'regular'); Clears employee approval on a manager change (employee_time_card); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, EMPLOYEE_NOT_ACTIVE, TIMEKEEPING_OCCURRED_AT_INVALID, CLOCK_EDIT_WINDOW_EXPIRED, TIME_CARD_EDIT_WINDOW_EXPIRED, TIME_CARD_LOCKED, PUNCH_NOT_FOUND, PUNCH_ALREADY_VOIDED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch; Writes pay_period and employee_time_card when missing; Writes employee_time_event (each pair's stored hours, time_type 'regular'); Clears employee approval on a manager change (employee_time_card); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, EMPLOYEE_NOT_ACTIVE, TIMEKEEPING_OCCURRED_AT_INVALID, CLOCK_EDIT_WINDOW_EXPIRED, TIME_CARD_EDIT_WINDOW_EXPIRED, TIME_CARD_LOCKED, PUNCH_NOT_FOUND, PUNCH_ALREADY_VOIDED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -39806,7 +39806,7 @@
     "/v1/timekeeping/punches/{punchId}": {
       "delete": {
         "summary": "Void a punch (it stays on record, marked, and stops counting). Same window and lock rules as a change. A punch already voided answers alreadyVoided.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch (voided_at); Writes employee_time_event (each pair's stored hours, time_type 'regular'); Clears employee approval on a manager change (employee_time_card); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, EMPLOYEE_NOT_ACTIVE, PUNCH_NOT_FOUND, CLOCK_EDIT_WINDOW_EXPIRED, TIME_CARD_EDIT_WINDOW_EXPIRED, TIME_CARD_LOCKED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_punch (voided_at); Writes employee_time_event (each pair's stored hours, time_type 'regular'); Clears employee approval on a manager change (employee_time_card); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, EMPLOYEE_NOT_ACTIVE, PUNCH_NOT_FOUND, CLOCK_EDIT_WINDOW_EXPIRED, TIME_CARD_EDIT_WINDOW_EXPIRED, TIME_CARD_LOCKED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -40173,7 +40173,7 @@
     "/v1/timekeeping/events": {
       "put": {
         "summary": "Set one kind of hand-entered hours (PTO, holiday, sick, unpaid, other) on one day, with its note. Changes that day's entry of that kind, or makes one. The card must be open and its period inside the window.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_event; Writes pay_period and employee_time_card when missing; Clears employee approval on a manager change (employee_time_card); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, EMPLOYEE_NOT_ACTIVE, VALIDATION_INVALID_DATE, TIME_CARD_EDIT_WINDOW_EXPIRED, TIME_CARD_LOCKED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_event; Writes pay_period and employee_time_card when missing; Clears employee approval on a manager change (employee_time_card); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, EMPLOYEE_NOT_ACTIVE, VALIDATION_INVALID_DATE, TIME_CARD_EDIT_WINDOW_EXPIRED, TIME_CARD_LOCKED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -40580,7 +40580,7 @@
     "/v1/timekeeping/time-cards/{cardId}/approve": {
       "post": {
         "summary": "Approve a time card. On one's own card (employee approval) it submits the card, on a Friday of the period or after it ends. On someone else's (manager approval) it approves and locks the card. Missing clock-ins or clock-outs block both.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_card; Writes employee_time_event (status); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, TIME_CARD_NOT_FOUND, TIME_CARD_LOCKED, TIME_CARD_ALREADY_APPROVED, EMPLOYEE_APPROVAL_NOT_YET_ALLOWED, TIME_CARD_HAS_UNRESOLVED_EXCEPTIONS, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_card; Writes employee_time_event (status); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, TIME_CARD_NOT_FOUND, TIME_CARD_LOCKED, TIME_CARD_ALREADY_APPROVED, EMPLOYEE_APPROVAL_NOT_YET_ALLOWED, TIME_CARD_HAS_UNRESOLVED_EXCEPTIONS, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -40963,7 +40963,7 @@
     "/v1/timekeeping/time-cards/{cardId}/reopen": {
       "post": {
         "summary": "Reopen a submitted or approved time card: clears both approvals and the lock and sets the entered hours back to draft. A manager of the card or a super admin only; an exported card cannot be reopened.",
-        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_card; Writes employee_time_event (status); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, TIME_CARD_NOT_FOUND, MANAGER_REOPEN_REQUIRED, TIME_CARD_NOT_APPROVED, TIME_CARD_EXPORTED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes employee_time_card; Writes employee_time_event (status); Writes audit_log.\n\nOutside tools: tools granted timekeeping:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, ATTENDANCE_PERMISSION_REQUIRED, EMPLOYEE_ENROLLMENT_REQUIRED, ATTENDANCE_SCOPE_NOT_AUTHORIZED, EMPLOYEE_NOT_FOUND, TIME_CARD_NOT_FOUND, MANAGER_REOPEN_REQUIRED, TIME_CARD_NOT_APPROVED, TIME_CARD_EXPORTED, TIMEKEEPING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "timekeeping"
         ],
@@ -77607,7 +77607,7 @@
     "/v1/clients/{clientId}/matters": {
       "get": {
         "summary": "A client's matters in number order, the status and practice-area choices, and whether the viewer may add, change or delete matters.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted matters:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_CLIENT_NOT_FOUND, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted matters:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_CLIENT_NOT_FOUND, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "matters"
         ],
@@ -78204,7 +78204,7 @@
       },
       "post": {
         "summary": "Creates the client's next numbered matter (`[Client Number].[n]`, n from 1) with its primary-client party and optional Initial Notes.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes matter, matter_party and matter_activity_log (Initial Notes); Writes audit_log.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_CLIENT_NOT_FOUND, MATTER_CLIENT_NUMBER_INVALID, MATTER_CHOICE_INVALID, MATTER_NUMBER_IN_USE, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes matter, matter_party and matter_activity_log (Initial Notes); Writes audit_log.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_CLIENT_NOT_FOUND, MATTER_CLIENT_NUMBER_INVALID, MATTER_CHOICE_INVALID, MATTER_NUMBER_IN_USE, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "matters"
         ],
@@ -78880,7 +78880,7 @@
     "/v1/matters/{matterId}": {
       "patch": {
         "summary": "Changes a matter's title (fixed on a `.0` matter), description, status and opened date, and adds Initial Notes when given.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes matter and matter_activity_log (Initial Notes); Writes audit_log.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_NOT_FOUND, MATTER_CHOICE_INVALID, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes matter and matter_activity_log (Initial Notes); Writes audit_log.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_NOT_FOUND, MATTER_CHOICE_INVALID, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "matters"
         ],
@@ -79509,7 +79509,7 @@
       },
       "delete": {
         "summary": "Deletes a matter that has no records, with its party, access and staff rows, after the typed confirmation `Delete Matter <number>` (super admin).",
-        "description": "Roles: super_admin.\n\nSide effects: Deletes matter, matter_party, matter_access and matter_staff_assignment rows; Writes audit_log.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_NOT_FOUND, MATTER_DELETE_CONFIRMATION_MISMATCH, MATTER_GENERAL_PROTECTED, MATTER_HAS_RECORDS, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin.\n\nSide effects: Deletes matter, matter_party, matter_access and matter_staff_assignment rows; Writes audit_log.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_NOT_FOUND, MATTER_DELETE_CONFIRMATION_MISMATCH, MATTER_GENERAL_PROTECTED, MATTER_HAS_RECORDS, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "matters"
         ],
@@ -79899,7 +79899,7 @@
     "/v1/matters/{matterId}/delete-check": {
       "get": {
         "summary": "Whether the viewer may delete the matter, and which records (or the `.0` rule) block it.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_NOT_FOUND, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted matters:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, MATTER_NOT_FOUND, MATTERS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "matters"
         ],
@@ -80261,7 +80261,7 @@
     "/v1/workstream/feed": {
       "get": {
         "summary": "Every WorkStream entry of every client and lead, newest first, one page at a time (the Communications section).",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_CURSOR_INVALID, WORKSTREAM_SUBGROUP_INVALID, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_CURSOR_INVALID, WORKSTREAM_SUBGROUP_INVALID, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -82156,7 +82156,7 @@
     "/v1/workstream/email": {
       "post": {
         "summary": "Sends a client email from the firm's mailbox and records it as an Emails entry on its matter (the client's .0 when none is chosen).",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends an email through Gmail (firm mailbox); Writes workstream_activity; Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_EMAIL_INVALID_RECIPIENT, WORKSTREAM_EMAIL_INVALID_CC, WORKSTREAM_EMAIL_SUBJECT_REQUIRED, WORKSTREAM_EMAIL_MESSAGE_REQUIRED, WORKSTREAM_EMAIL_NOT_CONFIGURED, WORKSTREAM_EMAIL_FAILED, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends an email through Gmail (firm mailbox); Writes workstream_activity; Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_EMAIL_INVALID_RECIPIENT, WORKSTREAM_EMAIL_INVALID_CC, WORKSTREAM_EMAIL_SUBJECT_REQUIRED, WORKSTREAM_EMAIL_MESSAGE_REQUIRED, WORKSTREAM_EMAIL_NOT_CONFIGURED, WORKSTREAM_EMAIL_FAILED, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -82610,7 +82610,7 @@
     "/v1/workstream": {
       "get": {
         "summary": "A client's (optionally one matter's) or a lead's WorkStream entries, every type or one, newest first, one page at a time.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_OWNER_REQUIRED, WORKSTREAM_CURSOR_INVALID, WORKSTREAM_SUBGROUP_INVALID, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_OWNER_REQUIRED, WORKSTREAM_CURSOR_INVALID, WORKSTREAM_SUBGROUP_INVALID, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -83612,7 +83612,7 @@
       },
       "post": {
         "summary": "Records one WorkStream entry, with every activity type chosen, for a client (on the chosen matter, else the client's .0) or for a lead; the Task type also makes a task on the Tasks screen.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity and workstream_activity_type; Writes task and task_assignee (an entry with the Task type); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_ASSIGNEE_CONFLICT, WORKSTREAM_ASSIGNEE_NOT_FOUND, WORKSTREAM_WSID_EXHAUSTED, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity and workstream_activity_type; Writes task and task_assignee (an entry with the Task type); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_ASSIGNEE_CONFLICT, WORKSTREAM_ASSIGNEE_NOT_FOUND, WORKSTREAM_WSID_EXHAUSTED, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -84661,7 +84661,7 @@
     "/v1/workstream/{wsid}": {
       "get": {
         "summary": "One WorkStream entry by its seven-character id.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -85497,7 +85497,7 @@
       },
       "patch": {
         "summary": "Changes the fields sent (types, matter of the same client, subject, note, next steps, time, assignee, the task's assignees); the rest stay as they are. Adding the Task type makes the task.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity and workstream_activity_type; Writes task and task_assignee (an entry with the Task type); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_ASSIGNEE_NOT_FOUND, WORKSTREAM_TASK_TYPE_REQUIRED, WORKSTREAM_DATE_LOCKED, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity and workstream_activity_type; Writes task and task_assignee (an entry with the Task type); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_ASSIGNEE_NOT_FOUND, WORKSTREAM_TASK_TYPE_REQUIRED, WORKSTREAM_DATE_LOCKED, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -86520,7 +86520,7 @@
       },
       "delete": {
         "summary": "Deletes a WorkStream entry and its comments (super admin).",
-        "description": "Roles: super_admin.\n\nSide effects: Deletes workstream_activity (and its comments); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin.\n\nSide effects: Deletes workstream_activity (and its comments); Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -86842,7 +86842,7 @@
     "/v1/workstream/{wsid}/move": {
       "post": {
         "summary": "Moves (reassigns) an entry to a client's matter, the chosen one or else the client's .0; the entry leaves any lead.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity; Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity; Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -87707,7 +87707,7 @@
     "/v1/workstream/{wsid}/comments": {
       "get": {
         "summary": "An entry's comments (the replies to it), oldest first, with each writer's name.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -92693,7 +92693,7 @@
     "/v1/leads": {
       "get": {
         "summary": "Leads newest first with each person's current email and phone; converted leads only when asked; one page at a time.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted leads:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, LEAD_CURSOR_INVALID, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted leads:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, LEAD_CURSOR_INVALID, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
         ],
@@ -93225,7 +93225,7 @@
       },
       "post": {
         "summary": "Creates a lead for an existing person, or for a new person created with their email, phone and address (with duplicateCheck, refused when they look like an existing contact); a repeat returns the existing lead.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes lead; Writes individual, individual_contact_method, address and individual_address for a new person; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_INDIVIDUAL_NOT_FOUND, LEAD_PUBLIC_INQUIRY_SOURCE, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes lead; Writes individual, individual_contact_method, address and individual_address for a new person; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_INDIVIDUAL_NOT_FOUND, LEAD_PUBLIC_INQUIRY_SOURCE, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
         ],
@@ -93933,7 +93933,7 @@
     "/v1/leads/{leadId}": {
       "get": {
         "summary": "One lead, by its id or its LCID.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted leads:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, LEAD_NOT_FOUND, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted leads:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, LEAD_NOT_FOUND, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
         ],
@@ -94437,7 +94437,7 @@
       },
       "patch": {
         "summary": "Changes a lead's status, urgency, summary, practice area or assignee (only the fields sent).",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes lead; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, LEAD_NOT_FOUND, LEAD_ASSIGNEE_NOT_FOUND, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nSide effects: Writes lead; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, LEAD_NOT_FOUND, LEAD_ASSIGNEE_NOT_FOUND, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
         ],
@@ -95002,7 +95002,7 @@
     "/v1/leads/{leadId}/conversion": {
       "post": {
         "summary": "Converts a lead: the person becomes a client (next free number and its .0 matter), the lead is marked Won, and its Workstream entries move to the .0 matter.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes client, matter and matter_party (the client account); Writes lead and workstream_activity; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_NOT_FOUND, LEAD_ALREADY_CONVERTED, LEAD_CONVERSION_FAILED, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes client, matter and matter_party (the client account); Writes lead and workstream_activity; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_NOT_FOUND, LEAD_ALREADY_CONVERTED, LEAD_CONVERSION_FAILED, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
         ],
@@ -95587,7 +95587,7 @@
     "/v1/tasks": {
       "get": {
         "summary": "Tasks by due date (no due date last, then newest recorded) with their current assignees; open ones unless closed ones are asked for; one page at a time.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted tasks:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_STATUS_INVALID, TASK_CURSOR_INVALID, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted tasks:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_STATUS_INVALID, TASK_CURSOR_INVALID, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -96227,7 +96227,7 @@
       },
       "post": {
         "summary": "Creates a task with a new seven-character public id and its assignees (when none are given, the caller unless their Task Settings say nobody); the client, matter, supervisor and assignees are checked. A client's task not put on a WorkStream entry gets one of its own.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes task_assignee; Writes workstream_activity and workstream_activity_type (a task put on an entry, or a client task's new entry); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_ENTRY_NOT_FOUND, TASK_ENTRY_CLIENT_DIFFERS, TASK_ENTRY_NOT_ALLOWED, TASK_GENERAL_MATTER_MISSING, TASK_ASSIGNEE_NOT_FOUND, TASK_ID_EXHAUSTED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes task_assignee; Writes workstream_activity and workstream_activity_type (a task put on an entry, or a client task's new entry); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_ENTRY_NOT_FOUND, TASK_ENTRY_CLIENT_DIFFERS, TASK_ENTRY_NOT_ALLOWED, TASK_GENERAL_MATTER_MISSING, TASK_ASSIGNEE_NOT_FOUND, TASK_ID_EXHAUSTED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -96958,7 +96958,7 @@
     "/v1/tasks/{taskId}": {
       "get": {
         "summary": "One task with its current assignees.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted tasks:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted tasks:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -97541,7 +97541,7 @@
       },
       "patch": {
         "summary": "Changes a task's fields (only the fields sent; null clears what may be cleared); the completion time follows the status. A task on a WorkStream entry takes its entry to another client or matter; a task without one that is given a client gets one.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes workstream_activity (the task's entry: made, moved or renamed with it); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_GENERAL_MATTER_MISSING, TASK_ENTRY_NOT_ALLOWED, TASK_ID_EXHAUSTED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes workstream_activity (the task's entry: made, moved or renamed with it); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_GENERAL_MATTER_MISSING, TASK_ENTRY_NOT_ALLOWED, TASK_ID_EXHAUSTED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -98293,7 +98293,7 @@
     "/v1/tasks/{taskId}/assignees": {
       "put": {
         "summary": "Replaces a task's current assignees: removed users' rows are ended, returning users' rows come back, the first assignee is the task's main assignee.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task_assignee; Writes task; Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASK_ASSIGNEE_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task_assignee; Writes task; Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASK_ASSIGNEE_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -98904,7 +98904,7 @@
     "/v1/tasks/{taskId}/notes": {
       "get": {
         "summary": "A task's follow-up notes, newest first, with who wrote each (migration 003).",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted tasks:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted tasks:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -99253,7 +99253,7 @@
       },
       "post": {
         "summary": "Adds a follow-up note to a task, written by the caller; answers every note, newest first.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task_note; Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task_note; Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -100611,7 +100611,7 @@
       },
       "get": {
         "summary": "Every feedback request, newest first, by status and kind, one page at a time (Internal Developers).",
-        "description": "Any signed-in user.\n\nPermission: developer_tools.read.\n\nSide effects: None.\n\nOutside tools: tools granted homebase-feedback:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, HOMEBASE_FEEDBACK_STATUS_INVALID, HOMEBASE_FEEDBACK_CURSOR_INVALID, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nPermission: developer_tools.read.\n\nSide effects: None.\n\nOutside tools: tools granted homebase-feedback:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, HOMEBASE_FEEDBACK_STATUS_INVALID, HOMEBASE_FEEDBACK_CURSOR_INVALID, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
         "tags": [
           "homebase-feedback"
         ],
@@ -101478,7 +101478,7 @@
     "/v1/homebase-feedback/{number}": {
       "get": {
         "summary": "One feedback request with its markers, images and notes; an Internal Developer may read any request, anyone else only their own, without the notes.",
-        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted homebase-feedback:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, HOMEBASE_FEEDBACK_NOT_FOUND, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: None.\n\nOutside tools: tools granted homebase-feedback:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, HOMEBASE_FEEDBACK_NOT_FOUND, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
         "tags": [
           "homebase-feedback"
         ],
@@ -102312,7 +102312,7 @@
       },
       "patch": {
         "summary": "Changes a feedback request's status or priority; each change is recorded as a note, with the optional note text.",
-        "description": "Any signed-in user.\n\nPermission: developer_tools.update.\n\nSide effects: Writes homebase_feedback; Writes homebase_feedback_note; Writes audit_log.\n\nOutside tools: tools granted homebase-feedback:write.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, HOMEBASE_FEEDBACK_NOT_FOUND, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nPermission: developer_tools.update.\n\nSide effects: Writes homebase_feedback; Writes homebase_feedback_note; Writes audit_log.\n\nOutside tools: tools granted homebase-feedback:write.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, HOMEBASE_FEEDBACK_NOT_FOUND, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
         "tags": [
           "homebase-feedback"
         ],
@@ -103199,7 +103199,7 @@
     "/v1/homebase-feedback/{number}/notes": {
       "post": {
         "summary": "Adds a developer note to a feedback request.",
-        "description": "Any signed-in user.\n\nPermission: developer_tools.update.\n\nSide effects: Writes homebase_feedback_note; Writes homebase_feedback; Writes audit_log.\n\nOutside tools: tools granted homebase-feedback:write.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, HOMEBASE_FEEDBACK_NOT_FOUND, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nPermission: developer_tools.update.\n\nSide effects: Writes homebase_feedback_note; Writes homebase_feedback; Writes audit_log.\n\nOutside tools: tools granted homebase-feedback:write.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, HOMEBASE_FEEDBACK_NOT_FOUND, HOMEBASE_FEEDBACK_UNAVAILABLE, HOMEBASE_FEEDBACK_MIGRATION_REQUIRED, INTERNAL_ERROR.",
         "tags": [
           "homebase-feedback"
         ],

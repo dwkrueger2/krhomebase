@@ -694,9 +694,12 @@ export async function updateContact(
   )
   if (loginEmail?.changed) {
     statements.push(
+      // API patch 95 (the requester, Dec 3, 2026): an invitation sent to the earlier email stops working; the Users screen
+      // sends a new one to the email saved here. Before the email changes, so an invitation is found by it too.
+      q.closeInvitesOf(loginEmail.userId, `Closed on ${now}: the account's login email changed.`, now),
       q.updateLoginEmail(loginEmail.userId, loginEmail.email, now),
       q.revokeSessionsOf(loginEmail.userId, now),
-      auditFor(q, actor, 'UPDATE', 'user', loginEmail.userId, { loginEmailChanged: true, sessionsRevoked: true }),
+      auditFor(q, actor, 'UPDATE', 'user', loginEmail.userId, { loginEmailChanged: true, sessionsRevoked: true, openInvitationsClosed: true }),
     )
   }
 

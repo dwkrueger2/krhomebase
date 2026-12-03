@@ -45,6 +45,16 @@ const AUTH_COOKIE_PATH = '/api/v1/auth'
 const SSO_TEMP_MAX_AGE_SECONDS = 10 * 60
 const STATE_COOKIE = 'kr_sso_google_state'
 const NONCE_COOKIE = 'kr_sso_google_nonce'
+/**
+ * The Google address of a refused sign-in, for the login page to name (API patch 95, the requester, Dec 3, 2026). Google has
+ * confirmed it by then. A short HttpOnly cookie for `/login` only, so the address is never in a web address or a log.
+ * The web app reads it under the same name (`apps/web/features/auth/session.server.ts`).
+ */
+const REFUSED_EMAIL_COOKIE = 'kr_sso_refused_email'
+const REFUSED_EMAIL_PATH = '/login'
+const REFUSED_EMAIL_MAX_AGE_SECONDS = 2 * 60
+/** The refusals where a different Google account, or a new invitation, is the answer. */
+const REFUSED_EMAIL_CODES: readonly string[] = ['SSO_USER_NOT_FOUND', 'USER_INACTIVE', 'LOGIN_EMAIL_CHANGED_USE_CURRENT_EMAIL']
 
 const errorBody = (description: string) => ({ description, content: { 'application/json': { schema: ErrorEnvelope } } })
 
@@ -244,6 +254,7 @@ export function registerAuth(app: OpenAPIHono<AppEnv>) {
     const settings: AuthSettings = result.settings
     const fail = (reason: string) => {
       clearTempCookies(c, settings.cookieSecure)
+      deleteCookie(c, REFUSED_EMAIL_COOKIE, { path: REFUSED_EMAIL_PATH, secure: settings.cookieSecure })
       return c.redirect(loginRedirectPath(reason), 302)
     }
 
@@ -264,6 +275,7 @@ export function registerAuth(app: OpenAPIHono<AppEnv>) {
       return fail('sso_missing_code')
     }
 
+    let googleEmail: string | null = null
     try {
       const idToken = await exchangeGoogleCode({
         clientId: settings.googleClientId,
@@ -276,6 +288,7 @@ export function registerAuth(app: OpenAPIHono<AppEnv>) {
         nonce: expectedNonce,
         hostedDomains: settings.allowedHostedDomains,
       })
+      googleEmail = identity.email
       logLine('AUTH_CALLBACK:google_validated', requestId, { emailVerified: identity.emailVerified, hostedDomain: identity.hostedDomain ?? 'none' })
 
       const signedIn = await createSsoSession({
@@ -294,12 +307,17 @@ export function registerAuth(app: OpenAPIHono<AppEnv>) {
         maxAge: signedIn.maxAgeSeconds,
       })
       clearTempCookies(c, settings.cookieSecure)
+      deleteCookie(c, REFUSED_EMAIL_COOKIE, { path: REFUSED_EMAIL_PATH, secure: settings.cookieSecure })
       return c.redirect('/', 302)
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'sso_callback_failed'
       // The full message goes to the log (it never holds a secret); the login page gets a short code.
       logLine('AUTH_CALLBACK:failed', requestId, { reason: message.slice(0, 200) })
-      return fail(toAuthErrorCode(message))
+      const reason = toAuthErrorCode(message)
+      if (!googleEmail || !REFUSED_EMAIL_CODES.includes(reason)) return fail(reason)
+      clearTempCookies(c, settings.cookieSecure)
+      setCookie(c, REFUSED_EMAIL_COOKIE, googleEmail, { httpOnly: true, sameSite: 'Lax', secure: settings.cookieSecure, path: REFUSED_EMAIL_PATH, maxAge: REFUSED_EMAIL_MAX_AGE_SECONDS })
+      return c.redirect(loginRedirectPath(reason), 302)
     }
   })
 

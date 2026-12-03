@@ -51,6 +51,15 @@ export async function fetchSession(): Promise<SessionState> {
   return { signedIn: false, reason: 'SESSION_VALIDATION_UNAVAILABLE' }
 }
 
+/**
+ * The Google address of a sign-in just refused, for the login page to name, or null. The API leaves it in a two-minute
+ * HttpOnly cookie for `/login` (`REFUSED_EMAIL_COOKIE`, apps/api features/auth/routes.ts), so it is never in the address bar.
+ */
+export async function refusedGoogleEmail(): Promise<string | null> {
+  const value = (await cookies()).get('kr_sso_refused_email')?.value.trim() ?? ''
+  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? value : null
+}
+
 /** The public sign-in settings for the login card, or null when the API cannot be reached. */
 export async function fetchAuthConfig(): Promise<AuthConfigData | null> {
   try {

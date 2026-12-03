@@ -144,8 +144,8 @@ type WriteSpec = {
   data: z.ZodType
   /** Part 7e: the route calls Stripe (adds the 502 answer). */
   stripe?: boolean
-  /** Dec 3, 2026: open to outside tools with `billing:write`, in the signed-in frame only. */
-  tools?: boolean
+  /** Dec 3, 2026: open to outside tools with `billing:write`, in the signed-in frame only. The value is the call's number (`callNumber`). */
+  tools?: number
 }
 
 function writeRoute(spec: WriteSpec) {
@@ -157,7 +157,7 @@ function writeRoute(spec: WriteSpec) {
     access: { roles: spec.superAdmin ? SUPER_ADMIN : BILLING_WRITE_ROLES },
     errors: ['VALIDATION_CLIENT_NOT_FOUND', ...spec.errors, UNAVAILABLE],
     sideEffects: [...spec.sideEffects, 'Writes audit_log'],
-    ...(spec.tools ? { toolAccess: 'billing:write' as const, toolChannels: ['frame'] as const } : {}),
+    ...(spec.tools ? { toolAccess: 'billing:write' as const, callNumber: spec.tools, toolChannels: ['frame'] as const } : {}),
     request: { params: spec.params, ...(spec.body ? { body: { required: true, content: json(spec.body) } } : {}) },
     responses: { [spec.status]: { description: 'Done.', content: json(successEnvelope(spec.data)) }, ...writeResponses, ...(spec.stripe ? stripeResponses : {}) },
   })
@@ -170,6 +170,7 @@ export const billingRecordRoute = defineRoute({
   summary: "One client's billing record: matters, time and fees, invoices, payments, the register, trust and the account totals.",
   access: { roles: BILLING_READ_ROLES },
   toolAccess: 'billing:read',
+  callNumber: 1,
   errors: ['VALIDATION_CLIENT_NOT_FOUND', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', UNAVAILABLE],
   sideEffects: ['None'],
   request: { params: BillingClientParams, query: BillingRecordQuery },
@@ -191,7 +192,7 @@ export const createTimeEntryRoute = writeRoute({
   body: TimeEntryCreateBody,
   status: 201,
   data: TimeEntryCreateData,
-  tools: true,
+  tools: 1,
 })
 export const updateTimeEntryRoute = writeRoute({
   method: 'patch',
@@ -213,7 +214,7 @@ export const deleteTimeEntryRoute = writeRoute({
   params: TimeEntryParams,
   status: 200,
   data: BillingWriteData,
-  tools: true,
+  tools: 1,
 })
 
 /** A tool's own batches (the history a tool shows). Frame only: the person's billing read role applies. */
@@ -224,6 +225,7 @@ export const listToolBatchesRoute = defineRoute({
   summary: "The calling outside tool's own batches of time entries, newest first (never another tool's, and never the file they came from).",
   access: { roles: BILLING_READ_ROLES },
   toolAccess: 'billing:write',
+  callNumber: 1,
   toolChannels: ['frame'],
   errors: ['TOOL_CALLER_REQUIRED', UNAVAILABLE],
   sideEffects: ['None'],
@@ -242,6 +244,7 @@ export const readToolBatchRoute = defineRoute({
   summary: "One of the calling outside tool's own batches, with the entries that still exist.",
   access: { roles: BILLING_READ_ROLES },
   toolAccess: 'billing:write',
+  callNumber: 1,
   toolChannels: ['frame'],
   errors: ['TOOL_CALLER_REQUIRED', 'VALIDATION_TOOL_BATCH_NOT_FOUND', UNAVAILABLE],
   sideEffects: ['None'],

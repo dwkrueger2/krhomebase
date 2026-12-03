@@ -328,6 +328,25 @@ describe('PATCH /v1/contacts/{contactId}', () => {
     expect(row<{ revoked_at: string | null }>("SELECT revoked_at FROM kr_session WHERE id = 's-bob'").revoked_at).not.toBeNull()
   })
 
+  it('closes the open invitations of an account whose login email changes, and no others (API patch 95)', async () => {
+    const oldEmail = row<{ email: string }>("SELECT email FROM user WHERE id = 'user-bob'").email
+    const add = (id: string, email: string, userId: string | null, status: string) =>
+      env.sqlite
+        .prepare(`INSERT INTO user_invite (id, email, role, invited_user_id, invite_token_hash, status, expires_at) VALUES (?, ?, 'staff', ?, ?, ?, '2099-01-01T00:00:00.000Z')`)
+        .run(id, email, userId, `hash-${id}`, status)
+    add('inv-own', 'bob@alias.example.com', 'user-bob', 'pending')
+    add('inv-email', oldEmail, null, 'pending')
+    add('inv-done', oldEmail, 'user-bob', 'accepted')
+    add('inv-other', 'someone@example.com', null, 'pending')
+    const status = (id: string) => row<{ status: string }>(`SELECT status FROM user_invite WHERE id = '${id}'`).status
+    const bobEdit = { kind: 'individual', firstName: 'Bob', lastName: 'Example' }
+    // A save that keeps the email closes nothing.
+    expect((await send('PATCH', '/v1/contacts/ind-bob', 'user-admin', 'super_admin', { ...bobEdit, email: oldEmail })).status).toBe(200)
+    expect(status('inv-own')).toBe('pending')
+    expect((await send('PATCH', '/v1/contacts/ind-bob', 'user-admin', 'super_admin', { ...bobEdit, email: 'bob.main@example.com' })).status).toBe(200)
+    expect(['inv-own', 'inv-email', 'inv-done', 'inv-other'].map(status)).toEqual(['revoked', 'revoked', 'accepted', 'pending'])
+  })
+
   it('refuses another person changing a login email unless super admin', async () => {
     const res = await send('PATCH', '/v1/contacts/ind-bob', 'user-editor', 'staff', { kind: 'individual', firstName: 'Bob', lastName: 'Example', email: 'other@example.com' })
     expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('LOGIN_EMAIL_CHANGE_FORBIDDEN')

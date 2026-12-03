@@ -90,6 +90,7 @@ export const teamStatusRoute = defineRoute({
   summary: 'Reads the selected employees\' current official clock state and per-shift status, limited by Attendance scope.',
   access: 'signed-in',
   toolAccess: 'timekeeping:read',
+  callNumber: 1,
   errors: [...ACCESS_ERRORS, 'TEAM_STATUS_MIGRATION_REQUIRED', UNAVAILABLE],
   sideEffects: ['None'],
   request: { query: TeamStatusQuery },
@@ -107,6 +108,7 @@ export const saveTeamStatusRoute = defineRoute({
   summary: 'Saves a short note and optional location for one employee\'s current shift.',
   access: 'signed-in',
   toolAccess: 'timekeeping:write',
+  callNumber: 1,
   toolChannels: ['frame'],
   errors: [...ACCESS_ERRORS, 'EMPLOYEE_NOT_FOUND', 'NO_OPEN_CLOCK_IN', 'TEAM_STATUS_MIGRATION_REQUIRED', UNAVAILABLE],
   sideEffects: ['Writes employee_shift_status', 'Writes audit_log'],
@@ -128,6 +130,7 @@ export const timeCardRoute = defineRoute({
     "One employee's time card for the pay period holding a date: punches, worked spans, hand-entered hours, totals, what the viewer may do and whether they may approve now. Default: the viewer's own card, today. Another employee needs the attendance team or all scope.",
   access: 'signed-in',
   toolAccess: 'timekeeping:read',
+  callNumber: 1,
   errors: ['ATTENDANCE_PERMISSION_REQUIRED', 'EMPLOYEE_ENROLLMENT_REQUIRED', 'EMPLOYEE_NOT_FOUND', 'ATTENDANCE_SCOPE_NOT_AUTHORIZED', 'VALIDATION_INVALID_DATE', 'TOOL_EMPLOYEE_REQUIRED', UNAVAILABLE],
   sideEffects: ['None'],
   request: { query: TimeCardQuery },
@@ -147,6 +150,7 @@ export const clockStateRoute = defineRoute({
   summary: "The signed-in person's clock: clocked in or out, minutes worked today, the open shift, any older clock-in that needs repair, and whether they may use the clock. A server tool has no person and receives an empty clock state.",
   access: 'signed-in',
   toolAccess: 'timekeeping:read',
+  callNumber: 1,
   errors: ['ATTENDANCE_PERMISSION_REQUIRED', 'EMPLOYEE_ENROLLMENT_REQUIRED', UNAVAILABLE],
   sideEffects: ['None'],
   responses: {
@@ -163,6 +167,7 @@ export const employeesRoute = defineRoute({
   summary: "The employees whose time cards the viewer may open, for the Attendance picker: their own record first, then everyone (all scope or super admin) or the members of the teams they lead (team scope).",
   access: 'signed-in',
   toolAccess: 'timekeeping:read',
+  callNumber: 1,
   errors: ['ATTENDANCE_PERMISSION_REQUIRED', UNAVAILABLE],
   sideEffects: ['None'],
   responses: {
@@ -183,6 +188,8 @@ const writeResponses = {
 type WriteSpec = {
   method: 'post' | 'put' | 'delete'
   path: string
+  /** The call's number for outside tools (`callNumber` in `defineRoute()`). */
+  callNumber: number
   summary: string
   errors: readonly string[]
   sideEffects: readonly string[]
@@ -199,6 +206,8 @@ function writeRoute(spec: WriteSpec) {
     summary: spec.summary,
     access: 'signed-in',
     toolAccess: 'timekeeping:write',
+
+    callNumber: spec.callNumber,
     toolChannels: ['frame'],
     errors: [...ACCESS_ERRORS, ...spec.errors, UNAVAILABLE],
     sideEffects: [...spec.sideEffects, 'Writes audit_log'],
@@ -215,6 +224,7 @@ const PAIR_HOURS = "Writes employee_time_event (each pair's stored hours, time_t
 export const clockInRoute = writeRoute({
   method: 'post',
   path: '/v1/timekeeping/clock-in',
+  callNumber: 1,
   summary: 'Clock the signed-in person in now (the exact time; only hours are rounded). Refused while a shift is open. A repeated idempotency key returns the first punch.',
   errors: [...CLOCK_ERRORS, 'ALREADY_CLOCKED_IN'],
   sideEffects: ['Writes employee_time_punch', CARD_ROWS],
@@ -225,6 +235,7 @@ export const clockInRoute = writeRoute({
 export const clockOutRoute = writeRoute({
   method: 'post',
   path: '/v1/timekeeping/clock-out',
+  callNumber: 1,
   summary:
     "Clock the signed-in person out now. With no open shift: NO_OPEN_CLOCK_IN (details name an older open punch to repair). Last night's shift still open before 3 am: MISSED_CLOCK_OUT_REQUIRES_REVIEW, answered with the missed clock-out route.",
   errors: [...CLOCK_ERRORS, 'NO_OPEN_CLOCK_IN', 'MISSED_CLOCK_OUT_REQUIRES_REVIEW', 'TEAM_STATUS_MIGRATION_REQUIRED'],
@@ -236,6 +247,7 @@ export const clockOutRoute = writeRoute({
 export const missedClockOutRoute = writeRoute({
   method: 'post',
   path: '/v1/timekeeping/missed-clock-out',
+  callNumber: 1,
   summary:
     "Close last night's open shift, before 3 am: `enter_time` saves the given clock-out on that date; `split_midnight` closes it at midnight, starts today at midnight and clocks out now (three punches, one save).",
   errors: [...CLOCK_ERRORS, 'NO_OPEN_CLOCK_IN', 'MISSED_CLOCK_OUT_REPAIR_REQUIRED', 'MISSED_CLOCK_OUT_TIME_REQUIRED', 'MISSED_CLOCK_OUT_MUST_USE_OPEN_WORK_DATE', 'TEAM_STATUS_MIGRATION_REQUIRED'],
@@ -247,6 +259,7 @@ export const missedClockOutRoute = writeRoute({
 export const savePunchRoute = writeRoute({
   method: 'post',
   path: '/v1/timekeeping/punches',
+  callNumber: 1,
   summary:
     "Add a punch to an employee's time card, or replace one (the original is voided in the same save). The work date must be inside the edit window (from the work date through the employee's or manager's window; super admins are exempt). A manager's change clears the employee's approval.",
   errors: ['EMPLOYEE_NOT_FOUND', 'EMPLOYEE_NOT_ACTIVE', 'TIMEKEEPING_OCCURRED_AT_INVALID', 'CLOCK_EDIT_WINDOW_EXPIRED', 'TIME_CARD_EDIT_WINDOW_EXPIRED', 'TIME_CARD_LOCKED', 'PUNCH_NOT_FOUND', 'PUNCH_ALREADY_VOIDED'],
@@ -258,6 +271,7 @@ export const savePunchRoute = writeRoute({
 export const voidPunchRoute = writeRoute({
   method: 'delete',
   path: '/v1/timekeeping/punches/{punchId}',
+  callNumber: 1,
   summary: 'Void a punch (it stays on record, marked, and stops counting). Same window and lock rules as a change. A punch already voided answers alreadyVoided.',
   errors: ['EMPLOYEE_NOT_FOUND', 'EMPLOYEE_NOT_ACTIVE', 'PUNCH_NOT_FOUND', 'CLOCK_EDIT_WINDOW_EXPIRED', 'TIME_CARD_EDIT_WINDOW_EXPIRED', 'TIME_CARD_LOCKED'],
   sideEffects: ['Writes employee_time_punch (voided_at)', PAIR_HOURS, 'Clears employee approval on a manager change (employee_time_card)'],
@@ -268,6 +282,7 @@ export const voidPunchRoute = writeRoute({
 export const saveEventRoute = writeRoute({
   method: 'put',
   path: '/v1/timekeeping/events',
+  callNumber: 1,
   summary:
     "Set one kind of hand-entered hours (PTO, holiday, sick, unpaid, other) on one day, with its note. Changes that day's entry of that kind, or makes one. The card must be open and its period inside the window.",
   errors: ['EMPLOYEE_NOT_FOUND', 'EMPLOYEE_NOT_ACTIVE', 'VALIDATION_INVALID_DATE', 'TIME_CARD_EDIT_WINDOW_EXPIRED', 'TIME_CARD_LOCKED'],
@@ -279,6 +294,7 @@ export const saveEventRoute = writeRoute({
 export const approveRoute = writeRoute({
   method: 'post',
   path: '/v1/timekeeping/time-cards/{cardId}/approve',
+  callNumber: 1,
   summary:
     "Approve a time card. On one's own card (employee approval) it submits the card, on a Friday of the period or after it ends. On someone else's (manager approval) it approves and locks the card. Missing clock-ins or clock-outs block both.",
   errors: ['EMPLOYEE_NOT_FOUND', 'TIME_CARD_NOT_FOUND', 'TIME_CARD_LOCKED', 'TIME_CARD_ALREADY_APPROVED', 'EMPLOYEE_APPROVAL_NOT_YET_ALLOWED', 'TIME_CARD_HAS_UNRESOLVED_EXCEPTIONS'],
@@ -290,6 +306,7 @@ export const approveRoute = writeRoute({
 export const reopenRoute = writeRoute({
   method: 'post',
   path: '/v1/timekeeping/time-cards/{cardId}/reopen',
+  callNumber: 1,
   summary: "Reopen a submitted or approved time card: clears both approvals and the lock and sets the entered hours back to draft. A manager of the card or a super admin only; an exported card cannot be reopened.",
   errors: ['EMPLOYEE_NOT_FOUND', 'TIME_CARD_NOT_FOUND', 'MANAGER_REOPEN_REQUIRED', 'TIME_CARD_NOT_APPROVED', 'TIME_CARD_EXPORTED'],
   sideEffects: ['Writes employee_time_card', 'Writes employee_time_event (status)'],

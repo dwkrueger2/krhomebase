@@ -1,7 +1,7 @@
 # API sign-in: settings, routes and cookies
 
-<small>Version 2.0</small><br>
-<small>Updated Nov 23, 2026 3:03pm</small>
+<small>Version 2.1</small><br>
+<small>Updated Dec 3, 2026 2:06pm</small>
 
 How `krhomebase-api` signs people in. Code: `src/features/auth/` and `src/platform/`. Plan and history: `docs/03_Workers_And_Login_Plan.md`.
 
@@ -78,4 +78,4 @@ Secrets are set once with `pnpm exec wrangler secret put <NAME> --config apps/ap
 
 ## Admission rules
 
-A Google account is admitted when its verified email belongs to an active user, or to a pending invite, or when the database has no users and the email is on `KR_SUPER_ADMIN_EMAILS` with the bootstrap setting on. Anyone else is sent back with a code (`SSO_USER_NOT_FOUND`, `USER_INACTIVE` and so on). The sentences for the codes are in `apps/web/features/auth/authErrors.ts`.
+A Google account is admitted when its verified email belongs to an active user, or to a pending invite, or when the database has no users and the email is on `KR_SUPER_ADMIN_EMAILS` with the bootstrap setting on. Anyone else is sent back with a code (`SSO_USER_NOT_FOUND`, `USER_INACTIVE` and so on). The sentences for the codes are in `apps/web/features/auth/authErrors.ts`. Three of them (`SSO_USER_NOT_FOUND`, `USER_INACTIVE`, `LOGIN_EMAIL_CHANGED_USE_CURRENT_EMAIL`) also name the Google address that was chosen, from the two-minute HttpOnly cookie `kr_sso_refused_email` (path `/login`). Google reports a person's main address, so an invitation must be sent to that one; an alias does not work.

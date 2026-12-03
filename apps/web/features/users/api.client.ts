@@ -18,6 +18,7 @@
 import { ErrorEnvelope, successEnvelope, UserSavedData, UsersData, type CreateUserBody, type UpdateUserBody } from '@krhomebase/contracts'
 import type { z } from 'zod'
 import { L } from '@/lib/KRUtilities'
+import { inviteBodyFor } from '@/features/users/userRows'
 
 /** A refused or failed users call. */
 export class UsersApiError extends Error {
@@ -83,6 +84,19 @@ async function send<T extends z.ZodTypeAny>(schema: T, method: 'GET' | 'POST' | 
 export const fetchUsers = (): Promise<UsersData> => send(UsersData, 'GET', '/api/v1/users')
 export const createUser = (body: CreateUserBody): Promise<UserSavedData> => send(UserSavedData, 'POST', '/api/v1/users', body)
 export const updateUser = (userId: string, body: UpdateUserBody): Promise<UserSavedData> => send(UserSavedData, 'PUT', `/api/v1/users/${encodeURIComponent(userId)}`, body)
+/**
+ * Sends an invitation to an account that is waiting for one (web patch 644), to the email the account has now. The users
+ * are read again first: the invitation must never go to an address shown on a page opened before the email changed.
+ * It uses the create route, which invites an existing account that is not active again and makes no second account.
+ */
+export async function inviteExistingUser(userId: string, expirationDays: number): Promise<UserSavedData> {
+  const { roleSets, users } = await fetchUsers()
+  const user = users.find((row) => row.id === userId)
+  if (!user) throw new UsersApiError('USER_NOT_FOUND', ERROR_SENTENCES.USER_NOT_FOUND!, 404, null)
+  if (user.accountStatus === 'active') throw new UsersApiError('USER_EMAIL_ALREADY_EXISTS', 'This account is active already. No invitation is needed.', 409, null)
+  return createUser(inviteBodyFor(user, roleSets, expirationDays))
+}
+
 export const enrollEmployee = (userId: string): Promise<UserSavedData> => send(UserSavedData, 'POST', `/api/v1/users/${encodeURIComponent(userId)}/employee`)
 export const resendInvite = (inviteId: string, expirationDays: number): Promise<UserSavedData> =>
   send(UserSavedData, 'POST', `/api/v1/user-invites/${encodeURIComponent(inviteId)}/resend`, { expirationDays })

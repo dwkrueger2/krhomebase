@@ -7,7 +7,7 @@
  * No API calls and no rules: the API decides everything.
  */
 
-import type { BarAdmission, RoleSet, UpdateUserBody, UserAccount, UserInvite, UsersData } from '@krhomebase/contracts'
+import type { BarAdmission, CreateUserBody, RoleSet, UpdateUserBody, UserAccount, UserInvite, UsersData } from '@krhomebase/contracts'
 
 /** One row of the Current users list. */
 export interface UserListRow {
@@ -45,11 +45,32 @@ export function formatLastLogin(value: string | null): string {
   return `${two(date.getMonth() + 1)}/${two(date.getDate())}/${two(date.getFullYear() % 100)}, ${two(date.getHours())}:${two(date.getMinutes())}`
 }
 
+/** What the card says after an invitation was sent or sent again: where it went, or that the email did not go out. */
+export function invitationMessage(email: string, emailSent: boolean): string {
+  return emailSent ? `Invitation emailed to ${email}.` : `Invitation made for ${email}, but the email was not sent. Try Resend request.`
+}
+
+/** The create-route body that invites an existing account again (`inviteExistingUser`); its role sets and employee record stay as they are. */
+export function inviteBodyFor(user: UserAccount, roleSets: readonly RoleSet[], expirationDays: number): CreateUserBody {
+  const assignable = (id: string | null) => roleSets.some((row) => row.id === id && row.isAssignable)
+  return {
+    firstName: user.firstName?.trim() || user.name,
+    lastName: user.lastName?.trim() || '-',
+    email: user.email,
+    roleSetId: assignable(user.primaryRoleSetId) ? user.primaryRoleSetId : null,
+    workerClassification: user.employee ? (user.employee.isVendor ? 'vendor' : 'employee') : 'unspecified',
+    activation: 'invite',
+    inviteExpirationDays: expirationDays,
+  }
+}
+
 /** The rows of the list: every user (with their newest unaccepted invitation) and every invitation without a user. */
 export function userListRows(data: UsersData): UserListRow[] {
   const roleSetLabel = new Map(data.roleSets.map((row) => [row.id, row.label]))
   const inviteById = new Map(data.invites.map((row) => [row.id, row]))
   const userEmails = new Set(data.users.map((row) => row.email.toLowerCase()))
+  // An invitation to an earlier address of an account still waiting is shown on that account's own row, not as a row of its own.
+  const waitingUsers = new Set(data.users.filter((row) => row.accountStatus !== 'active').map((row) => row.id))
   const rows: UserListRow[] = data.users.map((user) => {
     const invite = user.inviteId ? (inviteById.get(user.inviteId) ?? null) : null
     const labels = user.roleSetIds.map((id) => roleSetLabel.get(id) ?? id)
@@ -69,7 +90,7 @@ export function userListRows(data: UsersData): UserListRow[] {
   const seen = new Set<string>()
   for (const invite of data.invites) {
     const email = invite.email.toLowerCase()
-    if (userEmails.has(email) || seen.has(email)) continue
+    if (userEmails.has(email) || seen.has(email) || (invite.invitedUserId && waitingUsers.has(invite.invitedUserId))) continue
     seen.add(email)
     rows.push({ key: `invite:${invite.id}`, user: null, invite, name: invite.email, email: invite.email, roleSets: invite.roleSetLabel ?? '—', status: INVITE_WORDS[invite.displayStatus], staffCode: '—', employeeNumber: '—', lastLogin: '—' })
   }

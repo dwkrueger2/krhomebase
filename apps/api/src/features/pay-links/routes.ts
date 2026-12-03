@@ -82,6 +82,7 @@ export const payLinksListRoute = defineRoute({
   summary: "The client's online pay links, newest first (status, paid and posted details, post errors). Writes nothing.",
   access: { roles: BILLING_READ_ROLES },
   toolAccess: 'billing:read',
+  callNumber: 1,
   errors: [UNAVAILABLE],
   sideEffects: ['None'],
   request: { params: BillingClientParams },

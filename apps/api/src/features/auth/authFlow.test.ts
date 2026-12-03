@@ -239,6 +239,13 @@ describe('GET /v1/auth/google/callback', () => {
     const { callback, tables } = await signInAs('stranger@example.com')
     expect(callback.headers.get('location')).toBe('/login?auth_error=SSO_USER_NOT_FOUND')
     expect(tables.user ?? []).toHaveLength(0)
+    // API patch 95: the login page can name the Google address; it travels in a short HttpOnly cookie, never in the address.
+    const line = callback.headers.getSetCookie().find((cookie) => cookie.startsWith('kr_sso_refused_email=') && !cookie.startsWith('kr_sso_refused_email=;'))!
+    expect(decodeURIComponent(line.split(';')[0]!)).toBe('kr_sso_refused_email=stranger@example.com')
+    expect(line).toContain('HttpOnly')
+    expect(line).toContain('Path=/login')
+    expect(line).toContain('Max-Age=120')
+    expect(callback.headers.get('location')).not.toContain('stranger')
     expect(callback.headers.getSetCookie().some((line) => line.startsWith('kr_session=') && !line.startsWith('kr_session=;'))).toBe(false)
   })
 
@@ -254,6 +261,8 @@ describe('GET /v1/auth/google/callback', () => {
   it('refuses an ID token with the wrong nonce', async () => {
     const { callback } = await signInAs('owner@example.com', {}, { nonce: 'not-the-nonce' })
     expect(callback.headers.get('location')).toBe('/login?auth_error=GOOGLE_ID_TOKEN_BAD_NONCE')
+    // Google has not confirmed the address, so none is passed on.
+    expect(callback.headers.getSetCookie().some((line) => line.includes('owner'))).toBe(false)
   })
 
   it('turns a CRUD Worker refusal into a short code', async () => {
