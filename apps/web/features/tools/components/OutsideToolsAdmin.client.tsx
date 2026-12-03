@@ -35,6 +35,8 @@
  * longer spills out of its button. Each tool is its own `tbody` (`outside-tool`): the facts row (`outside-tool-row`)
  * and the buttons row (`outside-tool-actions-row`), with the rule under the buttons only.
  *
+ * Dec 3, 2026 (web patch 642, the requester): a tool whose Show Tool box is unticked has a "not shown" tag.
+ *
  * Dec 3, 2026 (web patch 641, the requester): **Open in sandbox** makes a sandbox secret and opens the tool sandbox's page
  * in a new tab with the tool's address, client id and secret filled in (`sandboxLink.ts`). The tab is opened by the press
  * itself, before the secret is made, so the browser does not block it. When it is blocked all the same, the secret is
@@ -319,6 +321,7 @@ export default function OutsideToolsAdmin() {
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td} ${STYLES.mono}`}>{tool.origin}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`} title="Anyone holding any one of these roles sees the tool">
                     {tool.allowedRoles.join(', ')}
+                    {!tool.showInMenu && <span className={`${LAYOUT_STYLES.tag} ${STYLES.badgeOff}`} title="Show Tool is unticked: the tool is in nobody's menu (it is not switched off)" data-kr-element="tool-tag-not-shown">not shown</span>}
                     {tool.localOnly && <span className={`${LAYOUT_STYLES.tag} ${STYLES.badgeOff}`} title="Shown only under pnpm dev" data-kr-element="tool-tag-local-only">local only</span>}
                     {tool.developersOnly && <span className={`${LAYOUT_STYLES.tag} ${STYLES.badgeOff}`} title="Shown only to people who hold developer_tools read" data-kr-element="tool-tag-developers-only">developers only</span>}
                     {tool.sandboxOnly && <span className={`${LAYOUT_STYLES.tag} ${STYLES.badgeOff}`} title="Uses the tool sandbox only: KR Homebase treats it as not there (its Sandbox secret still works)" data-kr-element="tool-tag-sandbox-only">sandbox only</span>}

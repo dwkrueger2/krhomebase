@@ -22,6 +22,7 @@ const tool: ToolRegistration = {
   localOnly: false,
   developersOnly: true,
   sandboxOnly: false,
+  showInMenu: true,
   scopes: [],
   status: 'active',
   serverAccessEnabled: false,
@@ -53,6 +54,14 @@ describe('ToolRegistrationForm Shown row', () => {
     expect(html).toMatch(/data-kr-element="tool-local-only"><input type="checkbox"\/>/)
     expect(html).toContain('data-kr-element="tool-local-address-hint"')
     expect(render({ ...tool, localOnly: true })).not.toContain('tool-local-address-hint')
+  })
+
+  it('shows Show Tool first, ticked for a new tool and as saved otherwise', () => {
+    const html = render(tool)
+    expect(html.indexOf('tool-show-in-menu')).toBeLessThan(html.indexOf('tool-local-only'))
+    expect(html).toMatch(/data-kr-element="tool-show-in-menu"><input type="checkbox" checked=""\/>Show Tool/)
+    expect(render(null)).toMatch(/data-kr-element="tool-show-in-menu"><input type="checkbox" checked=""\/>/)
+    expect(render({ ...tool, showInMenu: false })).toMatch(/data-kr-element="tool-show-in-menu"><input type="checkbox"\/>/)
   })
 
   it('shows Sandbox only beside the other two, as saved', () => {

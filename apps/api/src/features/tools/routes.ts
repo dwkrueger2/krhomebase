@@ -33,6 +33,9 @@
  * refuses it to everyone (`tool_sandbox_only`), the token route gives it no access token, and the server gate refuses
  * any token it still holds. Its sandbox secret keeps working: the sandbox has only made-up data.
  *
+ * Show Tool (repository patch 105, migration 105): `showInMenu` false leaves the tool out of everyone's menu. Only the
+ * menu route reads it: health checks, calls, tokens and the sandbox secret work as before (`status` is the off switch).
+ *
  * Permitted users (repository patch 80): plain emails. A save checks each against the active KR Homebase accounts in
  * the database (422 `TOOL_PERMITTED_USER_UNKNOWN`, the unknown emails in `details.emails`); a new registration that
  * names none gets the active accounts that hold developer_tools read. No address is written in code or the contract.
@@ -406,6 +409,7 @@ export function toRegistration(tool: ToolRecord): ToolRegistration {
     localOnly: tool.localOnly,
     developersOnly: tool.developersOnly,
     sandboxOnly: tool.sandboxOnly,
+    showInMenu: tool.showInMenu,
     scopes: tool.scopes,
     status: tool.status,
     serverAccessEnabled: tool.serverAccessEnabled,
@@ -588,6 +592,7 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
       localOnly: body.localOnly,
       developersOnly: body.developersOnly,
       sandboxOnly: body.sandboxOnly,
+      showInMenu: body.showInMenu,
       scopes: [...new Set(body.scopes)],
       status: 'active',
       serverAccessEnabled: body.serverAccessEnabled,
@@ -634,6 +639,7 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
       localOnly: body.localOnly,
       developersOnly: body.developersOnly,
       sandboxOnly: body.sandboxOnly,
+      showInMenu: body.showInMenu,
       scopes: body.scopes ? [...new Set(body.scopes)] : undefined,
       status: body.status,
       serverAccessEnabled: body.serverAccessEnabled,
@@ -761,7 +767,7 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
         const all = await queries.listTools()
         // One permission read for the whole menu, and only when a developers-only tool is registered.
         const viewer = await toolViewerFor(c, session, all.some((tool) => tool.developersOnly))
-        tools = all.filter((tool) => toolUsableBy(tool, viewer))
+        tools = all.filter((tool) => tool.showInMenu && toolUsableBy(tool, viewer))
       } catch (error) {
         logLine('TOOLS_MENU:read_failed', c.get('requestId'), { reason: error instanceof Error ? error.message.slice(0, 80) : 'unknown' })
       }

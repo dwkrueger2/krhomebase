@@ -1,6 +1,6 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.6</small><br>
-<small>Updated Dec 3, 2026 1:41am</small>
+<small>Version 2.7</small><br>
+<small>Updated Dec 3, 2026 1:45am</small>
 
 **Headline:** other developers can add a tool to the left menu without a redeploy. A super admin registers the tool's address and grants it permissions. KR Homebase shows the tool in a sealed frame, in the workspace or popped out. The tool reaches data only through KR Homebase, and only within its grant.
 
@@ -44,6 +44,16 @@ A third Shown option, **Sandbox only** (the requester, Nov 23, 2026). Why: Hello
 - **Form:** the box sits in the Shown row beside Local development only and Developers only (`data-kr-element="tool-sandbox-only"`, with a tooltip); the tool list tags such a tool **sandbox only**.
 - **Kit:** `sandboxOnly: true` in `defineTool` asks for it, and the registration sheet prints it on its `Shown:` line (in the next kit release; not in 1.2.0).
 - **Tests:** `toolVisibility.test.ts` (the rule, and the menu, health check, frame call, token and late token through the API).
+
+## Show Tool (repository patch 105, migration 105)
+
+The checkbox **Show Tool**, first in the Shown row (the requester, Dec 3, 2026), for test tools that should not be in the menu.
+
+- **Column:** `workspace_tool.show_in_menu` (0 or 1, default 1). Contract: `showInMenu` on `ToolRegistration`, `ToolCreateBody` (default true) and `ToolUpdateBody`.
+- **Unticked:** the tool is in nobody's menu, super admins included. Only the menu route reads it.
+- **It is not an off switch.** Calls, server access, the Sandbox secret and Open in sandbox keep working. **Status: disabled** is the off switch.
+- **Form and list:** `data-kr-element="tool-show-in-menu"`; the list tags such a tool **not shown**. The kit has no field for it: it is the super admin's choice.
+- **Test:** `toolVisibility.test.ts`.
 
 ## 2. The two paths
 
@@ -167,13 +177,13 @@ The requester's choice: a tool uses the same route a person's save uses, one cal
 | Server-path door | `apps/external-api/` (`src/gateway.ts`, `kr-external-api-wrangler.jsonc`) |
 | Menu, frame, host bridge | `apps/web/components/shell/` (`navigation.ts`, `ExternalToolFrame.client.tsx`, `toolHost.ts`, `ApplicationShell.client.tsx`) and `apps/web/lib/toolRelay.ts` |
 | Super-admin screen | `apps/web/features/tools/components/OutsideToolsAdmin.client.tsx` (under Settings, Application Settings) |
-| Tables | `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`, Shown options: `Migration_Patch058_11_17_tool_visibility.sql` and `Migration_Patch080_11_23_tool_sandbox_only.sql`, permitted users: `Migration_Patch073_11_21_tool_permitted_users.sql` |
+| Tables | `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`, Shown options: `Migration_Patch058_11_17_tool_visibility.sql`, `Migration_Patch080_11_23_tool_sandbox_only.sql` and `Migration_Patch105_12_03_tool_show_in_menu.sql`, permitted users: `Migration_Patch073_11_21_tool_permitted_users.sql` |
 
 ## 6. Tables
 
 | Table | Holds |
 |---|---|
-| `workspace_tool` | One row per tool: client id, menu text, origin and address, roles and permissions (JSON lists), the Shown options `local_only` and `developers_only` (0 or 1, migration 058) and `sandbox_only` (0 or 1, migration 080), the permitted users (JSON list of emails, migration 073), status, server access, IP list, secret hashes. |
+| `workspace_tool` | One row per tool: client id, menu text, origin and address, roles and permissions (JSON lists), the Shown options `local_only` and `developers_only` (0 or 1, migration 058), `sandbox_only` (0 or 1, migration 080) and `show_in_menu` (0 or 1, migration 105), the permitted users (JSON list of emails, migration 073), status, server access, IP list, secret hashes. |
 | `workspace_tool_token` | Server-path tokens: hash, tool, permissions, end time. Old rows are deleted when a new token is issued. |
 | `workspace_tool_audit` | Calls and changes, no bodies. No foreign key, so rows outlive a removed tool. |
 

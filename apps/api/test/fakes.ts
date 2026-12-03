@@ -44,6 +44,8 @@ export const TEAM_STATUS_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schem
 export const TOOL_PERMITTED_USERS_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch073_11_21_tool_permitted_users.sql')
 /** Migration 080: the Outside Tools' `sandbox_only` column. Added with the visibility columns (left out with them). */
 export const TOOL_SANDBOX_ONLY_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch080_11_23_tool_sandbox_only.sql')
+/** Migration 105: the Outside Tools' `show_in_menu` column (Show Tool). Added with the visibility columns (left out with them). */
+export const TOOL_SHOW_IN_MENU_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch105_12_03_tool_show_in_menu.sql')
 /** Migration 077: the `lookup` row `lk_relationship_side_removed`, a related contact removed from one list only (FB-0023). Built with fullSchema. */
 export const RELATIONSHIP_SIDE_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch077_11_23_relationship_side.sql')
 /** Migration 078: `contact_photo`, a contact's photo and its circle (FB-0019). Built with fullSchema unless `withoutContactPhotoMigration`. */
@@ -172,6 +174,7 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))
   sqlite.exec(withoutLogRow(readFileSync(TOOL_PERMITTED_USERS_MIGRATION, 'utf8')))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_SANDBOX_ONLY_MIGRATION, 'utf8')))
+  if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutOpeningLogRow(readFileSync(TOOL_SHOW_IN_MENU_MIGRATION, 'utf8')))
   const db = {
     prepare: (sql: string) => new TestStatement(sqlite, sql),
     batch: async (statements: TestStatement[]) => {

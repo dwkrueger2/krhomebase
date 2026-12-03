@@ -39,6 +39,8 @@ interface ToolRow {
   developers_only?: number | null
   /** Migration 080; missing on a database before it, read as 0. */
   sandbox_only?: number | null
+  /** Migration 105; missing on a database before it, read as 1. */
+  show_in_menu?: number | null
   scopes: string
   status: string
   server_access_enabled: number
@@ -64,6 +66,7 @@ export interface ToolChanges {
   localOnly?: boolean
   developersOnly?: boolean
   sandboxOnly?: boolean
+  showInMenu?: boolean
   scopes?: ToolScope[]
   status?: 'active' | 'disabled'
   serverAccessEnabled?: boolean
@@ -186,6 +189,8 @@ function toRecord(row: ToolRow): ToolRecord {
     developersOnly: Number(row.developers_only ?? 0) === 1,
     // Before migration 080 the column is missing: every tool reads as reaching KR Homebase, as it was.
     sandboxOnly: Number(row.sandbox_only ?? 0) === 1,
+    // Before migration 105 the column is missing: every tool reads as shown, as it was.
+    showInMenu: Number(row.show_in_menu ?? 1) === 1,
     scopes: scopeList(row.scopes),
     status: row.status === 'active' ? 'active' : 'disabled',
     serverAccessEnabled: Number(row.server_access_enabled) === 1,
@@ -212,6 +217,7 @@ const CHANGE_COLUMNS: { [K in keyof ToolChanges]-?: [column: string, store: (val
   localOnly: ['local_only', (v) => (v ? 1 : 0)],
   developersOnly: ['developers_only', (v) => (v ? 1 : 0)],
   sandboxOnly: ['sandbox_only', (v) => (v ? 1 : 0)],
+  showInMenu: ['show_in_menu', (v) => (v ? 1 : 0)],
   scopes: ['scopes', (v) => JSON.stringify(v)],
   status: ['status', (v) => v],
   serverAccessEnabled: ['server_access_enabled', (v) => (v ? 1 : 0)],
@@ -245,9 +251,9 @@ export function createToolQueries(db: D1Database): ToolQueries {
       await db
         .prepare(
           `INSERT INTO workspace_tool (id, client_id, label, description, icon, menu_order, origin, entry_url, allowed_roles, permitted_users, local_only,
-             developers_only, sandbox_only, scopes, status, server_access_enabled, server_ip_allowlist, secret_hash, secret_created_at, previous_secret_hash,
+             developers_only, sandbox_only, show_in_menu, scopes, status, server_access_enabled, server_ip_allowlist, secret_hash, secret_created_at, previous_secret_hash,
              previous_secret_valid_until, created_at, created_by_user_id, updated_at, updated_by_user_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           tool.id,
@@ -263,6 +269,7 @@ export function createToolQueries(db: D1Database): ToolQueries {
           tool.localOnly ? 1 : 0,
           tool.developersOnly ? 1 : 0,
           tool.sandboxOnly ? 1 : 0,
+          tool.showInMenu ? 1 : 0,
           JSON.stringify(tool.scopes),
           tool.status,
           tool.serverAccessEnabled ? 1 : 0,

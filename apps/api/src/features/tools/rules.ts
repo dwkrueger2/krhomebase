@@ -53,6 +53,8 @@ export interface ToolRecord {
   developersOnly: boolean
   /** Reaches the tool sandbox only; KR Homebase treats it as not there (migration 080; a missing column reads as false). */
   sandboxOnly: boolean
+  /** Show Tool: false leaves it out of everyone's menu; not an off switch (migration 105; a missing column reads as true). */
+  showInMenu: boolean
   scopes: ToolScope[]
   status: 'active' | 'disabled'
   serverAccessEnabled: boolean

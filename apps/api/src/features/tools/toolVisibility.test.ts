@@ -5,6 +5,8 @@
  * (`developersOnly`: shown only to people who hold `developer_tools` read, the Internal Developer role set); and
  * "Sandbox only" (`sandboxOnly`, repository patch 80, migration 080: never shown or usable, the sandbox aside).
  *
+ * "Show Tool" (`showInMenu`, repository patch 105, migration 105) only leaves the tool out of the menu.
+ *
  * Covers the rule (`toolRefusal`, in order), the registration round trip, the menu, the health check and the frame
  * gate on a development server and on a deployed one, the server path for a local-only and a sandbox-only tool, and a
  * database before migration 058. Only made-up tools, people and addresses are used. Run: `pnpm --dir apps/api run test`.
@@ -113,6 +115,29 @@ describe('visibility through the API', () => {
     // Left out, all three default to false.
     const plain = await register({ label: 'Plain' })
     expect([plain.localOnly, plain.developersOnly, plain.sandboxOnly]).toEqual([false, false, false])
+  })
+
+  it('leaves a tool out of every menu while Show Tool is unticked, without switching it off', async () => {
+    const hidden = await register({ label: 'Test tool', showInMenu: false, scopes: ['contacts:read'] })
+    const shown = await register({ label: 'Shown tool' })
+    // Left out, a tool is shown.
+    expect([hidden.showInMenu, shown.showInMenu]).toEqual([false, true])
+    expect(await menu('u-sam', DEPLOYED)).toEqual(['Shown tool'])
+    expect(await menu('u-dee', LOCAL)).toEqual(['Shown tool'])
+    const adminMenu = await call('u-admin', 'super_admin', 'GET', '/v1/tools/menu', DEPLOYED)
+    expect(adminMenu.body.data.tools.map((tool: Json) => tool.label)).toEqual(['Shown tool'])
+
+    // A call from it still works, and the super admin's list still has it.
+    const frame = await call('u-sam', 'staff', 'GET', '/v1/tools/context', DEPLOYED, undefined, { [TOOL_ID_HEADER]: hidden.clientId })
+    expect(frame.status, JSON.stringify(frame.body)).toBe(200)
+    const list = await call('u-admin', 'super_admin', 'GET', '/v1/tools/registrations', DEPLOYED)
+    expect(list.body.data.tools.map((tool: Json) => [tool.label, tool.showInMenu]).sort()).toEqual([['Shown tool', true], ['Test tool', false]])
+
+    // A change that does not name the option keeps it; ticking it puts the tool back in the menu.
+    await call('u-admin', 'super_admin', 'PATCH', `/v1/tools/registrations/${hidden.id}`, LOCAL, { description: 'Still a test' })
+    expect(await menu('u-sam', DEPLOYED)).toEqual(['Shown tool'])
+    await call('u-admin', 'super_admin', 'PATCH', `/v1/tools/registrations/${hidden.id}`, LOCAL, { showInMenu: true })
+    expect((await menu('u-sam', DEPLOYED)).sort()).toEqual(['Shown tool', 'Test tool'])
   })
 
   it('shows a local-only tool only on a development server', async () => {

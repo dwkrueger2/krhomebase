@@ -1,7 +1,7 @@
 # Outside Tools: README First
 
-<small>Version 1.1.7</small><br>
-<small>Updated Dec 3, 2026 1:41am</small>
+<small>Version 1.1.8</small><br>
+<small>Updated Dec 3, 2026 1:45am</small>
 
 **For:** super admins, before registering an outside tool or changing one (Settings → Outside Tools).
 
@@ -53,6 +53,7 @@ Register only tools you trust, from developers you know, and give each tool the 
 
 - **Permitted users.** The exact login emails that may open the tool. **An empty list lets nobody in.** Add only the people who need it.
 - **Roles.** Which roles see the tool in their menu. A person must match both the roles and the permitted users.
+- **Show Tool.** Ticked for a new tool. Untick it to take the tool out of everyone's menu, yours too. It is **not** switched off: anything it may do still works. To switch it off, use **Status**.
 - **Developers only.** Shows the tool only to Internal Developers, whatever their role.
 - **Sandbox only.** The tool may use the tool sandbox only. KR Homebase treats it as not there for everyone.
 - **Local development only.** The tool works only in a KR Homebase run on a developer's computer (`pnpm dev`). The deployed app refuses it.

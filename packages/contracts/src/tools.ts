@@ -227,6 +227,15 @@ export const ToolSandboxOnly = z
   .boolean()
   .describe('True: the tool may use the tool sandbox only. KR Homebase treats it as not there: no menu entry, no access token, and every call refused (tool_sandbox_only). Its sandbox secret still works.')
 
+/**
+ * Show Tool (repository patch 105, the requester, Dec 3, 2026; migration 105): whether the tool may be in the left menu.
+ * False hides it from everyone's menu, super admins included. It is not an off switch (`status` is): calls, server
+ * access and the sandbox secret keep working.
+ */
+export const ToolShowInMenu = z
+  .boolean()
+  .describe('False: the tool is in nobody\'s left menu, super admins included. It is not switched off: its calls, server access and sandbox secret keep working (status disabled is the off switch).')
+
 /** A tool registration as a super admin sees it. Never includes the client secret or its hash. */
 export const ToolRegistration = z.object({
   id: z.string().describe('Id of the registration row.'),
@@ -243,6 +252,7 @@ export const ToolRegistration = z.object({
   localOnly: ToolLocalOnly,
   developersOnly: ToolDevelopersOnly,
   sandboxOnly: ToolSandboxOnly,
+  showInMenu: ToolShowInMenu,
   scopes: z.array(ToolScope).describe('Permissions granted to the tool.'),
   status: ToolStatus,
   serverAccessEnabled: z.boolean().describe('True when the tool server may get access tokens (path B).'),
@@ -272,6 +282,7 @@ export const ToolCreateBody = z.object({
   localOnly: ToolLocalOnly.default(false),
   developersOnly: ToolDevelopersOnly.default(false),
   sandboxOnly: ToolSandboxOnly.default(false),
+  showInMenu: ToolShowInMenu.default(true),
   scopes: z.array(ToolScope).max(ToolScopes.length).default([]).describe('Permissions to grant. Empty means the tool can learn only who is using it.'),
   serverAccessEnabled: z.boolean().default(false).describe('True to let the tool server get access tokens (path B). A client secret is made and shown once.'),
   serverIpAllowlist: z.array(IpAddress).max(20).default([]).describe('Optional: the only addresses the tool server may call from.'),
@@ -290,6 +301,7 @@ export const ToolUpdateBody = z.object({
   localOnly: ToolLocalOnly.optional(),
   developersOnly: ToolDevelopersOnly.optional(),
   sandboxOnly: ToolSandboxOnly.optional(),
+  showInMenu: ToolShowInMenu.optional(),
   scopes: z.array(ToolScope).max(ToolScopes.length).optional().describe('New list of permissions. Replaces the old list.'),
   status: ToolStatus.optional(),
   serverAccessEnabled: z.boolean().optional().describe('Turn the server path on or off. Turning it off ends every access token at once.'),

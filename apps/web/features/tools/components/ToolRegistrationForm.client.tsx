@@ -39,6 +39,9 @@
  *    developer_tools read) and, until the chips are changed, the form leaves the field out so the API applies it. A
  *    saved email that is no longer an active account is marked; the API refuses to save it.
  *  - **Sandbox only** in the Shown row: the tool may use the tool sandbox only; KR Homebase treats it as not there.
+ *
+ * Dec 3, 2026 (web patch 642, the requester; migration 105): **Show Tool**, first in the Shown row, ticked for a new
+ * tool. Unticked, the tool is in nobody's menu (for test tools); it is not switched off (Status is the off switch).
  */
 
 import { useEffect, useState, type FormEvent } from 'react'
@@ -206,6 +209,7 @@ export default function ToolRegistrationForm({ tool, busy, error, onSave, onCanc
   const [userChoices, setUserChoices] = useState<ToolPermittedUserChoice[] | null>(null)
   const [defaultEmails, setDefaultEmails] = useState<string[]>([])
   const [choicesError, setChoicesError] = useState('')
+  const [showInMenu, setShowInMenu] = useState(tool?.showInMenu ?? true)
   const [localOnly, setLocalOnly] = useState(tool?.localOnly ?? false)
   const [developersOnly, setDevelopersOnly] = useState(tool?.developersOnly ?? false)
   const [sandboxOnly, setSandboxOnly] = useState(tool?.sandboxOnly ?? false)
@@ -277,6 +281,7 @@ export default function ToolRegistrationForm({ tool, busy, error, onSave, onCanc
       localOnly,
       developersOnly,
       sandboxOnly,
+      showInMenu,
       scopes: ToolScopes.filter((scope) => scopes.has(scope)),
       serverAccessEnabled: serverAccess,
       serverIpAllowlist: serverAccess ? splitList(ipList) : [],
@@ -439,10 +444,14 @@ export default function ToolRegistrationForm({ tool, busy, error, onSave, onCanc
         </div>
       </div>
 
-      {/* Shown: three narrowing options (migrations 058 and 080); the API applies them to the menu, the health check and every call */}
+      {/* Shown: Show Tool (migration 105; the menu only), then three narrowing options (migrations 058 and 080); the API applies those three to the menu, the health check and every call */}
       <div className={`${LAYOUT_STYLES.rowTop} ${LAYOUT_STYLES.section} ${STYLES.section}`} data-kr-element="tool-visibility-row">
         <span className={STYLES.label} title="Narrows who sees the tool beyond its roles">Shown</span>
         <div className={LAYOUT_STYLES.visibility}>
+          <label className={`${LAYOUT_STYLES.check} ${STYLES.checkRow}`} title="Unticked, the tool is in nobody's menu, super admins included. It is not switched off: Open in sandbox and its server access keep working. To switch it off, set Status to disabled." data-kr-element="tool-show-in-menu">
+            <input type="checkbox" checked={showInMenu} onChange={(e) => setShowInMenu(e.target.checked)} />
+            Show Tool
+          </label>
           <label className={`${LAYOUT_STYLES.check} ${STYLES.checkRow}`} title="Shown only while KR Homebase runs on a development computer (pnpm dev). The deployed app treats the tool as not there." data-kr-element="tool-local-only">
             <input type="checkbox" checked={localOnly} onChange={(e) => setLocalOnly(e.target.checked)} />
             Local development only (pnpm dev)
