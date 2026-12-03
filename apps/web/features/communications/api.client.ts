@@ -43,6 +43,7 @@ import {
   type WorkstreamUpdateBody,
 } from '@krhomebase/contracts'
 import type { z } from 'zod'
+import { rememberTasks } from '@/features/tasks/taskCache'
 import { announceTaskChange } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 
@@ -124,12 +125,15 @@ export interface WorkstreamListRequest {
 }
 
 /** One page of entries, newest first; `nextCursor` is set when more exist (D10). */
-export function fetchWorkstream(request: WorkstreamListRequest): Promise<WorkstreamListData> {
+export async function fetchWorkstream(request: WorkstreamListRequest): Promise<WorkstreamListData> {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(request)) if (value !== null && value !== undefined && value !== '') query.set(key, String(value))
   const isFeed = !request.clientId && !request.leadId
   if (isFeed) query.delete('matterId')
-  return send(WorkstreamListData, 'GET', `/api/v1/workstream${isFeed ? '/feed' : ''}?${query.toString()}`)
+  const data = await send(WorkstreamListData, 'GET', `/api/v1/workstream${isFeed ? '/feed' : ''}?${query.toString()}`)
+  // So a task under an entry opens filled (web patch 631).
+  for (const activity of data.activities) if (activity.tasks) rememberTasks(activity.tasks)
+  return data
 }
 
 export function fetchWorkstreamEntry(wsid: string): Promise<WorkstreamSavedData> {

@@ -74,6 +74,8 @@ import { workstreamDateLocked, type Matter, type WorkstreamActivity, type Workst
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import { useWorkspaceLeaveGuard } from '@/components/shell/workspaceLeave.client'
+import { useUnloadWarning } from '@/components/shell/useUnloadWarning.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
@@ -185,6 +187,7 @@ const STYLES = {
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-50',
   primary:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-[11px] font-[800] text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
+  close: 'cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
   danger:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-danger) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-danger) hover:bg-(--kr-theme-danger) hover:text-(color:--kr-theme-text-inverse)',
   // Web patch 596: the in-place form inside an expanded row, and the pencil that goes straight to the editor.
@@ -218,6 +221,9 @@ const LAYOUT_STYLES = {
   inline: 'px-[8px] py-[6px]',
   headerTools: 'gap-[6px] flex shrink-0 items-center',
   titleRow: 'gap-[6px] flex min-w-0 items-center',
+  // The X, as bright as Edit note (web patch 631).
+  close: 'size-[24px] p-0 shrink-0 inline-flex items-center justify-center',
+  closeIcon: 'size-[12px]',
   pencil: 'size-[22px] p-0 shrink-0 inline-flex items-center justify-center',
   pencilIcon: 'size-[13px]',
 } as const
@@ -309,8 +315,13 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     matterId: adding ? matterId : '',
     startMatterId: adding ? (defaultMatterId ?? matters[0]?.id ?? '') : '',
   })
+  // The title and types, for the editor's Save (its own note, date and tasks it knows).
+  const otherChanges = adding ? Boolean(title.trim()) || typesChosen : title.trim() !== activity!.title.trim() || types.join('|') !== activityTypesOf(activity!).join('|')
   const dirty = entryChanged || (!editing && (commentDirty || taskDirty))
   useReportUnsavedChanges(`workstream-entry-${activity?.wsid ?? 'new'}`, dirty)
+  // Another menu item, Back, or closing the browser tab asks too (web patch 631).
+  useWorkspaceLeaveGuard(dirty, (proceed) => setPendingLeave(() => proceed))
+  useUnloadWarning('workstream-entry', dirty, () => [window])
   // The parent of an in-place form asks before folding it while changed (web patch 596).
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -428,8 +439,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   </button>
                 ) : null}
                 {showClose ? (
-                  <button aria-label={inline ? 'Fold the WorkStream entry' : 'Close the WorkStream entry'} className={STYLES.action} data-kr-element="workstream-entry-close" type="button" onClick={() => guardLeave(onClose)}>
-                    Close
+                  <button aria-label={inline ? 'Fold the WorkStream entry' : 'Close the WorkStream entry'} className={`${LAYOUT_STYLES.close} ${STYLES.close}`} data-kr-element="workstream-entry-close" title="Close" type="button" onClick={() => guardLeave(onClose)}>
+                    <KRHomebaseIcon className={LAYOUT_STYLES.closeIcon} name="close" />
                   </button>
                 ) : null}
               </div>
@@ -472,6 +483,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   offerTasks={!activity?.taskId}
                   contacts={contacts}
                   dataKrElement={adding ? 'workstream-add-editor' : 'workstream-edit-editor'}
+                  focusNote={!adding}
+                  otherChanges={otherChanges}
                   nextSteps={activity?.nextSteps ?? []}
                   note={activity?.note ?? ''}
                   noteHtml={activity?.noteHtml}

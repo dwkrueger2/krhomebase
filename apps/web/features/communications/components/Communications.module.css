@@ -71,6 +71,10 @@
 
   --CommunicationLiveDot: #81c995;
 
+  /* The bar on the left of the selected entry, and of the one pointed at (web patch 631). */
+  --CommunicationSelectedBar: #fdd663;
+  --CommunicationHoverBar: #7d6723;
+
   --CommunicationTagLine: #aeb4bb;
   --CommunicationTagSurface: #090a0b;
   --CommunicationTagText: #ffffff;

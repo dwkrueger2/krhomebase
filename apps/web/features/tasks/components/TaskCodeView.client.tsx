@@ -9,11 +9,12 @@
  */
 
 import type { Task } from '@krhomebase/contracts'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { L } from '@/lib/KRUtilities'
 import { fetchTask } from '../api.client'
 import { withSiblingChange } from '../entryTasks'
+import { knownTask } from '../taskCache'
 import { onTaskChanged } from '../taskChanges'
 import TaskDetailCard from './TaskDetailCard.client'
 
@@ -40,20 +41,29 @@ export interface TaskCodeViewProps {
 
 /** Reads the task, then draws its card; a failure is said in its place. */
 export default function TaskCodeView({ canWrite, onDirtyChange, renderJumps, taskId }: TaskCodeViewProps) {
-  const [task, setTask] = useState<Task | null>(null)
+  // A task seen before shows at once, and is read again behind it (web patch 631).
+  const [task, setTask] = useState<Task | null>(() => knownTask(taskId))
+  const changedHere = useRef(false)
   const [failed, setFailed] = useState('')
-  useEffect(() => onTaskChanged((changed) => setTask((current) => (changed.id === taskId ? changed : current ? withSiblingChange(current, changed) : current))), [taskId])
+  useEffect(() => onTaskChanged((changed) => {
+    if (changed.id === taskId) changedHere.current = true
+    setTask((current) => (changed.id === taskId ? changed : current ? withSiblingChange(current, changed) : current))
+  }), [taskId])
 
   useEffect(() => {
     let cancelled = false
-    setTask(null)
+    const known = knownTask(taskId)
+    changedHere.current = false
+    setTask(known)
     setFailed('')
     fetchTask(taskId)
       .then(({ task: loaded }) => {
-        if (!cancelled) setTask(loaded)
+        // A change saved meanwhile is newer than this reading.
+        if (!cancelled && !changedHere.current) setTask(loaded)
       })
       .catch((error: unknown) => {
-        if (cancelled) return
+        if (cancelled || changedHere.current) return
+        setTask(null)
         L(`[TASK_CODE_VIEW:59] task failed taskId=${taskId}`)
         setFailed(error instanceof Error && error.message ? error.message : `Task ${taskId} could not be read.`)
       })

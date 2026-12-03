@@ -36,7 +36,9 @@ import type { CommunicationContextCueMatch } from '../communicationContextTrigge
 import { WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationClientState, type CommunicationUser, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { ACTIVITY_TYPE_STYLES } from './CommunicationActivityIcon.client'
 import WorkStreamQuickEntryHelpDialog, { CommunicationContextHelpDialog } from './WorkStreamQuickEntryHelpDialog.client'
+import type { WriterPhoto } from '../writerPhotos'
 import WorkstreamTaskStrip from './WorkstreamTaskStrip.client'
+import WriterIcon from './WriterIcon.client'
 import WorkStreamRTE, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEDraftState, type WorkStreamRTEMatterOption } from './WorkStreamRTE.client'
 
 interface CommunicationComposerProps {
@@ -49,6 +51,8 @@ interface CommunicationComposerProps {
   leadButtonLabel?: string | null
   contextLocked?: boolean
   currentUser: CommunicationUser
+  /** The person's photo and details, for the small picture (web patch 631). */
+  writer?: WriterPhoto | null
   contacts: readonly KRContactRecord[]
   /** The new tasks, while Task is one of the types (web patch 630); the panel owns and sends them. */
   taskRows?: readonly NewTaskRow[]
@@ -84,11 +88,6 @@ interface CommunicationComposerProps {
 /** Reusable color, typography, border, and control treatments owned by this component. */
 const STYLES = {
   composer: 'rounded-[4px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-elevated) text-(color:--kr-theme-communication-text)',
-  avatar: 'inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full border-2 border-(--kr-theme-communication-line) text-[10px] font-black text-(color:--CommunicationAvatarText)',
-  avatarGold: 'bg-(--CommunicationAvatarGold)',
-  avatarBlue: 'bg-(--CommunicationAvatarBlue)',
-  avatarTeal: 'bg-(--CommunicationAvatarTeal)',
-  avatarRose: 'bg-(--CommunicationAvatarRose)',
   identityName: 'text-[12px] text-(color:--kr-theme-communication-text)',
   identityDescription: 'text-[11px] text-(color:--kr-theme-communication-text-subtle)',
   draftNotice: 'text-[11px] text-(color:--kr-theme-communication-text-subtle)',
@@ -127,13 +126,6 @@ const LAYOUT_STYLES = {
   parserDiagnosticRow: 'pt-[3px] gap-[4px] flex min-w-0 items-center',
   parserDiagnosticPills: 'gap-[3px] flex min-w-0 flex-wrap',
 } as const
-
-const AVATAR_TONE_STYLES: Record<CommunicationUser['avatarTone'], string> = {
-  gold: STYLES.avatarGold,
-  blue: STYLES.avatarBlue,
-  teal: STYLES.avatarTeal,
-  rose: STYLES.avatarRose,
-}
 
 /** The parser's findings for a draft: each detected type (once) and whether it is selected. */
 export function detectedActivityRules(body: string) {
@@ -215,6 +207,7 @@ export default function CommunicationComposer({
   statusBusy = false,
   statusMessage = 'URLs are clickable · Ctrl+Enter to send',
   taskRows = [],
+  writer = null,
 }: CommunicationComposerProps) {
   const [draft, setDraft] = useState<Pick<WorkStreamRTEDraftState, 'body' | 'contextCue' | 'contextMatchCount'>>({ body: '', contextCue: null, contextMatchCount: 0 })
   // The prompt names the person's own tag prefixes (web patch 591).
@@ -228,7 +221,7 @@ export default function CommunicationComposer({
     <section className={`${LAYOUT_STYLES.composer} ${STYLES.composer}`} data-kr-id="communication-composer-card">
       {/* Composer identity: the active user remains visible above the entry field. */}
       <div className={LAYOUT_STYLES.identity}>
-        <span className={`${STYLES.avatar} ${AVATAR_TONE_STYLES[currentUser.avatarTone]}`} aria-hidden="true">{currentUser.initials}</span>
+        <WriterIcon user={currentUser} writer={writer} />
         <div className={LAYOUT_STYLES.identityCopy}>
           <strong className={STYLES.identityName}>{currentUser.name}</strong>
           <span className={STYLES.identityDescription}>Internal communication · WorkStream entry ·</span>

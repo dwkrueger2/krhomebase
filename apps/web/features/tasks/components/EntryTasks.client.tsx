@@ -170,7 +170,7 @@ function NewEntryTask({ onDirtyChange, onEnd, wsid }: { wsid: string; onEnd: () 
           data-kr-element="entry-task-new"
           disabled={saving}
           maxLength={300}
-          placeholder="What is to be done (Enter saves)"
+          placeholder="Enter Task details (Enter saves)"
           ref={box}
           value={title}
           onBlur={() => {

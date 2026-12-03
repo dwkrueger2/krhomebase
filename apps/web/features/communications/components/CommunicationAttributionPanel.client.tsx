@@ -27,6 +27,10 @@
  * Dec 2, 2026 (web patch 612, the requester): a 3px bar on the left marks each section without taking space: Sea Teal for
  * the Billing note, blue for each client or tagged contact.
  *
+ * Dec 2, 2026 (web patch 631, the requester): the panel stays in view while the entries scroll, and while an entry is
+ * selected it shows that entry's client, matter and tags (`entryLabel`), with **New entry** to go back to the one being
+ * written.
+ *
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
@@ -49,6 +53,10 @@ interface CommunicationAttributionPanelProps {
   matterId?: string | null
   /** The note's HTML as it is being written (its chips add context). */
   noteHtml?: string | null
+  /** The selected entry's ID (its context shows); null for the entry being written. */
+  entryLabel?: string | null
+  /** Back to the entry being written. */
+  onNewEntry?: () => void
   /** The AI billing note block (web patch 609), shown under the header; null without a client. */
   billingNote?: ReactNode
 }
@@ -72,6 +80,7 @@ const STYLES = {
     'size-[18px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
   actionIcon: 'size-[11px]',
   status: 'text-[10px] text-(color:--kr-theme-communication-text-muted)',
+  newEntry: 'h-[20px] shrink-0 cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent px-[6px] text-[10px] font-bold text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -85,8 +94,9 @@ const STYLES = {
 
 /** Structural spacing and alignment utilities kept separate from visual treatments. */
 const LAYOUT_STYLES = {
-  panel: 'lg:sticky lg:top-[40px] lg:max-h-[calc(100vh-56px)] lg:overflow-y-auto',
-  header: 'px-[8px] py-[4px]',
+  // The section works out both lengths (`CommunicationsPanel`): under the filter bar, as tall as what is left.
+  panel: 'lg:sticky lg:top-(--WorkstreamAsideTop) lg:max-h-(--WorkstreamAsideHeight) lg:overflow-y-auto',
+  header: 'px-[8px] py-[4px] gap-[6px] flex items-start justify-between',
   empty: 'm-0 px-[8px] py-[6px]',
   // 5px after the 3px bar: the text stays 8px from the edge
   group: 'pr-[8px] pl-[5px] py-[4px] gap-[2px] grid',
@@ -114,7 +124,7 @@ function RowActions({ label, onCopy, onInsert }: { label: string; onCopy: () => 
 }
 
 /** Entry Context: see the file comment. */
-export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, matterId = null, noteHtml = null }: CommunicationAttributionPanelProps) {
+export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, noteHtml = null, onNewEntry }: CommunicationAttributionPanelProps) {
   const prefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
   const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
   const [status, setStatus] = useState('')
@@ -146,15 +156,22 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
     <aside className={`${LAYOUT_STYLES.panel} ${STYLES.panel}`} data-kr-id="communication-attribution-panel">
       {/* Header */}
       <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
-        <span className={STYLES.eyebrow}>Entry context</span>
-        <h2 className={STYLES.heading}>{groups.length ? 'Copy or insert into the note' : 'Nothing tagged yet'}</h2>
+        <div>
+          <span className={STYLES.eyebrow}>Entry context</span>
+          <h2 className={STYLES.heading}>{entryLabel ? `Entry ${entryLabel}` : groups.length ? 'Copy or insert into the note' : 'Nothing tagged yet'}</h2>
+        </div>
+        {entryLabel && onNewEntry ? (
+          <button className={STYLES.newEntry} data-kr-action="entry-context-new" title="Show the entry you are writing" type="button" onClick={onNewEntry}>
+            New entry
+          </button>
+        ) : null}
       </div>
       {/* Billing note: the AI suggestion from the note (web patch 609) */}
       {billingNote}
       {!groups.length ? (
         // Empty: no client chosen and nothing tagged
         <p className={`${LAYOUT_STYLES.empty} ${STYLES.empty}`} data-kr-element="entry-context-empty">
-          Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business). Its contacts show here to copy or insert.
+          {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business). Its contacts show here to copy or insert.
         </p>
       ) : null}
       {groups.map((group) => (

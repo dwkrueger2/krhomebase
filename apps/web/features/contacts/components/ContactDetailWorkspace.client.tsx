@@ -20,6 +20,7 @@
  * (`useContactViewRequest`, `contactViewRequests.ts`).
  */
 
+import { requestWorkspaceLeave } from '@/components/shell/workspaceLeave.client'
 import { useMemo, useState } from 'react'
 import MenuStyleOne, { type MenuStyleOneItem } from '@/components/ui/MenuStyleOne.client'
 import ClientWorkstreamTab from '@/features/communications/components/ClientWorkstreamTab.client'
@@ -143,7 +144,8 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
           idPrefix: `contact-detail-${contact.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`,
           items: menuItems,
           menuKrId: `Contact-Detail-Menu-${contact.clientNumber ?? contact.displayName}`,
-          onActiveItemChange: setActiveMenuItemId,
+          // A WorkStream entry being changed asks before its tab goes (web patch 631).
+          onActiveItemChange: (id: string) => requestWorkspaceLeave(() => setActiveMenuItemId(id)),
         }}
       />
     </div>

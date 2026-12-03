@@ -24,6 +24,7 @@
  */
 
 import { useState } from 'react'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS } from '../communicationActivityTypeTriggers'
 import { COMMUNICATION_CLIENT_STATE_OPTIONS, type CommunicationClientState, type WorkstreamCommunicationActivityType } from '../communicationTypes'
@@ -80,6 +81,7 @@ const STYLES = {
   // The chosen and unchosen type looks (web patch 590) moved to the shared `WorkstreamTypeButtons` (web patch 596).
   /** The chosen Client, Lead or Internal and a chosen matter: the orange border doubled inside (web patch 590). */
   clientActive: 'border-(--kr-theme-orange) bg-(--kr-theme-communication-reaction-surface) font-black text-(color:--kr-theme-communication-text) shadow-[inset_0_0_0_1px_var(--kr-theme-orange)]',
+  close: 'cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
   divider: 'h-[16px] w-px bg-(--kr-theme-communication-line)',
   popover: 'rounded-[4px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) shadow-[0_4px_12px_rgba(0,30,58,.25)]',
   popoverInput: 'px-[6px] h-[24px] min-w-0 flex-1 rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-composer-surface) text-[12px] text-(color:--kr-theme-communication-text) outline-none focus:border-(--kr-theme-communication-accent-strong)',
@@ -107,6 +109,8 @@ const LAYOUT_STYLES = {
   label: 'mr-[3px]',
   button: 'gap-[3px] inline-flex items-center',
   contextGroup: 'gap-[3px] flex flex-wrap items-center',
+  close: 'size-[24px] p-0 shrink-0 inline-flex items-center justify-center',
+  closeIcon: 'size-[12px]',
   divider: 'mx-[3px]',
   popover: 'mb-[4px] p-[6px] gap-[3px] grid',
   popoverRow: 'gap-[3px] flex items-center',
@@ -198,7 +202,7 @@ export default function WorkStreamEntrySelector({
           {contextEditKind === 'Client'
             ? <input autoFocus aria-label="Search client context" className={STYLES.popoverInput} onChange={(event) => setContextEditQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setContextEditKind(null) } }} placeholder="Search client" value={contextEditQuery} />
             : <span className={STYLES.popoverNote}>Lead lookup comes with the Leads screen. Open a lead there to write to it.</span>}
-          <button className={`${LAYOUT_STYLES.button} ${STYLES.button} ${STYLES.neutral}`} onClick={() => setContextEditKind(null)} type="button">Close</button>
+          <button aria-label="Close the search" className={`${LAYOUT_STYLES.close} ${STYLES.close}`} onClick={() => setContextEditKind(null)} title="Close" type="button"><KRHomebaseIcon className={LAYOUT_STYLES.closeIcon} name="close" /></button>
         </div>
         {contextEditMatches.map((candidate) => <button className={`${LAYOUT_STYLES.suggestion} ${STYLES.suggestion}`} key={candidate.id} onClick={() => acceptContact(candidate)} type="button"><span className={STYLES.suggestionPrimary}>{contextCandidateLabel(candidate)}</span><small className={STYLES.suggestionMeta}>| {candidate.typeLabel} - ({candidate.icid ?? candidate.ecid ?? candidate.id})</small></button>)}
         {contextEditKind === 'Client' && !contextEditMatches.length ? <span className={STYLES.popoverNote}>{contacts.length ? 'No client matches yet; keep typing.' : 'The contact list is still loading...'}</span> : null}

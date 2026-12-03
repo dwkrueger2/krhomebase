@@ -475,7 +475,8 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
           .prepare(
             `${COMMENT_SELECT}
               WHERE wc.workstream_activity_id = ?1
-              ORDER BY wc.created_at, wc.id
+              -- Two saved in the same millisecond stay in the order they were saved.
+              ORDER BY wc.created_at, wc.rowid
               LIMIT 500`,
           )
           .bind(activityId)

@@ -21,8 +21,8 @@
  *   the task (ON DELETE CASCADE). Read newest first with the author's name.
  *
  * Lists are ordered by due date (no due date last), then newest recorded, then id; paged with a cursor of
- * `(COALESCE(due_date, '9999-12-31'), created_at, id)`. The current assignees of a whole page are read in one query
- * (`json_each` over the task ids). Writes are one batch with the `audit_log` row (resource `tasks`).
+ * `(COALESCE(due_date, '9999-12-31'), created_at, id)`. The current assignees come with each task in the same query
+ * (`assignees_json`, API patch 83: one trip to the database instead of two). Writes are one batch with the `audit_log` row (resource `tasks`).
  */
 
 import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
@@ -80,11 +80,12 @@ export interface TaskRow {
   created_by_preferred_name: string | null
   created_by_first_name: string | null
   created_by_last_name: string | null
+  /** JSON array of the current assignees (`AssigneeRow`), oldest assignment first. */
+  assignees_json: string | null
 }
 
-/** One current `task_assignee` row with the user's name parts. */
+/** One current `task_assignee` row with the user's name parts, from `assignees_json`. */
 export interface AssigneeRow {
-  task_id: string
   user_id: string
   email: string | null
   preferred_name: string | null
@@ -176,8 +177,6 @@ export interface TaskQueries {
   entry(wsid: string): Promise<EntryRow | null>
   /** The client's `.0` matter (Client General Matters), or null. */
   generalMatter(clientId: string): Promise<string | null>
-  /** The current assignee rows of these tasks, oldest assignment first. One query for the whole list. */
-  currentAssignees(taskIds: string[]): Promise<AssigneeRow[]>
   clientExists(clientId: string): Promise<boolean>
   /** The matter and its first primary client, or null when there is no such matter. */
   matter(matterId: string): Promise<{ id: string; primary_client_id: string | null } | null>
@@ -207,7 +206,15 @@ const TASK_SELECT = `SELECT t.id, t.title, t.description, t.type_label, t.status
        c.client_number, c.display_name AS client_display_name, m.matter_number, m.title AS matter_title,
        au.email AS assigned_to_email, ai.preferred_name AS assigned_to_preferred_name, ai.first_name AS assigned_to_first_name, ai.last_name AS assigned_to_last_name,
        su.email AS supervisor_email, si.preferred_name AS supervisor_preferred_name, si.first_name AS supervisor_first_name, si.last_name AS supervisor_last_name,
-       cu.email AS created_by_email, ci.preferred_name AS created_by_preferred_name, ci.first_name AS created_by_first_name, ci.last_name AS created_by_last_name
+       cu.email AS created_by_email, ci.preferred_name AS created_by_preferred_name, ci.first_name AS created_by_first_name, ci.last_name AS created_by_last_name,
+       (SELECT json_group_array(json_object('user_id', a.user_id, 'email', a.email, 'preferred_name', a.preferred_name, 'first_name', a.first_name, 'last_name', a.last_name, 'staff_code', a.staff_code))
+          FROM (SELECT ta.user_id, u.email, i.preferred_name, i.first_name, i.last_name,
+                       (SELECT e.staff_code FROM employee e WHERE e.user_id = ta.user_id LIMIT 1) AS staff_code
+                  FROM task_assignee ta
+                  LEFT JOIN user u ON u.id = ta.user_id
+                  LEFT JOIN individual i ON i.id = u.individual_id
+                 WHERE ta.task_id = t.id AND ta.assignment_role = 'assignee' AND ta.is_current = 1
+                 ORDER BY ta.assigned_at, ta.id) a) AS assignees_json
   FROM task t
   LEFT JOIN workstream_activity w ON w.id = t.workstream_activity_id
   LEFT JOIN client c ON c.id = t.client_id
@@ -395,19 +402,6 @@ export function createTaskQueries(db: D1Database): TaskQueries {
           .bind(clientId)
           .first<{ id: string }>()
         return row?.id ?? null
-      }),
-
-    currentAssignees: (taskIds) =>
-      run(async () => {
-        if (!taskIds.length) return []
-        const sql = `SELECT ta.task_id, ta.user_id, u.email, i.preferred_name, i.first_name, i.last_name,
-                            (SELECT e.staff_code FROM employee e WHERE e.user_id = ta.user_id LIMIT 1) AS staff_code
-                       FROM task_assignee ta
-                       LEFT JOIN user u ON u.id = ta.user_id
-                       LEFT JOIN individual i ON i.id = u.individual_id
-                      WHERE ta.task_id IN (SELECT value FROM json_each(?1)) AND ta.assignment_role = 'assignee' AND ta.is_current = 1
-                      ORDER BY ta.assigned_at, ta.id`
-        return (await db.prepare(sql).bind(JSON.stringify(taskIds)).all<AssigneeRow>()).results ?? []
       }),
 
     clientExists: (clientId) => run(async () => Boolean(await db.prepare('SELECT 1 AS found FROM client WHERE id = ?1 LIMIT 1').bind(clientId).first())),

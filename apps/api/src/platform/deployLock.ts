@@ -11,11 +11,12 @@
  *    still needs: `GET /v1/health` (the status), `GET /v1/auth/config` (the login page draws) and
  *    `DELETE /v1/auth/session` (the banner signs the person out), and the pay Worker's webhook
  *    `POST /v1/billing/pay-link-paid` (Billing part 7d: a client who pays during the window gets the receipt).
- *    Signing in (Turnstile, Google start and callback) is refused, so nobody signs in while the new version goes live. No session is checked first: the lock costs one
- *    cached read, not a Session Worker call.
+ *    Signing in (Turnstile, Google start and callback) is refused, so nobody signs in while the new version goes live. The
+ *    lock never waits for a session check.
  *
  * The window is cached in the isolate for `DEPLOY_WINDOW_CACHE_MS` (10 seconds), so the lock adds no database read to
- * most requests. The phase itself is worked out from the cached times on every request, so the lock starts at the
+ * most requests; when it must be read, the session check starts at the same time (API patch 83), so the two waits overlap
+ * instead of adding up. The phase itself is worked out from the cached times on every request, so the lock starts at the
  * sign-out time exactly; only a change to the window (a new deploy, a cancel, the finish) waits for the cache.
  *
  * When the window cannot be read (no binding, a database error) the server counts as green and it is logged: a
@@ -24,7 +25,7 @@
 
 import { deployMaintenanceStatus, SERVER_GREEN, type DeployWindow, type ServerMaintenance } from '@krhomebase/contracts'
 import type { MiddlewareHandler } from 'hono'
-import { declaredRoute, matchedPathsOf } from './authGuard.ts'
+import { declaredRoute, matchedPathsOf, startSessionCheck } from './authGuard.ts'
 import { failure } from './envelope.ts'
 import { logLine } from './log.ts'
 import { readDeployWindow } from './queries.ts'
@@ -86,6 +87,7 @@ export const deployLock: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (declaredPath) return next()
 
   const requestId = c.get('requestId')
+  if (!cached || Date.now() - cached.readAt >= DEPLOY_WINDOW_CACHE_MS) startSessionCheck(c)
   const status = await currentServerStatus(c.env, requestId)
   if (status.status !== 'maintenance') return next()
   logLine('DEPLOY_LOCK:86 refused', requestId, { feature: route.feature })

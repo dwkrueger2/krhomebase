@@ -109,6 +109,8 @@ export interface WorkStreamRTEProps {
   showActivityTypes?: boolean
   showContextControls?: boolean
   showAssigneeMenu?: boolean
+  /** Takes the keyboard when it is drawn (Edit note, web patch 631). */
+  autoFocus?: boolean
   showMatterMenu?: boolean
   showSendButton?: boolean
   canSubmit?: boolean
@@ -127,7 +129,9 @@ const STYLES = {
   symbolUnderline: 'font-bold underline',
   symbolIcon: 'size-[13px]',
   editorButton: 'px-[6px] h-[22px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-bold leading-tight text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-40',
-  editorInput: `${WORKSTREAM_TAG_CHIP_STYLES} px-[6px] py-[4px] box-border min-h-[72px] w-full rounded-[4px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-composer-surface) text-[12px] leading-[1.3] text-(color:--kr-theme-communication-text) outline-none whitespace-pre-wrap [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline focus:border-(--kr-theme-communication-accent-strong) focus:ring-2 focus:ring-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_28%,transparent)] empty:before:content-[attr(data-placeholder)] empty:before:text-(color:--kr-theme-communication-text-subtle)`,
+  editorInput: `${WORKSTREAM_TAG_CHIP_STYLES} px-[6px] py-[4px] box-border min-h-[72px] w-full rounded-[4px] border bg-(--kr-theme-communication-composer-surface) text-[12px] leading-[1.3] text-(color:--kr-theme-communication-text) outline-none whitespace-pre-wrap [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline empty:before:content-[attr(data-placeholder)] empty:before:text-(color:--kr-theme-communication-text-subtle)`,
+  editorIdle: 'border-(--kr-theme-communication-line)',
+  editorActive: 'border-(--kr-theme-communication-accent-strong) ring-2 ring-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_28%,transparent)]',
   contextCue: 'px-[6px] py-[2px] rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_8%,transparent)] text-[11px] text-(color:--kr-theme-communication-text-muted)',
   contextCueStrong: 'font-bold text-(color:--kr-theme-communication-accent)',
   contextTag: 'px-[4px] py-[1px] inline-block rounded-[3px] border border-(--CommunicationTagLine) bg-(--CommunicationTagSurface) font-mono text-[10px] font-bold text-(color:--CommunicationTagText)',
@@ -170,6 +174,9 @@ const LAYOUT_STYLES = {
   sendIcon: 'h-[20px] w-[20px] absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2',
 } as const
 
+/** What one editor belongs to: pressing anywhere in it keeps the blue box. */
+const EDITOR_AREA = '[data-kr-id^="workstream-entry-inline"], [data-kr-id="workstream-summary-edit-dialog"], [data-kr-id="communication-composer-card"]'
+
 // Fixed empty lists for the defaults: a fresh `[]` on every draw would re-run the cue lookup effect, whose
 // `setContextMatches([])` draws again, without end ("Maximum update depth exceeded"; found Nov 13, 2026 when the
 // client WorkStream editor left `contextCandidates` out).
@@ -188,6 +195,7 @@ const NO_MATTERS: readonly WorkStreamRTEMatterOption[] = []
 export default function WorkStreamRTE({
   activityTypes,
   assigneeOptions = NO_ASSIGNEES,
+  autoFocus = false,
   canSubmit = true,
   clientButtonLabel,
   clientState,
@@ -238,6 +246,43 @@ export default function WorkStreamRTE({
   const bodyRef = useRef(body)
   const suppressedAutoTriggerRef = useRef<string | null>(null)
   const assigneeKey = assigneeIds.join('|')
+  // The blue box (web patch 631, the requester): on when the note takes the keyboard, off when the person goes somewhere
+  // else in KR Homebase. Another program's window taking over is not going somewhere else.
+  const [active, setActive] = useState(false)
+  useEffect(() => {
+    const editor = editorRef.current
+    const doc = editor?.ownerDocument
+    if (!active || !editor || !doc) return undefined
+    const area = editor.closest(EDITOR_AREA) ?? editor.closest('[data-kr-element="workstream-rte"]') ?? editor
+    const onElsewhere = (event: Event): void => {
+      const target = event.target as Element | null
+      // Its own dialogs, lists and calendar, and Entry Context (Insert), belong to it.
+      if (!target?.closest || area.contains(target) || target.closest('[role="dialog"], [role="alertdialog"], [role="listbox"], [data-kr-id="communication-attribution-panel"]')) return
+      setActive(false)
+    }
+    doc.addEventListener('pointerdown', onElsewhere, { capture: true })
+    doc.addEventListener('focusin', onElsewhere)
+    return () => {
+      doc.removeEventListener('pointerdown', onElsewhere, { capture: true })
+      doc.removeEventListener('focusin', onElsewhere)
+    }
+  }, [active])
+
+  // Edit note: the cursor goes to the end of the text (after the click that asked for it is over).
+  useEffect(() => {
+    if (!autoFocus) return undefined
+    const timer = window.setTimeout(() => {
+      const editor = editorRef.current
+      if (!editor) return
+      editor.focus()
+      const selection = editor.ownerDocument.getSelection()
+      selection?.selectAllChildren(editor)
+      selection?.collapseToEnd()
+      setActive(true)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [autoFocus])
+
   // FB-0027: tags. A picked client or matter also becomes the entry's own while none is chosen.
   const tagging = useWorkstreamTagging({
     editorRef,
@@ -510,7 +555,7 @@ export default function WorkStreamRTE({
             <WorkstreamWorkDate allowNow={!initialActivityAt} disabled={disabled} locked={workDateLocked} value={workAt} onChange={setWorkAt} />
           </div>
           {/* Note: the contentEditable surface */}
-          <div aria-label={editorAriaLabel} aria-multiline="true" className={STYLES.editorInput} contentEditable={!disabled} data-kr-element={editorDataKrElement} data-placeholder={placeholder} onBlur={tagging.close} onClick={(event) => handleEditorClick(event.target)} onInput={(event) => handleInput(event.currentTarget)} onKeyDown={handleKeyDown} ref={editorRef} role="textbox" suppressContentEditableWarning />
+          <div aria-label={editorAriaLabel} aria-multiline="true" className={`${STYLES.editorInput} ${active ? STYLES.editorActive : STYLES.editorIdle}`} contentEditable={!disabled} data-kr-element={editorDataKrElement} data-placeholder={placeholder} onBlur={tagging.close} onFocus={() => setActive(true)} onClick={(event) => handleEditorClick(event.target)} onInput={(event) => handleInput(event.currentTarget)} onKeyDown={handleKeyDown} ref={editorRef} role="textbox" suppressContentEditableWarning />
           {/* Tag list (FB-0027): the records for the tag being typed */}
           {tagging.trigger ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
           {/* Context cue line: what the parser recognized and whether a match is ready */}

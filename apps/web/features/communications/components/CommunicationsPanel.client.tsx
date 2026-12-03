@@ -43,7 +43,7 @@
  *   (Cnt and Matter clear, Entry Context goes blank until something is tagged again); a send does not.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
@@ -85,10 +85,11 @@ const NO_CONTACTS: readonly KRContactRecord[] = []
 /** Structural layout: the scrolling section, the two columns (Entry Context beside the composer since web patch 601), and the left column's stack. */
 const LAYOUT_STYLES = {
   panel: 'flex h-full min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto',
-  columns: 'p-[6px] gap-[6px] grid min-w-0 flex-1 items-start lg:grid-cols-[minmax(0,1fr)_300px]',
-  main: 'gap-[6px] flex min-w-0 flex-col',
-  // Entry Context needs the note's caret beside it, so it shows only where both fit side by side.
-  aside: 'min-w-0 max-lg:hidden',
+  columns: 'p-[6px] gap-[6px] grid min-w-0 flex-1 lg:grid-cols-[minmax(0,1fr)_300px]',
+  main: 'gap-[6px] flex min-w-0 flex-col self-start',
+  // Entry Context needs the note's caret beside it, so it shows only where both fit side by side. The column is as tall as
+  // the entries, so the panel in it stays in view while they scroll (web patch 631); the only scroll bar is the section's.
+  aside: 'min-w-0 self-stretch max-lg:hidden',
 } as const
 
 /** The dark chat surface and its text color. */
@@ -135,7 +136,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const currentUser = useMemo(() => communicationUserFromViewer(viewer), [viewer])
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   // FB-0019 (web patch 586): each writer's photo, from their linked contact.
-  const writerPhotos = useMemo(() => writerPhotosOf(contacts), [contacts])
   const fixedContext = Boolean(context?.clientId || context?.leadId)
   // The types shown: the person's WorkStream view setting at first (User Settings → Preferences), then the filter row.
   const savedTypes = usePreferences().data.preferences.workstreamTypes
@@ -159,6 +159,31 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [composerMatter, setComposerMatter] = useState<WorkStreamRTEMatterOption | null>(null)
   const [assigneeOptions, setAssigneeOptions] = useState<WorkStreamRTEAssigneeOption[]>([])
   const [matterOptions, setMatterOptions] = useState<WorkStreamRTEMatterOption[]>([])
+  const writerPhotos = useMemo(
+    // "SAM1 - Sam Staff": the staff code is before the dash.
+    () => writerPhotosOf(contacts, new Map(assigneeOptions.flatMap((option) => (option.label.includes(' - ') ? [[option.id, option.label.split(' - ')[0]!] as const] : [])))),
+    [assigneeOptions, contacts],
+  )
+  // Entry Context's place: under the filter bar, as tall as what is left of the section (web patch 631).
+  const panelRef = useRef<HTMLElement>(null)
+  const [asidePlace, setAsidePlace] = useState<{ top: number; height: number } | null>(null)
+  useEffect(() => {
+    const panel = panelRef.current
+    const view = panel?.ownerDocument.defaultView
+    if (!panel || !view) return undefined
+    const measure = (): void => {
+      const top = ((panel.firstElementChild as HTMLElement | null)?.offsetHeight ?? 34) + 6
+      setAsidePlace((current) => {
+        const height = Math.max(120, Math.min(panel.clientHeight, view.innerHeight) - top - 6)
+        return current?.top === top && current.height === height ? current : { top, height }
+      })
+    }
+    measure()
+    const observer = new view.ResizeObserver(measure)
+    observer.observe(panel)
+    if (panel.firstElementChild) observer.observe(panel.firstElementChild)
+    return () => observer.disconnect()
+  }, [])
   // The note's HTML for Entry Context (web patch 601), kept only when its chips change, so typing does not redraw the feed.
   const [composerHtml, setComposerHtml] = useState('')
   // The note's text and date of work as they are now, read by the billing note block when Suggest is pressed (web
@@ -245,34 +270,67 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     return () => { cancelled = true }
   }, [ownerClientId])
 
-  // A new list selects its newest entry, and the status line returns to the load summary.
+  // A new list: nothing is selected until an entry is clicked (Entry Context is the composer's until then), and the status
+  // line returns to the load summary.
   useEffect(() => {
-    setSelectedWsid(feed.entries[0]?.wsid ?? null)
+    setSelectedWsid((current) => (current && feed.entries.some((entry) => entry.wsid === current) ? current : null))
     setStatusOverride(null)
     // Only a finished first-page load should move the selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feed.loadCount])
+
+  // The newest of it, for callbacks made once.
+  const guardInPlaceRef = useRef<(go: () => void) => void>((go) => go())
+  guardInPlaceRef.current = guardInPlace
 
   const statusMessage = statusOverride
     ?? (feed.loading ? 'Loading communications...'
       : feed.error ? `Unable to load communications: ${feed.error}`
         : `${feed.entries.length} communication${feed.entries.length === 1 ? '' : 's'} loaded for ${contextLabel}.${blockReason ? ` ${blockReason}` : ''}`)
 
+  // The selected entry, for Entry Context.
+  const selectedActivity = selectedWsid ? (feed.entries.find((entry) => entry.wsid === selectedWsid)?.activity ?? null) : null
+
+  /** Runs `go` at once, or after "Leave without saving?" while the entry open in place holds a change. */
+  function guardInPlace(go: () => void): void {
+    if (!inPlaceDirty) return go()
+    setPendingLeave(() => () => {
+      setInPlaceDirty(false)
+      setInPlace(null)
+      go()
+    })
+  }
+
+  /** An entry was clicked: it is the selected one. Another entry being edited closes, and asks first when it was changed. */
+  function selectEntry(wsid: string): void {
+    if (!inPlace || inPlace.wsid === wsid) return setSelectedWsid(wsid)
+    guardInPlace(() => {
+      if (inPlace.edit) setInPlace(null)
+      setSelectedWsid(wsid)
+    })
+  }
+
   /** Turns an accepted composer lookup into the owner context used for loading and saving. */
   const handleComposerContextSelected = useCallback((contact: KRContactRecord): void => {
-    if (fixedContext || !contact.isClient || !contact.clientId) return
-    setComposerClientState('Client')
-    setComposerOwner({ clientId: contact.clientId, clientNumber: contact.clientNumber, displayName: contact.clientDisplayName || contact.displayName })
-    setComposerMatter(null)
+    const clientId = contact.clientId
+    if (fixedContext || !contact.isClient || !clientId) return
+    // The list changes to this client's, so an entry being edited in it is asked about first.
+    guardInPlaceRef.current(() => {
+      setComposerClientState('Client')
+      setComposerOwner({ clientId, clientNumber: contact.clientNumber, displayName: contact.clientDisplayName || contact.displayName })
+      setComposerMatter(null)
+    })
   }, [fixedContext])
 
   /** Selecting another client state also removes a composer-only client owner and its matter. */
   function handleComposerClientStateChange(nextState: CommunicationClientState): void {
-    if (nextState !== 'Client' && !fixedContext) {
-      setComposerOwner(null)
-      setComposerMatter(null)
-    }
-    setComposerClientState(nextState)
+    guardInPlace(() => {
+      if (nextState !== 'Client' && !fixedContext) {
+        setComposerOwner(null)
+        setComposerMatter(null)
+      }
+      setComposerClientState(nextState)
+    })
   }
 
   /**
@@ -351,7 +409,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
       const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId)
       if (belongsToList) feed.prepend([entry])
-      setSelectedWsid(activity.wsid)
       setStatusOverride(
         taskError
           ? `Saved ${activity.wsid} to ${target.label}, but its task on the Tasks screen was not made (${taskError}); edit the entry to try again.`
@@ -368,12 +425,13 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   }
 
   return (
-    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel">
+    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={panelRef} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
-      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={setThreadFilterTypes} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} />
+      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} />
       <div className={LAYOUT_STYLES.columns}>
         <div className={LAYOUT_STYLES.main}>
-          {/* Composer: above the newest entries (newest first, D10). */}
+          {/* Composer: above the newest entries (newest first, D10). Working in it makes Entry Context its own again. */}
+          <div onFocusCapture={() => setSelectedWsid(null)} onPointerDownCapture={() => setSelectedWsid(null)}>
           <CommunicationComposer
             activityTypes={composerActivityTypes}
             assigneeOptions={assigneeOptions}
@@ -416,7 +474,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             selectedMatterNumber={selectedMatterNumber}
             statusBusy={feed.loading || saving}
             statusMessage={statusMessage}
+            writer={writerPhotos.get(currentUser.id) ?? null}
           />
+          </div>
           {/* Communication log: newest activity at the top; older pages load at the bottom. */}
           <CommunicationThread
             collapsedView={collapsedView}
@@ -427,7 +487,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             messages={feed.entries}
             onLoadOlder={feed.loadOlder}
             onReassign={setReassignWsid}
-            onSelectMessage={setSelectedWsid}
+            onSelectMessage={selectEntry}
             photoOf={(userId) => writerPhotos.get(userId) ?? null}
             selectedWsid={selectedWsid}
             // Web patch 597: an entry opens in place, as on the client tab (no pop-up).
@@ -468,11 +528,13 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         {/* Entry Context (web patch 601): the chosen client and what the note tags, to copy or insert */}
         <div className={LAYOUT_STYLES.aside}>
           <CommunicationAttributionPanel
-            billingNote={ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: workstreamDraft.editor.body ?? '', activityAt: null })} types={composerActivityTypes} /> : null}
-            clientId={ownerClientId}
+            entryLabel={selectedActivity?.wsid ?? null}
+            onNewEntry={() => setSelectedWsid(null)}
+            billingNote={selectedActivity ? (selectedActivity.clientId ? <BillingNoteSuggestBlock key={selectedActivity.wsid} clientId={selectedActivity.clientId} matterId={selectedActivity.matterId} readNote={() => ({ text: selectedActivity.note, activityAt: selectedActivity.activityAt })} types={selectedActivity.subgroups} /> : null) : ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: workstreamDraft.editor.body ?? '', activityAt: null })} types={composerActivityTypes} /> : null}
+            clientId={selectedActivity ? selectedActivity.clientId : ownerClientId}
             contacts={contacts}
-            matterId={composerMatter?.id ?? context?.matterId ?? null}
-            noteHtml={composerHtml}
+            matterId={selectedActivity ? selectedActivity.matterId : composerMatter?.id ?? context?.matterId ?? null}
+            noteHtml={selectedActivity ? selectedActivity.noteHtml : composerHtml}
           />
         </div>
       </div>

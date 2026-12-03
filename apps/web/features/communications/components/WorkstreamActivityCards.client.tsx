@@ -50,8 +50,9 @@ export interface WorkstreamActivityCardsProps {
 
 /** Color, type, border, and general-esthetic utilities for a row. */
 const STYLES = {
-  shell: 'border-b border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface) hover:bg-(--kr-theme-communication-surface-raised)',
-  shellSelected: 'bg-(--kr-theme-communication-reaction-surface)',
+  // The yellow bar on the left: the selected row's, and a muted one under the pointer (web patch 631).
+  shell: 'border-b border-l-[3px] border-b-(--kr-theme-communication-line) border-l-transparent bg-(--kr-theme-communication-surface) hover:border-l-(--CommunicationHoverBar)',
+  shellSelected: 'border-b border-l-[3px] border-b-(--kr-theme-communication-line) border-l-(--CommunicationSelectedBar) bg-(--kr-theme-communication-reaction-surface)',
   main: 'border-0 bg-transparent text-left font-[inherit] text-(color:--kr-theme-communication-text) cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--kr-theme-accent)',
   kind: 'text-[10px] font-[800] uppercase tracking-[0.03em] text-(color:--kr-theme-teal)',
   matter: 'text-[10.5px] font-[700] tabular-nums text-(color:--kr-theme-communication-accent)',
@@ -64,7 +65,8 @@ const STYLES = {
 /** Padding, spacing, display, and layout utilities for a row. */
 const LAYOUT_STYLES = {
   shell: 'grid grid-cols-[minmax(0,1fr)_20px] items-stretch',
-  main: 'block min-w-0 w-full px-[6px] py-[1px]',
+  // 3px less on the left: the bar takes them.
+  main: 'block min-w-0 w-full pr-[6px] pl-[3px] py-[1px]',
   // Columns in visual order: type, matter, title (and summary when expanded), date, person. The type column is 120px:
   // the widest it can be is "PHONE CALL" and six letter chips (web patch 571).
   line: 'gap-x-[5px] grid min-h-[18px] min-w-0 w-full grid-cols-[120px_46px_minmax(100px,1fr)_96px_96px] items-center max-[767px]:grid-cols-[104px_42px_minmax(0,1fr)]',
@@ -91,7 +93,7 @@ export default function WorkstreamActivityCards({ expandedContent, onOpen, onSel
   const commentCount = row.activity.commentCount ?? 0
   return (
     <article
-      className={`${LAYOUT_STYLES.shell} ${STYLES.shell} ${selected ? STYLES.shellSelected : ''}`}
+      className={`${LAYOUT_STYLES.shell} ${selected ? STYLES.shellSelected : STYLES.shell}`}
       data-kr-element="workstream-activity-card"
       data-kr-presentation={presentation}
       data-kr-record-id={row.id}

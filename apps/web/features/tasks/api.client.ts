@@ -32,6 +32,7 @@ import {
 } from '@krhomebase/contracts'
 import type { z } from 'zod'
 import { L } from '@/lib/KRUtilities'
+import { rememberTasks } from './taskCache'
 import { announceTaskChange } from './taskChanges'
 
 /** A refused or failed Tasks call: the API's code, a plain sentence, the HTTP status and the request id. */
@@ -112,7 +113,7 @@ export interface TasksRequest {
 const taskPath = (taskId: string) => `/api/v1/tasks/${encodeURIComponent(taskId)}`
 
 /** One page of tasks, earliest due date first (no due date last), as the API orders them. */
-export function fetchTasks(request: TasksRequest = {}): Promise<TasksData> {
+export async function fetchTasks(request: TasksRequest = {}): Promise<TasksData> {
   const query = new URLSearchParams()
   if (request.assigneeUserId) query.set('assigneeUserId', request.assigneeUserId)
   if (request.includeClosed) query.set('includeClosed', 'true')
@@ -121,7 +122,9 @@ export function fetchTasks(request: TasksRequest = {}): Promise<TasksData> {
   if (request.matterId) query.set('matterId', request.matterId)
   if (request.limit) query.set('limit', String(request.limit))
   if (request.cursor) query.set('cursor', request.cursor)
-  return send(TasksData, 'GET', `/api/v1/tasks?${query.toString()}`)
+  const data = await send(TasksData, 'GET', `/api/v1/tasks?${query.toString()}`)
+  rememberTasks(data.tasks)
+  return data
 }
 
 /** One task with its current assignees. */

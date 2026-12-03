@@ -11,7 +11,7 @@
  * Changed (the requester's decisions of Nov 13, 2026, and the points found in section 5.5):
  * - D9: only staff roles (`WORKSTREAM_ROLES`) may read and write; the old route let any signed-in person do both.
  * - D10: the list has an order (due date, no due date last, then newest recorded) and is paged with a cursor; the
- *   old one had no order and used `offset`. Assignees are read for the whole page in one query.
+ *   old one had no order and used `offset`. Assignees come with the page in the same query (API patch 83).
  * - Bad status, priority or billing status are refused (422 `VALIDATION_FAILED`); the old POST silently replaced them.
  * - D21: the API makes the id, a seven-character public code (`generatePublicCode`, the wsid rule), retried on a
  *   clash (the old POST let the caller choose it, else `tsk_<uuid>`). Tasks and WorkStream entries refer to each
@@ -157,9 +157,9 @@ export function completedAtFor(status: string, previousStatus: string | null, pr
   return previousStatus === 'completed' ? (previousCompletedAt ?? now) : now
 }
 
-async function withAssignees(q: TaskQueries, rows: TaskRow[]): Promise<Task[]> {
-  const assigneeRows = await q.currentAssignees(rows.map((row) => row.id))
-  return rows.map((row) => serializeTask(row, assigneeRows.filter((assignee) => assignee.task_id === row.id)))
+/** The rows as the wire shape, with the assignees each one carries. */
+function withAssignees(rows: TaskRow[]): Task[] {
+  return rows.map((row) => serializeTask(row, row.assignees_json ? (JSON.parse(row.assignees_json) as AssigneeRow[]) : []))
 }
 
 async function requireTask(q: TaskQueries, taskId: string): Promise<TaskRow> {
@@ -169,7 +169,7 @@ async function requireTask(q: TaskQueries, taskId: string): Promise<TaskRow> {
 }
 
 async function savedTask(q: TaskQueries, taskId: string): Promise<TaskSavedData> {
-  const [task] = await withAssignees(q, [await requireTask(q, taskId)])
+  const [task] = withAssignees([await requireTask(q, taskId)])
   return { task: task! }
 }
 
@@ -216,7 +216,7 @@ export async function listTasks(q: TaskQueries, actor: TaskActor, query: TasksQu
   const pageRows = rows.slice(0, query.limit)
   const last = pageRows.at(-1)
   return {
-    tasks: await withAssignees(q, pageRows),
+    tasks: withAssignees(pageRows),
     nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null,
     viewer: { canWrite: (TASK_ROLES as readonly string[]).includes(actor.role) },
   }
@@ -225,7 +225,7 @@ export async function listTasks(q: TaskQueries, actor: TaskActor, query: TasksQu
 /** The tasks of these WorkStream entries, oldest first, by entry row id (API patch 82). Writes nothing. */
 export async function tasksOfEntries(q: TaskQueries, activityIds: string[]): Promise<Map<string, Task[]>> {
   const rows = await q.ofEntries(activityIds)
-  const tasks = await withAssignees(q, rows)
+  const tasks = withAssignees(rows)
   const byEntry = new Map<string, Task[]>()
   rows.forEach((row, index) => byEntry.set(row.workstream_activity_id!, [...(byEntry.get(row.workstream_activity_id!) ?? []), tasks[index]!]))
   return byEntry

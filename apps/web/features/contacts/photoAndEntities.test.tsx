@@ -138,7 +138,8 @@ describe('the cache and the WorkStream (web patch 586)', () => {
 
   it('finds a WorkStream writer’s photo through their linked contact', () => {
     const photos = writerPhotosOf([contact('ind-ann', 'Ann Example', { linkedUserId: 'user-ann', photo: PHOTO }), contact('ind-bob', 'Bob Example', { linkedUserId: 'user-bob' })])
-    expect(photos.get('user-ann')?.src).toBe('/api/v1/contacts/ind-ann/photo/mda_1')
-    expect(photos.has('user-bob')).toBe(false)
+    expect(photos.get('user-ann')?.photo?.src).toBe('/api/v1/contacts/ind-ann/photo/mda_1')
+    // Without a photo the hover card still has the person's details (web patch 631).
+    expect(photos.get('user-bob')).toMatchObject({ photo: null })
   })
 })

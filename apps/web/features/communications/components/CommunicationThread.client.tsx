@@ -33,12 +33,13 @@
  *   (`WorkstreamCommentBadge`), expanded or folded, and the badge opens the entry where they are listed.
  * - Dec 2, 2026 (web patch 630, the requester): an entry's tasks hang under it on a thin line (`EntryTasks`), and + Task
  *   adds one; a folded entry says how many are done ("1/3"). The byline's "Task #..." link is gone where they show.
+ * - Dec 2, 2026 (web patch 631, the requester): the writer's picture is a cached small copy with a hover card
+ *   (`WriterIcon`); the selected entry has a yellow bar on its left, the one pointed at a muted dark yellow one.
  */
 
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRCodeText from '@/components/ui/KRCodeText.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
-import KRPhotoCircle, { type KRPhotoCrop } from '@/components/ui/KRPhotoCircle.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useState, type ReactNode } from 'react'
@@ -48,7 +49,9 @@ import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import { taskCountLabel } from '@/features/tasks/entryTasks'
 import { followWorkstreamTag, linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { sanitizeWorkstreamNoteHtml, subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
+import type { WriterPhoto } from '../writerPhotos'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
+import WriterIcon from './WriterIcon.client'
 
 interface CommunicationThreadProps {
   collapsedView: boolean
@@ -65,8 +68,8 @@ interface CommunicationThreadProps {
   onLoadOlder?: () => void
   /** Reassign an entry to another client and matter (D16, Nov 13, 2026). Absent: no Reassign button. */
   onReassign?: (wsid: string) => void
-  /** The writer's photo by user id (their linked contact's photo), or null for the initials (web patch 586). */
-  photoOf?: (userId: string) => { src: string; crop: KRPhotoCrop } | null
+  /** The writer's photo and details by user id, or null for the initials (web patch 586). */
+  photoOf?: (userId: string) => WriterPhoto | null
   /** The entry open in place (web patch 597), drawn by `renderInPlace` instead of its bubble. */
   inPlaceWsid?: string | null
   renderInPlace?: (message: CommunicationEntry) => ReactNode
@@ -89,13 +92,9 @@ const STYLES = {
   liveBadge: 'px-[6px] py-[2px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-reaction-surface) text-[10px] text-(color:--kr-theme-communication-text-muted)',
   liveDot: 'h-[6px] w-[6px] rounded-full bg-(--CommunicationLiveDot)',
   meta: 'text-[10px] text-(color:--kr-theme-communication-text-subtle)',
-  avatar: 'inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full border-2 border-(--kr-theme-communication-line) text-[10px] font-black text-(color:--CommunicationAvatarText)',
-  avatarGold: 'bg-(--CommunicationAvatarGold)',
-  avatarBlue: 'bg-(--CommunicationAvatarBlue)',
-  avatarTeal: 'bg-(--CommunicationAvatarTeal)',
-  avatarRose: 'bg-(--CommunicationAvatarRose)',
-  row: 'cursor-pointer rounded-[3px] border border-transparent hover:border-(--kr-theme-communication-line) hover:bg-(--kr-theme-communication-surface-elevated)',
-  rowSelected: 'border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-elevated)',
+  // One set of border colors per state: the bar's color is the left border's.
+  row: 'cursor-pointer rounded-[3px] border border-l-[3px] border-transparent hover:border-y-(--kr-theme-communication-line) hover:border-r-(--kr-theme-communication-line) hover:border-l-(--CommunicationHoverBar)',
+  rowSelected: 'cursor-pointer rounded-[3px] border border-l-[3px] border-y-(--kr-theme-communication-line) border-r-(--kr-theme-communication-line) border-l-(--CommunicationSelectedBar) bg-(--kr-theme-communication-surface-elevated)',
   byline: 'text-[10px] text-(color:--kr-theme-communication-text-subtle)',
   bylineStrong: 'text-[11px] text-(color:--kr-theme-communication-text)',
   bylineCode: 'font-mono text-[9px] text-(color:--kr-theme-communication-text-subtle)',
@@ -149,13 +148,6 @@ const LAYOUT_STYLES = {
   footer: 'px-[8px] py-[4px] gap-[6px] flex flex-wrap items-center justify-between',
   footerStatus: 'gap-[6px] inline-flex items-center',
 } as const
-
-const AVATAR_TONE_STYLES: Record<CommunicationEntry['author']['avatarTone'], string> = {
-  gold: STYLES.avatarGold,
-  blue: STYLES.avatarBlue,
-  teal: STYLES.avatarTeal,
-  rose: STYLES.avatarRose,
-}
 
 /** Converts safe URL and @mention tokens into accessible inline links/pills. */
 function renderBody(body: string, bodyHtml: string | undefined, contacts: readonly KRContactRecord[]) {
@@ -227,16 +219,9 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
           // Web patch 598: the comment signifier, which opens the entry where its comments are listed.
           const commentBadge = <WorkstreamCommentBadge count={message.activity?.commentCount ?? 0} onOpen={canOpen ? () => onOpenInPlace?.(message.wsid, false) : undefined} />
           return (
-            <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${STYLES.row} ${selected ? STYLES.rowSelected : ''}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} data-kr-element="communication-entry" data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
-              {(() => {
-                // The writer's photo circle, else the initials (web patch 586).
-                const photo = photoOf?.(message.author.id) ?? null
-                return photo ? (
-                  <span aria-hidden="true" data-kr-element="communication-entry-photo"><KRPhotoCircle crop={photo.crop} initials={message.author.initials} label={message.author.name} size={24} src={photo.src} /></span>
-                ) : (
-                  <span className={`${STYLES.avatar} ${AVATAR_TONE_STYLES[message.author.avatarTone]}`} aria-hidden="true">{message.author.initials}</span>
-                )
-              })()}
+            <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${selected ? STYLES.rowSelected : STYLES.row}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} aria-current={selected ? 'true' : undefined} data-kr-element="communication-entry" data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
+              {/* The writer's small picture, else the initials */}
+              <WriterIcon user={message.author} writer={photoOf?.(message.author.id) ?? null} />
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
                 {/* Message identity stays above the bubble to match the reference communication layout. */}
                 <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>

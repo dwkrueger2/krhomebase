@@ -55,7 +55,7 @@ import { failure } from './envelope.ts'
 import { logLine } from './log.ts'
 import { isDevelopmentServer } from './runtime.ts'
 import { readAuthSettings } from './settings.ts'
-import { validateSession } from './sessionClient.ts'
+import { validateSession, type SessionCheck } from './sessionClient.ts'
 import type { AppEnv } from './types.ts'
 
 /** The visitor's address, from the headers Cloudflare sets. Used only as a hash. */
@@ -223,6 +223,47 @@ async function permissionDenied(c: Context<AppEnv>, permission: RoutePermission,
   return failure(c, 403, 'PERMISSION_REQUIRED', `You need the ${key} permission.`, { permission: key })
 }
 
+/** The visitor's session cookie, or null. */
+function sessionTokenOf(c: Context<AppEnv>): string | null {
+  const settings = readAuthSettings(c.env)
+  // Cookie name is a plain setting; read it without needing every other setting to be present.
+  const cookieName = settings.ok ? settings.settings.sessionCookieName : (c.env?.KR_SESSION_COOKIE_NAME?.trim() || 'kr_session')
+  return getCookie(c, cookieName) ?? null
+}
+
+/** Checks already started, by request. Never shared between requests: a Worker may not wait on another request's work. */
+const startedChecks = new WeakMap<Request, Promise<SessionCheck>>()
+
+/** Asks who this is (or joins the check this request started); null when the check is not set up here. */
+function checkSession(c: Context<AppEnv>, token: string): Promise<SessionCheck> | null {
+  const started = startedChecks.get(c.req.raw)
+  if (started) return started
+  if (!c.env?.SESSION_WORKER || !c.env.KR_SESSION_WORKER_SECRET) return null
+  return validateSession({
+    fetcher: c.env.SESSION_WORKER,
+    secret: c.env.KR_SESSION_WORKER_SECRET,
+    token,
+    requestId: c.get('requestId'),
+    userAgent: c.req.header('user-agent') ?? null,
+    ip: clientIp(c.req.raw.headers),
+  })
+}
+
+/**
+ * Starts the session check without waiting (API patch 83): the deploy lock calls it while it waits for the database, so
+ * the two waits overlap. `signInGuard` then shares the same check; nothing is allowed or refused here.
+ */
+export function startSessionCheck(c: Context<AppEnv>): void {
+  const access = declaredRoute(c.req.method, matchedPathsOf(c))?.access
+  if (!access || access === 'public' || c.req.header(TOOL_GATEWAY_HEADER)) return
+  const token = sessionTokenOf(c)
+  const check = token ? checkSession(c, token) : null
+  if (!check) return
+  startedChecks.set(c.req.raw, check)
+  // Said by whoever waits for it; here only so a failure is not "unhandled".
+  check.catch(() => undefined)
+}
+
 export const signInGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set('session', null)
   c.set('tool', null)
@@ -241,25 +282,14 @@ export const signInGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   const requestId = c.get('requestId')
-  const settings = readAuthSettings(c.env)
-  // Cookie name is a plain setting; read it without needing every other setting to be present.
-  const cookieName = settings.ok ? settings.settings.sessionCookieName : (c.env?.KR_SESSION_COOKIE_NAME?.trim() || 'kr_session')
-  const token = getCookie(c, cookieName)
+  const token = sessionTokenOf(c)
   if (!token) return failure(c, 401, 'UNAUTHENTICATED', 'Sign in to continue.', { reason: 'missing_session_cookie' })
 
-  if (!c.env?.SESSION_WORKER || !c.env.KR_SESSION_WORKER_SECRET) {
+  const check = await checkSession(c, token)
+  if (!check) {
     logLine('AUTH_GUARD:not_configured', requestId)
     return failure(c, 503, 'SESSION_VALIDATION_UNAVAILABLE', 'Sign-in checks are not available right now.')
   }
-
-  const check = await validateSession({
-    fetcher: c.env.SESSION_WORKER,
-    secret: c.env.KR_SESSION_WORKER_SECRET,
-    token,
-    requestId,
-    userAgent: c.req.header('user-agent') ?? null,
-    ip: clientIp(c.req.raw.headers),
-  })
   if (!check.valid) {
     logLine('AUTH_GUARD:rejected', requestId, { reason: check.reason, unavailable: check.unavailable })
     if (check.unavailable) return failure(c, 503, 'SESSION_VALIDATION_UNAVAILABLE', 'Sign-in checks are not available right now.')

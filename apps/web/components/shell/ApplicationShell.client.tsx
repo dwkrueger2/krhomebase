@@ -76,6 +76,7 @@ import LeftPanelNavList from '@/components/shell/LeftPanelNavList.client'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import IdleLogoutMonitor from '@/components/shell/IdleLogoutMonitor.client'
 import PopOutWindow from '@/components/shell/PopOutWindow.client'
+import { requestWorkspaceLeave } from './workspaceLeave.client'
 import TopTitleBar from '@/components/shell/TopTitleBar.client'
 import { useConfirmedLogout } from '@/components/shell/useConfirmedLogout.client'
 import {
@@ -430,7 +431,8 @@ export default function ApplicationShell({
    * The confirm button is a click, so a pop-out window opened from it is not blocked by the browser.
    */
   function confirmIfDirty(sectionId: ShellSectionId, move: () => void): void {
-    if (!dirtyToolIds.has(sectionId)) return move()
+    // A form with unsaved work in the workspace asks first (web patch 631).
+    if (!dirtyToolIds.has(sectionId)) return sectionId === activeSectionId && !popoutSectionIds.includes(sectionId) ? requestWorkspaceLeave(move) : move()
     setPendingMove({ label: findNavItem(sectionId, navItems).label, run: move })
   }
 
@@ -598,8 +600,12 @@ export default function ApplicationShell({
    * than as a new one, so Back after closing goes to the screen before the item instead of reopening it.
    */
   function closeOpenItem(parentId: OpenItemParentId, itemId: string): void {
-    if (openItemSectionId(parentId, itemId) === activeSectionId) replaceMoveRef.current = { from: activeSectionId, to: parentId }
-    dispatch({ type: 'closeItem', parentId, itemId })
+    const close = (): void => {
+      if (openItemSectionId(parentId, itemId) === activeSectionId) replaceMoveRef.current = { from: activeSectionId, to: parentId }
+      dispatch({ type: 'closeItem', parentId, itemId })
+    }
+    if (openItemSectionId(parentId, itemId) === activeSectionId && !popoutSectionIds.includes(activeSectionId)) requestWorkspaceLeave(close)
+    else close()
   }
 
   // Screens inside the frame open other sections through this (components/shell/shellNavigation.ts).

@@ -84,6 +84,10 @@ export interface WorkstreamEditorProps {
   placeholder?: string
   /** The editor's `data-kr-element`, so the add and edit editors can be told apart. */
   dataKrElement?: string
+  /** Something outside the note differs (the title, the types), so it may be saved (web patch 631). */
+  otherChanges?: boolean
+  /** The cursor goes into the note at once (Edit note, web patch 631). */
+  focusNote?: boolean
   /** Told when the editor starts or stops holding changes (web patch 592). */
   onDirtyChange?: (dirty: boolean) => void
   /** The note as it is now, as plain text, and the chosen time (null: Now); for the billing note (web patch 615). */
@@ -103,8 +107,8 @@ const STYLES = {
   error: 'm-0 text-[11px] font-[700] text-(color:--kr-theme-danger)',
   action:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-50',
-  primaryAction:
-    'min-h-[24px] px-[10px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-[11px] font-[800] text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent) disabled:cursor-not-allowed disabled:opacity-50',
+  saveAction:
+    'min-h-[24px] px-[10px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[11px] font-[800] text-white disabled:cursor-wait disabled:opacity-70',
 } as const
 
 /** Padding, spacing, display, and layout utilities. */
@@ -126,6 +130,7 @@ export default function WorkstreamEditor({
   activityTypes,
   assigneeOptions = NO_STAFF,
   defaultAssigneeIds = NOBODY,
+  focusNote = false,
   contacts,
   dataKrElement = 'workstream-rich-text-editor',
   nextSteps,
@@ -139,6 +144,7 @@ export default function WorkstreamEditor({
   onNoteChange,
   onSave,
   onTitleChange,
+  otherChanges = false,
   placeholder,
   saveLabel = 'Save note',
   tagClientId = null,
@@ -154,10 +160,11 @@ export default function WorkstreamEditor({
   // The editor's first report is where it started: the HTML as the browser drew it, not as it was stored.
   const startHtmlRef = useRef<string | null>(null)
   const writesTasks = offerTasks && showTypes && Boolean(activityTypes?.includes('Tasks'))
-  const dirty = draftNote.trim() !== note.trim()
-    || draftActivityAt !== activityAt
+  // The note is compared as it is drawn: what is typed and taken away again is no change.
+  const dirty = draftActivityAt !== activityAt
     || (startHtmlRef.current !== null && draftHtml !== startHtmlRef.current)
     || (writesTasks && (taskRows.length > 1 || taskRows.some((row) => row.title.trim() || row.dueDate || row.priority !== 'normal')))
+  const changed = dirty || otherChanges
   const onDirtyChangeRef = useRef(onDirtyChange)
   onDirtyChangeRef.current = onDirtyChange
   useEffect(() => { onDirtyChangeRef.current?.(dirty) }, [dirty])
@@ -185,6 +192,7 @@ export default function WorkstreamEditor({
       {/* The shared WorkStream editor: the same surface, and type buttons as the Workstream composer. */}
       <WorkStreamRTE
         activityTypes={activityTypes?.length ? activityTypes : ['Notes']}
+        autoFocus={focusNote}
         assigneeOptions={assigneeOptions}
         clientState="Client"
         contextCandidates={contacts}
@@ -226,7 +234,8 @@ export default function WorkstreamEditor({
         <button className={STYLES.action} disabled={saving} type="button" onClick={onCancel}>
           Cancel
         </button>
-        <button className={`${LAYOUT_STYLES.action} ${STYLES.primaryAction}`} data-kr-element="workstream-editor-save" disabled={saving} type="button" onClick={() => void save()}>
+        {/* Off until something differs, then Signal Orange (Unsaved Changes Standard) */}
+        <button className={`${LAYOUT_STYLES.action} ${changed ? STYLES.saveAction : STYLES.action}`} data-kr-element="workstream-editor-save" disabled={saving || !changed} title={changed ? undefined : 'Nothing has changed'} type="button" onClick={() => void save()}>
           {saving ? <RainbowBusySpinner ariaLabel="Saving the WorkStream entry" busy size={12} /> : null}
           {saving ? 'Saving...' : saveLabel}
         </button>

@@ -1,25 +1,39 @@
 // file: apps/web/features/communications/writerPhotos.ts
 /**
- * The WorkStream writers' photos (FB-0019, Davis McClellan's request; web patch 586): a user's picture is their linked
- * contact's photo, found in the browser's contact list by `linkedUserId`, so no WorkStream call changes.
+ * The WorkStream writers' photos and details (FB-0019, Davis McClellan's request; web patch 586; details since web patch
+ * 631): a user's picture is their linked contact's photo, found in the browser's contact list by `linkedUserId`, so no
+ * WorkStream call changes and nothing is read for a hover card.
  */
 
 import { contactPhotoPath } from '@krhomebase/contracts'
-import type { KRPhotoCrop } from '@/components/ui/KRPhotoCircle.client'
+import type { ThumbSource } from '@/components/ui/photoThumbs.client'
+import { normalizePhoneNumber } from '@/features/contacts/contactValidators'
 import type { KRContactRecord } from '@/features/contacts/types'
 
-/** A writer's photo: where the image is read and its circle. */
+/** A writer: where the photo is read and its circle (null without one), and the hover card's words. */
 export interface WriterPhoto {
-  src: string
-  crop: KRPhotoCrop
+  photo: ThumbSource | null
+  email: string | null
+  phone: string | null
+  staffCode: string | null
 }
 
-/** Each user id with a linked contact that has a photo, and that photo. */
-export function writerPhotosOf(contacts: readonly KRContactRecord[]): Map<string, WriterPhoto> {
+/**
+ * Each user id with a linked contact.
+ *
+ * @param contacts - The browser's contact list.
+ * @param staffCodes - Staff codes by user id, where they are known.
+ */
+export function writerPhotosOf(contacts: readonly KRContactRecord[], staffCodes: ReadonlyMap<string, string> = new Map()): Map<string, WriterPhoto> {
   const rVal = new Map<string, WriterPhoto>()
   for (const contact of contacts) {
-    if (!contact.linkedUserId || !contact.photo) continue
-    rVal.set(contact.linkedUserId, { src: contactPhotoPath(contact.id, contact.photo.assetId), crop: contact.photo })
+    if (!contact.linkedUserId) continue
+    rVal.set(contact.linkedUserId, {
+      photo: contact.photo ? { src: contactPhotoPath(contact.id, contact.photo.assetId), crop: contact.photo } : null,
+      email: contact.email,
+      phone: contact.phone ? normalizePhoneNumber(contact.phone).value || contact.phone : null,
+      staffCode: staffCodes.get(contact.linkedUserId) ?? null,
+    })
   }
   return rVal
 }

@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { L } from '@/lib/KRUtilities'
 import { fetchTasks, replaceTaskAssignees, updateTask, type TasksRequest } from './api.client'
 import { withSiblingChange } from './entryTasks'
+import { cachedOpenTasks, FRESH_MS, keepOpenTasks } from './taskCache'
 import { onTaskChanged } from './taskChanges'
 import { crossesDone } from './taskGroups'
 import { appendTasks, isTaskClosed, upsertTask, type TaskView } from './taskRows'
@@ -27,6 +28,32 @@ export const UNDO_MS = 8000
 
 /** Which statuses each view reads. */
 export const VIEW_STATUSES: Record<TaskView, readonly TaskStatus[]> = { open: TASK_OPEN_STATUSES, done: ['completed', 'cancelled'] }
+
+let prefetching: Promise<void> | null = null
+
+/** Reads the open tasks into the cache, once (web patch 631); a failure is left for the screen to say. */
+export function prefetchOpenTasks(): Promise<void> {
+  if (cachedOpenTasks()) return Promise.resolve()
+  prefetching ??= (async () => {
+    const tasks: Task[] = []
+    let cursor: string | null = null
+    let canWrite = false
+    for (let page = 0; page < OPEN_PAGES; page += 1) {
+      const data: TasksData = await fetchTasks({ limit: PAGE, cursor })
+      tasks.push(...data.tasks)
+      canWrite = data.viewer.canWrite
+      cursor = data.nextCursor
+      if (!cursor) break
+    }
+    if (!cachedOpenTasks()) keepOpenTasks({ tasks, nextCursor: cursor, canWrite, readAt: Date.now() })
+    L(`[TASK_LIST:52] prefetched tasks=${tasks.length}`)
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      prefetching = null
+    })
+  return prefetching
+}
 
 /** A change made in a row: the fields, or the people. */
 export type TaskRowChange = Pick<TaskUpdateBody, 'status' | 'priority' | 'dueDate'>
@@ -50,10 +77,12 @@ export interface UseTaskListOptions {
 
 /** See the file comment. */
 export function useTaskList({ assigneeUserId, clientId, initialData, view }: UseTaskListOptions) {
-  const [tasks, setTasks] = useState<Task[]>(initialData?.tasks ?? [])
-  const [nextCursor, setNextCursor] = useState<string | null>(initialData?.nextCursor ?? null)
-  const [canWrite, setCanWrite] = useState(initialData?.viewer.canWrite ?? false)
-  const [loading, setLoading] = useState(!initialData)
+  // The open list as it was last read shows at once, and is read again behind it (web patch 631).
+  const [kept] = useState(() => (initialData || view !== 'open' ? null : cachedOpenTasks()))
+  const [tasks, setTasks] = useState<Task[]>(initialData?.tasks ?? kept?.tasks ?? [])
+  const [nextCursor, setNextCursor] = useState<string | null>(initialData?.nextCursor ?? kept?.nextCursor ?? null)
+  const [canWrite, setCanWrite] = useState(initialData?.viewer.canWrite ?? kept?.canWrite ?? false)
+  const [loading, setLoading] = useState(!initialData && !kept)
   const [error, setError] = useState('')
   const [problem, setProblem] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
@@ -61,7 +90,9 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
   const [staying, setStaying] = useState<ReadonlySet<string>>(new Set())
   const [undo, setUndo] = useState<TaskUndo | null>(null)
   const requestRef = useRef(0)
-  const skipFirst = useRef(Boolean(initialData))
+  const skipFirst = useRef(Boolean(initialData) || Boolean(kept && Date.now() - kept.readAt < FRESH_MS))
+  // True while what is on show came from the cache.
+  const showingKept = useRef(Boolean(kept))
   const tasksRef = useRef(tasks)
   tasksRef.current = tasks
   // Each task as the API last answered it, how many of its changes are on their way, and the last of them.
@@ -78,6 +109,10 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
     async (request: number, from: string | null, limit: number): Promise<void> => {
       const asked: TasksRequest = view === 'open' ? {} : { assigneeUserId, clientId, status: VIEW_STATUSES.done }
       let cursor = from
+      // Behind a list already on show, the pages are put in together, so it never shrinks meanwhile.
+      const behind = showingKept.current && from === null
+      let together: Task[] = []
+      let lastCanWrite = false
       for (let page = 0; page < limit; page += 1) {
         const data = await fetchTasks({ ...asked, limit: PAGE, cursor })
         if (request !== requestRef.current) return
@@ -85,13 +120,20 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
         const fresh = data.tasks.map((task) => (pending.current.get(task.id) ? (tasksRef.current.find((known) => known.id === task.id) ?? task) : task))
         for (const task of data.tasks) if (!pending.current.get(task.id)) confirmed.current.set(task.id, task)
         const first = page === 0 && from === null
-        setTasks((current) => (first ? fresh : appendTasks(current, fresh)))
+        together = appendTasks(together, fresh)
+        if (!behind) setTasks((current) => (first ? fresh : appendTasks(current, fresh)))
+        lastCanWrite = data.viewer.canWrite
         setCanWrite(data.viewer.canWrite)
         setNextCursor(data.nextCursor)
         setLoading(false)
         cursor = data.nextCursor
-        if (!cursor) return
+        if (!cursor) break
       }
+      if (behind) {
+        showingKept.current = false
+        setTasks(together)
+      }
+      if (view === 'open' && from === null) keepOpenTasks({ tasks: together, nextCursor: cursor, canWrite: lastCanWrite, readAt: Date.now() })
     },
     // `readFor` stands for the person and client, which open tasks do not depend on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,7 +143,7 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
   const read = useCallback(
     (from: string | null): void => {
       const request = ++requestRef.current
-      setLoading(true)
+      if (!showingKept.current) setLoading(true)
       setError('')
       readPages(request, from, view === 'open' ? OPEN_PAGES : DONE_PAGES)
         .catch((caught: unknown) => {
@@ -121,8 +163,10 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
       skipFirst.current = false
       return
     }
-    setTasks([])
-    setNextCursor(null)
+    const again = view === 'open' ? cachedOpenTasks() : null
+    showingKept.current = Boolean(again)
+    setTasks(again?.tasks ?? [])
+    setNextCursor(again?.nextCursor ?? null)
     setStaying(new Set())
     setUndo(null)
     read(null)

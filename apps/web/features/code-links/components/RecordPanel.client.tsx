@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { codeLinkTitle, NEW_TASK_CODE, type KRCodeKind } from '@/components/ui/codeLinks'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import workDark from '@/components/ui/WorkDark.module.css'
 import communicationColors from '@/features/communications/components/Communications.module.css'
@@ -36,6 +37,8 @@ const STYLES = {
   header: 'border-b border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
   title: 'm-0 min-w-0 truncate text-[13px] font-[800] leading-tight',
   notice: 'text-[11.5px] text-(color:--kr-theme-text-muted)',
+  // The X, as bright as Edit note (web patch 631).
+  close: 'cursor-pointer rounded-[3px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-(color:--kr-theme-text-inverse) hover:bg-(--kr-theme-button-primary-hover-background) focus-visible:outline-2 focus-visible:outline-(--kr-theme-accent)',
   button: 'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-text) hover:border-(--kr-theme-accent) focus-visible:outline-2 focus-visible:outline-(--kr-theme-accent)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -55,6 +58,8 @@ const LAYOUT_STYLES = {
   docked: 'max-h-[calc(100dvh-166px)]',
   window: 'h-dvh',
   header: 'px-[8px] py-[4px] gap-[6px] flex items-center',
+  close: 'size-[24px] p-0 shrink-0 inline-flex items-center justify-center',
+  closeIcon: 'size-[12px]',
   title: 'flex-1',
   body: 'min-h-0 overflow-y-auto',
   notice: 'm-0 px-[8px] py-[4px]',
@@ -156,8 +161,8 @@ export default function RecordPanel({ asking, dialogHost, entries, notice, onAns
           <button className={STYLES.button} data-kr-action="record-panel-move" title={place === 'window' ? 'Put it back in the main window' : 'Open it in its own browser window'} type="button" onClick={onMove}>
             {place === 'window' ? 'Put back' : 'Pop out'}
           </button>
-          <button className={STYLES.button} data-kr-action="record-panel-close" title="Close (Escape)" type="button" onClick={onClose}>
-            Close
+          <button aria-label="Close" className={`${LAYOUT_STYLES.close} ${STYLES.close}`} data-kr-action="record-panel-close" title="Close (Escape)" type="button" onClick={onClose}>
+            <KRHomebaseIcon className={LAYOUT_STYLES.closeIcon} name="close" />
           </button>
         </header>
 
