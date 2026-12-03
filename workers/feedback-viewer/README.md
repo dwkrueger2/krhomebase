@@ -1,7 +1,7 @@
 # Homebase Feedback Viewer (an outside tool built with the tool kit)
 
-<small>Version 2.11</small><br>
-<small>Updated Dec 3, 2026 12:54am</small>
+<small>Version 2.12</small><br>
+<small>Updated Dec 3, 2026 2:21pm</small>
 
 ## Read this first: this tool is a test of the KR Homebase tool kit
 
@@ -99,6 +99,7 @@ Roles (any one of them sees the tool): super_admin, attorney, paralegal, staff
 Shown: Developers only
 Trusts (hostOrigins): https://krhomebase.com, http://localhost:3011
 Permissions requested: homebase-feedback:read, homebase-feedback:write
+Calls used: NOT LISTED (KR Homebase will refuse a tool with no list once it starts checking)
 Server access (client secret): no
 ```
 

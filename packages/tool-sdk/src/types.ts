@@ -150,6 +150,13 @@ export const TOOL_HEALTH_PATH = '/health-check'
  */
 export const TOOL_ICON_PATH = '/tool-icon.svg'
 
+/**
+ * The route where a tool serves the list of KR Homebase calls it uses (kit 1.4.0): `GET <tool origin>/tool-calls.json`.
+ * `callsDocument(tool)` (`@krhomebase/tool-sdk/manifest`) writes its contents; a static file is enough. It is not part
+ * of the health route, because KR Homebase reads at most 4096 bytes there.
+ */
+export const TOOL_CALLS_PATH = '/tool-calls.json'
+
 /** What `GET <tool origin>/health-check` answers, as JSON. */
 export interface ToolHealthDocument {
   /** Always `ok` while the tool can be used. Anything else makes KR Homebase show the notice. */

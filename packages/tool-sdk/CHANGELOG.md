@@ -1,9 +1,22 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 1.8</small><br>
-<small>Updated Dec 3, 2026 1:19pm</small>
+<small>Version 1.9</small><br>
+<small>Updated Dec 3, 2026 2:19pm</small>
 
-Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit keeps working.
+Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit can still connect. From 1.4.0 on, each call has a number; see 1.4.0.
+
+## 1.4.0 (Dec 3, 2026)
+
+**Added**
+
+- **The calls your tool uses.** Every call open to tools has a number (all start at 1), raised when a change could break an older tool. List the calls and numbers in `defineTool` (`calls`) and serve the list at `/tool-calls.json` (`callsDocument(tool)`, `TOOL_CALLS_PATH`). The registration sheet prints it. Guide section 5.4.
+- `connectToHost` and `createServerClient` take `calls`: a call that is not on the list is answered `CALL_NOT_LISTED` and never sent.
+- **The `krh-tool-calls` command** compares your list with the installed kit or a newer release, and says what changed.
+- `@krhomebase/tool-sdk/calls`: the numbers, `toolCallOf` and `compareToolCallList`. The release's `api-reference/tool-calls.json` holds the same numbers.
+
+**Changed**
+
+- Nothing else. `calls` is optional, and a tool with no list works as before. **Add the list now:** KR Homebase will later refuse a tool with no list.
 
 ## 1.3.2 (Dec 3, 2026)
 

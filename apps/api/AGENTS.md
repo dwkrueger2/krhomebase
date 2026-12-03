@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 1.91</small><br>
-<small>Updated Dec 3, 2026 2:06pm</small>
+<small>Version 1.92</small><br>
+<small>Updated Dec 3, 2026 2:19pm</small>
 
 ## Purpose
 
@@ -378,7 +378,7 @@ The design and security model are in `docs/05_Outside_Tools.md`. In this folder:
 - **SDK download:** `GET /v1/tools/sdk` and `/download` have no `toolAccess`; they require `developer_tools.read` (which includes super admins). They read only the pointer and validated versioned ZIP under `DOCUMENTS` key prefix `tool-sdk/`. Missing archives answer `TOOL_SDK_NOT_FOUND`.
 - The tests use `test/fakes.ts`: a stand-in Session Worker and an in-memory D1 built from the real migration file with Node's `node:sqlite` (Node 22.13 or later).
 
-- **Call numbers (API patch 96, the requester, Dec 3, 2026; stage 1 of `docs/05_Outside_Tools.md`, section 4a):** every call open to tools has a `callNumber`. After changing one, or its contract, or the SQL behind it, run `pnpm openapi`, then `pnpm tool-calls`, which rewrites `openapi/tool-calls.json` (number, permission, tables used, every field). It refuses, and `test/toolCalls.test.ts` fails, while a change that could break a tool is not settled: raise `callNumber` by one and add an entry (`stops-tools`) to `src/platform/toolCallChanges.ts`, or, only where it asks for a decision, add an entry saying why older tools are safe (`keeps-tools`). **Raise the number by hand for what it cannot see: a field whose meaning changed, or a rule made stricter in code.** When unsure, raise it. The tables are read from the source (`scripts/toolCallTables.ts`); nobody lists them. Not listed: tables reached through another Worker.
+- **Call numbers (API patch 96, the requester, Dec 3, 2026; stage 1 of `docs/05_Outside_Tools.md`, section 4a):** every call open to tools has a `callNumber`. After changing one, or its contract, or the SQL behind it, run `pnpm openapi`, then `pnpm tool-calls`, which rewrites `openapi/tool-calls.json` (number, permission, tables used, every field) and the tool kit's copy of the numbers (`scripts/kitCalls.ts`; the kit's patch advances when that copy changes). It refuses, and `test/toolCalls.test.ts` fails, while a change that could break a tool is not settled: raise `callNumber` by one and add an entry (`stops-tools`) to `src/platform/toolCallChanges.ts`, or, only where it asks for a decision, add an entry saying why older tools are safe (`keeps-tools`). **Raise the number by hand for what it cannot see: a field whose meaning changed, or a rule made stricter in code.** When unsure, raise it. The tables are read from the source (`scripts/toolCallTables.ts`); nobody lists them. Not listed: tables reached through another Worker.
 
 ## Documentation and review location
 

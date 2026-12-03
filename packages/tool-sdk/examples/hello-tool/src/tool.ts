@@ -15,4 +15,6 @@ export const tool = defineTool({
   hostOrigins: ['https://krhomebase.com', 'https://krhomebase-sandbox-api.dankrueger.workers.dev'],
   scopes: [],
   serverAccess: false,
+  // The KR Homebase calls this tool uses, with the numbers it was built for (guide section 5.4).
+  calls: { 'GET /v1/tools/context': 1 },
 })

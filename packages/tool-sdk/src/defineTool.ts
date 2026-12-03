@@ -13,16 +13,19 @@
  *     hostOrigins: ['https://krhomebase.com'],
  *     scopes: ['contacts:read'],
  *     serverAccess: false,
+ *     calls: { 'GET /v1/contacts': 1 },
  *   })
  *
  * `defineTool` checks the values and throws a plain-language error for the first problem it finds. It grants
  * nothing: only the super admin grants permissions, and KR Homebase enforces them on every call.
  */
 
+import { toolCallListProblem, type ToolCallList } from './calls.ts'
 import { defineWidget } from './defineWidget.ts'
 import { PROTOCOL_VERSION } from './protocol.ts'
-import { TOOL_HEALTH_PATH, TOOL_ICON_PATH, TOOL_ICONS, TOOL_ROLES, TOOL_SCOPES, type ToolHealthDocument, type ToolIconName, type ToolRoleName, type ToolScopeName, type WidgetDefinition } from './types.ts'
+import { TOOL_CALLS_PATH, TOOL_HEALTH_PATH, TOOL_ICON_PATH, TOOL_ICONS, TOOL_ROLES, TOOL_SCOPES, type ToolHealthDocument, type ToolIconName, type ToolRoleName, type ToolScopeName, type WidgetDefinition } from './types.ts'
 
+export { callsDocument, type ToolCallList, type ToolCallName, type ToolCallsDocument } from './calls.ts'
 export { defineWidget } from './defineWidget.ts'
 export { checkToolIcon, TOOL_ICON_ELEMENTS, TOOL_ICON_MAX_ELEMENTS, TOOL_ICON_MAX_LENGTH, TOOL_ICON_VIEW_BOX, type ToolIconCheck, type ToolIconNode } from './toolIcon.ts'
 
@@ -71,6 +74,12 @@ export interface ToolManifest {
   sandboxOnly?: boolean
   /** True when the tool's own server will call KR Homebase (path B) and needs a client secret. */
   serverAccess: boolean
+  /**
+   * The KR Homebase calls the tool uses, each with the number it was built for (kit 1.4.0), for example
+   * `{ 'GET /v1/contacts': 1 }`; `{}` when it uses none. Write the numbers yourself: see `calls.ts`. Optional for
+   * now. KR Homebase will refuse a tool that has no list once it starts checking (guide section 5.4).
+   */
+  calls?: ToolCallList
   /** Optional: the addresses the tool server calls from, when server access is on. */
   serverIpAllowlist?: string[]
   /**
@@ -119,6 +128,8 @@ export function defineTool(manifest: ToolManifest): Readonly<ToolManifest> {
   for (const scope of manifest.scopes) {
     if (!(TOOL_SCOPES as readonly string[]).includes(scope)) throw new Error(`defineTool: unknown permission "${scope}".`)
   }
+  const callProblem = manifest.calls ? toolCallListProblem(manifest.calls as Record<string, number>) : null
+  if (callProblem) throw new Error(`defineTool: calls: ${callProblem}`)
   const widgets = (manifest.widgets ?? []).map((widget) => defineWidget(widget))
   const widgetIds = new Set(widgets.map((widget) => widget.id))
   if (widgetIds.size !== widgets.length) throw new Error('defineTool: two widgets have the same id.')
@@ -126,6 +137,7 @@ export function defineTool(manifest: ToolManifest): Readonly<ToolManifest> {
     ...manifest,
     hostOrigins: [...manifest.hostOrigins],
     scopes: [...manifest.scopes],
+    ...(manifest.calls ? { calls: Object.freeze({ ...manifest.calls }) } : {}),
     ...(manifest.roles ? { roles: [...new Set(manifest.roles)] } : {}),
     ...(manifest.widgets ? { widgets } : {}),
   })
@@ -147,14 +159,23 @@ export function registrationSheet(manifest: Readonly<ToolManifest>): string {
     `Address (entry URL): ${manifest.entryUrl}`,
     `Health route: ${new URL(TOOL_HEALTH_PATH, manifest.entryUrl).href}`,
     `Icon route: ${new URL(TOOL_ICON_PATH, manifest.entryUrl).href}`,
+    ...(manifest.calls ? [`Calls route: ${new URL(TOOL_CALLS_PATH, manifest.entryUrl).href}`] : []),
     `Roles (any one of them sees the tool): ${manifest.roles?.length ? manifest.roles.join(', ') : 'not suggested'}`,
     `Shown: ${shownOptions(manifest)}`,
     `Trusts (hostOrigins): ${trustedOrigins(manifest).join(', ')}`,
     `Permissions requested: ${manifest.scopes.length ? manifest.scopes.join(', ') : 'none (reads only who is using it)'}`,
+    callsLine(manifest),
     `Server access (client secret): ${manifest.serverAccess ? 'yes' : 'no'}`,
     ...(manifest.serverAccess && manifest.serverIpAllowlist?.length ? [`Server addresses: ${manifest.serverIpAllowlist.join(', ')}`] : []),
     ...(manifest.widgets?.length ? [`Dashboard widgets: ${manifest.widgets.map((widget) => `${widget.title} (${widget.id}, ${widget.size})`).join('; ')}`] : []),
   ].join('\n')
+}
+
+/** The calls the tool lists, for the registration sheet. */
+function callsLine(manifest: Pick<ToolManifest, 'calls'>): string {
+  if (!manifest.calls) return 'Calls used: NOT LISTED (KR Homebase will refuse a tool with no list once it starts checking)'
+  const listed = Object.entries(manifest.calls)
+  return `Calls used (${listed.length}): ${listed.length ? listed.map(([call, number]) => `${call} (${number})`).join('; ') : 'none'}`
 }
 
 /** The trusted addresses as plain origins, without repeats. */

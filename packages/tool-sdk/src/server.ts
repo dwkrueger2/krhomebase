@@ -19,6 +19,7 @@
  *   const permitted = await kr.getPermittedUsers()
  */
 
+import { notListed, type ToolCallList } from './calls.ts'
 import { isAllowedApiPath } from './protocol.ts'
 import type { ApiReply, HttpMethod, TokenReply, ToolPermittedUsersData, ToolScopeName } from './types.ts'
 
@@ -31,6 +32,11 @@ export interface ServerClientOptions {
   clientSecret: string
   /** Ask for fewer permissions than were granted. Left out, the token carries every granted permission. */
   scopes?: ToolScopeName[]
+  /**
+   * The tool's list (`tool.calls`, kit 1.4.0). With it, a call that is not on the list is answered `CALL_NOT_LISTED`
+   * here and never sent. The token call is the kit's own and needs no place on the list.
+   */
+  calls?: ToolCallList
   /** Seconds before the token ends at which a new one is fetched. Default 60. */
   refreshMarginSeconds?: number
   /** Milliseconds to wait for each answer, the token's included. Default 30000. */
@@ -156,6 +162,8 @@ export function createServerClient(options: ServerClientOptions): ServerClient {
 
   async function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<ApiReply<T>> {
     if (!isAllowedApiPath(path)) return { ok: false, error: { code: 'BAD_PATH', message: 'API paths start with /v1/ and may not contain .., // or \\.' }, requestId: '', status: 0 }
+    const missing = notListed(options.calls, method, path)
+    if (missing) return localFailure('CALL_NOT_LISTED', missing)
     const first = await send<T>(method, path, body)
     // A token can end between the check above and the call; get a new one and try once more. Not for a bad secret.
     if (!first.ok && first.error.code === 'TOOL_TOKEN_INVALID' && !SECRET_REASONS.has(reasonOf(first.error.details))) {

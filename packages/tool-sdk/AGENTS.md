@@ -1,11 +1,11 @@
 # Tool Kit Agent Guide
 
-<small>Version 1.4</small><br>
-<small>Updated Nov 23, 2026 4:15pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 3, 2026 2:19pm</small>
 
 ## Purpose
 
-`packages/tool-sdk` is the kit outside developers use to build tools for the KR Homebase menu: the frame bridge (`src/frame.ts`), the server client (`src/server.ts`), `defineTool` (`src/defineTool.ts`), `defineWidget` for Dashboard widgets (`src/defineWidget.ts`, re-exported from `./manifest`; KR Homebase's own widgets use it too), the message protocol (`src/protocol.ts`), the shared types (`src/types.ts`) and the kit's version (`src/version.ts`). `apps/web` uses `src/protocol.ts` for the host side of the same conversation, and `src/version.ts` to show the kit version on the Outside tools screen.
+`packages/tool-sdk` is the kit outside developers use to build tools for the KR Homebase menu: the frame bridge (`src/frame.ts`), the server client (`src/server.ts`), `defineTool` (`src/defineTool.ts`), `defineWidget` for Dashboard widgets (`src/defineWidget.ts`, re-exported from `./manifest`; KR Homebase's own widgets use it too), the message protocol (`src/protocol.ts`), the shared types (`src/types.ts`), the list of calls a tool uses (`src/calls.ts`, with the command `bin/krh-tool-calls.mjs`) and the kit's version (`src/version.ts`). `apps/web` uses `src/protocol.ts` for the host side of the same conversation, and `src/version.ts` to show the kit version on the Outside tools screen.
 
 **The developer guide is `README.md` in this folder.** It ships inside the kit. Do not repeat its instructions elsewhere; point to it. The design and the security model are in `docs/05_Outside_Tools.md`.
 
@@ -25,9 +25,11 @@ The kit is the fourth version track (the requester's decision; `AGENTS_01`, "Too
 1. **No runtime dependencies.** The kit installs on its own from a `.tgz` file. `@krhomebase/contracts` is a development-only dependency, used by `src/contractSync.test.ts`.
 2. **Keep `src/types.ts` in step with `packages/contracts/src/tools.ts`.** The permission list, the icon list and the reply shapes are written out in both. `src/contractSync.test.ts` fails when they differ: change both in the same change set.
 3. **The protocol is a public promise.** A change to a message shape in `src/protocol.ts` breaks tools already built. Add fields; do not rename or remove them. A breaking change raises `PROTOCOL_VERSION`.
-4. **Runs in browsers and servers.** No Node-only modules, no Cloudflare types.
+4. **Runs in browsers and servers.** No Node-only modules, no Cloudflare types. The one exception is `bin/` (the `krh-tool-calls` command, Node 20 or later), which nothing in `src/` imports.
 5. Imports inside `src/` use `.ts` extensions; the build rewrites them to `.js` (`rewriteRelativeImportExtensions` in `tsconfig.build.json`).
-6. **A new entry point** (`./version` was added in 1.1.0) goes in both `exports` and `publishConfig.exports` of `package.json`.
+6. **Never edit `tool-calls.json` or `src/calls.generated.ts`.** `pnpm tool-calls` writes both (`apps/api/scripts/kitCalls.ts`), and `apps/api/test/kitCalls.test.ts` checks them. Run it after changing the kit's `version` too.
+7. **The kit never fills in a tool's numbers.** A developer writes them, so a raised number is always seen by a person (the requester's plan, `docs/05_Outside_Tools.md`, section 4a).
+8. **A new entry point** (`./version` was added in 1.1.0) goes in both `exports` and `publishConfig.exports` of `package.json`.
 
 ## Releasing the kit to developers
 

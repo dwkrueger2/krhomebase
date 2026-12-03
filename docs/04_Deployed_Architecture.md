@@ -1,11 +1,11 @@
 # Deployed Architecture
 
-<small>Version 4.0</small><br>
-<small>Updated Dec 3, 2026 1:19pm</small>
+<small>Version 4.1</small><br>
+<small>Updated Dec 3, 2026 2:19pm</small>
 
 **Status:** live since Nov 6, 2026. Read this file before any work that touches a Worker, a binding, a web address, a secret or a deploy command. Update it in the same change as any of those.
 
-**Last deploy (Dec 3, 2026 7:49am; checked read-only with `wrangler deployments status` on Dec 3, 2026 1:19pm):** `krhomebase-api` version `1fd0f5fc-9c66-4c07-bb5f-8467247bcb72` and `krhomebase-web` version `f1af6cd7-3747-40f2-a075-5dc179902e57`, each serving 100%, from commit `fcb811a` (repository patch 108, API patch 94, web patch 643). `krhomebase.com/login` reports `1.1.5 p643 (12-03)`. `kr-pay-worker-live` went out on Dec 2, 2026 at 5:12pm (repository patch 96). `deploy-state\last.json` holds the last deploy the script made and the previous version ids (the rollback target). **The same facts are on screen** for a super admin: Settings → Firm IT → IT Overview (section 8).
+**Last deploy (Dec 3, 2026 2:12pm; checked read-only with `wrangler deployments status` on Dec 3, 2026 2:19pm):** `krhomebase-api` version `1ed44b9c-5197-4959-91d6-5f4bfeeda901` and `krhomebase-web` version `ec848365-b816-4e88-87c4-9ad8ddbebb4d`, each serving 100%, from commit `ff56f37` (repository patch 110, API patch 96, web patch 644). `kr-pay-worker-live` went out on Dec 2, 2026 at 5:12pm (repository patch 96). `deploy-state\last.json` holds the last deploy the script made and the previous version ids (the rollback target). **The same facts are on screen** for a super admin: Settings → Firm IT → IT Overview (section 8).
 
 **Bill to is live** (Dec 2, 2026): migration 096 was applied at 5:11pm (its four columns and two indexes checked read-only), then the pay page, then the API and web app.
 

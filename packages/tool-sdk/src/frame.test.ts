@@ -47,6 +47,17 @@ describe('connectToHost', () => {
     await expect(connecting).rejects.toThrow('HOST_DID_NOT_ANSWER')
   })
 
+  it('does not send a call that is not on the list (kit 1.4.0)', async () => {
+    const t = setup()
+    const connecting = connectToHost({ hostOrigins: [HOST], window: t.win, calls: { 'GET /v1/contacts': 1 } })
+    t.deliver(init)
+    const host = await connecting
+    expect(await host.api.get('/v1/leads')).toMatchObject({ ok: false, error: { code: 'CALL_NOT_LISTED' } })
+    void host.api.get('/v1/contacts?limit=1')
+    expect(t.sent.filter((s) => s.message.kind === 'krh:request').map((s) => (s.message as { path: string }).path)).toEqual(['/v1/contacts?limit=1'])
+    host.disconnect()
+  })
+
   it('sends API calls to the host and matches each reply by id', async () => {
     const t = setup()
     const connecting = connectToHost({ hostOrigins: [HOST], window: t.win })

@@ -1,6 +1,6 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.9</small><br>
-<small>Updated Dec 3, 2026 2:03pm</small>
+<small>Version 2.10</small><br>
+<small>Updated Dec 3, 2026 2:19pm</small>
 
 **Names** (the requester, Dec 3, 2026): KR Homebase's screens call these **Plugins**, and the left menu lists them under **Tools**, a heading that folds and opens no screen. The code, the routes, the addresses and the technical documents keep "outside tool".
 
@@ -181,7 +181,7 @@ The requester's choice: a tool uses the same route a person's save uses, one cal
 **The stages.**
 
 1. **Number the calls. Built (repository patch 110, API patch 96).** `callNumber` on all 64 calls, the record `apps/api/openapi/tool-calls.json` with the tables each call uses, the log `apps/api/src/platform/toolCallChanges.ts`, and checks that fail on an unsettled change. Nothing is refused yet. Rules for programmers: `apps/api/AGENTS.md`, "Call numbers".
-2. **Lists in the kit (1.4.0).** Not built. A developer lists the calls and numbers a tool uses; a command compares the list with a newer kit.
+2. **Lists in the kit (1.4.0). Built (repository patch 111, API 97, web 645, kit 12); released when the requester uploads it.** A developer lists the calls and numbers a tool uses (`calls` in `defineTool`) and serves them at `<tool origin>/tool-calls.json`. The kit refuses a call that is not listed before it is sent (`CALL_NOT_LISTED`), and the command `krh-tool-calls` compares the list with a kit. Developers: guide section 5.4. Two choices: the numbers are typed by hand, so a newer kit can never approve an old tool by itself; and the list has its own route, because KR Homebase reads at most 4096 bytes of `/health-check`. KR Homebase does not read the route yet (stage 5).
 3. **Lists for today's tools.** Not built. Written from each tool's code and its recorded calls (`workspace_tool_audit`).
 4. **The check before a deploy.** Not built. Compares the new API with the live one, looks for dropped or renamed tables and columns in waiting migrations, names the tools that would stop, waits for approval and requires the warn deploy.
 5. **Watch first.** Not built. KR Homebase records which tools it would stop, and stops none.

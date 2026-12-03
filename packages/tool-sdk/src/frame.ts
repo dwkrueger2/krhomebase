@@ -19,6 +19,7 @@
  * After that, every call is a `krh:request` matched to its `krh:response` by id.
  */
 
+import { notListed, type ToolCallList } from './calls.ts'
 import { PROTOCOL_VERSION, clampWidgetHeight, isAllowedApiPath, parseHostMessage, type FrameToHostMessage } from './protocol.ts'
 import type { ApiReply, DisplayMode, HttpMethod } from './types.ts'
 
@@ -31,6 +32,11 @@ export interface ConnectOptions {
    * only to a parent page with one of these origins. Add `http://localhost:3011` while testing locally.
    */
   hostOrigins: string[]
+  /**
+   * The tool's list (`tool.calls`, kit 1.4.0). With it, a call that is not on the list is answered `CALL_NOT_LISTED`
+   * here and never sent, so a missing call shows while you build. Left out, nothing is checked here.
+   */
+  calls?: ToolCallList
   /** Copy the host's `--kr-theme-*` colors and fonts onto this page's root element. Default true. */
   applyTheme?: boolean
   /** Milliseconds to wait for the host to answer the first hello. Default 10000. */
@@ -162,6 +168,8 @@ export function connectToHost(options: ConnectOptions): Promise<ToolHost> {
 
     function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<ApiReply<T>> {
       if (!isAllowedApiPath(path)) return Promise.resolve(localFailure<T>('BAD_PATH', 'API paths start with /v1/ and may not contain .., // or \\.'))
+      const missing = notListed(options.calls, method, path)
+      if (missing) return Promise.resolve(localFailure<T>('CALL_NOT_LISTED', missing))
       if (!hostOrigin) return Promise.resolve(localFailure<T>('BRIDGE_CLOSED', 'Not connected to KR Homebase.'))
       counter += 1
       const id = `r${counter}`

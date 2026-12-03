@@ -1,10 +1,10 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 2.7</small><br>
-<small>Updated Dec 3, 2026 1:19pm</small>
+<small>Version 2.8</small><br>
+<small>Updated Dec 3, 2026 2:19pm</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
-**Kit version:** 1.3.2 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
+**Kit version:** 1.4.0 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
 
 **What you build:** a web page you host yourself. A KR Homebase super admin adds it to the left menu. When someone opens it, KR Homebase shows your page in its workspace inside a sealed frame, and in its own window when the person pops it out. Your page reads and writes KR Homebase data only through this kit and only within the permissions the super admin granted.
 
@@ -60,13 +60,13 @@ The super admin needs from you: the label, description, version, your page's add
 
 ## 3. Install
 
-The kit is delivered as a file, `krhomebase-tool-sdk-1.3.2.tgz`, inside the release zip (section 0). Copy it into your project and install it:
+The kit is delivered as a file, `krhomebase-tool-sdk-1.4.0.tgz`, inside the release zip (section 0). Copy it into your project and install it:
 
 ```powershell
-pnpm add ./krhomebase-tool-sdk-1.3.2.tgz
+pnpm add ./krhomebase-tool-sdk-1.4.0.tgz
 ```
 
-`npm install ./krhomebase-tool-sdk-1.3.2.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
+`npm install ./krhomebase-tool-sdk-1.4.0.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
 
 | Import | Use |
 |---|---|
@@ -75,6 +75,9 @@ pnpm add ./krhomebase-tool-sdk-1.3.2.tgz
 | `@krhomebase/tool-sdk/manifest` | `defineTool`, `registrationSheet`, `healthDocument`, `checkToolIcon` |
 | `@krhomebase/tool-sdk/types` | Shared types and the lists of permissions and icons |
 | `@krhomebase/tool-sdk/version` | `TOOL_SDK_VERSION`, the kit's version |
+| `@krhomebase/tool-sdk/calls` | The calls open to tools and their numbers (section 5.4) |
+
+The kit also installs one command, `krh-tool-calls` (section 5.4).
 
 ## 4. Your page in the frame (path A)
 
@@ -160,6 +163,7 @@ export const tool = defineTool({
   sandboxOnly: false,                // optional request: the tool sandbox only, never live data (section 5.2)
   icon: 'documents',                 // optional built-in fallback (section 5.1); left out: the default tool icon
   serverAccess: false,
+  calls: { 'GET /v1/contacts': 1 },  // the calls it uses (section 5.4)
 })
 
 console.log(registrationSheet(tool)) // send this text to the super admin
@@ -214,6 +218,53 @@ Every tool must answer `GET <your origin>/health-check` (`TOOL_HEALTH_PATH`) wit
 - each time a person opens your tool. The menu does not wait for it. If the answer is missing or different, KR Homebase shows a notice in place of your tool ("<label> is not answering", the problem, **Try again** and **Open anyway**). A good answer is reused for about a minute.
 
 A `localhost` address is not read (the KR Homebase server cannot reach your computer); it counts as "not checked" and your tool loads.
+
+### 5.4 The calls your tool uses: `/tool-calls.json`
+
+KR Homebase keeps changing, and an old tool must never save wrong data. So every call has a **number**. When a change could make an older tool fail or save the wrong thing, the number goes up. Changes a tool can ignore (a new optional field, a looser rule) do not raise it.
+
+**List every call your tool uses, with the number you built it for:**
+
+```ts
+import { callsDocument, defineTool } from '@krhomebase/tool-sdk/manifest'
+
+export const tool = defineTool({
+  // ...
+  calls: { 'GET /v1/contacts': 1, 'POST /v1/leads': 1 }, // {} when it uses none
+})
+```
+
+1. Write names as the API reference does: `GET /v1/contacts/{contactId}`, with the braces. The numbers are in `api-reference/tool-calls.json`.
+2. Pass the list to the kit: `connectToHost({ hostOrigins, calls: tool.calls })`, and `createServerClient({ ..., calls: tool.calls })` on a server. A call you forgot is then refused on your own computer, as `CALL_NOT_LISTED`, with the line to add. The server client's own token call needs no line.
+3. Serve the list at `GET <your origin>/tool-calls.json`, as JSON: `JSON.stringify(callsDocument(tool))`. Write the file when you build, beside `/health-check`. Include the calls of your page and of your server.
+
+**Never copy new numbers without reading what changed.** The kit does not fill them in for you, on purpose: the number is your word that the tool was checked against that version of the call.
+
+**Before moving to a newer kit, or when KR Homebase announces a change,** compare your list:
+
+```powershell
+# With the kit you have installed
+pnpm exec krh-tool-calls public/tool-calls.json
+```
+
+```powershell
+# With a newer release, before you install it
+pnpm exec krh-tool-calls public/tool-calls.json --against ../krhomebase-sdk-1.5.0/api-reference/tool-calls.json
+```
+
+It also reads your live tool: give it `https://your-tool.example.com/tool-calls.json`.
+
+| It says | Do this |
+|---|---|
+| Every call is up to date | Nothing |
+| `FIX` | Read what changed, fix the tool, test it in the sandbox, then write the new number |
+| `CLOSED` | Stop using the call |
+| `UNKNOWN` | Correct the name, or use a newer kit |
+| `OLDER` | Use a newer kit |
+
+It ends with 0 (all up to date), 1 (something to fix) or 2 (could not compare), so your own checks can use it.
+
+**What comes next.** KR Homebase refuses nothing for this yet. Later it will stop a whole tool that has no list, uses a call that is not on its list, or has an old number, from the moment the change goes live. A super admin turns it on again once it is fixed. Staying on an old kit does not keep an old call working: there is only one live KR Homebase.
 
 ## 6. Permissions
 
@@ -333,7 +384,7 @@ When the tool works in the sandbox, host it at its https address and send the re
 
 ```powershell
 $Example = "C:\path\to\hello-tool"   # copy the example folder out of the kit
-Copy-Item .\krhomebase-tool-sdk-1.3.2.tgz $Example
+Copy-Item .\krhomebase-tool-sdk-1.4.0.tgz $Example
 Set-Location $Example
 pnpm install
 pnpm dev        # serves http://localhost:5173

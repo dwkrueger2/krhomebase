@@ -12,7 +12,8 @@
 #   2. Builds the kit file, dist\tool-sdk\krhomebase-tool-sdk-<version>.tgz (`pnpm pack`, as `pnpm pack:tool-sdk`).
 #   3. Gathers the release folder dist\tool-sdk\release\krhomebase-sdk-<version>: the kit file, README.md (the
 #      developer guide), CHANGELOG.md, examples\hello-tool (without node_modules or dist, with its own copy of the kit
-#      file) and api-reference\ (scripts\write-tool-sdk-api-reference.mjs: only the routes open to tools).
+#      file) and api-reference\ (scripts\write-tool-sdk-api-reference.mjs: only the routes open to tools; and the kit's
+#      tool-calls.json, each call's number and what changed).
 #   4. Checks the folder and the kit file's contents for anything that must never leave this repository: key text,
 #      Stripe or webhook secrets, real client secrets or tokens, .env or .dev.vars files, folders named private.
 #      One hit stops the release.
@@ -73,6 +74,11 @@ Copy-Item $Tgz $ExampleTo
 
 & node (Join-Path $Repo "scripts\write-tool-sdk-api-reference.mjs") --out (Join-Path $Stage "api-reference") --kit $Version
 if ($LASTEXITCODE -ne 0) { throw "[RELEASE_TOOL_SDK:80] The API reference could not be written." }
+
+# Each call's number and the changes (kit 1.4.0; repository patch 111), for `krh-tool-calls --against`. It must name this kit.
+$Calls = Join-Path $Kit "tool-calls.json"
+if ((Get-Content $Calls -Raw | ConvertFrom-Json).kit -ne $Version) { throw "[RELEASE_TOOL_SDK:84] packages\tool-sdk\tool-calls.json is not for kit $Version. Run pnpm tool-calls." }
+Copy-Item $Calls (Join-Path $Stage "api-reference")
 
 # 4. The check. The kit file is unpacked into a scratch folder so its contents are checked too.
 $Unpacked = Join-Path $OutRoot "release\_kit-contents"

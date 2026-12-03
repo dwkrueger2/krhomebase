@@ -10,6 +10,8 @@ const kr = createServerClient({
   baseUrl: process.env.KR_EXTERNAL_API_URL,
   clientId: process.env.KR_TOOL_CLIENT_ID,
   clientSecret: process.env.KR_TOOL_CLIENT_SECRET,
+  // The calls this server uses (guide section 5.4). List them in defineTool too.
+  calls: { 'GET /v1/tools/context': 1 },
 })
 
 const answer = await kr.get('/v1/tools/context')

@@ -11,7 +11,7 @@ const again = document.getElementById('again') as HTMLButtonElement
 
 async function start(): Promise<void> {
   try {
-    const host = await connectToHost({ hostOrigins: tool.hostOrigins })
+    const host = await connectToHost({ hostOrigins: tool.hostOrigins, calls: tool.calls })
     host.setTitle('Hello Tool')
     status.textContent = `Connected (${host.mode}, kit ${TOOL_SDK_VERSION}).`
 
