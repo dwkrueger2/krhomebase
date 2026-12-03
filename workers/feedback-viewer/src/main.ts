@@ -360,7 +360,7 @@ async function start(): Promise<void> {
   // The screenshots' Magnify and Pop out (magnifier.ts).
   installMagnifier(app)
   try {
-    host = await connectToHost({ hostOrigins: tool.hostOrigins })
+    host = await connectToHost({ hostOrigins: tool.hostOrigins, calls: tool.calls })
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error)
     show(

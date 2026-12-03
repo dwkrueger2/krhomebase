@@ -6,12 +6,15 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { checkToolIcon, healthDocument, registrationSheet } from '@krhomebase/tool-sdk/manifest'
+import { toolCallOf } from '@krhomebase/tool-sdk/calls'
+import type { ToolApi } from '@krhomebase/tool-sdk/frame'
+import { callsDocument, checkToolIcon, healthDocument, registrationSheet } from '@krhomebase/tool-sdk/manifest'
 import { describe, expect, it } from 'vitest'
+import { feedbackApi } from './feedbackApi.ts'
 import { tool } from './tool.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const KIT_ENTRY_POINTS = ['@krhomebase/tool-sdk/frame', '@krhomebase/tool-sdk/manifest', '@krhomebase/tool-sdk/types', '@krhomebase/tool-sdk/protocol', '@krhomebase/tool-sdk/server']
+const KIT_ENTRY_POINTS = ['@krhomebase/tool-sdk/calls', '@krhomebase/tool-sdk/frame', '@krhomebase/tool-sdk/manifest', '@krhomebase/tool-sdk/types', '@krhomebase/tool-sdk/protocol', '@krhomebase/tool-sdk/server']
 
 describe('the tool description', () => {
   it('asks only for the two feedback permissions and no server access', () => {
@@ -23,6 +26,22 @@ describe('the tool description', () => {
   it('serves the health route the kit writes, at /health-check', () => {
     const served = JSON.parse(readFileSync(join(here, '..', 'public', 'health-check'), 'utf8'))
     expect(served).toEqual(healthDocument(tool))
+  })
+
+  it('serves the list of calls it uses, at /tool-calls.json', () => {
+    expect(JSON.parse(readFileSync(join(here, '..', 'public', 'tool-calls.json'), 'utf8'))).toEqual(callsDocument(tool))
+  })
+
+  it('lists exactly the calls its code makes', async () => {
+    const made = new Set<string>()
+    const record = (method: string) => async (path: string) => {
+      made.add(toolCallOf(method, path) ?? `${method} ${path}`)
+      return { ok: true, data: { items: [], viewer: {}, nextCursor: null }, requestId: '', status: 200 }
+    }
+    const api = feedbackApi({ get: record('GET'), patch: record('PATCH'), post: record('POST'), put: record('PUT'), delete: record('DELETE') } as unknown as ToolApi)
+    // Every function of feedbackApi, so a new one cannot be forgotten.
+    for (const [name, call] of Object.entries(api) as [string, (...args: unknown[]) => Promise<unknown>][]) await call(12, name === 'addNote' ? 'Looked at it.' : { status: 'new', priority: 'normal' })
+    expect([...made].sort()).toEqual(Object.keys(tool.calls!).sort())
   })
 
   it('serves its own icon at /tool-icon.svg, and it passes the tool icon rules', () => {

@@ -1,7 +1,7 @@
 // file: src/lib/homebase.ts
 /**
  * The KR Homebase calls this tool makes, and the checks of a file against the client's record. Only what the tool uses
- * is typed, from the kit's API reference (`api-reference/openapi-tools.json`, kit 1.3.0).
+ * is typed, from the kit's API reference (`api-reference/openapi-tools.json`, kit 1.4.0).
  */
 import type { ToolHost } from '@krhomebase/tool-sdk/frame'
 import type { ApiReply } from '@krhomebase/tool-sdk/types'

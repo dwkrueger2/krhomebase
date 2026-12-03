@@ -23,7 +23,7 @@ export const tool = defineTool({
   description: 'Lists the numbered Homebase Feedback requests (FB-0012) for Internal Developers: read, triage, add notes, copy for Claude.',
   // The tool's own icon is the file public/tool-icon.svg, served at /tool-icon.svg (the kit's rules); KR Homebase
   // reads it when the tool is saved. No built-in fallback is named, so KR Homebase's default (the orange diamond) is it.
-  version: '1.8.0',
+  version: '1.8.1',
   entryUrl: 'https://krhomebase-feedback-viewer.dankrueger.workers.dev/',
   hostOrigins: ['https://krhomebase.com', 'http://localhost:3011'],
   scopes: ['homebase-feedback:read', 'homebase-feedback:write'],
@@ -33,4 +33,13 @@ export const tool = defineTool({
   roles: ['super_admin', 'attorney', 'paralegal', 'staff'],
   developersOnly: true,
   serverAccess: false,
+  // Every KR Homebase call in feedbackApi.ts, with the number it was built for (kit guide, section 5.4). tool.test.ts
+  // checks the list against the code, and public/tool-calls.json against this list.
+  calls: {
+    'GET /v1/homebase-feedback': 1,
+    'GET /v1/homebase-feedback/{number}': 1,
+    'PATCH /v1/homebase-feedback/{number}': 1,
+    'POST /v1/homebase-feedback/{number}/notes': 1,
+    'GET /v1/tools/context': 1,
+  },
 })

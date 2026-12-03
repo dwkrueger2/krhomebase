@@ -1,10 +1,10 @@
 // file: worker/index.ts
 /**
  * The Worker that serves the tool. It holds no data, no secret and no link to KR Homebase: everything the tool reads or
- * saves goes through the signed-in KR Homebase page around it. It answers the health route and adds the headers that
+ * saves goes through the signed-in KR Homebase page around it. It answers the health route and the calls route, and adds the headers that
  * let only the right KR Homebase address show the page.
  */
-import { frameAncestors, healthDocument } from '@krhomebase/tool-sdk/manifest'
+import { callsDocument, frameAncestors, healthDocument } from '@krhomebase/tool-sdk/manifest'
 import packageJson from '../package.json' with { type: 'json' }
 import { toolFor, type ToolMode } from '../src/tool.ts'
 
@@ -30,6 +30,9 @@ export default {
         { headers: { 'cache-control': 'no-store' } },
       )
     }
+
+    // The KR Homebase calls the tool uses (kit guide, section 5.4).
+    if (url.pathname === '/tool-calls.json') return Response.json(callsDocument(tool), { headers: { 'cache-control': 'no-store' } })
 
     const asset = await env.ASSETS.fetch(request)
     const response = new Response(asset.body, asset)

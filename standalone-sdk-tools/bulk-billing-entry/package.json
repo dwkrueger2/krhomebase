@@ -1,7 +1,7 @@
 {
   "name": "bulk-billing-entry",
   "version": "1.0.0",
-  "patchNum": "6",
+  "patchNum": "7",
   "patchDate": "12-03",
   "private": true,
   "type": "module",
@@ -11,12 +11,13 @@
     "build:sandbox": "vite build --mode sandbox",
     "build:live": "vite build --mode live",
     "typecheck": "tsc --noEmit",
+    "calls": "krh-tool-calls",
     "registration": "node --experimental-strip-types scripts/print-registration.ts",
     "deploy:sandbox": "pnpm run build:sandbox && wrangler deploy --config bulk-billing-wrangler.jsonc --env sandbox",
     "deploy:live": "pnpm run build:live && wrangler deploy --config bulk-billing-wrangler.jsonc --env live"
   },
   "dependencies": {
-    "@krhomebase/tool-sdk": "file:./vendor/krhomebase-tool-sdk-1.3.0.tgz",
+    "@krhomebase/tool-sdk": "file:./vendor/krhomebase-tool-sdk-1.4.0.tgz",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

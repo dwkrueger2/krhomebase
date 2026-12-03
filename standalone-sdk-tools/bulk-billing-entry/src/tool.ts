@@ -3,7 +3,7 @@
  * What this tool is, for KR Homebase and for its own code. The sandbox copy and the live copy are two registrations:
  * each trusts only its own KR Homebase address, so a page built for one can never talk to the other.
  */
-import { defineTool, type ToolManifest } from '@krhomebase/tool-sdk/manifest'
+import { defineTool, type ToolCallList, type ToolManifest } from '@krhomebase/tool-sdk/manifest'
 import packageJson from '../package.json' with { type: 'json' }
 
 export type ToolMode = 'sandbox' | 'live'
@@ -13,6 +13,20 @@ export const HOST_ORIGINS: Record<ToolMode, string[]> = {
   sandbox: ['https://krhomebase-sandbox-api.dankrueger.workers.dev', 'http://localhost:8794'],
   live: ['https://krhomebase.com'],
 }
+
+/**
+ * Every KR Homebase call in App.tsx, lib/homebase.ts and lib/run.ts, with the number it was built for (kit guide, section
+ * 5.4). The kit refuses any other call before it is sent.
+ */
+export const CALLS = {
+  'GET /v1/tools/context': 1,
+  'GET /v1/clients': 1,
+  'GET /v1/billing/clients/{clientId}': 1,
+  'GET /v1/billing/time-entry-batches': 1,
+  'GET /v1/billing/time-entry-batches/{batchId}': 1,
+  'POST /v1/billing/clients/{clientId}/time-entries': 1,
+  'DELETE /v1/billing/clients/{clientId}/time-entries/{entryId}': 1,
+} as const satisfies ToolCallList
 
 /** The description of one copy (`defineTool` checks it). */
 export function toolFor(mode: ToolMode): Readonly<ToolManifest> {
@@ -30,5 +44,6 @@ export function toolFor(mode: ToolMode): Readonly<ToolManifest> {
     developersOnly: mode === 'sandbox',
     sandboxOnly: mode === 'sandbox',
     serverAccess: false,
+    calls: CALLS,
   })
 }

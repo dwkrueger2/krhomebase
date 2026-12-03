@@ -1,7 +1,7 @@
 # Bulk Billing Entry Agent Guide
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 3, 2026 2:29am</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 3, 2026 3:17pm</small>
 
 Read `../AGENTS.md` first; in this checkout the repository's root guides apply too.
 
@@ -13,4 +13,5 @@ Read `../AGENTS.md` first; in this checkout the repository's root guides apply t
 6. **No client data in this folder.** Samples use the sandbox's made-up client 901.
 7. Screens use component-local `STYLES` and `LAYOUT_STYLES` maps and `--kr-theme-*` colors. The one exception: the six step colors (`STEPS` in `src/components/Progress.tsx`) and what is drawn in them. No alert, confirm or prompt: `Dialog` in `src/components/parts.tsx`.
 8. `src/lib/practice.ts` (the sandbox's memory) is for the sandbox only and lives only in the page.
-9. A new kit version: put its `.tgz` in `vendor/`, change `package.json`, read the kit's CHANGELOG.
+9. A new kit version: put its `.tgz` in `vendor/`, change `package.json`, read the kit's CHANGELOG. Before that, compare the tool's calls with it: save `/tool-calls.json` from the live tool and run `pnpm.cmd run calls <file or address> --against <the release's api-reference/tool-calls.json>`.
+10. A new KR Homebase call goes on the list in `src/tool.ts`. Change a number only after reading what changed and fixing the tool.

@@ -11,7 +11,7 @@ import { Notice } from './components/parts.tsx'
 import Wizard from './components/Wizard.tsx'
 import { refusalWords } from './lib/homebase.ts'
 import { practiceHost } from './lib/practice.ts'
-import { HOST_ORIGINS } from './tool.ts'
+import { CALLS, HOST_ORIGINS } from './tool.ts'
 
 declare const __TOOL_MODE__: 'sandbox' | 'live'
 declare const __TOOL_VERSION__: string
@@ -58,7 +58,7 @@ export default function App() {
   useEffect(() => {
     let live = true
     let connected: ToolHost | null = null
-    connectToHost({ hostOrigins: HOST_ORIGINS[__TOOL_MODE__] }).then(
+    connectToHost({ hostOrigins: HOST_ORIGINS[__TOOL_MODE__], calls: CALLS }).then(
       async (found) => {
         connected = found
         if (!live) return found.disconnect()

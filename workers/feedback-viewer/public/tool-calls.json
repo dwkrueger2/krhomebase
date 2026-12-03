@@ -1,0 +1,10 @@
+{
+  "kit": "1.4.0",
+  "calls": {
+    "GET /v1/homebase-feedback": 1,
+    "GET /v1/homebase-feedback/{number}": 1,
+    "PATCH /v1/homebase-feedback/{number}": 1,
+    "POST /v1/homebase-feedback/{number}/notes": 1,
+    "GET /v1/tools/context": 1
+  }
+}

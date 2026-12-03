@@ -1,7 +1,7 @@
 # Homebase Feedback Viewer (an outside tool built with the tool kit)
 
-<small>Version 2.12</small><br>
-<small>Updated Dec 3, 2026 2:21pm</small>
+<small>Version 2.13</small><br>
+<small>Updated Dec 3, 2026 3:17pm</small>
 
 ## Read this first: this tool is a test of the KR Homebase tool kit
 
@@ -90,16 +90,17 @@ The super admin enters these values in **Settings → Application Settings → O
 ```text
 Tool: Feedback Viewer
 Description: Lists the numbered Homebase Feedback requests (FB-0012) for Internal Developers: read, triage, add notes, copy for Claude.
-Version: 1.8.0
+Version: 1.8.1
 Built-in fallback icon: tool (KR Homebase default)
 Address (entry URL): https://krhomebase-feedback-viewer.dankrueger.workers.dev/
 Health route: https://krhomebase-feedback-viewer.dankrueger.workers.dev/health-check
 Icon route: https://krhomebase-feedback-viewer.dankrueger.workers.dev/tool-icon.svg
+Calls route: https://krhomebase-feedback-viewer.dankrueger.workers.dev/tool-calls.json
 Roles (any one of them sees the tool): super_admin, attorney, paralegal, staff
 Shown: Developers only
 Trusts (hostOrigins): https://krhomebase.com, http://localhost:3011
 Permissions requested: homebase-feedback:read, homebase-feedback:write
-Calls used: NOT LISTED (KR Homebase will refuse a tool with no list once it starts checking)
+Calls used (5): GET /v1/homebase-feedback (1); GET /v1/homebase-feedback/{number} (1); PATCH /v1/homebase-feedback/{number} (1); POST /v1/homebase-feedback/{number}/notes (1); GET /v1/tools/context (1)
 Server access (client secret): no
 ```
 
