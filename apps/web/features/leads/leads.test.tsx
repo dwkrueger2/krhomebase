@@ -224,6 +224,9 @@ describe('first draws', () => {
     expect(html).toContain('Add note')
     expect(html).toContain('Dan Example · Nov 12, 2026')
     expect(html).not.toContain('Open contact')
+    // An older server sends no tasks; with them, each note has its tasks and + Task (web patch 634).
+    expect(html).not.toContain('data-kr-action="new-entry-task"')
+    expect(renderToStaticMarkup(<LeadDetailCard canCreate canWrite initialNotes={[{ ...note, tasks: [] }]} lead={LEADS[0]!} onConvert={() => {}} onEdit={() => {}} />)).toContain('+ Task')
   })
 
   it('draws a converted lead without Convert, with Open client', () => {

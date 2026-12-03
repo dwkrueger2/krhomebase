@@ -152,14 +152,28 @@ export function assigneesFullLabel(task: Pick<Task, 'assignees'>): string {
   return task.assignees.length ? task.assignees.map((assignee) => assignee.label).join(', ') : 'Unassigned'
 }
 
-/** The number for the client and matter cell: the matter (`306.1`), else the client (`306`), else "Firm task". */
-export function taskClientMatterNumber(task: Pick<Task, 'clientNumber' | 'matterNumber' | 'clientId'>): string {
-  return task.matterNumber ?? task.clientNumber ?? (task.clientId ? '—' : 'Firm task')
+/** Whose task it is: a client's, a lead's (on a lead's WorkStream entry, web patch 634), or the firm's own. */
+export type TaskOwnerKind = 'client' | 'lead' | 'firm'
+
+export function taskOwnerKind(task: Pick<Task, 'clientId' | 'entry'>): TaskOwnerKind {
+  return task.clientId ? 'client' : task.entry?.leadId ? 'lead' : 'firm'
 }
 
-/** The client line for the detail card: "306 Ann Example", or "None (firm task)". */
-export function taskClientLabel(task: Pick<Task, 'clientId' | 'clientNumber' | 'clientDisplayName'>): string {
-  if (!task.clientId) return 'None (firm task)'
+/** The lead of a lead's task as words ("L007 Lee Lead"), else "". */
+export function taskLeadLabel(task: Pick<Task, 'clientId' | 'entry'>): string {
+  return taskOwnerKind(task) === 'lead' ? [task.entry?.lcid, task.entry?.leadName].filter(Boolean).join(' ') || 'Lead' : ''
+}
+
+/** The number for the client and matter cell: the matter (`306.1`), else the client (`306`), else the lead (`L007`), else "Firm task". */
+export function taskClientMatterNumber(task: Pick<Task, 'clientNumber' | 'matterNumber' | 'clientId' | 'entry'>): string {
+  if (task.matterNumber ?? task.clientNumber) return (task.matterNumber ?? task.clientNumber)!
+  const kind = taskOwnerKind(task)
+  return kind === 'client' ? '—' : kind === 'lead' ? (task.entry?.lcid ?? 'Lead') : 'Firm task'
+}
+
+/** The client line for the detail card: "306 Ann Example", the lead's, or "None (firm task)". */
+export function taskClientLabel(task: Pick<Task, 'clientId' | 'clientNumber' | 'clientDisplayName' | 'entry'>): string {
+  if (!task.clientId) return taskLeadLabel(task) || 'None (firm task)'
   return [task.clientNumber, task.clientDisplayName].filter(Boolean).join(' ') || task.clientId
 }
 
@@ -193,8 +207,8 @@ export function moreTasksLine(count: number, hasMore: boolean): string {
 }
 
 /** The empty-list sentence for the current filters. */
-export function emptyTasksMessage(scope: TaskScope, view: TaskView, searching = false): string {
-  const which = view === 'open' ? 'open tasks' : 'finished tasks'
+export function emptyTasksMessage(scope: TaskScope, view: TaskView, searching = false, owner: TaskOwnerKind | null = null): string {
+  const which = [view === 'open' ? 'open' : 'finished', owner, 'tasks'].filter(Boolean).join(' ')
   if (searching) return `No ${which} match the search.`
   return scope === 'mine' ? `No ${which} are assigned to you.` : `No ${which} match this filter.`
 }

@@ -79534,6 +79534,27 @@
                                           "type": "integer",
                                           "minimum": 1,
                                           "description": "How many tasks the entry has, this one included."
+                                        },
+                                        "leadId": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                        },
+                                        "lcid": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "description": "That lead's public code (`L007`)."
+                                        },
+                                        "leadName": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "description": "That lead's name."
                                         }
                                       },
                                       "required": [
@@ -81891,6 +81912,27 @@
                                           "type": "integer",
                                           "minimum": 1,
                                           "description": "How many tasks the entry has, this one included."
+                                        },
+                                        "leadId": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                        },
+                                        "lcid": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "description": "That lead's public code (`L007`)."
+                                        },
+                                        "leadName": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "description": "That lead's name."
                                         }
                                       },
                                       "required": [
@@ -82870,6 +82912,27 @@
                                         "type": "integer",
                                         "minimum": 1,
                                         "description": "How many tasks the entry has, this one included."
+                                      },
+                                      "leadId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                      },
+                                      "lcid": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's public code (`L007`)."
+                                      },
+                                      "leadName": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's name."
                                       }
                                     },
                                     "required": [
@@ -83722,6 +83785,27 @@
                                         "type": "integer",
                                         "minimum": 1,
                                         "description": "How many tasks the entry has, this one included."
+                                      },
+                                      "leadId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                      },
+                                      "lcid": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's public code (`L007`)."
+                                      },
+                                      "leadName": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's name."
                                       }
                                     },
                                     "required": [
@@ -84675,6 +84759,27 @@
                                         "type": "integer",
                                         "minimum": 1,
                                         "description": "How many tasks the entry has, this one included."
+                                      },
+                                      "leadId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                      },
+                                      "lcid": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's public code (`L007`)."
+                                      },
+                                      "leadName": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's name."
                                       }
                                     },
                                     "required": [
@@ -85874,6 +85979,27 @@
                                         "type": "integer",
                                         "minimum": 1,
                                         "description": "How many tasks the entry has, this one included."
+                                      },
+                                      "leadId": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                      },
+                                      "lcid": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's public code (`L007`)."
+                                      },
+                                      "leadName": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "That lead's name."
                                       }
                                     },
                                     "required": [
@@ -92761,6 +92887,27 @@
                                     "type": "integer",
                                     "minimum": 1,
                                     "description": "How many tasks the entry has, this one included."
+                                  },
+                                  "leadId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                  },
+                                  "lcid": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "That lead's public code (`L007`)."
+                                  },
+                                  "leadName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "That lead's name."
                                   }
                                 },
                                 "required": [
@@ -93124,8 +93271,8 @@
         }
       },
       "post": {
-        "summary": "Creates a task with a new seven-character public id and its assignees (when none are given, the caller unless their Task Settings say nobody); the client, matter, supervisor and assignees are checked.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes task_assignee; Writes workstream_activity and workstream_activity_type (a task put on an entry); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_ENTRY_NOT_FOUND, TASK_ENTRY_CLIENT_DIFFERS, TASK_ENTRY_NOT_ALLOWED, TASK_ASSIGNEE_NOT_FOUND, TASK_ID_EXHAUSTED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Creates a task with a new seven-character public id and its assignees (when none are given, the caller unless their Task Settings say nobody); the client, matter, supervisor and assignees are checked. A client's task not put on a WorkStream entry gets one of its own.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes task_assignee; Writes workstream_activity and workstream_activity_type (a task put on an entry, or a client task's new entry); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_ENTRY_NOT_FOUND, TASK_ENTRY_CLIENT_DIFFERS, TASK_ENTRY_NOT_ALLOWED, TASK_GENERAL_MATTER_MISSING, TASK_ASSIGNEE_NOT_FOUND, TASK_ID_EXHAUSTED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -93396,6 +93543,27 @@
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "How many tasks the entry has, this one included."
+                                },
+                                "leadId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                },
+                                "lcid": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's public code (`L007`)."
+                                },
+                                "leadName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's name."
                                 }
                               },
                               "required": [
@@ -93650,7 +93818,7 @@
             }
           },
           "409": {
-            "description": "No free task id after eight tries (TASK_ID_EXHAUSTED).",
+            "description": "No free task or WorkStream id after eight tries (TASK_ID_EXHAUSTED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -93692,7 +93860,7 @@
             }
           },
           "422": {
-            "description": "A refused field: the matter is not a primary-client matter of the client (TASK_MATTER_NOT_FOR_CLIENT), or the supervisor is not an active staff user (TASK_SUPERVISOR_NOT_FOUND), an assignee is not an active staff user (TASK_ASSIGNEE_NOT_FOUND), the client or matter is not the entry's (TASK_ENTRY_CLIENT_DIFFERS), or a tool may not change entries (TASK_ENTRY_NOT_ALLOWED).",
+            "description": "A refused field: the matter is not a primary-client matter of the client (TASK_MATTER_NOT_FOR_CLIENT), or the supervisor is not an active staff user (TASK_SUPERVISOR_NOT_FOUND), the client has no .0 matter for the task's entry (TASK_GENERAL_MATTER_MISSING), an assignee is not an active staff user (TASK_ASSIGNEE_NOT_FOUND), the client or matter is not the entry's (TASK_ENTRY_CLIENT_DIFFERS), or a tool may not change entries (TASK_ENTRY_NOT_ALLOWED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -93995,6 +94163,27 @@
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "How many tasks the entry has, this one included."
+                                },
+                                "leadId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                },
+                                "lcid": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's public code (`L007`)."
+                                },
+                                "leadName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's name."
                                 }
                               },
                               "required": [
@@ -94377,8 +94566,8 @@
         }
       },
       "patch": {
-        "summary": "Changes a task's fields (only the fields sent; null clears what may be cleared); the completion time follows the status. A task on a WorkStream entry takes its entry to another client or matter.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes workstream_activity (the task's entry: moved or renamed with it); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_GENERAL_MATTER_MISSING, TASK_ENTRY_NOT_ALLOWED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Changes a task's fields (only the fields sent; null clears what may be cleared); the completion time follows the status. A task on a WorkStream entry takes its entry to another client or matter; a task without one that is given a client gets one.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes task; Writes workstream_activity (the task's entry: made, moved or renamed with it); Writes audit_log.\n\nOutside tools: tools granted tasks:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TASK_NOT_FOUND, TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND, TASK_MATTER_NOT_FOR_CLIENT, TASK_SUPERVISOR_NOT_FOUND, TASK_GENERAL_MATTER_MISSING, TASK_ENTRY_NOT_ALLOWED, TASK_ID_EXHAUSTED, TASKS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tasks"
         ],
@@ -94667,6 +94856,27 @@
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "How many tasks the entry has, this one included."
+                                },
+                                "leadId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                },
+                                "lcid": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's public code (`L007`)."
+                                },
+                                "leadName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's name."
                                 }
                               },
                               "required": [
@@ -94880,6 +95090,48 @@
           },
           "404": {
             "description": "No task has that id (TASK_NOT_FOUND), or no such client or matter (TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No free WorkStream id after eight tries (TASK_ID_EXHAUSTED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -95250,6 +95502,27 @@
                                   "type": "integer",
                                   "minimum": 1,
                                   "description": "How many tasks the entry has, this one included."
+                                },
+                                "leadId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "The lead the entry belongs to; null for a client entry (API patch 85)."
+                                },
+                                "lcid": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's public code (`L007`)."
+                                },
+                                "leadName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "That lead's name."
                                 }
                               },
                               "required": [

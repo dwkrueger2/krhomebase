@@ -28,7 +28,7 @@ import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRCodeText from '@/components/ui/KRCodeText.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
-import { assigneesFullLabel, formatBillingValue, formatShortDateTime, isTaskClosed, localToday, taskBillingStatusLabel, taskClientLabel, taskDescriptionParts, taskDisplayId, taskMatterLabel } from '../taskRows'
+import { assigneesFullLabel, formatBillingValue, formatShortDateTime, isTaskClosed, localToday, taskBillingStatusLabel, taskClientLabel, taskDescriptionParts, taskDisplayId, taskMatterLabel, taskOwnerKind } from '../taskRows'
 import { CLIENT_FIELDS, useTaskCard } from '../useTaskCard.client'
 import { useTaskStaff } from '../useTaskStaff.client'
 import { BillingStatusList, PencilButton, PencilList, SupervisorChoices, TypedText } from './TaskCardFields.client'
@@ -170,6 +170,10 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
     <KRCodeLink code={task.clientId} kind="client" title={`Open Client ${taskClientLabel(task)}`}>
       {taskClientLabel(task)}
     </KRCodeLink>
+  ) : taskOwnerKind(task) === 'lead' ? (
+    <KRCodeLink code={task.entry!.leadId!} kind="lead" title={`Open Lead ${taskClientLabel(task)}`}>
+      {taskClientLabel(task)}
+    </KRCodeLink>
   ) : (
     taskClientLabel(task)
   )
@@ -290,7 +294,7 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
             </div>
           ) : (
             <>
-              <Fact label="Client">
+              <Fact label={taskOwnerKind(task) === 'lead' ? 'Lead' : 'Client'}>
                 <span className={LAYOUT_STYLES.linked}>
                   <span>{client}</span>
                   {canWrite ? <PencilButton label="Change the client and matter" marker="change-task-client" onPress={() => setChoosingClient(true)} /> : null}

@@ -12,7 +12,7 @@
  *    takes the ID's place, two are both offered.
  */
 
-import type { Lead, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
+import type { Lead, Task, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NEW_TASK_CODE, type KRCodeTarget } from '@/components/ui/codeLinks'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
@@ -26,6 +26,7 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { fetchLead } from '@/features/leads/api.client'
 import { fetchTask } from '@/features/tasks/api.client'
 import TaskCodeView from '@/features/tasks/components/TaskCodeView.client'
+import { clientLabelOf } from '@/features/tasks/components/TaskClientPicker.client'
 import TaskCreateCard from '@/features/tasks/components/TaskCreateCard.client'
 import { L } from '@/lib/KRUtilities'
 import { leadHref, pageHref } from '../codeAddress'
@@ -279,11 +280,17 @@ function AnyView({ code, onResolved }: { code: string } & Pick<CodeRecordViewPro
   )
 }
 
+/** A task being written, for the client it was started from when there is one (web patch 634). */
+function NewTaskView({ clientId, ...form }: { clientId: string | null; onCreated: (task: Task) => void; onDirtyChange: (dirty: boolean) => void }) {
+  const contact = (useOptionalDataStore()?.contacts ?? NO_CONTACTS).find((known) => clientId && known.isClient && known.clientId === clientId)
+  return <TaskCreateCard client={contact ? { id: clientId!, label: clientLabelOf(contact) } : null} {...form} />
+}
+
 /** Draws the record an ID names. */
 export default function CodeRecordView({ onDirtyChange, onGone, onResolved, target, viewer }: CodeRecordViewProps) {
   switch (target.kind) {
     case 'task':
-      if (target.code === NEW_TASK_CODE) return <TaskCreateCard onCreated={(task) => onResolved({ kind: 'task', code: task.id })} onDirtyChange={onDirtyChange} />
+      if (target.code === NEW_TASK_CODE) return <NewTaskView clientId={target.clientId ?? null} onCreated={(task) => onResolved({ kind: 'task', code: task.id })} onDirtyChange={onDirtyChange} />
       return (
         <TaskCodeView
           canWrite={!READ_ONLY_ROLES.includes(viewer?.role ?? '')}

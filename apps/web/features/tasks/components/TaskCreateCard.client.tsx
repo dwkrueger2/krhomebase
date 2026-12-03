@@ -73,13 +73,15 @@ export interface TaskCreateCardProps {
   onCreated: (task: Task) => void
   /** Told while the form holds anything. */
   onDirtyChange?: (dirty: boolean) => void
+  /** The client the task starts with (the Tasks tab of a client, web patch 634); it can be changed. */
+  client?: { id: string; label: string } | null
   /** The staff, when the caller has them (tests). */
   initialStaff?: readonly WorkstreamAssignee[]
 }
 
 /** Draws the New task form and saves it. */
-export default function TaskCreateCard({ initialStaff, onCreated, onDirtyChange }: TaskCreateCardProps) {
-  const [empty] = useState<TaskDraft>(emptyTaskDraft)
+export default function TaskCreateCard({ client = null, initialStaff, onCreated, onDirtyChange }: TaskCreateCardProps) {
+  const [empty] = useState<TaskDraft>(() => ({ ...emptyTaskDraft(), clientId: client?.id ?? null, clientLabel: client?.label ?? '' }))
   const [draft, setDraft] = useState<TaskDraft>(empty)
   const [peopleTouched, setPeopleTouched] = useState(false)
   const [saving, setSaving] = useState(false)

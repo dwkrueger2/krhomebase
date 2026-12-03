@@ -30,6 +30,9 @@ import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
 /** The due-date key used for a task without a due date, so it sorts last. */
 export const NO_DUE_DATE = '9999-12-31'
 
+/** A task's or an entry's public id was taken in between: the caller tries another. */
+const PUBLIC_ID_TAKEN = /UNIQUE constraint failed: (task\.id\b|workstream_activity\.wsid)/i
+
 export class TasksUnavailableError extends Error {
   constructor(cause: unknown) {
     super(`TASKS_UNAVAILABLE: ${cause instanceof Error ? cause.message : String(cause)}`)
@@ -61,6 +64,10 @@ export interface TaskRow {
   workstream_activity_id: string | null
   entry_wsid: string | null
   entry_lead_id: string | null
+  entry_lead_lcid: string | null
+  entry_lead_preferred_name: string | null
+  entry_lead_first_name: string | null
+  entry_lead_last_name: string | null
   entry_task_count: number | null
   /** `COALESCE(due_date, '9999-12-31')`, the first part of the page position. */
   due_key: string
@@ -148,9 +155,23 @@ export interface EntryRow {
   matter_id: string | null
 }
 
+/** The WorkStream entry made for a client's task (API patch 85): type Tasks, titled and noted as the task. */
+export interface NewEntry {
+  id: string
+  wsid: string
+  clientId: string
+  matterId: string
+  note: string | null
+  assigneeUserId: string | null
+  byUserId: string
+  audit: AuditEntry
+}
+
 /** What a task's change does to its entry, in the same batch. */
 export interface EntryChange {
   entryId: string
+  /** The task had no entry; this one is made for it. */
+  create?: NewEntry
   /** The entry and its other tasks go to this client and matter. */
   moveTo?: { clientId: string; matterId: string }
   /** The task leaves its entry. */
@@ -163,6 +184,8 @@ export interface TaskInsert extends TaskWrite {
   createdByUserId: string
   /** The entry the task belongs to, or null. */
   entryId: string | null
+  /** The entry made with the task (its id is `entryId`). */
+  newEntry?: NewEntry
   /** The new assignees, the first one first, each with the id its new row gets. */
   assignees: Array<{ id: string; userId: string }>
 }
@@ -184,10 +207,10 @@ export interface TaskQueries {
   isPrimaryClientMatter(clientId: string, matterId: string): Promise<boolean>
   /** Which of these ids are active staff users (not `client` or `external_cpa`). */
   activeStaffUsers(userIds: string[]): Promise<string[]>
-  /** Saves a new task with its assignee rows; false when its public id was taken in between. */
+  /** Saves a new task with its assignee rows, and its new entry; false when a public id was taken in between. */
   insert(row: TaskInsert, audit: AuditEntry): Promise<boolean>
-  /** Saves every column of `TaskWrite` on an existing task. */
-  update(row: TaskWrite, audit: AuditEntry, entry?: EntryChange): Promise<void>
+  /** Saves every column of `TaskWrite` on an existing task; false when a new entry's public id was taken in between. */
+  update(row: TaskWrite, audit: AuditEntry, entry?: EntryChange): Promise<boolean>
   /** Replaces the current assignees (`assignees` the whole new set, the first one first). */
   replaceAssignees(taskId: string, assignees: Array<{ id: string; userId: string }>, byUserId: string, now: string, audit: AuditEntry): Promise<void>
   /** A task's follow-up notes, newest first. */
@@ -200,6 +223,7 @@ const TASK_SELECT = `SELECT t.id, t.title, t.description, t.type_label, t.status
        t.assigned_to_user_id, t.assigned_by_user_id, t.lead_user_id, t.billing_value, t.billing_status,
        t.billing_description, t.due_date, t.completed_at, t.created_by_user_id, t.created_at, t.updated_at,
        t.workstream_activity_id, w.wsid AS entry_wsid, w.lead_id AS entry_lead_id,
+       el.lcid AS entry_lead_lcid, eli.preferred_name AS entry_lead_preferred_name, eli.first_name AS entry_lead_first_name, eli.last_name AS entry_lead_last_name,
        CASE WHEN t.workstream_activity_id IS NULL THEN NULL ELSE
          (SELECT COUNT(*) FROM task s WHERE s.workstream_activity_id = t.workstream_activity_id) END AS entry_task_count,
        COALESCE(t.due_date, '${NO_DUE_DATE}') AS due_key,
@@ -217,6 +241,8 @@ const TASK_SELECT = `SELECT t.id, t.title, t.description, t.type_label, t.status
                  ORDER BY ta.assigned_at, ta.id) a) AS assignees_json
   FROM task t
   LEFT JOIN workstream_activity w ON w.id = t.workstream_activity_id
+  LEFT JOIN lead el ON el.id = w.lead_id
+  LEFT JOIN individual eli ON eli.id = el.individual_id
   LEFT JOIN client c ON c.id = t.client_id
   LEFT JOIN matter m ON m.id = t.matter_id
   LEFT JOIN user au ON au.id = t.assigned_to_user_id
@@ -300,6 +326,23 @@ export function createTaskQueries(db: D1Database): TaskQueries {
         )
         .bind(taskId, entries, now, byUserId),
       db.prepare('UPDATE task SET assigned_to_user_id = ?2, assigned_by_user_id = ?3, updated_at = ?4 WHERE id = ?1').bind(taskId, assignees[0]?.userId ?? null, byUserId, now),
+    ]
+  }
+
+  /** The entry made for a client's task. Its first task is set by `joinStatements`, after the task is saved. */
+  function newEntryStatements(entry: NewEntry, title: string, now: string): D1PreparedStatement[] {
+    return [
+      db
+        .prepare(
+          `INSERT INTO workstream_activity (id, wsid, client_id, lead_id, matter_id, subgroup, activity_at, subject, note_body, note_format,
+             next_steps_json, task_id, assignee_user_id, assignee_label, visibility, performed_by_user_id, created_at, updated_at)
+           VALUES (?1, ?2, ?3, NULL, ?4, 'Tasks', ?5, ?6, ?7, 'plain', '[]', NULL, ?8,
+             (SELECT COALESCE(NULLIF(TRIM(i.preferred_name), ''), NULLIF(TRIM(COALESCE(i.first_name, '') || ' ' || COALESCE(i.last_name, '')), ''), u.email)
+                FROM user u LEFT JOIN individual i ON i.id = u.individual_id WHERE u.id = ?8),
+             'internal', ?9, ?5, ?5)`,
+        )
+        .bind(entry.id, entry.wsid, entry.clientId, entry.matterId, now, title, entry.note, entry.assigneeUserId, entry.byUserId),
+      auditStatement(db, entry.audit),
     ]
   }
 
@@ -437,6 +480,7 @@ export function createTaskQueries(db: D1Database): TaskQueries {
     async insert(row, audit) {
       try {
         await db.batch([
+          ...(row.newEntry ? newEntryStatements(row.newEntry, row.title, row.now) : []),
           db
             .prepare(
               `INSERT INTO task (id, title, description, type_label, status, priority, client_id, matter_id, lead_user_id,
@@ -452,14 +496,15 @@ export function createTaskQueries(db: D1Database): TaskQueries {
         return true
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
-        if (/UNIQUE constraint failed: task\.id\b/i.test(message)) return false
+        if (PUBLIC_ID_TAKEN.test(message)) return false
         throw new TasksUnavailableError(error)
       }
     },
 
     async update(row, audit, entry) {
-      await run(() =>
-        db.batch([
+      try {
+        await db.batch([
+          ...(entry?.create ? newEntryStatements(entry.create, row.title, row.now) : []),
           ...(entry ? entryStatements(row, entry) : []),
           db
             .prepare(
@@ -469,9 +514,14 @@ export function createTaskQueries(db: D1Database): TaskQueries {
                WHERE id = ?1`,
             )
             .bind(row.id, ...writeValues(row)),
+          ...(entry?.create ? [db.prepare('UPDATE task SET workstream_activity_id = ?2 WHERE id = ?1').bind(row.id, entry.entryId), ...joinStatements(entry.entryId, row.id, row.now)] : []),
           auditStatement(db, audit),
-        ]),
-      )
+        ])
+        return true
+      } catch (error) {
+        if (PUBLIC_ID_TAKEN.test(error instanceof Error ? error.message : String(error))) return false
+        throw new TasksUnavailableError(error)
+      }
     },
 
     async replaceAssignees(taskId, assignees, byUserId, now, audit) {

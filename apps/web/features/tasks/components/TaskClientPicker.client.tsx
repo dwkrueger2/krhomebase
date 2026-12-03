@@ -78,7 +78,7 @@ export interface TaskClientPickerProps {
 }
 
 /** "306 Ann Example" for a client contact. */
-function clientLabelOf(contact: KRContactRecord): string {
+export function clientLabelOf(contact: KRContactRecord): string {
   return [contact.clientNumber, contact.displayName].filter(Boolean).join(' ')
 }
 

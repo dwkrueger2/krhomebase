@@ -81,6 +81,8 @@ export interface EntryTasksProps {
   onAddingEnd?: () => void
   /** Told while a new task's title is typed and not saved. */
   onDirtyChange?: (dirty: boolean) => void
+  /** `page` on a card in the page's own colors (a lead's notes, web patch 634); dark by default. */
+  tone?: 'dark' | 'page'
   /** `YYYY-MM-DD`; today by default (tests pass a fixed day). */
   today?: string
 }
@@ -205,7 +207,7 @@ function NewEntryTask({ onDirtyChange, onEnd, wsid }: { wsid: string; onEnd: () 
 }
 
 /** Draws the entry's tasks on their line; nothing when it has none and none is being added. */
-export default function EntryTasks({ adding = false, canWrite, currentId, onAddingEnd, onDirtyChange, showAdd = false, tasks, today = localToday(), wsid }: EntryTasksProps) {
+export default function EntryTasks({ adding = false, canWrite, currentId, onAddingEnd, onDirtyChange, showAdd = false, tasks, today = localToday(), tone = 'dark', wsid }: EntryTasksProps) {
   const { staff, want } = useTaskStaff()
   const [ownAdding, setOwnAdding] = useState(false)
   const [showDone, setShowDone] = useState(false)
@@ -220,13 +222,13 @@ export default function EntryTasks({ adding = false, canWrite, currentId, onAddi
   if (!shown.length && !foot) return null
   return (
     <div
-      className={workDark.scope}
+      className={tone === 'dark' ? workDark.scope : undefined}
       data-kr-element="entry-tasks"
       // Nothing pressed in here is a press on the entry's row.
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      <div className={`${workDark.dark} bg-transparent`}>
+      <div className={tone === 'dark' ? `${workDark.dark} bg-transparent` : undefined}>
         <ul aria-label="Tasks on this entry" className={`${LAYOUT_STYLES.list} ${STYLES.list}`}>
           {shown.map((task, index) => (
             <EntryTaskRow canWrite={canWrite} current={task.id === currentId} key={task.id} last={index === shown.length - 1 && !foot} staff={staff} task={task} today={today} onStaffWanted={want} />

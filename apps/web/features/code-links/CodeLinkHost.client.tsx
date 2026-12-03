@@ -119,7 +119,7 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
         nextKey.current += 1
         if (!fresh) return setEntries((open) => pushEntry(open, entry))
         const top = entriesRef.current.at(-1)
-        if (top && entriesRef.current.length === 1 && top.target.kind === target.kind && top.target.code === target.code) return undefined
+        if (top && entriesRef.current.length === 1 && top.target.kind === target.kind && top.target.code === target.code && (top.target.clientId ?? null) === (target.clientId ?? null)) return undefined
         leave(entriesRef.current.map((open) => open.key), () => setEntries([entry]))
         return undefined
       }),

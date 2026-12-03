@@ -14,12 +14,16 @@
  *    Workstream of the lead is on the WorkStream tab.
  *  - "Add note" (moved here from the Edit Lead dialog) saves a `Notes` entry with `createWorkstreamEntry`: the subject
  *    is the note's first line (160 characters at most), the note is the whole text. The saved entry goes to the top.
+ *  - Dec 2, 2026 (web patch 634, the requester): each note shows its tasks, with + Task (`EntryTasks`).
  *  - Loading and saving show `RainbowBusySpinner`; diagnostics use `L` with `[LEAD_NOTES:line]`.
  */
 
 import { useEffect, useState } from 'react'
 import type { WorkstreamActivity } from '@krhomebase/contracts'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import EntryTasks from '@/features/tasks/components/EntryTasks.client'
+import { withTaskChange } from '@/features/tasks/entryTasks'
+import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { createWorkstreamEntry, fetchWorkstream } from '@/features/communications/api.client'
 import { L } from '@/lib/KRUtilities'
 import { noteTitle } from '../leadRows'
@@ -109,6 +113,9 @@ export default function LeadNotesFeed({ canWrite, initialNotes, leadId, onSaved 
     }
   }, [initialNotes, leadId])
 
+  // A task saved anywhere in this window shows under its note too (web patch 634).
+  useEffect(() => onTaskChanged((task) => setNotes((current) => current.map((note) => withTaskChange(note, task)))), [])
+
   async function loadOlder(): Promise<void> {
     if (!nextCursor) return
     setLoading(true)
@@ -167,6 +174,8 @@ export default function LeadNotesFeed({ canWrite, initialNotes, leadId, onSaved 
             <article className={`${LAYOUT_STYLES.item} ${STYLES.item}`} key={note.id}>
               <strong className={STYLES.itemHead}>{note.performedByLabel ?? 'KR Homebase'} · {formatShortDate(note.activityAt)}</strong>
               <p className={`${LAYOUT_STYLES.text} ${STYLES.itemText}`}>{note.note || note.title}</p>
+              {/* The note's tasks, and + Task */}
+              <EntryTasks canWrite={canWrite} showAdd tasks={note.tasks} tone="page" wsid={note.wsid} />
             </article>
           ))}
         </div>

@@ -202,6 +202,14 @@ describe('date groups, search and quick dates (web patch 626)', () => {
     expect(found({ text: 'ann estate' })).toEqual(['ABC1234'])
     expect(found({ text: '#def5678' })).toEqual(['DEF5678'])
     expect(found({ text: 'deed bank' })).toEqual([])
+    const lead = task('LEA0001', 'Send the intake form', { entry: { wsid: 'WSL0001', taskCount: 1, leadId: 'lead_1', lcid: 'L007', leadName: 'Lee Lead' } })
+    const owned = (owner: 'client' | 'lead' | 'firm' | null) => filterTasks([...TASKS, lead], { assigneeUserId: null, clientId: null, owner, text: '' }).map((item) => item.id)
+    expect(owned('client')).toEqual(['ABC1234', 'DEF5678'])
+    expect(owned('lead')).toEqual(['LEA0001'])
+    expect(owned('firm')).toEqual(['GHI9012', 'JKL3456'])
+    expect(owned(null)).toHaveLength(5)
+    expect(filterTasks([...TASKS, lead], { assigneeUserId: null, clientId: null, text: 'lee l007' })).toEqual([lead])
+    expect(taskClientMatterNumber(lead)).toBe('L007')
     expect(peopleOn(TASKS, 'u1')).toEqual([{ userId: 'u2', label: 'Ann Kim' }])
   })
 
@@ -370,6 +378,13 @@ describe('first draws', () => {
     // Mine: only the viewer's tasks, worked out in the browser.
     expect(html).toContain('File the deed')
     expect(html).not.toContain('Call the bank')
+    // Clients, leads or firm tasks; not on the Tasks tab of one client, which shows only its tasks (web patch 634).
+    expect(html).toContain('data-kr-element="tasks-owner"')
+    const tab = renderToStaticMarkup(<TasksPanel client={{ clientId: 'cl_307', clientNumber: '307', displayName: 'Bo Example' }} initialData={{ tasks: TASKS, nextCursor: null, viewer: { canWrite: true } }} viewer={viewer} />)
+    expect(tab).not.toContain('data-kr-element="tasks-owner"')
+    expect(tab).toContain('Call the bank')
+    expect(tab).not.toContain('File the deed')
+    expect(emptyTasksMessage('everyone', 'open', false, 'lead')).toBe('No open lead tasks match this filter.')
     const reader = renderToStaticMarkup(<TasksPanel initialData={{ tasks: [], nextCursor: null, viewer: { canWrite: false } }} />)
     expect(reader).not.toContain('+ New task')
     expect(reader).not.toContain('>Mine<')

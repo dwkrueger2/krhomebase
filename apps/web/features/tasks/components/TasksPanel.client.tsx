@@ -20,6 +20,10 @@
  *
  * One person's or one client's tasks (web patch 625) come from the address (`?tasks=user:<id>`, `?tasks=client:<id>`; the ID
  * panel's jumps open a new tab) and show as a chip with a way out.
+ *
+ * Whose tasks (web patch 634, the requester, Dec 2, 2026): All, Clients, Leads or Firm. A lead's task is one on a lead's
+ * WorkStream entry. With `client` the screen is the Tasks tab of one client: only its tasks, everyone's at first, and a
+ * new task starts with that client.
  */
 
 import type { TasksData } from '@krhomebase/contracts'
@@ -32,14 +36,20 @@ import workDark from '@/components/ui/WorkDark.module.css'
 import type { CommunicationsViewer } from '@/features/communications/communicationTypes'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { dueGroup, filterTasks, peopleOn } from '../taskGroups'
-import { emptyTasksMessage, isTaskClosed, localToday, parseTaskFocus, type TaskFocus, type TaskScope, type TaskView } from '../taskRows'
+import { emptyTasksMessage, isTaskClosed, localToday, parseTaskFocus, type TaskFocus, type TaskOwnerKind, type TaskScope, type TaskView } from '../taskRows'
 import { useTaskList } from '../useTaskList.client'
 import { useTaskStaff } from '../useTaskStaff.client'
 import TaskLedger, { type TaskPresentation } from './TaskLedger.client'
 
 const SCOPE_CHOICES: ReadonlyArray<{ value: TaskScope; label: string; title: string }> = [
   { value: 'mine', label: 'Mine', title: 'Tasks you are assigned to' },
-  { value: 'everyone', label: 'Everyone', title: 'Every task in the firm' },
+  { value: 'everyone', label: 'Everyone', title: "Everyone's tasks" },
+]
+const OWNER_CHOICES: ReadonlyArray<{ value: TaskOwnerKind | null; label: string; title: string }> = [
+  { value: null, label: 'All', title: 'Client, lead and firm tasks' },
+  { value: 'client', label: 'Clients', title: "Only clients' tasks" },
+  { value: 'lead', label: 'Leads', title: "Only leads' tasks" },
+  { value: 'firm', label: 'Firm', title: 'Only firm tasks (no client or lead)' },
 ]
 const VIEW_CHOICES: ReadonlyArray<{ value: TaskView; label: string; title: string }> = [
   { value: 'open', label: 'Open', title: 'Open, in progress and waiting' },
@@ -110,30 +120,34 @@ export interface TasksPanelProps {
   viewer?: CommunicationsViewer | null
   /** A first page given instead of loading one (tests draw the screen without the API). */
   initialData?: TasksData
+  /** The client whose Tasks tab this is (web patch 634). */
+  client?: { clientId: string; clientNumber: string | null; displayName: string } | null
 }
 
 /**
  * Renders the Tasks screen: header and filters, the task rows and the record panel's place.
  *
- * @param props - The signed-in `viewer` and, for tests, a first page.
+ * @param props - The signed-in `viewer`, the `client` of a client's tab and, for tests, a first page.
  */
-export default function TasksPanel({ initialData, viewer = null }: TasksPanelProps) {
-  const [scope, setScope] = useState<TaskScope>(viewer ? 'mine' : 'everyone')
+export default function TasksPanel({ client = null, initialData, viewer = null }: TasksPanelProps) {
+  const [scope, setScope] = useState<TaskScope>(viewer && !client ? 'mine' : 'everyone')
+  const [ownerChoice, setOwnerChoice] = useState<TaskOwnerKind | null>(null)
   const [view, setView] = useState<TaskView>('open')
   const [search, setSearch] = useState('')
   // One person's or one client's tasks: from the address on arrival, a request while showing, or the Person list. Only the
   // workspace copy reads the address; one's own tasks are Mine.
   const navigation = useShellNavigation()
-  const ownsAddress = useSectionPlace()?.place !== 'popout'
+  const inPopout = useSectionPlace()?.place === 'popout'
+  const ownsAddress = !inPopout && !client
   const ownFocus = useCallback((asked: TaskFocus | null): TaskFocus | null => (asked?.kind === 'user' && asked.id === viewer?.userId ? null : asked), [viewer?.userId])
   const [focus, setFocus] = useState<TaskFocus | null>(() => (typeof window === 'undefined' || !ownsAddress ? null : ownFocus(parseTaskFocus(new URLSearchParams(window.location.search).get('tasks')))))
   const seenRequest = useRef(navigation.subPageRequest?.nonce ?? 0)
   useEffect(() => {
     const request = navigation.subPageRequest
-    if (!request || request.sectionId !== 'tasks' || request.nonce <= seenRequest.current) return
+    if (client || !request || request.sectionId !== 'tasks' || request.nonce <= seenRequest.current) return
     seenRequest.current = request.nonce
     setFocus(ownFocus(parseTaskFocus(request.subPage)))
-  }, [navigation.subPageRequest, ownFocus])
+  }, [client, navigation.subPageRequest, ownFocus])
 
   // The staff: read when a row's people are opened, or to name the person in the address.
   const { staff, want: wantStaff } = useTaskStaff()
@@ -143,12 +157,14 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
   const focusClient = (useOptionalDataStore()?.contacts ?? []).find((contact) => focus?.kind === 'client' && contact.isClient && contact.clientId === focus.id)
 
   const assigneeUserId = focus ? (focus.kind === 'user' ? focus.id : null) : scope === 'mine' ? (viewer?.userId ?? null) : null
-  const clientId = focus?.kind === 'client' ? focus.id : null
+  const clientId = client?.clientId ?? (focus?.kind === 'client' ? focus.id : null)
+  // One client's tasks are all of one kind.
+  const owner = clientId ? null : ownerChoice
   const list = useTaskList({ view, assigneeUserId, clientId, initialData })
   const today = localToday()
-  const shown = filterTasks(list.tasks, { assigneeUserId, clientId, text: search })
+  const shown = filterTasks(list.tasks, { assigneeUserId, clientId, owner, text: search })
   const overdue = view === 'open' ? shown.filter((task) => !isTaskClosed(task.status) && dueGroup(task.dueDate, today) === 'overdue').length : 0
-  const people = peopleOn(list.tasks, viewer?.userId ?? null)
+  const people = peopleOn(client ? filterTasks(list.tasks, { assigneeUserId: null, clientId, text: '' }) : list.tasks, viewer?.userId ?? null)
   const focusLabel =
     focus?.kind === 'client'
       ? ['Client', focusClient?.clientNumber, focusClient?.clientDisplayName || focusClient?.displayName].filter(Boolean).join(' ')
@@ -274,6 +290,16 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
               </button>
             </span>
           ) : null}
+          {/* Clients', leads' or firm tasks */}
+          {clientId ? null : (
+            <div aria-label="Client, lead or firm tasks" className={LAYOUT_STYLES.filterChoices} data-kr-element="tasks-owner" role="group">
+              {OWNER_CHOICES.map((choice) => (
+                <button aria-pressed={owner === choice.value} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${owner === choice.value ? STYLES.filterActive : STYLES.filterIdle}`} key={choice.label} title={choice.title} type="button" onClick={() => setOwnerChoice(choice.value)}>
+                  {choice.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div aria-label="Open or done" className={LAYOUT_STYLES.filterChoices} role="group">
             {VIEW_CHOICES.map((choice) => (
               <button aria-pressed={view === choice.value} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${view === choice.value ? STYLES.filterActive : STYLES.filterIdle}`} key={choice.value} title={choice.title} type="button" onClick={() => setView(choice.value)}>
@@ -284,7 +310,7 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
           <input aria-label="Search these tasks" className={`${LAYOUT_STYLES.search} ${STYLES.search}`} data-kr-element="tasks-search" placeholder="Search tasks" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
           <div className={LAYOUT_STYLES.actionGroup} data-kr-element="tasks-actions">
             {list.canWrite ? (
-              <button className={`${LAYOUT_STYLES.addButton} ${STYLES.addButton}`} data-kr-action="new-task" type="button" onClick={(event) => openKRCode({ kind: 'task', code: NEW_TASK_CODE }, { fresh: true, from: event.currentTarget })}>
+              <button className={`${LAYOUT_STYLES.addButton} ${STYLES.addButton}`} data-kr-action="new-task" type="button" onClick={(event) => openKRCode({ kind: 'task', code: NEW_TASK_CODE, clientId: client?.clientId }, { fresh: true, from: event.currentTarget })}>
                 + New task
               </button>
             ) : null}
@@ -310,7 +336,7 @@ export default function TasksPanel({ initialData, viewer = null }: TasksPanelPro
           <div className={LAYOUT_STYLES.list}>
             <TaskLedger
               canWrite={list.canWrite}
-              emptyMessage={emptyTasksMessage(focus ? 'everyone' : scope, view, search.trim() !== '')}
+              emptyMessage={emptyTasksMessage(focus ? 'everyone' : scope, view, search.trim() !== '', owner)}
               error={list.error}
               hasMore={list.hasMore}
               loading={list.loading}

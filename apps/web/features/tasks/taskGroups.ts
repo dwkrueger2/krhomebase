@@ -6,7 +6,7 @@
  */
 
 import type { Task, TaskPriority } from '@krhomebase/contracts'
-import { isTaskClosed, taskPriorityLabel, taskStatusLabel } from './taskRows'
+import { isTaskClosed, taskOwnerKind, taskPriorityLabel, taskStatusLabel, type TaskOwnerKind } from './taskRows'
 
 /** The groups, in order. `done` is the one group of the Done view. */
 export type TaskGroupKey = 'overdue' | 'today' | 'week' | 'later' | 'none' | 'done'
@@ -61,13 +61,15 @@ export function groupTasks(tasks: readonly Task[], today: string, done = false):
 export interface TaskListFilter {
   assigneeUserId: string | null
   clientId: string | null
+  /** Only clients' tasks, leads' tasks or firm tasks (web patch 634); all by default. */
+  owner?: TaskOwnerKind | null
   /** Words typed in the search; a task must have every one. */
   text: string
 }
 
 /** The words of a task the search looks in. */
 function searchedWords(task: Task): string {
-  return [task.id, task.title, task.description, task.clientNumber, task.clientDisplayName, task.matterNumber, task.matterTitle, taskStatusLabel(task.status), taskPriorityLabel(task.priority), task.supervisorLabel, ...task.assignees.flatMap((person) => [person.label, person.staffCode])]
+  return [task.id, task.title, task.description, task.clientNumber, task.clientDisplayName, task.matterNumber, task.matterTitle, task.entry?.lcid, task.entry?.leadName, taskStatusLabel(task.status), taskPriorityLabel(task.priority), task.supervisorLabel, ...task.assignees.flatMap((person) => [person.label, person.staffCode])]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
@@ -79,6 +81,7 @@ export function filterTasks(tasks: readonly Task[], filter: TaskListFilter): Tas
   return tasks.filter((task) => {
     if (filter.assigneeUserId && !task.assignees.some((person) => person.userId === filter.assigneeUserId)) return false
     if (filter.clientId && task.clientId !== filter.clientId) return false
+    if (filter.owner && taskOwnerKind(task) !== filter.owner) return false
     if (!words.length) return true
     const text = searchedWords(task)
     return words.every((word) => text.includes(word))

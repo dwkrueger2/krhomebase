@@ -15,7 +15,7 @@ import type { ReactNode } from 'react'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRCodeText from '@/components/ui/KRCodeText.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
-import { assigneesFullLabel, isTaskClosed, taskClientMatterNumber, taskDisplayId } from '../taskRows'
+import { assigneesFullLabel, isTaskClosed, taskClientMatterNumber, taskDisplayId, taskLeadLabel } from '../taskRows'
 import type { TaskRowChange } from '../useTaskList.client'
 import { TaskDueCell, TaskPeopleCell, TaskPriorityCell, TaskStatusCell } from './TaskRowEditors.client'
 
@@ -84,6 +84,7 @@ export interface TaskRowProps {
 /** Draws one task. */
 export default function TaskRow({ canWrite, expanded, onChangeFields, onChangePeople, onSelect, onStaffWanted, onToggle, selected, staff, task, today }: TaskRowProps) {
   const closed = isTaskClosed(task.status)
+  const leadLabel = taskLeadLabel(task)
   return (
     <div aria-selected={selected} className={`${TASK_ROW_SHELL} ${selected ? STYLES.shellSelected : STYLES.shell}`} data-kr-element="tasks-ledger-row-shell" data-kr-presentation={expanded ? 'Expanded' : 'SingleLine'} role="row">
       <div
@@ -133,7 +134,7 @@ export default function TaskRow({ canWrite, expanded, onChangeFields, onChangePe
           </span>
         )}
         {/* Client and matter */}
-        <span className={`${STYLES.cut} ${LAYOUT_STYLES.client} ${STYLES.small}`} role="cell" title={[task.matterNumber ?? task.clientNumber, task.clientDisplayName, task.matterTitle].filter(Boolean).join(' · ') || 'Firm task'}>
+        <span className={`${STYLES.cut} ${LAYOUT_STYLES.client} ${STYLES.small}`} role="cell" title={[task.matterNumber ?? task.clientNumber, task.clientDisplayName, task.matterTitle].filter(Boolean).join(' · ') || taskLeadLabel(task) || 'Firm task'}>
           <span>
             {task.matterId && task.matterNumber ? (
               <KRCodeLink clientId={task.clientId} code={task.matterId} kind="matter" title={`Open Matter ${task.matterNumber}`}>
@@ -143,10 +144,15 @@ export default function TaskRow({ canWrite, expanded, onChangeFields, onChangePe
               <KRCodeLink code={task.clientId} kind="client" title={`Open Client ${task.clientNumber ?? ''}`}>
                 {taskClientMatterNumber(task)}
               </KRCodeLink>
+            ) : leadLabel ? (
+              <KRCodeLink code={task.entry!.leadId!} kind="lead" title={`Open Lead ${leadLabel}`}>
+                {taskClientMatterNumber(task)}
+              </KRCodeLink>
             ) : (
               taskClientMatterNumber(task)
             )}
           </span>
+          {leadLabel && task.entry?.leadName ? <span className={STYLES.cut}>{task.entry.leadName}</span> : null}
           {task.clientId && task.clientDisplayName ? (
             <span className={STYLES.cut}>
               <KRCodeLink code={task.clientId} kind="client" title={`Open Client ${task.clientNumber ?? ''} ${task.clientDisplayName}`}>

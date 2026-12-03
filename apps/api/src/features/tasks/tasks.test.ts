@@ -261,8 +261,10 @@ describe('PATCH /v1/tasks/{taskId}', () => {
     expect(await errorCode(await call('PATCH', '/v1/tasks/TASK001', { clientId: 'cl-200' }), 422)).toBe('TASK_MATTER_NOT_FOR_CLIENT')
     const moved = (await data(await call('PATCH', '/v1/tasks/TASK001', { clientId: 'cl-200', matterId: 'm200-1' }), TaskSavedData)).task
     expect(moved).toMatchObject({ clientId: 'cl-200', matterId: 'm200-1' })
+    // It has an entry now (API patch 85), so a cleared matter is the client's .0.
+    matter('m200-0', '200.0', 'cl-200')
     const cleared = (await data(await call('PATCH', '/v1/tasks/TASK001', { matterId: null }), TaskSavedData)).task
-    expect(cleared).toMatchObject({ clientId: 'cl-200', matterId: null })
+    expect(cleared).toMatchObject({ clientId: 'cl-200', matterId: 'm200-0' })
     expect(await errorCode(await call('PATCH', '/v1/tasks/NONE000', { title: 'X' }), 404)).toBe('TASK_NOT_FOUND')
     expect(await errorCode(await call('PATCH', '/v1/tasks/TASK001', {}), 422)).toBe('VALIDATION_FAILED')
     expect(await errorCode(await call('PATCH', '/v1/tasks/TASK001', { status: 'done' }), 422)).toBe('VALIDATION_FAILED')
@@ -323,7 +325,7 @@ describe('a task on a WorkStream entry (API patch 82, migration 098)', () => {
     run(`UPDATE workstream_activity SET subgroup = 'Notes' WHERE id = 'wsa-1'`)
     const first = await add({ title: 'First' })
     expect(first).toMatchObject({ clientId: 'cl-100', matterId: 'm100-0', entry: { wsid: 'AB12CD3', taskCount: 1 } })
-    expect((await add({ title: 'Second', clientId: 'cl-100', matterId: 'm100-0' })).entry).toEqual({ wsid: 'AB12CD3', taskCount: 2 })
+    expect((await add({ title: 'Second', clientId: 'cl-100', matterId: 'm100-0' })).entry).toMatchObject({ wsid: 'AB12CD3', taskCount: 2, leadId: null })
     expect(one(`SELECT task_id FROM workstream_activity WHERE id = 'wsa-1'`)).toEqual({ task_id: first.id })
     expect(all(`SELECT subgroup FROM workstream_activity_type WHERE activity_id = 'wsa-1'`)).toEqual([{ subgroup: 'Tasks' }])
     expect(await errorCode(await call('POST', '/v1/tasks', { title: 'x', workstreamWsid: 'ZZZZZZ9' }), 404)).toBe('TASK_ENTRY_NOT_FOUND')
@@ -359,6 +361,7 @@ describe('a task on a WorkStream entry (API patch 82, migration 098)', () => {
     run(`INSERT INTO workstream_activity (id, wsid, lead_id, subgroup, subject) VALUES ('wsa-9', 'LEAD999', 'lead-9', 'Notes', 'Intro')`)
     const { task: saved } = await data(await call('POST', '/v1/tasks', { title: 'Send forms', workstreamWsid: 'LEAD999' }), TaskSavedData)
     expect(saved.clientId).toBeNull()
+    expect(saved.entry).toMatchObject({ leadId: 'lead-9', lcid: 'L009', leadName: 'Cal Client' })
     await call('PATCH', `/v1/tasks/${saved.id}`, { clientId: 'cl-100' })
     expect(one(`SELECT client_id, lead_id FROM workstream_activity WHERE id = 'wsa-9'`)).toEqual({ client_id: null, lead_id: 'lead-9' })
     run(`DELETE FROM workstream_activity WHERE id = 'wsa-9'`)
@@ -372,6 +375,53 @@ describe('a task on a WorkStream entry (API patch 82, migration 098)', () => {
     const mine = await add({ title: 'Mine' })
     await expect(updateTask(queries, tool, mine.id, { clientId: null, matterId: null }, 'now')).rejects.toMatchObject({ code: 'TASK_ENTRY_NOT_ALLOWED' })
     expect((await updateTask(queries, tool, mine.id, { status: 'waiting' }, 'now')).task.status).toBe('waiting')
+  })
+})
+
+describe("a client's task has an entry of its own (API patch 85)", () => {
+  const entries = () => all(`SELECT wsid, client_id, matter_id, subgroup, subject, note_body, task_id, assignee_user_id, assignee_label, performed_by_user_id FROM workstream_activity WHERE id <> 'wsa-1'`)
+
+  it('makes the entry with the task, on the .0 matter when none is chosen, and audits it', async () => {
+    const { task: saved } = await data(await call('POST', '/v1/tasks', { title: ' Order the deed ', description: 'From the county', clientId: 'cl-100', assigneeUserIds: ['u-ann'] }), TaskSavedData)
+    expect(saved).toMatchObject({ clientId: 'cl-100', matterId: 'm100-0', entry: { wsid: expect.stringMatching(/^[A-Z0-9]{7}$/), taskCount: 1, leadId: null } })
+    expect(entries()).toEqual([
+      { wsid: saved.entry!.wsid, client_id: 'cl-100', matter_id: 'm100-0', subgroup: 'Tasks', subject: 'Order the deed', note_body: 'From the county', task_id: saved.id, assignee_user_id: 'u-ann', assignee_label: 'Annie', performed_by_user_id: 'u-staff' },
+    ])
+    expect(one(`SELECT COUNT(*) AS n FROM audit_log WHERE resource = 'workstream' AND action = 'CREATE'`)).toEqual({ n: 1 })
+    expect((await data(await call('POST', '/v1/tasks', { title: 'On a matter', matterId: 'm100-1' }), TaskSavedData)).task).toMatchObject({ matterId: 'm100-1', entry: { taskCount: 1 } })
+    expect((await data(await call('POST', '/v1/tasks', { title: 'Firm task' }), TaskSavedData)).task.entry).toBeNull()
+    expect(entries()).toHaveLength(2)
+  })
+
+  it('refuses a client without a .0 when no matter is chosen, and saves nothing', async () => {
+    expect(await errorCode(await call('POST', '/v1/tasks', { title: 'X', clientId: 'cl-200' }), 422)).toBe('TASK_GENERAL_MATTER_MISSING')
+    expect(one('SELECT COUNT(*) AS n FROM task')).toEqual({ n: 0 })
+  })
+
+  it('gives a firm task an entry when it gets a client, and none on any other change', async () => {
+    const { task: firm } = await data(await call('POST', '/v1/tasks', { title: 'Firm task', description: 'More' }), TaskSavedData)
+    expect((await data(await call('PATCH', `/v1/tasks/${firm.id}`, { priority: 'high' }), TaskSavedData)).task.entry).toBeNull()
+    const { task: given } = await data(await call('PATCH', `/v1/tasks/${firm.id}`, { clientId: 'cl-100', title: 'Client task' }), TaskSavedData)
+    expect(given).toMatchObject({ clientId: 'cl-100', matterId: 'm100-0', entry: { taskCount: 1 } })
+    expect(entries()).toMatchObject([{ wsid: given.entry!.wsid, subject: 'Client task', note_body: 'More', task_id: firm.id }])
+    await call('PATCH', `/v1/tasks/${firm.id}`, { status: 'waiting' })
+    expect(entries()).toHaveLength(1)
+  })
+
+  it('saves the task without an entry for a tool without workstream:write', async () => {
+    const tool = { userId: 'u-staff', email: 'sam@example.com', role: 'staff', requestId: 'r', mayChangeEntries: false }
+    expect((await createTask(createTaskQueries(env.db), tool, { title: 'x', clientId: 'cl-200' }, 'now', async () => false)).task).toMatchObject({ clientId: 'cl-200', matterId: null, entry: null })
+    expect(entries()).toHaveLength(0)
+  })
+
+  it('tries another entry id when one is taken', async () => {
+    const queries = createTaskQueries(env.db)
+    let tries = 0
+    const clashing = { ...queries, insert: (row: Parameters<typeof queries.insert>[0], audit: Parameters<typeof queries.insert>[1]) => queries.insert(tries++ ? row : { ...row, newEntry: { ...row.newEntry!, wsid: 'AB12CD3' } }, audit) }
+    const actor = { userId: 'u-staff', email: 'sam@example.com', role: 'staff', requestId: 'r' }
+    expect((await createTask(clashing, actor, { title: 'x', clientId: 'cl-100' }, 'now', async () => false)).task.entry).not.toBeNull()
+    expect(tries).toBe(2)
+    expect(one('SELECT COUNT(*) AS n FROM task')).toEqual({ n: 1 })
   })
 })
 

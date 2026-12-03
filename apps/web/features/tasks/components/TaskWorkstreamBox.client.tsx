@@ -117,6 +117,10 @@ export default function TaskWorkstreamBox({ canWrite = false, onDirtyChange, tas
   // A task saved anywhere in this window shows here too (web patch 630).
   useEffect(() => onTaskChanged((changed) => setActivity((current) => (current ? withTaskChange(current, changed) : current))), [])
 
+  // A note that only repeats the task's description (the entry made with the task) is not shown twice (web patch 634).
+  const note = activity?.note.trim() ?? ''
+  const repeats = note !== '' && note === task.description?.trim()
+
   if (!wsid) return null
   return (
     <section aria-label={`WorkStream entry ${wsid}`} className={`${LAYOUT_STYLES.box} ${STYLES.box} ${communicationColors.panelColors}`} data-kr-element="task-workstream-box" ref={boxRef}>
@@ -171,12 +175,12 @@ export default function TaskWorkstreamBox({ canWrite = false, onDirtyChange, tas
               }}
             >
               <span className={STYLES.title}>{activity.title}</span>
-              <span className={STYLES.excerpt}>{activity.note.trim() || 'No note yet. Click to write one.'}</span>
+              {repeats ? null : <span className={STYLES.excerpt}>{note || 'No note yet. Click to write one.'}</span>}
             </button>
           ) : (
             <>
               <p className={`${LAYOUT_STYLES.text} ${STYLES.title}`}>{activity.title}</p>
-              {activity.note.trim() ? <p className={`${LAYOUT_STYLES.text} ${STYLES.excerpt}`}>{activity.note.trim()}</p> : null}
+              {note && !repeats ? <p className={`${LAYOUT_STYLES.text} ${STYLES.excerpt}`}>{note}</p> : null}
             </>
           )}
           {/* The entry's tasks: this one and its neighbors (web patch 630) */}

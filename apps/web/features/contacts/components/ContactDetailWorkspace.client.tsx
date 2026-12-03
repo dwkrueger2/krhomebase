@@ -8,6 +8,7 @@
  *  - Detail: `ContactDetailCard`, ported now (plan stage 1d-2).
  *  - WorkStream: the client's activity ledger, `ClientWorkstreamTab` from `features/communications` (plan 10, stage 4),
  *    given the loaded matters and the signed-in `viewer`; a contact with no client account shows a holding card.
+ *  - Tasks: the client's tasks, `TasksPanel` from `features/tasks` (web patch 634, the requester, Dec 2, 2026).
  *  - Projects & Matters: the client's matters, `ClientMattersCard` from `features/matters` (plan 10, stage 1). The
  *    workspace loads the matters once (`useClientMatters`) and shares them with the Detail tab's ASSOCIATED MATTERS
  *    box, as the old workspace did; a contact with no client account shows a holding card.
@@ -27,6 +28,7 @@ import ClientWorkstreamTab from '@/features/communications/components/ClientWork
 import type { CommunicationsViewer } from '@/features/communications/communicationTypes'
 import ClientMattersCard from '@/features/matters/components/ClientMattersCard.client'
 import { useClientMatters } from '@/features/matters/useClientMatters.client'
+import TasksPanel from '@/features/tasks/components/TasksPanel.client'
 import { useContactViewRequest } from '../contactViewRequests'
 import type { KRContactRecord } from '../types'
 import ContactDetailCard from './ContactDetailCard.client'
@@ -107,6 +109,20 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
           />
         ) : (
           <ContactDetailPlaceholder title="WorkStream" description="This contact has no client account. WorkStream entries belong to a client (or a lead); make the contact a client to record them here." />
+        ),
+    },
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      card:
+        contact.isClient && contact.clientId ? (
+          <TasksPanel
+            client={{ clientId: contact.clientId, clientNumber: clientMatters.data?.clientNumber ?? contact.clientNumber ?? null, displayName: contact.clientDisplayName || contact.displayName }}
+            key={contact.clientId}
+            viewer={viewer}
+          />
+        ) : (
+          <ContactDetailPlaceholder title="Tasks" description="This contact has no client account. Make the contact a client to keep its tasks here." />
         ),
     },
     {

@@ -93,6 +93,9 @@ export type TaskAssignee = z.infer<typeof TaskAssignee>
 export const TaskEntry = z.object({
   wsid: z.string().describe("The entry's public id."),
   taskCount: z.number().int().min(1).describe('How many tasks the entry has, this one included.'),
+  leadId: z.string().nullable().optional().describe('The lead the entry belongs to; null for a client entry (API patch 85).'),
+  lcid: z.string().nullable().optional().describe("That lead's public code (`L007`)."),
+  leadName: z.string().nullable().optional().describe("That lead's name."),
 })
 export type TaskEntry = z.infer<typeof TaskEntry>
 
