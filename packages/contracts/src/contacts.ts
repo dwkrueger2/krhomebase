@@ -126,6 +126,7 @@ const contactFields = {
   phone: z.string().nullable(),
   phoneSecondary: z.string().nullable(),
   fax: z.string().nullable(),
+  website: z.string().nullable().optional().describe('Web address (http or https). API patch 86; optional so a browser can read an older API.'),
   addressLine1: z.string(),
   addressLine2: z.string(),
   city: z.string(),

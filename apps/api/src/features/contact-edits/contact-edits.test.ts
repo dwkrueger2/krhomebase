@@ -9,7 +9,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { ClientStatusData, ContactCreateData, ContactUpdateData, ErrorEnvelope } from '@krhomebase/contracts'
+import { ClientStatusData, ContactCreateData, ContactDuplicateDetails, ContactUpdateData, ErrorEnvelope } from '@krhomebase/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../app.ts'
 import { clearSessionCache } from '../../platform/sessionClient.ts'
@@ -128,6 +128,91 @@ describe('POST /v1/contacts', () => {
     const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'New', createClient: true, clientNumber: '42' })
     expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED')
     expect(rows("SELECT id FROM individual WHERE first_name = 'Dee'").length).toBe(0) // nothing half-saved
+  })
+
+  it('saves the address with a new person or business, and none when every field is empty (API patch 86)', async () => {
+    const person = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'New', addressLine1: '9 New Rd', city: 'Testville', state: 'tx', postalCode: '75001' })
+    const { contactId } = ContactCreateData.parse(((await person.json()) as { data: unknown }).data)
+    expect(row("SELECT a.street1, a.city, a.state, a.postal_code, l.is_primary, l.use_context FROM individual_address l JOIN address a ON a.id = l.address_id WHERE l.individual_id = ?", contactId)).toEqual({ street1: '9 New Rd', city: 'Testville', state: 'TX', postal_code: '75001', is_primary: 1, use_context: 'client_contact' })
+    const business = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Zed Holdings LLC', entitySubtype: 'unknown', city: 'Testville' })
+    const entityId = ContactCreateData.parse(((await business.json()) as { data: unknown }).data).contactId
+    expect(row<{ use_context: string }>('SELECT use_context FROM entity_address WHERE entity_id = ?', entityId).use_context).toBe('business')
+    const before = rows('SELECT id FROM address').length
+    await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'No', lastName: 'Address', addressLine1: ' ', city: null })
+    expect(rows('SELECT id FROM address').length).toBe(before)
+  })
+})
+
+describe('website and second phone (API patch 86)', () => {
+  type Saved = { website?: string | null; phone: string | null; phoneSecondary: string | null }
+  const read = async (id: string) => ((await (await send('GET', `/v1/contacts/${id}`, 'user-editor', 'staff')).json()) as { data: { contacts: Saved[] } }).data.contacts[0]
+
+  it('saves both with a new contact and reads them back', async () => {
+    const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Sample Electric', phone: '5550100001', phoneSecondary: '5550100002', website: 'www.example.com/', notes: 'No email found.' })
+    const { contactId, contactMethodCount } = ContactCreateData.parse(((await res.json()) as { data: unknown }).data)
+    expect(contactMethodCount).toBe(3)
+    expect(await read(contactId)).toMatchObject({ phone: '(555) 010-0001', phoneSecondary: '(555) 010-0002', website: 'https://www.example.com', notes: 'No email found.' })
+  })
+
+  it('refuses what is not a web address, saving nothing', async () => {
+    const before = rows('SELECT id FROM individual').length
+    const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'New', website: 'javascript:alert(1)' })
+    expect(res.status).toBe(422)
+    expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('VALIDATION_INVALID_WEBSITE')
+    expect(rows('SELECT id FROM individual').length).toBe(before)
+  })
+
+  it('the edit card saves, keeps (left out) and removes (empty) the website', async () => {
+    const save = async (over: object) => {
+      const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ann', lastName: 'Example', ...over })
+      return ContactUpdateData.parse(((await res.json()) as { data: unknown }).data).contact?.website ?? null
+    }
+    expect(await save({ website: 'example.com' })).toBe('https://example.com')
+    expect(await save({})).toBe('https://example.com')
+    expect(await save({ website: null })).toBeNull()
+  })
+
+  it('the second phone counts in the duplicate check', async () => {
+    await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Sample Electric', phone: '5550100777' })
+    const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Other Name', phoneSecondary: '5550100777', duplicateCheck: { approvedContactIds: [] } })
+    expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('CONTACT_POSSIBLE_DUPLICATE')
+  })
+})
+
+describe('POST /v1/contacts with duplicateCheck (API patch 86)', () => {
+  const check = (approvedContactIds: string[] = []) => ({ duplicateCheck: { approvedContactIds } })
+  const matchesOf = async (res: Response) => {
+    expect(res.status).toBe(409)
+    const { error } = ErrorEnvelope.parse(await res.json())
+    expect(error.code).toBe('CONTACT_POSSIBLE_DUPLICATE')
+    return ContactDuplicateDetails.parse(error.details).matches
+  }
+
+  it('refuses the same email or name with the ids and reasons only, and saves nothing', async () => {
+    const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'BOB', lastName: 'Example', email: 'Ann@Example.com', ...check() })
+    const matches = await matchesOf(res)
+    expect(matches).toHaveLength(2)
+    expect(matches).toEqual(expect.arrayContaining([{ contactId: 'ind-ann', reasons: ['email'] }, { contactId: 'ind-bob', reasons: ['name'] }]))
+    expect(rows("SELECT id FROM individual WHERE first_name = 'BOB'").length).toBe(0)
+  })
+
+  it('matches a business by name however it is punctuated, and a phone on either kind', async () => {
+    expect(await matchesOf(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'ACME Test, L.L.C.', ...check() }))).toEqual([{ contactId: 'ent-acme', reasons: ['name'] }])
+    env.sqlite.prepare("INSERT INTO entity_contact_method (id, entity_id, contact_type, value, use_context, is_primary) VALUES ('em1', 'ent-acme', 'phone', '(555) 010-0009', 'general', 1)").run()
+    expect(await matchesOf(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'New', phone: '1-555-010-0009', ...check() }))).toEqual([{ contactId: 'ent-acme', reasons: ['phone'] }])
+  })
+
+  it('saves when every match was approved, and still refuses one that was not', async () => {
+    const body = { kind: 'individual', firstName: 'Bob', lastName: 'Example', email: 'ann@example.com' }
+    expect(await matchesOf(await send('POST', '/v1/contacts', 'user-editor', 'staff', { ...body, ...check(['ind-ann']) }))).toEqual([{ contactId: 'ind-bob', reasons: ['name'] }])
+    expect((await send('POST', '/v1/contacts', 'user-editor', 'staff', { ...body, ...check(['ind-ann', 'ind-bob']) })).status).toBe(201)
+  })
+
+  it('leaves out merged contacts and ended emails, and does not check when it is not asked', async () => {
+    env.sqlite.prepare("INSERT INTO contact_resolution (id, source_kind, source_contact_id, target_kind, target_contact_id, operation) VALUES ('res-1', 'individual', 'ind-bob', 'individual', 'ind-ann', 'merge')").run()
+    env.sqlite.prepare("UPDATE individual_contact_method SET valid_to = '2026-02-01' WHERE id = 'm1'").run()
+    expect((await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Bob', lastName: 'Example', email: 'ann@example.com', ...check() })).status).toBe(201)
+    expect((await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ann', lastName: 'Example' })).status).toBe(201)
   })
 })
 

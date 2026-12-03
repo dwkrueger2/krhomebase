@@ -34,8 +34,13 @@
  *  - An entity's contact methods use `use_context = 'general'` on update as on create (the old update used
  *    `business`, which the table refuses).
  *  - Creating a contact with a client account is one call (`createClient`).
+ *  - A new contact may carry a second phone and a website (API patch 86; the edit card saves the website too).
+ *  - A new contact may carry its address, and may ask for the duplicate check (`duplicateCheck`): a contact with the
+ *    same email, phone or name refuses the save (409 `CONTACT_POSSIBLE_DUPLICATE`, ids and reasons only) until the
+ *    person approves it (API patch 86; the rule is contracts `contactDuplicates.ts`).
  */
 
+import { CONTACT_POSSIBLE_DUPLICATE, contactDuplicateReasons, websiteAddress, type ContactDuplicateMatch, type ContactDuplicateSubject } from '@krhomebase/contracts'
 import type { ClientStatusBody, ClientStatusData, ContactCreateBody, ContactCreateData, ContactUpdateBody } from '@krhomebase/contracts'
 import type { AddressFields, ClientRow, ContactEditQueries, ContactKind, EntityContactRow, MethodRow, NewMethod, RelationshipRow, RelationshipSide } from './queries.ts'
 import { ADDITIONAL_PHONE_LABEL, contactMethodSlots, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
@@ -49,6 +54,8 @@ export class ContactEditError extends Error {
     readonly code: string,
     readonly status: 403 | 404 | 409 | 422,
     message: string,
+    /** `error.details` of the reply (the duplicate check's matches); left out otherwise. */
+    readonly details?: unknown,
   ) {
     super(message)
   }
@@ -90,6 +97,16 @@ export function clean(value: string | null | undefined): string | null {
 export function normalizeEmail(value: string | null | undefined): string | null {
   const text = clean(value)
   return text ? text.toLowerCase() : null
+}
+
+/** The label of a saved website. */
+const WEBSITE_LABEL = 'Website'
+
+/** The website as saved, or null when none was given; a value that is not a web address is refused (API patch 86). */
+function requireWebsite(value: string | null | undefined): string | null {
+  const address = websiteAddress(value)
+  if (address === null) throw new ContactEditError('VALIDATION_INVALID_WEBSITE', 422, 'The website is not a web address, for example example.com.')
+  return address || null
 }
 
 /** A phone as `(555) 010-0000`, `+1 (555) 010-0000` or `+44 (…)`; other text kept as typed; null when no digits. */
@@ -209,8 +226,39 @@ async function requireFreeClientNumber(q: ContactEditQueries, clientNumber: stri
 }
 
 /**
- * Creates an individual or entity with its primary email and phone, and, when asked, its client account and
- * General Matter. One batch; retried with a new ICID/ECID if the code clashes.
+ * The existing contacts that look like this new one, most reasons first. Reads two lists (names, current emails and
+ * phones) and compares them with the shared rule; writes nothing.
+ */
+export async function findDuplicateContacts(q: ContactEditQueries, subject: ContactDuplicateSubject): Promise<ContactDuplicateMatch[]> {
+  const { contacts, methods } = await q.duplicateCandidates()
+  const valuesOf = new Map<string, { emails: string[]; phones: string[] }>()
+  for (const method of methods) {
+    const key = `${method.kind}:${method.contact_id}`
+    const values = valuesOf.get(key) ?? { emails: [], phones: [] }
+    ;(method.contact_type === 'email' ? values.emails : values.phones).push(method.value)
+    valuesOf.set(key, values)
+  }
+  return contacts
+    .map((row) => ({
+      contactId: row.id,
+      reasons: contactDuplicateReasons(subject, {
+        kind: row.kind,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        preferredName: row.preferred_name,
+        legalName: row.legal_name,
+        ...valuesOf.get(`${row.kind}:${row.id}`),
+      }),
+    }))
+    .filter((match) => match.reasons.length > 0)
+    .sort((a, b) => b.reasons.length - a.reasons.length)
+    .slice(0, 50)
+}
+
+/**
+ * Creates an individual or entity with its primary email, phone and address, and, when asked, its client account and
+ * General Matter. One batch; retried with a new ICID/ECID if the code clashes. With `duplicateCheck`, a contact that
+ * looks the same and is not in its approved list refuses the save (409 `CONTACT_POSSIBLE_DUPLICATE`).
  */
 export async function createContact(q: ContactEditQueries, body: ContactCreateBody, actor: Actor): Promise<ContactCreateData> {
   const kind = body.kind
@@ -234,6 +282,13 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
 
   const email = normalizeEmail(body.email)
   const phone = normalizePhone(body.phone)
+  const phoneSecondary = normalizePhone(body.phoneSecondary)
+  const website = requireWebsite(body.website)
+  if (body.duplicateCheck) {
+    const approved = new Set(body.duplicateCheck.approvedContactIds)
+    const matches = (await findDuplicateContacts(q, { kind, firstName, lastName, preferredName, legalName, emails: [email], phones: [phone, phoneSecondary] })).filter((match) => !approved.has(match.contactId))
+    if (matches.length) throw new ContactEditError(CONTACT_POSSIBLE_DUPLICATE, 409, 'A contact with the same email, phone or name already exists.', { matches })
+  }
   const contactId = newId(kind === 'individual' ? 'ind' : 'ent')
 
   for (let attempt = 1; attempt <= PUBLIC_CODE_MAX_ATTEMPTS; attempt += 1) {
@@ -289,6 +344,20 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       contactMethodCount += 1
     }
 
+    // API patch 86: a second phone (the additional slot) and a website, saved like the first two.
+    if (phoneSecondary) {
+      const id = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'phone', value: phoneSecondary, label: ADDITIONAL_PHONE_LABEL, canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      contactMethodCount += 1
+    }
+    if (website) {
+      const id = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(q.insertMethod(kind, { ...methodBase, id, contactType: 'web', value: website, label: WEBSITE_LABEL, canText: 0 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      contactMethodCount += 1
+    }
+
+    statements.push(...newAddressStatements(q, actor, kind, contactId, addressFieldsOf(body), now))
+
     let clientId: string | null = null
     if (clientNumber) {
       const account = clientAccountStatements(q, actor, kind, contactId, clientNumber, displayName, 'proposed', now)
@@ -322,14 +391,14 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
 // ----------------------------------------------------------------------------------------------------------
 // Update
 
-/** One slot of the edit card: primary email, office phone (primary), second phone, fax. */
+/** One slot of the edit card: primary email, office phone (primary), second phone, fax, website. */
 function methodStatements(
   q: ContactEditQueries,
   actor: Actor,
   kind: ContactKind,
   contactId: string,
   rows: readonly MethodRow[],
-  contactType: 'email' | 'phone' | 'fax',
+  contactType: 'email' | 'phone' | 'fax' | 'web',
   rawValue: string | null | undefined,
   isPrimary: boolean,
   now: string,
@@ -338,7 +407,7 @@ function methodStatements(
   // (FB-0012, API 1.2.0 patch 0). Before, the additional slot could pick the primary slot's row.
   const slots = contactMethodSlots(rows, contactType)
   const current = isPrimary ? slots.primary : slots.secondary
-  const value = contactType === 'email' ? normalizeEmail(rawValue) : normalizePhone(rawValue)
+  const value = contactType === 'email' ? normalizeEmail(rawValue) : contactType === 'web' ? requireWebsite(rawValue) : normalizePhone(rawValue)
 
   if (current) {
     if (value === current.value && current.is_primary === (isPrimary ? 1 : 0)) return []
@@ -349,7 +418,7 @@ function methodStatements(
   }
   if (!value) return []
   const id = newId(kind === 'individual' ? 'icm' : 'ecm')
-  const label = contactType === 'email' ? 'Primary email' : contactType === 'fax' ? 'Primary fax' : isPrimary ? 'Primary phone' : ADDITIONAL_PHONE_LABEL
+  const label = contactType === 'email' ? 'Primary email' : contactType === 'fax' ? 'Primary fax' : contactType === 'web' ? WEBSITE_LABEL : isPrimary ? 'Primary phone' : ADDITIONAL_PHONE_LABEL
   const row: NewMethod = {
     id,
     contactId,
@@ -366,18 +435,28 @@ function methodStatements(
   return [q.insertMethod(kind, row), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id, { contactType })]
 }
 
-async function addressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, body: ContactUpdateBody, now: string): Promise<D1PreparedStatement[]> {
-  const links = await q.addressLinksOf(kind, contactId)
-  const currentLink = links.find((link) => !link.valid_to && link.is_primary === 1) ?? links.find((link) => !link.valid_to)
-  const fields: AddressFields = {
+/** The address part of a create or edit body, cleaned; an empty field is null. */
+function addressFieldsOf(body: Pick<ContactUpdateBody, 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode'>): AddressFields {
+  return {
     street1: clean(body.addressLine1),
     street2: clean(body.addressLine2),
     city: clean(body.city),
     state: clean(body.state)?.toUpperCase() ?? null,
     postalCode: clean(body.postalCode),
   }
-  const hasAddress = Object.values(fields).some(Boolean)
+}
+
+async function addressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, body: ContactUpdateBody, now: string): Promise<D1PreparedStatement[]> {
+  const links = await q.addressLinksOf(kind, contactId)
+  const currentLink = links.find((link) => !link.valid_to && link.is_primary === 1) ?? links.find((link) => !link.valid_to)
+  const fields = addressFieldsOf(body)
   if (currentLink) return [q.updateAddress(currentLink.address_id, fields, now), auditFor(q, actor, 'UPDATE', 'address', currentLink.address_id)]
+  return newAddressStatements(q, actor, kind, contactId, fields, now)
+}
+
+/** A contact's first address with its link and audit rows; nothing when every field is empty. */
+function newAddressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, fields: AddressFields, now: string): D1PreparedStatement[] {
+  const hasAddress = Object.values(fields).some(Boolean)
   if (!hasAddress) return []
   const addressId = newId('addr')
   const linkId = newId(kind === 'individual' ? 'iad' : 'ead')
@@ -609,6 +688,8 @@ export async function updateContact(
     ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phone, true, now),
     ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phoneSecondary, false, now),
     ...methodStatements(q, actor, kind, contactId, methods, 'fax', body.fax, true, now),
+    // Left out by a browser older than web patch 635: the website stays as it is.
+    ...(body.website === undefined ? [] : methodStatements(q, actor, kind, contactId, methods, 'web', body.website, true, now)),
     ...(await addressStatements(q, actor, kind, contactId, body, now)),
   )
   if (loginEmail?.changed) {

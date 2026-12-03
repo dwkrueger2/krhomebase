@@ -12,7 +12,7 @@
  *    takes the ID's place, two are both offered.
  */
 
-import type { Lead, Task, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
+import { websiteAddress, websiteLabel, type Lead, type Task, type WorkstreamActivity, type WorkstreamAssignee } from '@krhomebase/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NEW_TASK_CODE, type KRCodeTarget } from '@/components/ui/codeLinks'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
@@ -42,6 +42,7 @@ const STYLES = {
   muted: 'm-0 text-[11.5px] leading-[1.3] text-(color:--kr-theme-text-muted)',
   text: 'm-0 text-[12px] leading-[1.35] [overflow-wrap:anywhere]',
   label: 'text-[10.5px] font-[700] text-(color:--kr-theme-text-muted)',
+  link: 'underline underline-offset-2',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -163,6 +164,7 @@ function ContactView({ target, viewer }: Pick<CodeRecordViewProps, 'target' | 'v
   const contact = contactForTarget(contacts, target)
   if (!contact) return contacts.length ? <Notice>This ID is not in the contact list.</Notice> : <Waiting />
   const matter = target.kind === 'matter' ? contact.relatedMatters?.find((related) => related.id === target.code) : undefined
+  const website = websiteAddress(contact.website)
   const people: JumpPerson[] = viewer ? [{ userId: viewer.userId, name: '' }] : []
   const matters = target.kind === 'matter' ? [] : (contact.isClient ? contact.relatedMatters ?? [] : [])
   const pageLabel = target.kind === 'matter' ? 'Matter page' : contact.isClient ? 'Client page' : 'Contact page'
@@ -179,6 +181,7 @@ function ContactView({ target, viewer }: Pick<CodeRecordViewProps, 'target' | 'v
             ['Phone', contact.phone],
             ['Phone 2', contact.phoneSecondary],
             ['Email', contact.email],
+            ['Website', website ? <a className={STYLES.link} href={website} rel="noreferrer" target="_blank">{websiteLabel(website)}</a> : null],
             ['Address', contactAddressLines(contact).join(', ')],
           ]}
         />

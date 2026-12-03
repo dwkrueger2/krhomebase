@@ -31,6 +31,9 @@
  * selected it shows that entry's client, matter and tags (`entryLabel`), with **New entry** to go back to the one being
  * written.
  *
+ * Dec 2, 2026 (web patch 635, the requester): the composer's **New contact** box (`++`) is drawn under the header, into the
+ * element `newContactRef` receives (`WorkstreamNewContact`).
+ *
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
@@ -42,6 +45,7 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
 import { workstreamEntryContext, type EntryContextField, type EntryContextGroup, type WorkstreamInsertion } from '../workstreamEntryContext'
+import { CONTACT_TAG_PREFIX, contactTagAvailable } from '../workstreamTags'
 import { insertIntoWorkstreamEditor } from '../workstreamInsert.client'
 
 interface CommunicationAttributionPanelProps {
@@ -59,6 +63,8 @@ interface CommunicationAttributionPanelProps {
   onNewEntry?: () => void
   /** The AI billing note block (web patch 609), shown under the header; null without a client. */
   billingNote?: ReactNode
+  /** Receives the element the New contact box is drawn into (web patch 635). */
+  newContactRef?: (element: HTMLElement | null) => void
 }
 
 /** Reusable color, typography, border, and control treatments owned by this component. */
@@ -124,7 +130,7 @@ function RowActions({ label, onCopy, onInsert }: { label: string; onCopy: () => 
 }
 
 /** Entry Context: see the file comment. */
-export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, noteHtml = null, onNewEntry }: CommunicationAttributionPanelProps) {
+export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, newContactRef, noteHtml = null, onNewEntry }: CommunicationAttributionPanelProps) {
   const prefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
   const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
   const [status, setStatus] = useState('')
@@ -166,12 +172,14 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
           </button>
         ) : null}
       </div>
+      {/* New contact: the composer's editor draws its box here (web patch 635) */}
+      <div data-kr-element="entry-context-new-contact" ref={newContactRef} />
       {/* Billing note: the AI suggestion from the note (web patch 609) */}
       {billingNote}
       {!groups.length ? (
         // Empty: no client chosen and nothing tagged
         <p className={`${LAYOUT_STYLES.empty} ${STYLES.empty}`} data-kr-element="entry-context-empty">
-          {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business). Its contacts show here to copy or insert.
+          {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business{contactTagAvailable(prefixes) ? `, ${CONTACT_TAG_PREFIX} any or new contact` : ''}). Its contacts show here to copy or insert.
         </p>
       ) : null}
       {groups.map((group) => (

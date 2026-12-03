@@ -136,7 +136,7 @@ describe('WorkStream tags (FB-0027)', () => {
   })
 
   it('names the tags in the composer prompt and draws Auto AI greyed above Send (web patch 591)', () => {
-    expect(workstreamComposerPrompt(DEFAULT_WORKSTREAM_TAG_PREFIXES)).toBe('Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business. Commands: /pc /email /n /t /sub: /help')
+    expect(workstreamComposerPrompt(DEFAULT_WORKSTREAM_TAG_PREFIXES)).toBe('Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business, ++ any or new contact. Commands: /pc /email /n /t /sub: /help')
     const html = renderToStaticMarkup(
       <CommunicationComposer
         activityTypes={['PhoneCalls']}
@@ -148,7 +148,7 @@ describe('WorkStream tags (FB-0027)', () => {
         onSubmit={async () => {}}
       />,
     )
-    expect(html).toContain('data-placeholder="Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business.')
+    expect(html).toContain('data-placeholder="Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business, ++ any or new contact.')
     expect(html).toMatch(/aria-checked="false"[^>]*data-kr-element="workstream-auto-ai-toggle" disabled=""/)
     expect(html.indexOf('workstream-auto-ai-toggle')).toBeLessThan(html.indexOf('communications-composer-send-button'))
   })

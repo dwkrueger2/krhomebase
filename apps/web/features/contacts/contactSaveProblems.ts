@@ -58,6 +58,7 @@ export const CONTACT_FIELD_LABELS: Record<keyof ContactUpdateBody, string> = {
   phone: 'Office phone',
   phoneSecondary: 'Cell phone',
   fax: 'Fax',
+  website: 'Website',
   addressLine1: 'Address line 1',
   addressLine2: 'Address line 2',
   city: 'City',

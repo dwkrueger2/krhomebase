@@ -15,6 +15,7 @@
  */
 
 import { z } from 'zod'
+import { ContactDuplicateCheck } from './contactDuplicates.ts'
 import { ContactDetail } from './contacts.ts'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -40,11 +41,21 @@ export const ContactCreateBody = z
     entitySubtype: optionalText(40),
     email: optionalText(254),
     phone: optionalText(40),
+    // API patch 86 (the requester, Dec 2, 2026): a second phone and a website.
+    phoneSecondary: optionalText(40).describe('A second phone number (the Cell phone of Edit contact).'),
+    website: optionalText(200).describe('Web address; https:// is added when it was left out.'),
     notes: optionalText(4000),
     /** Also open a client account (with its General Matter). */
     createClient: z.boolean().optional(),
     /** With `createClient`: the client number to use. Left out: the next free number. */
     clientNumber: optionalText(12),
+    // API patch 86 (the requester, Dec 2, 2026): the address, saved with the contact in the same batch.
+    addressLine1: optionalText(200).describe('Street address.'),
+    addressLine2: optionalText(200).describe('Suite, unit or second address line.'),
+    city: optionalText(120).describe('City.'),
+    state: optionalText(2).describe('State, two letters.'),
+    postalCode: optionalText(20).describe('ZIP code.'),
+    duplicateCheck: ContactDuplicateCheck.optional(),
   })
   .strict()
 export type ContactCreateBody = z.infer<typeof ContactCreateBody>
@@ -105,6 +116,7 @@ export const ContactUpdateBody = z
     phone: optionalText(40),
     phoneSecondary: optionalText(40),
     fax: optionalText(40),
+    website: optionalText(200).describe('Web address (API patch 86). Left out: unchanged. Empty: removed.'),
     addressLine1: optionalText(200),
     addressLine2: optionalText(200),
     city: optionalText(120),

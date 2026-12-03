@@ -30,6 +30,7 @@ import { COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS } from '../communicationActiv
 import { INTERNAL_CLIENT_NUMBER, INTERNAL_MATTER_NUMBER, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS } from '../communicationTypes'
 import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
+import { CONTACT_TAG_PREFIX, contactTagAvailable } from '../workstreamTags'
 
 interface HelpDialogProps {
   onClose: () => void
@@ -184,6 +185,8 @@ export default function WorkStreamQuickEntryHelpDialog({ onClose }: HelpDialogPr
         <li><code className={STYLES.code}>{prefixes.matter}</code> a matter, by its number only (<code className={STYLES.code}>{prefixes.matter}077.1</code>), from any client. With no client chosen it also sets the client and the matter.</li>
         <li><code className={STYLES.code}>{prefixes.person}</code> a lead, or a person who is not a client.</li>
         <li><code className={STYLES.code}>{prefixes.entity}</code> a business, client or not.</li>
+        {/* Everyone, with New contact last (web patch 635) */}
+        {contactTagAvailable(prefixes) ? <li><code className={STYLES.code}>{CONTACT_TAG_PREFIX}</code> any client, lead, person or business. The last line, New contact, adds one: paste an email signature, check the fields, press Create.</li> : null}
       </ul>
       <p className={`${LAYOUT_STYLES.example} ${STYLES.body}`}>
         Change these symbols in User Settings → Preferences → WorkStream tags.

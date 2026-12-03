@@ -97,6 +97,17 @@ describe('POST /v1/leads', () => {
     expect(saved.lead.icid).toMatch(/^[A-Z0-9]{7}$/)
   })
 
+  it('saves the new person\'s address, and with duplicateCheck refuses one that looks the same until approved (API patch 86)', async () => {
+    const person = { firstName: 'Ann', lastName: 'Lead', website: 'example.com', phoneSecondary: '5550100003', addressLine1: '9 New Rd', city: 'Testville', state: 'TX', postalCode: '75001', duplicateCheck: { approvedContactIds: [] as string[] } }
+    const refused = await call('POST', '/v1/leads', { person })
+    expect(refused.status).toBe(409)
+    const { error } = ErrorEnvelope.parse(await refused.json())
+    expect([error.code, error.details]).toEqual(['CONTACT_POSSIBLE_DUPLICATE', { matches: [{ contactId: 'i-ann', reasons: ['name'] }] }])
+    expect(one("SELECT COUNT(*) AS n FROM lead")!.n).toBe(2)
+    const saved = await data(await call('POST', '/v1/leads', { person: { ...person, duplicateCheck: { approvedContactIds: ['i-ann'] } } }), LeadSavedData)
+    expect(one('SELECT a.street1, a.state FROM individual_address l JOIN address a ON a.id = l.address_id WHERE l.individual_id = ?', saved.lead.individualId)).toEqual({ street1: '9 New Rd', state: 'TX' })
+  })
+
   it('returns the existing lead for the same person or public inquiry, and checks the source', async () => {
     expect(await data(await call('POST', '/v1/leads', { individualId: 'i-ann' }), LeadSavedData)).toMatchObject({ created: false, lead: { id: 'lead-ann' } })
     expect(await errorCode(await call('POST', '/v1/leads', { individualId: 'i-cy', publicInquiryId: 'pi-1' }), 422)).toBe('LEAD_PUBLIC_INQUIRY_SOURCE')

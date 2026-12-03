@@ -266,6 +266,7 @@ export default function ContactEditCard({
 
   if (!open || !contact) return null
   const notesMark = contactFieldMark(fieldProblems, 'notes')
+  const websiteMark = contactFieldMark(fieldProblems, 'website')
   // @formatter:off
   return (
     <ContactFieldMarksContext.Provider value={fieldProblems}>
@@ -432,6 +433,19 @@ export default function ContactEditCard({
             </div>
           </>
         )}
+
+        {/* Website (web patch 635): a person's or a business's */}
+        <label data-kr-element="contact-edit-website" className={`${STYLES.field} ${websiteMark.label}`}>
+          <span>Website</span>
+          <input
+            {...websiteMark.props}
+            className={`${STYLES.input} ${websiteMark.input}`}
+            maxLength={200}
+            type="text"
+            value={draft.website ?? ''}
+            onChange={(event) => onDraftChange({ ...draft, website: event.target.value })}
+          />
+        </label>
 
         {/* Notes Section */}
 

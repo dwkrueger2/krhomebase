@@ -157,7 +157,8 @@ export async function createLead(q: LeadQueries, contacts: ContactEditQueries, a
     const person = body.person!
     const created = await createContact(
       contacts,
-      { kind: 'individual', firstName: person.firstName, middleName: person.middleName, lastName: person.lastName, suffix: person.suffix, preferredName: person.preferredName, email: person.email, phone: person.phone },
+      // Every field of the new person goes through, its address and duplicate check too (API patch 86).
+      { kind: 'individual', ...person },
       actor,
     )
     individualId = created.contactId

@@ -15,6 +15,7 @@
  */
 
 import { z } from 'zod'
+import { ContactDuplicateCheck } from './contactDuplicates.ts'
 
 /** Lead sources, statuses and urgencies (Schema 8.0 CHECK lists on `lead`). Unknown values are refused (the old route silently replaced them). */
 export const LEAD_SOURCES = ['manual', 'public_inquiry', 'referral', 'website', 'other'] as const
@@ -94,6 +95,15 @@ export const LeadPerson = z.object({
   preferredName: text(200).optional().describe('Preferred name.'),
   email: text(254).optional().describe('Email address.'),
   phone: text(40).optional().describe('Phone number.'),
+  phoneSecondary: text(40).optional().describe('A second phone number.'),
+  website: text(200).optional().describe('Web address.'),
+  // API patch 86 (the requester, Dec 2, 2026): the address, saved with the new person.
+  addressLine1: text(200).optional().describe('Street address.'),
+  addressLine2: text(200).optional().describe('Suite, unit or second address line.'),
+  city: text(120).optional().describe('City.'),
+  state: text(2).optional().describe('State, two letters.'),
+  postalCode: text(20).optional().describe('ZIP code.'),
+  duplicateCheck: ContactDuplicateCheck.optional(),
 })
 export type LeadPerson = z.infer<typeof LeadPerson>
 

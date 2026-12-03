@@ -7958,6 +7958,13 @@
                                   "null"
                                 ]
                               },
+                              "website": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Web address (http or https). API patch 86; optional so a browser can read an older API."
+                              },
                               "addressLine1": {
                                 "type": "string"
                               },
@@ -8319,8 +8326,8 @@
         }
       },
       "post": {
-        "summary": "Create a person or entity with its email and phone; with createClient, also its client account and General Matter. One batch.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With createClient: writes client, matter, matter_party; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Create a person or entity with its email, phone and address; with createClient, also its client account and General Matter; with duplicateCheck, refuse one that looks like an existing contact. One batch.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With an address: writes address and individual_address or entity_address; With createClient: writes client, matter, matter_party; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, CONTACT_POSSIBLE_DUPLICATE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -8404,6 +8411,22 @@
                     ],
                     "maxLength": 40
                   },
+                  "phoneSecondary": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40,
+                    "description": "A second phone number (the Cell phone of Edit contact)."
+                  },
+                  "website": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "Web address; https:// is added when it was left out."
+                  },
                   "notes": {
                     "type": [
                       "string",
@@ -8420,6 +8443,66 @@
                       "null"
                     ],
                     "maxLength": 12
+                  },
+                  "addressLine1": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "Street address."
+                  },
+                  "addressLine2": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "Suite, unit or second address line."
+                  },
+                  "city": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 120,
+                    "description": "City."
+                  },
+                  "state": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2,
+                    "description": "State, two letters."
+                  },
+                  "postalCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20,
+                    "description": "ZIP code."
+                  },
+                  "duplicateCheck": {
+                    "type": "object",
+                    "properties": {
+                      "approvedContactIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "maxItems": 50,
+                        "description": "Contacts the person has seen and says are someone else (\"Create anyway\"). Empty on the first try. Any other match still refuses the save."
+                      }
+                    },
+                    "required": [
+                      "approvedContactIds"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Refuse the save when a contact with the same email, phone or name exists (409 CONTACT_POSSIBLE_DUPLICATE). Left out: no check."
                   }
                 },
                 "required": [
@@ -8553,6 +8636,48 @@
           },
           "403": {
             "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "With duplicateCheck: a contact with the same email, phone or name exists (CONTACT_POSSIBLE_DUPLICATE; its id and the reason in details.matches).",
             "content": {
               "application/json": {
                 "schema": {
@@ -9264,6 +9389,13 @@
                                   "null"
                                 ]
                               },
+                              "website": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Web address (http or https). API patch 86; optional so a browser can read an older API."
+                              },
                               "addressLine1": {
                                 "type": "string"
                               },
@@ -9938,6 +10070,14 @@
                     ],
                     "maxLength": 40
                   },
+                  "website": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "Web address (API patch 86). Left out: unchanged. Empty: removed."
+                  },
                   "addressLine1": {
                     "type": [
                       "string",
@@ -10443,6 +10583,13 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "website": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Web address (http or https). API patch 86; optional so a browser can read an older API."
                             },
                             "addressLine1": {
                               "type": "string"
@@ -90331,8 +90478,8 @@
         }
       },
       "post": {
-        "summary": "Creates a lead for an existing person, or for a new person created with their email and phone; a repeat returns the existing lead.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes lead; Writes individual and individual_contact_method for a new person; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_INDIVIDUAL_NOT_FOUND, LEAD_PUBLIC_INQUIRY_SOURCE, LEAD_LCID_EXHAUSTED, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Creates a lead for an existing person, or for a new person created with their email, phone and address (with duplicateCheck, refused when they look like an existing contact); a repeat returns the existing lead.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes lead; Writes individual, individual_contact_method, address and individual_address for a new person; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_INDIVIDUAL_NOT_FOUND, LEAD_PUBLIC_INQUIRY_SOURCE, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
         ],
@@ -90388,6 +90535,61 @@
                         "type": "string",
                         "maxLength": 40,
                         "description": "Phone number."
+                      },
+                      "phoneSecondary": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "A second phone number."
+                      },
+                      "website": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Web address."
+                      },
+                      "addressLine1": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Street address."
+                      },
+                      "addressLine2": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Suite, unit or second address line."
+                      },
+                      "city": {
+                        "type": "string",
+                        "maxLength": 120,
+                        "description": "City."
+                      },
+                      "state": {
+                        "type": "string",
+                        "maxLength": 2,
+                        "description": "State, two letters."
+                      },
+                      "postalCode": {
+                        "type": "string",
+                        "maxLength": 20,
+                        "description": "ZIP code."
+                      },
+                      "duplicateCheck": {
+                        "type": "object",
+                        "properties": {
+                          "approvedContactIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "maxItems": 50,
+                            "description": "Contacts the person has seen and says are someone else (\"Create anyway\"). Empty on the first try. Any other match still refuses the save."
+                          }
+                        },
+                        "required": [
+                          "approvedContactIds"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Refuse the save when a contact with the same email, phone or name exists (409 CONTACT_POSSIBLE_DUPLICATE). Left out: no check."
                       }
                     },
                     "required": [
@@ -90812,7 +91014,7 @@
             }
           },
           "409": {
-            "description": "No free LCID after eight tries (LEAD_LCID_EXHAUSTED).",
+            "description": "No free LCID after eight tries (LEAD_LCID_EXHAUSTED), or a new person with duplicateCheck looks like an existing contact (CONTACT_POSSIBLE_DUPLICATE; ids and reasons in details.matches).",
             "content": {
               "application/json": {
                 "schema": {

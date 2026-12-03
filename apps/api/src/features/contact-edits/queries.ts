@@ -126,7 +126,7 @@ export type EntityUpdate = {
 export type NewMethod = {
   id: string
   contactId: string
-  contactType: 'email' | 'phone' | 'fax'
+  contactType: 'email' | 'phone' | 'fax' | 'web'
   value: string
   label: string
   useContext: string
@@ -150,6 +150,11 @@ export type NewClient = {
   now: string
 }
 
+/** One existing contact as the duplicate check compares it (no id of its own kind is merged or inactivated). */
+export type DuplicateContactRow = { kind: ContactKind; id: string; first_name: string | null; last_name: string | null; preferred_name: string | null; legal_name: string | null }
+/** One current email or phone of any contact. */
+export type DuplicateMethodRow = { kind: ContactKind; contact_id: string; contact_type: string; value: string }
+
 export interface ContactEditQueries {
   /** Runs the statements of one save as one batch. */
   run(statements: D1PreparedStatement[]): Promise<void>
@@ -170,6 +175,8 @@ export interface ContactEditQueries {
   clientForIdentity(kind: ContactKind, contactId: string): Promise<ClientRow | null>
   allClientNumbers(): Promise<string[]>
   generalMatterIdsFor(clientId: string, matterNumber: string): Promise<string[]>
+  /** Every contact still in use, with its names, and every current email and phone (one trip; API patch 86). */
+  duplicateCandidates(): Promise<{ contacts: DuplicateContactRow[]; methods: DuplicateMethodRow[] }>
 
   // ---- writes (statements only)
   insertIndividual(row: NewIndividual): D1PreparedStatement
@@ -289,6 +296,24 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
           .bind(matterNumber, clientId),
       )
       return rows.map((row) => row.id)
+    },
+    async duplicateCandidates() {
+      // Merged and inactivated contacts are left out, as the contact list leaves them out: they are not a choice.
+      const [contacts, methods] = await db.batch([
+        db.prepare(
+          `SELECT 'individual' AS kind, i.id, i.first_name, i.last_name, i.preferred_name, NULL AS legal_name FROM individual i
+             WHERE NOT EXISTS (SELECT 1 FROM contact_resolution r WHERE r.source_kind = 'individual' AND r.source_contact_id = i.id)
+           UNION ALL
+           SELECT 'entity' AS kind, e.id, NULL, NULL, NULL, e.legal_name FROM entity e
+             WHERE NOT EXISTS (SELECT 1 FROM contact_resolution r WHERE r.source_kind = 'entity' AND r.source_contact_id = e.id)`,
+        ),
+        db.prepare(
+          `SELECT 'individual' AS kind, individual_id AS contact_id, contact_type, value FROM individual_contact_method WHERE contact_type IN ('email','phone') AND valid_to IS NULL
+           UNION ALL
+           SELECT 'entity' AS kind, entity_id AS contact_id, contact_type, value FROM entity_contact_method WHERE contact_type IN ('email','phone') AND valid_to IS NULL`,
+        ),
+      ])
+      return { contacts: (contacts?.results ?? []) as DuplicateContactRow[], methods: (methods?.results ?? []) as DuplicateMethodRow[] }
     },
 
     insertIndividual(row) {

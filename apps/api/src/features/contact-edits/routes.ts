@@ -80,16 +80,17 @@ export const createContactRoute = defineRoute({
   method: 'post',
   path: '/v1/contacts',
   feature: 'contacts',
-  summary: 'Create a person or entity with its email and phone; with createClient, also its client account and General Matter. One batch.',
+  summary: 'Create a person or entity with its email, phone and address; with createClient, also its client account and General Matter; with duplicateCheck, refuse one that looks like an existing contact. One batch.',
   access: { roles: OFFICE_WRITE_ROLES },
   permission: { resource: 'contacts', action: 'create' },
   toolAccess: 'contacts:write',
   toolChannels: ['frame'],
-  errors: ['VALIDATION_MISSING_FIRST_NAME', 'VALIDATION_MISSING_LAST_NAME', 'VALIDATION_MISSING_LEGAL_NAME', 'VALIDATION_INVALID_CLIENT_NUMBER', 'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 'CONTACTS_UNAVAILABLE'],
-  sideEffects: ['Writes individual or entity', 'Writes individual_contact_method or entity_contact_method', 'With createClient: writes client, matter, matter_party', 'Writes audit_log'],
+  errors: ['VALIDATION_MISSING_FIRST_NAME', 'VALIDATION_MISSING_LAST_NAME', 'VALIDATION_MISSING_LEGAL_NAME', 'VALIDATION_INVALID_CLIENT_NUMBER', 'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 'CONTACT_POSSIBLE_DUPLICATE', 'CONTACTS_UNAVAILABLE'],
+  sideEffects: ['Writes individual or entity', 'Writes individual_contact_method or entity_contact_method', 'With an address: writes address and individual_address or entity_address', 'With createClient: writes client, matter, matter_party', 'Writes audit_log'],
   request: { body: { required: true, content: json(ContactCreateBody) } },
   responses: {
     201: { description: 'Created.', content: json(successEnvelope(ContactCreateData)) },
+    409: errorBody('With duplicateCheck: a contact with the same email, phone or name exists (CONTACT_POSSIBLE_DUPLICATE; its id and the reason in details.matches).'),
     422: errorBody('A required name is missing, or the client number is invalid or taken.'),
     503: errorBody('The database cannot be reached (CONTACTS_UNAVAILABLE).'),
   },
@@ -199,7 +200,7 @@ function actorOf(c: Context<AppEnv>): Actor {
 function refused<S extends ContactEditError['status']>(c: Context<AppEnv>, error: unknown, statuses: readonly S[]) {
   if (error instanceof ContactEditError && (statuses as readonly number[]).includes(error.status)) {
     logLine('CONTACT_EDITS:refused', c.get('requestId'), { code: error.code })
-    return failure(c, error.status as S, error.code, error.message)
+    return failure(c, error.status as S, error.code, error.message, error.details)
   }
   throw error
 }
@@ -230,7 +231,7 @@ export function registerContactEdits(app: OpenAPIHono<AppEnv>) {
       logLine('CONTACT_EDITS:created', actor.requestId, { kind: data.kind, client: Boolean(data.clientId) })
       return c.json({ ok: true as const, data, requestId: actor.requestId }, 201)
     } catch (error) {
-      return refused(c, error, [422] as const)
+      return refused(c, error, [409, 422] as const)
     }
   })
 

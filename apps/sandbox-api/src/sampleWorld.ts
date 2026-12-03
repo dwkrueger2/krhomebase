@@ -85,6 +85,7 @@ function contactBase(): Omit<SampleContact, 'id' | 'kind' | 'typeLabel' | 'displ
     phone: null,
     phoneSecondary: null,
     fax: null,
+    website: null,
     addressLine1: '',
     addressLine2: '',
     city: '',

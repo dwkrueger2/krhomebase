@@ -76,15 +76,15 @@ export const createLeadRoute = defineRoute({
   method: 'post',
   path: '/v1/leads',
   feature: 'leads',
-  summary: 'Creates a lead for an existing person, or for a new person created with their email and phone; a repeat returns the existing lead.',
+  summary: 'Creates a lead for an existing person, or for a new person created with their email, phone and address (with duplicateCheck, refused when they look like an existing contact); a repeat returns the existing lead.',
   access: { roles: LEAD_WRITE_ROLES },
   toolAccess: 'leads:write',
   toolChannels: ['frame'],
   permission: CONTACTS_CREATE,
-  errors: ['LEAD_INDIVIDUAL_NOT_FOUND', 'LEAD_PUBLIC_INQUIRY_SOURCE', 'LEAD_LCID_EXHAUSTED', 'VALIDATION_MISSING_FIRST_NAME', 'VALIDATION_MISSING_LAST_NAME', 'LEADS_UNAVAILABLE'],
-  sideEffects: ['Writes lead', 'Writes individual and individual_contact_method for a new person', 'Writes audit_log'],
+  errors: ['LEAD_INDIVIDUAL_NOT_FOUND', 'LEAD_PUBLIC_INQUIRY_SOURCE', 'LEAD_LCID_EXHAUSTED', 'CONTACT_POSSIBLE_DUPLICATE', 'VALIDATION_MISSING_FIRST_NAME', 'VALIDATION_MISSING_LAST_NAME', 'LEADS_UNAVAILABLE'],
+  sideEffects: ['Writes lead', 'Writes individual, individual_contact_method, address and individual_address for a new person', 'Writes audit_log'],
   request: { body: { content: json(LeadCreateBody), required: true } },
-  responses: { 200: savedReply, 404: notFound404, 409: error('No free LCID after eight tries (LEAD_LCID_EXHAUSTED).'), 422: error('A refused field (LEAD_PUBLIC_INQUIRY_SOURCE, or a contact rule such as VALIDATION_MISSING_FIRST_NAME).'), 503: unavailable503 },
+  responses: { 200: savedReply, 404: notFound404, 409: error('No free LCID after eight tries (LEAD_LCID_EXHAUSTED), or a new person with duplicateCheck looks like an existing contact (CONTACT_POSSIBLE_DUPLICATE; ids and reasons in details.matches).'), 422: error('A refused field (LEAD_PUBLIC_INQUIRY_SOURCE, or a contact rule such as VALIDATION_MISSING_FIRST_NAME).'), 503: unavailable503 },
 })
 
 export const updateLeadRoute = defineRoute({
@@ -125,7 +125,7 @@ export const convertLeadRoute = defineRoute({
 /** Maps a refusal (leads or the contact rules it uses) or a database failure to its reply; anything else is thrown on. */
 function leadFailure(c: Context<AppEnv>, caught: unknown) {
   if (caught instanceof LeadError) return failure(c, caught.status, caught.code, caught.message)
-  if (caught instanceof ContactEditError) return failure(c, caught.status, caught.code, caught.message)
+  if (caught instanceof ContactEditError) return failure(c, caught.status, caught.code, caught.message, caught.details)
   if (caught instanceof LeadsUnavailableError) {
     console.error(JSON.stringify({ requestId: c.get('requestId'), area: 'LEADS', message: caught.message }))
     return failure(c, 503, 'LEADS_UNAVAILABLE', 'Leads are not available right now.')

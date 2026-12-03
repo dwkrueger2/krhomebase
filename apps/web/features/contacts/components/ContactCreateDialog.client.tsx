@@ -5,15 +5,24 @@
  * check ("Potential matches" among active clients, from the data store). Ported Nov 9, 2026 (plan stage 1d-3) from the old `hb-components/modules/contacts/components/ContactCreateDialog.client.tsx`. 
  * Wording and steps unchanged. Changes: one call creates everything (`POST /v1/contacts`, with `createClient`; the old
  * dialog called two routes), and its CSS module became the `dialogStyles` class map.
+ *
+ * Dec 2, 2026 (web patch 635, the requester): the duplicate check is New contact's (`findDuplicatesOf`): every contact, not
+ * only active clients. The same email, phone or name shows first and the button says **Anyway**; the API checks again at
+ * the save. Closing a changed form asks "Leave without saving?", and the create button is orange while it is changed.
  */
 
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useWorkspaceLeaveGuard } from '@/components/shell/workspaceLeave.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { L } from '@/lib/KRUtilities'
 import type { KRContactKind, KRContactRecord } from '../types'
-import { ageLabel, buildContactFuzzyIndexes, buildContactMatchQuery, findContactMatches, matchEvidenceLabel } from '../contactSearchIndex'
+import { buildContactFuzzyIndexes } from '../contactSearchIndex'
 import { validateEmailAddress, normalizePhoneNumber, validateRequiredText } from '../contactValidators'
 import { createContact as requestCreateContact } from '../contactEdits.client'
+import { useOptionalDataStore } from '../DataStoreProvider.client'
+import { joinDuplicates, refusedDuplicates, refusedDuplicateWords } from '../duplicateMatches.client'
+import { duplicateMatchWords, findDuplicatesOf, type PossibleDuplicate } from '../newContactForm'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
 import { getIndividualDisplayName } from './ContactEditCard.client'
@@ -51,6 +60,8 @@ const dialogStyles = {
   matchButton: `${BUTTON} bg-(--kr-theme-card-surface) ${BUTTON_HOVER}`,
   secondaryButton: `${BUTTON} bg-(--kr-theme-muted-surface) ${BUTTON_HOVER}`,
   primaryButton: `${BUTTON} border-(--kr-theme-brand-primary) bg-(--kr-theme-brand-primary) text-(color:--kr-theme-text-inverse) hover:border-(--kr-theme-brand-primary-active) hover:bg-(--kr-theme-brand-primary-active) focus-visible:bg-(--kr-theme-brand-primary-active)`,
+  dirtyButton: `${BUTTON} border-(--kr-theme-orange) bg-(--kr-theme-orange) text-white`,
+  exactSection: 'rounded-[2px] border border-(--kr-theme-warning) bg-(--kr-theme-card-surface)',
   matchSection: 'rounded-[2px] border border-(--kr-theme-line) bg-[color-mix(in_srgb,var(--kr-theme-muted-surface)_64%,var(--kr-theme-card-surface))]',
   matchRow: 'border-t border-(--kr-theme-line) first:border-t-0',
   error: 'text-[13px] text-(color:--kr-theme-danger)',
@@ -120,6 +131,8 @@ const STYLES = {
   notice: dialogStyles.notice,
   kindButton: dialogStyles.kindButton,
   clientToggle: dialogStyles.clientToggle,
+  dirtyButton: dialogStyles.dirtyButton,
+  exactSection: dialogStyles.exactSection,
   matchSection: dialogStyles.matchSection,
   matchRow: dialogStyles.matchRow,
   matchName: dialogStyles.matchName,
@@ -134,6 +147,8 @@ const STYLES = {
 } as const
 
 const LAYOUT_STYLES = {
+  /** The leave question is over the dialog. */
+  leaveLayer: 'relative z-[1110]',
   backdrop: 'fixed inset-0 z-[1100] overflow-y-auto p-[var(--kr-theme-padding-2-6)]',
   viewport: 'flex min-h-full items-start justify-center',
   dialog: 'w-full max-h-[calc(100vh-4px)] max-w-[820px] overflow-y-auto p-[8px]',
@@ -186,11 +201,7 @@ function draftsMatch(left: ContactCreateDraft, right: ContactCreateDraft): boole
   return (Object.keys(left) as Array<keyof ContactCreateDraft>).every((key) => left[key] === right[key])
 }
 
-function scoreLabel(score: number): string {
-  return `${Math.round(score * 100)}% name match`
-}
-
-/** Builds the structured fuzzy query so exact email and phone values participate in duplicate review. */
+const NO_MATCHES: readonly PossibleDuplicate[] = []
 
 /** Renders the document-level create dialog above application chrome. */
 export default function ContactCreateDialog({
@@ -208,18 +219,34 @@ export default function ContactCreateDialog({
   const baseline = useMemo(initialDraft, [open])
   const dirty = !draftsMatch(draft, baseline)
 
-  const clientContacts = useMemo(() => contacts.filter((contact) => contact.isClient && contact.clientStatus !== 'inactive'), [contacts])
-  const clientIndexes = useMemo(() => buildContactFuzzyIndexes(clientContacts), [clientContacts])
-  const potentialMatches = useMemo(() => {
-    const query = buildContactMatchQuery(draft)
-    const hasQueryValue = Object.entries(query).some(([key, value]) => key !== 'kind' && typeof value === 'string' && value.trim().length >= 2)
-    if (!hasQueryValue || !clientContacts.length) return []
-    return findContactMatches(query, clientContacts, clientIndexes, {
-      autoThreshold: 0.9,
-      reviewThreshold: 0.55,
-      maxCandidates: 5,
-    }).filter((match) => match.result.decision !== 'NO_MATCH')
-  }, [clientContacts, clientIndexes, draft.displayName, draft.email, draft.firstName, draft.kind, draft.lastName, draft.middleName, draft.phone])
+  const store = useOptionalDataStore()
+  // Matches the API found at the save that the browser's list did not have.
+  const [apiMatches, setApiMatches] = useState<readonly PossibleDuplicate[]>(NO_MATCHES)
+  const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  // True once leaving was agreed to or the save is done: the move that follows is not asked about again.
+  const mayLeaveRef = useRef(false)
+
+  // The whole list, and only while the dialog is open.
+  const indexes = useMemo(() => (open ? buildContactFuzzyIndexes(contacts) : null), [contacts, open])
+  const found = useMemo(() => {
+    if (!indexes) return { exact: [], similar: [] }
+    return findDuplicatesOf({ kind: draft.kind, firstName: draft.firstName, middleName: draft.middleName, lastName: draft.lastName, preferredName: draft.preferredName, legalName: draft.displayName, email: draft.email, phone: draft.phone, early: true }, contacts, indexes)
+  }, [contacts, draft.displayName, draft.email, draft.firstName, draft.kind, draft.lastName, draft.middleName, draft.phone, draft.preferredName, indexes])
+  const exact = useMemo(() => joinDuplicates(found.exact, apiMatches), [apiMatches, found.exact])
+
+  const unsaved = open && dirty && !createdContactPrompt
+  useReportUnsavedChanges('contact-create-dialog', unsaved)
+  useWorkspaceLeaveGuard(unsaved, (proceed) => {
+    if (mayLeaveRef.current) proceed()
+    else setLeaving(() => proceed)
+  })
+
+  /** Runs `then` now, or after "Leave without saving?". */
+  function leave(then: () => void): void {
+    if (saving) return
+    if (dirty) setLeaving(() => then)
+    else then()
+  }
 
   useEffect(() => {
     if (!open) return
@@ -227,20 +254,26 @@ export default function ContactCreateDialog({
     setSaving(false)
     setError('')
     setCreatedContactPrompt(null)
+    setApiMatches(NO_MATCHES)
+    setLeaving(null)
+    mayLeaveRef.current = false
   }, [open])
 
   useEffect(() => {
     if (!open) return
     function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape' && !saving && !dirty) onClose()
+      if (event.key !== 'Escape' || createdContactPrompt) return
+      if (leaving) setLeaving(null)
+      else leave(onClose)
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [dirty, onClose, open, saving])
+  }, [createdContactPrompt, dirty, leaving, onClose, open, saving])
 
   function updateDraft<K extends keyof ContactCreateDraft>(key: K, value: ContactCreateDraft[K]): void {
     setDraft((current) => ({ ...current, [key]: value }))
     setError('')
+    setApiMatches(NO_MATCHES)
   }
 
   /** Completes the post-create choice without using a browser-native prompt. */
@@ -301,6 +334,8 @@ export default function ContactCreateDialog({
         legalName: draft.kind === 'entity' ? displayName.value : undefined,
         entitySubtype: draft.kind === 'entity' ? draft.entitySubtype : undefined,
         createClient: draft.createClient,
+        // The matches on screen were seen; any other one refuses the save.
+        duplicateCheck: { approvedContactIds: exact.map((match) => match.contact.id) },
       })
       const contactId = created.contactId
       const clientNumber = created.clientNumber
@@ -322,11 +357,41 @@ export default function ContactCreateDialog({
         displayName: displayName.value,
       })
     } catch (caughtError) {
+      const matches = await refusedDuplicates(caughtError, contacts)
+      if (matches) {
+        setApiMatches(matches)
+        void store?.refresh()
+        L('[CONTACT_CREATE:340] Contact not created: possible duplicate')
+        return setError(refusedDuplicateWords(matches.length))
+      }
       setError(caughtError instanceof Error ? caughtError.message : 'CONTACT_CREATE_FAILED')
       L(`[CONTACT_CREATE:267] Contact creation failed: ${caughtError instanceof Error ? caughtError.message : 'unknown error'}`)
     } finally {
       setSaving(false)
     }
+  }
+
+  /** One list of contacts that may be the same one. */
+  function matchSection(title: string, hint: string, matches: readonly PossibleDuplicate[], strong: boolean) {
+    return (
+      <section aria-label={title} className={`${strong ? STYLES.exactSection : STYLES.matchSection} ${LAYOUT_STYLES.matchSection}`} data-kr-element={strong ? 'contact-create-exact-matches' : 'contact-create-similar-matches'}>
+        <div className={LAYOUT_STYLES.matchHeader}>
+          <strong className={STYLES.matchHeading}>{title}</strong>
+          <span className={STYLES.matchMeta}>{hint}</span>
+        </div>
+        {matches.map((match) => (
+          <div className={`${STYLES.matchRow} ${LAYOUT_STYLES.matchRow}`} key={match.contact.id}>
+            <div className={LAYOUT_STYLES.matchCopy}>
+              <div className={`${STYLES.matchName} ${LAYOUT_STYLES.matchName}`}>{match.contact.displayName}</div>
+              <div className={`${STYLES.matchMeta} ${LAYOUT_STYLES.matchMeta} truncate`}>{duplicateMatchWords(match)}</div>
+            </div>
+            <button className={`${STYLES.matchButton} ${LAYOUT_STYLES.matchButton}`} disabled={saving} type="button" onClick={() => leave(() => onSelectExisting(match.contact))}>
+              View existing
+            </button>
+          </div>
+        ))}
+      </section>
+    )
   }
 
   if (!open || typeof document === 'undefined') return null
@@ -386,7 +451,7 @@ export default function ContactCreateDialog({
               className={`${STYLES.secondaryButton} ${LAYOUT_STYLES.secondaryButton}`}
               disabled={saving}
               type="button"
-              onClick={onClose}
+              onClick={() => leave(onClose)}
             >
               ×
             </button>
@@ -516,57 +581,51 @@ export default function ContactCreateDialog({
 
             {/* Form actions: submit controls sit directly below the post-creation guidance. */}
             <footer className={`${STYLES.footer} ${LAYOUT_STYLES.footer}`}>
-              <button className={`${STYLES.secondaryButton} ${LAYOUT_STYLES.secondaryButton}`} disabled={saving} type="button" onClick={onClose}>Cancel</button>
+              <button className={`${STYLES.secondaryButton} ${LAYOUT_STYLES.secondaryButton}`} disabled={saving} type="button" onClick={() => leave(onClose)}>Cancel</button>
               <button
-                className={`${draft.createClient ? STYLES.secondaryButton : STYLES.primaryButton} ${LAYOUT_STYLES.primaryButton}`}
+                className={`${draft.createClient ? STYLES.secondaryButton : dirty ? STYLES.dirtyButton : STYLES.primaryButton} ${LAYOUT_STYLES.primaryButton}`}
                 disabled={saving || draft.createClient}
                 type="submit"
               >
-                Create Contact Only
+                {exact.length && !draft.createClient ? 'Create Contact Anyway' : 'Create Contact Only'}
               </button>
               <button
-                className={`${draft.createClient ? STYLES.primaryButton : STYLES.secondaryButton} ${LAYOUT_STYLES.primaryButton}`}
+                className={`${draft.createClient ? (dirty ? STYLES.dirtyButton : STYLES.primaryButton) : STYLES.secondaryButton} ${LAYOUT_STYLES.primaryButton}`}
                 disabled={saving || !draft.createClient}
                 type="submit"
               >
-                {saving ? 'Creating…' : 'Create Client'}
+                {saving ? 'Creating…' : exact.length && draft.createClient ? 'Create Client Anyway' : 'Create Client'}
               </button>
             </footer>
 
-            {/* Existing-client review: ranked local suggestions appear below the actions and grow downward. */}
-            {potentialMatches.length ? (
-              <section aria-label="Potential existing client matches" className={`${STYLES.matchSection} ${LAYOUT_STYLES.matchSection}`}>
-                <div className={LAYOUT_STYLES.matchHeader}>
-                  <strong className={STYLES.matchHeading}>Potential existing clients</strong>
-                  <span className={STYLES.matchMeta}>Review before creating a duplicate.</span>
-                </div>
-                {potentialMatches.map((match) => (
-                  <div className={`${STYLES.matchRow} ${LAYOUT_STYLES.matchRow}`} key={match.contact.id}>
-                    <div className={LAYOUT_STYLES.matchCopy}>
-                      <div className={`${STYLES.matchName} ${LAYOUT_STYLES.matchName}`}>{match.contact.displayName}</div>
-                      <div className={`${STYLES.matchMeta} ${LAYOUT_STYLES.matchMeta} truncate`}>
-                        {[match.contact.clientNumber ? `Client ${match.contact.clientNumber}` : 'Client', match.contact.typeLabel, match.contact.email, match.contact.phone, ageLabel(contacts.find((contact) => contact.id === match.contact.id)?.dob), matchEvidenceLabel(match.score, match.result.subScores)].filter(Boolean).join(' · ')}
-                      </div>
-                    </div>
-                    <button
-                      className={`${STYLES.matchButton} ${LAYOUT_STYLES.matchButton}`}
-                      type="button"
-                      onClick={() => {
-                        const existing = contacts.find((contact) => contact.id === match.contact.id)
-                        if (existing) onSelectExisting(existing)
-                      }}
-                    >
-                      View existing
-                    </button>
-                  </div>
-                ))}
-              </section>
-            ) : null}
+            {/* Existing contacts: the same email, phone or name first, then similar names; they grow downward */}
+            {exact.length ? matchSection('Already in KR Homebase?', 'The same email, phone or name.', exact, true) : null}
+            {found.similar.length ? matchSection('Similar names', 'Review before creating a duplicate.', found.similar, false) : null}
 
             {error ? <p className={STYLES.error} role="alert">{error}</p> : null}
           </form>
         </section>
       </div>
+      {/* Leave without saving? */}
+      {leaving ? (
+        <div className={LAYOUT_STYLES.leaveLayer} onMouseDown={(event) => event.stopPropagation()}>
+          <U6ConfirmationDialog
+            cancelLabel="Stay"
+            confirmLabel="Leave"
+            description="The new contact is not saved."
+            onCancel={() => setLeaving(null)}
+            onConfirm={() => {
+              const go = leaving
+              mayLeaveRef.current = true
+              setLeaving(null)
+              onClose()
+              go()
+            }}
+            open
+            title="Leave without saving?"
+          />
+        </div>
+      ) : null}
     </div>,
     document.body,
   )

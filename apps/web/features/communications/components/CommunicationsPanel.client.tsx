@@ -174,6 +174,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [composerMatter, setComposerMatter] = useState<WorkStreamRTEMatterOption | null>(null)
   const [assigneeOptions, setAssigneeOptions] = useState<WorkStreamRTEAssigneeOption[]>([])
   const [matterOptions, setMatterOptions] = useState<WorkStreamRTEMatterOption[]>([])
+  // Where Entry Context draws the composer's New contact box (web patch 635).
+  const [newContactSlot, setNewContactSlot] = useState<HTMLElement | null>(null)
   const writerPhotos = useMemo(
     // "SAM1 - Sam Staff": the staff code is before the dash.
     () => writerPhotosOf(contacts, new Map(assigneeOptions.flatMap((option) => (option.label.includes(' - ') ? [[option.id, option.label.split(' - ')[0]!] as const] : [])))),
@@ -482,6 +484,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             initialHtml={workstreamDraft.editor.html}
             leadButtonLabel={context?.leadId ? `Lead:${context.contextLabel || context.leadId}` : null}
             matterOptions={matterOptions}
+            newContactSlot={newContactSlot}
             onActivityTypesChange={setComposerActivityTypes}
             onClientStateChange={handleComposerClientStateChange}
             onContextContactSelected={handleComposerContextSelected}
@@ -571,6 +574,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             </div>
           ) : null}
           <CommunicationAttributionPanel
+            newContactRef={setNewContactSlot}
             entryLabel={selectedActivity?.wsid ?? null}
             onNewEntry={() => setSelectedWsid(null)}
             billingNote={selectedActivity ? (selectedActivity.clientId ? <BillingNoteSuggestBlock key={selectedActivity.wsid} clientId={selectedActivity.clientId} matterId={selectedActivity.matterId} readNote={() => ({ text: selectedActivity.note, activityAt: selectedActivity.activityAt })} types={selectedActivity.subgroups} /> : null) : ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: workstreamDraft.editor.body ?? '', activityAt: null })} types={composerActivityTypes} /> : null}

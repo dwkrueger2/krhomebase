@@ -69,6 +69,8 @@ interface CommunicationComposerProps {
   /** The client the entry is for, so a tagged matter opens the right contact (FB-0027). */
   tagClientId?: string | null
   /** Saves the draft; a rejection keeps the draft in the editor. */
+  /** Entry Context's place for the New contact box (web patch 635). */
+  newContactSlot?: HTMLElement | null
   onSubmit: (body: string, activityTypes: readonly WorkstreamCommunicationActivityType[], noteHtml?: string, assigneeUserIds?: readonly string[], activityAt?: string | null) => Promise<void>
   /** Whether sending is allowed; typing remains available when this is false. */
   canSubmit?: boolean
@@ -197,6 +199,7 @@ export default function CommunicationComposer({
   initialHtml,
   leadButtonLabel,
   matterOptions,
+  newContactSlot = null,
   onActivityTypesChange,
   onClientStateChange,
   onContextContactSelected,
@@ -261,6 +264,7 @@ export default function CommunicationComposer({
         initialHtml={initialHtml}
         leadButtonLabel={leadButtonLabel}
         matterOptions={matterOptions}
+        newContactSlot={newContactSlot}
         onActivityTypesChange={onActivityTypesChange}
         onClientStateChange={onClientStateChange}
         onContextContactSelected={onContextContactSelected}

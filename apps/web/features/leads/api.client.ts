@@ -34,6 +34,8 @@ export class LeadsApiError extends Error {
     message: string,
     readonly status: number,
     readonly requestId: string | null,
+    /** The API's `error.details` (web patch 635: the matches of a refused new contact). */
+    readonly details?: unknown,
   ) {
     super(message)
     this.name = 'LeadsApiError'
@@ -81,7 +83,7 @@ async function send<T extends z.ZodTypeAny>(schema: T, method: 'GET' | 'POST' | 
   const code = refusal.success ? refusal.data.error.code : 'UNEXPECTED_REPLY'
   const requestId = refusal.success ? (refusal.data.requestId ?? null) : null
   L(`[LEADS_API:81] refused method=${method} status=${response.status} code=${code} requestId=${requestId ?? '-'}`)
-  throw new LeadsApiError(code, ERROR_SENTENCES[code] ?? (refusal.success ? refusal.data.error.message : 'The lead was not saved.'), response.status, requestId)
+  throw new LeadsApiError(code, ERROR_SENTENCES[code] ?? (refusal.success ? refusal.data.error.message : 'The lead was not saved.'), response.status, requestId, refusal.success ? refusal.data.error.details : undefined)
 }
 
 export interface LeadsRequest {

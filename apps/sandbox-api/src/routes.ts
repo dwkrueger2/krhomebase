@@ -19,7 +19,11 @@
 import {
   ClientStatusBody,
   ClockBody,
+  CONTACT_POSSIBLE_DUPLICATE,
   ContactCreateBody,
+  contactDuplicateReasons,
+  type ContactDuplicateCheck,
+  type ContactDuplicateSubject,
   ContactUpdateBody,
   HomebaseFeedbackNoteBody,
   HomebaseFeedbackParams,
@@ -157,6 +161,18 @@ export interface SandboxRoute {
 const ok = (data: unknown, status = 200): SandboxAnswer => ({ kind: 'data', status, data })
 const refuse = (status: number, code: string, message: string, details?: unknown): SandboxAnswer => ({ kind: 'error', status, code, message, ...(details === undefined ? {} : { details }) })
 
+/** The duplicate check of a new contact, against the sample contacts; null when it was not asked for or nothing is the same. */
+function duplicateRefusal(check: ContactDuplicateCheck | undefined, subject: ContactDuplicateSubject): SandboxAnswer | null {
+  if (!check) return null
+  const matches = CONTACTS.filter((row) => !check.approvedContactIds.includes(row.id))
+    .map((row) => ({
+      contactId: row.id,
+      reasons: contactDuplicateReasons(subject, { kind: row.kind, firstName: row.firstName, lastName: row.lastName, preferredName: row.preferredName, legalName: row.kind === 'entity' ? row.displayName : null, emails: [row.email], phones: [row.phone, row.phoneSecondary] }),
+    }))
+    .filter((match) => match.reasons.length > 0)
+  return matches.length ? refuse(409, CONTACT_POSSIBLE_DUPLICATE, 'A contact with the same email, phone or name already exists.', { matches }) : null
+}
+
 const FRAME: readonly SandboxChannel[] = ['frame']
 const NEW_ID = (prefix: string) => `${prefix}_sbx_new`
 const JORDAN = STAFF[0]
@@ -266,6 +282,8 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       if (body.kind === 'individual' && !body.firstName) return refuse(422, 'VALIDATION_MISSING_FIRST_NAME', 'A person needs a first name.')
       if (body.kind === 'individual' && !body.lastName) return refuse(422, 'VALIDATION_MISSING_LAST_NAME', 'A person needs a last name.')
       if (body.kind === 'entity' && !body.legalName) return refuse(422, 'VALIDATION_MISSING_LEGAL_NAME', 'An entity needs a legal name.')
+      const duplicate = duplicateRefusal(body.duplicateCheck, { ...body, emails: [body.email], phones: [body.phone, body.phoneSecondary] })
+      if (duplicate) return duplicate
       const client = body.createClient ? body.clientNumber || '903' : null
       return ok(
         {
@@ -273,7 +291,7 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
           kind: body.kind,
           displayName: name,
           recordCode: body.kind === 'entity' ? 'EC9999' : 'IC9999',
-          contactMethodCount: (body.email ? 1 : 0) + (body.phone ? 1 : 0),
+          contactMethodCount: [body.email, body.phone, body.phoneSecondary, body.website].filter(Boolean).length,
           clientId: client ? NEW_ID('cl') : null,
           clientNumber: client,
           generalMatterNumber: client ? `${client}.0` : null,
@@ -669,6 +687,8 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
         const person = CONTACTS.find((row) => row.id === body.individualId && row.kind === 'individual')
         if (!person) return refuse(404, 'LEAD_INDIVIDUAL_NOT_FOUND', 'No such person in the sandbox.')
       }
+      const duplicate = body.person ? duplicateRefusal(body.person.duplicateCheck, { kind: 'individual', ...body.person, emails: [body.person.email], phones: [body.person.phone, body.person.phoneSecondary] }) : null
+      if (duplicate) return duplicate
       const person = body.person ?? { firstName: 'Sample', lastName: 'Person' }
       const base = LEADS[0]!
       return ok({

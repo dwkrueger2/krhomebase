@@ -35,6 +35,8 @@
  *  - Dec 2, 2026 (web patch 630, the requester): while Task is chosen and the entry has no task yet (`offerTasks`), its new
  *    tasks are written in rows under the editor (`WorkstreamTaskStrip`) and handed to `onSave`. The Assignees menu is gone;
  *    an entry's own tasks are changed on their line (`EntryTasks`).
+ *  - Dec 2, 2026 (web patch 635, the requester): `++` may open New contact (a pop-out here). While its form holds work,
+ *    this editor counts as changed, and Save waits.
  */
 
 import type { WorkstreamTaskInput } from '@krhomebase/contracts'
@@ -156,6 +158,7 @@ export default function WorkstreamEditor({
   const [draftActivityAt, setDraftActivityAt] = useState<string | null>(activityAt)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [newContactDirty, setNewContactDirty] = useState(false)
   const showTypes = Boolean(activityTypes && onActivityTypesChange)
   // The editor's first report is where it started: the HTML as the browser drew it, not as it was stored.
   const startHtmlRef = useRef<string | null>(null)
@@ -167,9 +170,13 @@ export default function WorkstreamEditor({
   const changed = dirty || otherChanges
   const onDirtyChangeRef = useRef(onDirtyChange)
   onDirtyChangeRef.current = onDirtyChange
-  useEffect(() => { onDirtyChangeRef.current?.(dirty) }, [dirty])
+  useEffect(() => { onDirtyChangeRef.current?.(dirty || newContactDirty) }, [dirty, newContactDirty])
 
   async function save(): Promise<void> {
+    if (newContactDirty) {
+      setSaveError('Finish or cancel the new contact first.')
+      return
+    }
     setSaving(true)
     setSaveError('')
     try {
@@ -206,6 +213,7 @@ export default function WorkstreamEditor({
         initialHtml={noteHtml ?? undefined}
         onActivityTypesChange={(types) => onActivityTypesChange?.(types)}
         onClientStateChange={() => undefined}
+        onNewContactDirtyChange={setNewContactDirty}
         placeholder={placeholder}
         onDraftChange={(draft: WorkStreamRTEDraftState) => {
           setDraftNote(draft.body)

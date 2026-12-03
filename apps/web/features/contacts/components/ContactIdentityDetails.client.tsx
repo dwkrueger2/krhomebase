@@ -33,6 +33,7 @@
  * Read-only: nothing here writes.
  */
 
+import { websiteAddress, websiteLabel } from '@krhomebase/contracts'
 import type { FC, ReactNode } from 'react'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import KRCopyPreviewButton from '@/components/ui/KRCopyPreviewButton.client'
@@ -118,6 +119,13 @@ const MailIcon: FC = () => (
   <LineIcon>
     <rect height="15" rx="2" width="20" x="2" y="4.5" />
     <path d="m3 6 9 7 9-7" />
+  </LineIcon>
+)
+
+const GlobeIcon: FC = () => (
+  <LineIcon>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c5 5.5 5 12.5 0 18M12 3c-5 5.5-5 12.5 0 18" />
   </LineIcon>
 )
 
@@ -232,6 +240,8 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
   const address = formatContactAddress(contact)
   // What the three address buttons copy, with "City, ST, Zip" on its own line (FB-0004).
   const copyTexts = contactCopyTexts(contact)
+  // Checked again before it becomes a link: only http and https.
+  const website = websiteAddress(contact.website)
   const relatedHover = useRelatedContactHover()
   const relatedPeople = relatedPeopleOf(contact)
 
@@ -275,6 +285,16 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
               ) : null}
             </div>
             <ContactLine copyLabel="email" icon={<MailIcon />} label="Email" value={contact.email ?? ''} />
+            {/* Website: only when there is one (web patch 635); opens in a new tab */}
+            {website ? (
+              <div className={`${LAYOUT_STYLES.contactLine} ${STYLES.contactLine}`} data-kr-element="contact-website-row">
+                <GlobeIcon />
+                <span className={`${LAYOUT_STYLES.contactValue} ${STYLES.contactValue}`}>
+                  <a className={STYLES.contactBodyLink} href={website} rel="noreferrer" target="_blank" title={`Open ${website}`}>{websiteLabel(website)}</a>
+                </span>
+                <KRCopyButton value={website} label="website" />
+              </div>
+            ) : null}
             {/* Phones: same rows and order as the old card (Cell is the second phone; Home has no column yet) */}
             <div className={LAYOUT_STYLES.phoneRow}>
               <ContactPhoneLine label="Cell" value={contact.phoneSecondary ?? ''} />

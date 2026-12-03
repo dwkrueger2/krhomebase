@@ -155,6 +155,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     phone: typeof row.phone === 'string' ? row.phone : null,
     phoneSecondary: typeof row.phoneSecondary === 'string' ? row.phoneSecondary : null,
     fax: typeof row.fax === 'string' ? row.fax : null,
+    website: typeof row.website === 'string' ? row.website : null, // Changed: web patch 635.
     addressLine1: String(row.addressLine1 ?? row.address_line_1 ?? ''),
     addressLine2: String(row.addressLine2 ?? row.address_line_2 ?? ''),
     city: String(row.city ?? ''),
@@ -236,6 +237,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     phone: contact.phone,
     phoneSecondary: contact.phoneSecondary ?? null,
     fax: contact.fax ?? null,
+    website: contact.website ?? null, // Changed: web patch 635.
     addressLine1: contact.addressLine1,
     addressLine2: contact.addressLine2,
     city: contact.city || null,
@@ -288,6 +290,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     phone: element.phone,
     phoneSecondary: element.phoneSecondary ?? null,
     fax: element.fax ?? null,
+    website: element.website ?? null, // Changed: web patch 635 (absent in older caches).
     addressLine1: element.addressLine1,
     addressLine2: element.addressLine2,
     city: element.city ?? '',

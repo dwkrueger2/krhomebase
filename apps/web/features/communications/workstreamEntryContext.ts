@@ -21,6 +21,7 @@
  * Pure functions only; the panel is the client half.
  */
 
+import { websiteAddress, websiteLabel } from '@krhomebase/contracts'
 import type { KRCodeTarget } from '@/components/ui/codeLinks'
 import { contactAddressLines } from '@/features/contacts/contactCopyText'
 import { normalizePhoneNumber } from '@/features/contacts/contactValidators'
@@ -33,10 +34,10 @@ export type WorkstreamInsertion =
   | { kind: 'link'; text: string; href: string }
   | { kind: 'chip'; candidate: WorkstreamTagCandidate }
 
-/** One copyable line of a person: the name, a phone, the email or the address. */
+/** One copyable line of a person: the name, a phone, the email, the website or the address. */
 export interface EntryContextField {
-  kind: 'name' | 'phone' | 'email' | 'address'
-  /** "Phone", "Phone 2", "Email", "Address" (the name has none drawn). */
+  kind: 'name' | 'phone' | 'email' | 'website' | 'address'
+  /** "Phone", "Phone 2", "Email", "Website", "Address" (the name has none drawn). */
   label: string
   /** What is shown and copied. */
   text: string
@@ -157,6 +158,9 @@ function personOf(contact: KRContactRecord, meta: string): EntryContextPerson {
   }
   const email = contact.email?.trim().toLowerCase()
   if (email) fields.push({ kind: 'email', label: 'Email', text: email, insert: { kind: 'link', text: email, href: `mailto:${email}` } })
+  // A saved website is always http or https (contracts `website.ts`); it is checked again before it becomes a link.
+  const website = websiteAddress(contact.website)
+  if (website) fields.push({ kind: 'website', label: 'Website', text: websiteLabel(website), insert: { kind: 'link', text: websiteLabel(website), href: website } })
   const address = contactAddressLines(contact).join(', ')
   if (address) fields.push({ kind: 'address', label: 'Address', text: address, insert: { kind: 'text', text: address } })
   return {

@@ -152,6 +152,8 @@ export interface ClientContactElement extends ClientDataElement {
   readonly phone: string | null
   readonly phoneSecondary?: string | null
   readonly fax?: string | null
+  /** Changed (web patch 635): the website. Absent in caches written before. */
+  readonly website?: string | null
   readonly addressLine1: string
   readonly addressLine2: string
   readonly city: string | null

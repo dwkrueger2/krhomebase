@@ -43,19 +43,24 @@
  *   `workDateLocked` shows the date of an entry KR Homebase wrote itself without the pop-up.
  * - Nov 30, 2026 (web patch 601, Entry Context): the editor registers as a place to insert (`useWorkstreamInsertTarget`),
  *   so the Entry Context panel's Insert puts a name chip, a phone, an email or an address at the caret.
+ * - Dec 2, 2026 (web patch 635, the requester): `++` lists everyone, with New contact last (`WorkstreamNewContact`, drawn in
+ *   `newContactSlot` or a pop-out). The new chip replaces the typed `++name`. While that form holds work, Send waits.
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { useContactCapabilities } from '@/features/contacts/useContactCapabilities.client'
 import { detectCommunicationActivityTypeTrigger } from '../communicationActivityTypeTriggers'
 import { detectCommunicationContextCue, type CommunicationContextCueMatch } from '../communicationContextTriggers'
 import { sanitizeWorkstreamNoteHtml, type CommunicationClientState, type CommunicationUser, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { contextCandidateInsertText, contextCandidateLabel, rankContacts } from '../workStreamContacts'
 import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
+import { chipPlace, replaceWithChip, type NewContactRequest } from '../workstreamChipInsert.client'
 import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
 import { WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
 import WorkStreamEntrySelector, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
+import WorkstreamNewContact from './WorkstreamNewContact.client'
 import WorkstreamTagList from './WorkstreamTagList.client'
 import WorkstreamWorkDate from './WorkstreamWorkDate.client'
 
@@ -102,6 +107,10 @@ export interface WorkStreamRTEProps {
   onContextContactSelected?: (contact: KRContactRecord) => void
   /** The client the entry is for, so a tagged matter opens the right contact (FB-0027). */
   tagClientId?: string | null
+  /** Entry Context's place for the New contact box (web patch 635); left out, the box is a pop-out. */
+  newContactSlot?: HTMLElement | null
+  /** Told while the New contact box holds work; the form around the editor then asks before leaving. */
+  onNewContactDirtyChange?: (dirty: boolean) => void
   onDraftChange?: (draft: WorkStreamRTEDraftState) => void
   onSubmit?: (draft: WorkStreamRTEDraftState) => void | Promise<void>
   /** Opens the quick-entry help when the person types the `/help` command. */
@@ -140,6 +149,7 @@ const STYLES = {
   contextSuggestionPrimary: 'min-w-0 truncate font-bold text-(color:--kr-theme-communication-text)',
   contextSuggestionMeta: 'shrink-0 text-[10px] leading-tight text-(color:--kr-theme-communication-text-subtle)',
   linkInput: 'px-[6px] h-[24px] min-w-0 flex-1 rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-composer-surface) text-[12px] text-(color:--kr-theme-communication-text) outline-none focus:border-(--kr-theme-communication-accent-strong)',
+  notice: 'm-0 text-[11px] font-bold text-(color:--kr-theme-warning)',
   status: 'text-[11px] text-(color:--kr-theme-communication-text-muted)',
   autoAi: 'cursor-not-allowed border-0 bg-transparent p-0 opacity-45',
   autoAiLabel: 'text-[8.5px] font-bold uppercase leading-none tracking-[.04em] text-(color:--kr-theme-communication-text-subtle)',
@@ -212,12 +222,14 @@ export default function WorkStreamRTE({
   initialHtml,
   leadButtonLabel,
   matterOptions = NO_MATTERS,
+  newContactSlot = null,
   onActivityTypesChange,
   onClientStateChange,
   onContextContactSelected,
   onDraftChange,
   onHelpRequest,
   onMatterChange,
+  onNewContactDirtyChange,
   onSubmit,
   placeholder,
   selectedMatterNumber,
@@ -241,6 +253,11 @@ export default function WorkStreamRTE({
   const [linkUrl, setLinkUrl] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const editorRef = useRef<HTMLDivElement>(null)
+  // New contact (web patch 635): what it was asked for, whether its form holds work, and why Send is waiting.
+  const { canCreate } = useContactCapabilities()
+  const [newContact, setNewContact] = useState<(NewContactRequest & { key: number }) | null>(null)
+  const [newContactDirty, setNewContactDirty] = useState(false)
+  const [newContactNotice, setNewContactNotice] = useState('')
   const linkUrlRef = useRef<HTMLInputElement>(null)
   const savedSelectionRef = useRef<Range | null>(null)
   const bodyRef = useRef(body)
@@ -289,16 +306,40 @@ export default function WorkStreamRTE({
     contacts: contextCandidates,
     matters: matterOptions,
     clientId: tagClientId,
-    onTagged: (candidate: WorkstreamTagCandidate) => {
-      const noClientYet = !clientButtonLabel && !contextLocked
-      if (candidate.contact && noClientYet) onContextContactSelected?.(candidate.contact)
-      // A matter is taken only for the entry's own client (or with the client it just set), never another client's.
-      const matterFits = candidate.matter && (noClientYet ? Boolean(candidate.contact) : candidate.matter.clientId === tagClientId)
-      if (candidate.matter && matterFits && !selectedMatterNumber) onMatterChange?.(candidate.matter)
-      const element = editorRef.current
-      if (element) setEditorBody(element.innerText || element.textContent || '', element.innerHTML)
-    },
+    canCreate,
+    // A form that holds work stays open, and its contact goes to the newest place.
+    onNewContact: (request) => setNewContact((current) => ({ ...request, key: current && newContactDirty ? current.key : (current?.key ?? 0) + 1 })),
+    onTagged: takeTagged,
   })
+
+  /** A chip went in: a first client or matter becomes the entry's own, and the draft is read again. */
+  function takeTagged(candidate: WorkstreamTagCandidate): void {
+    const noClientYet = !clientButtonLabel && !contextLocked
+    if (candidate.contact && noClientYet) onContextContactSelected?.(candidate.contact)
+    // A matter is taken only for the entry's own client (or with the client it just set), never another client's.
+    const matterFits = candidate.matter && (noClientYet ? Boolean(candidate.contact) : candidate.matter.clientId === tagClientId)
+    if (candidate.matter && matterFits && !selectedMatterNumber) onMatterChange?.(candidate.matter)
+    const element = editorRef.current
+    if (element) setEditorBody(element.innerText || element.textContent || '', element.innerHTML)
+  }
+
+  function changeNewContactDirty(dirty: boolean): void {
+    setNewContactDirty(dirty)
+    onNewContactDirtyChange?.(dirty)
+    if (!dirty) setNewContactNotice('')
+  }
+
+  /** The New contact box is done: its chip takes the place of the typed `++name`. */
+  function finishNewContact(candidate: WorkstreamTagCandidate, created: boolean): void {
+    const editor = editorRef.current
+    const request = newContact
+    setNewContact(null)
+    if (created) tagging.forgetLeads()
+    if (!editor || !request) return
+    editor.focus()
+    replaceWithChip(editor, chipPlace(editor, request), candidate)
+    takeTagged(candidate)
+  }
   const assignmentOptions = useMemo(() => {
     const currentOption = currentUserId ? assigneeOptions.find((option) => option.id === currentUserId) : null
     const current = currentOption
@@ -455,6 +496,11 @@ export default function WorkStreamRTE({
   /** Sends the draft; the editor clears only after the parent's save succeeded. */
   async function submit(): Promise<void> {
     if (!body.trim() || disabled || !canSubmit || submitting) return
+    if (newContactDirty) {
+      setNewContactNotice('Finish or cancel the new contact first.')
+      return
+    }
+    setNewContact(null)
     const draft: WorkStreamRTEDraftState = { body, html: editorRef.current?.innerHTML.trim() ?? body, contextCue, contextMatchCount: contextMatches.length, assigneeUserIds: assigneeIds, activityAt: workAt }
     setSubmitting(true)
     try {
@@ -557,7 +603,11 @@ export default function WorkStreamRTE({
           {/* Note: the contentEditable surface */}
           <div aria-label={editorAriaLabel} aria-multiline="true" className={`${STYLES.editorInput} ${active ? STYLES.editorActive : STYLES.editorIdle}`} contentEditable={!disabled} data-kr-element={editorDataKrElement} data-placeholder={placeholder} onBlur={tagging.close} onFocus={() => setActive(true)} onClick={(event) => handleEditorClick(event.target)} onInput={(event) => handleInput(event.currentTarget)} onKeyDown={handleKeyDown} ref={editorRef} role="textbox" suppressContentEditableWarning />
           {/* Tag list (FB-0027): the records for the tag being typed */}
-          {tagging.trigger ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
+          {tagging.trigger ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onNewContact={tagging.offersNew ? tagging.startNewContact : undefined} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
+          {/* Why Send is waiting (web patch 635) */}
+          {newContactNotice ? <p className={`${LAYOUT_STYLES.status} ${STYLES.notice}`} role="alert">{newContactNotice}</p> : null}
+          {/* New contact: in Entry Context, or a pop-out */}
+          {newContact && editorRef.current ? <WorkstreamNewContact guardLeave={!onNewContactDirtyChange} key={newContact.key} leads={tagging.leads} page={page()} request={newContact} slot={newContactSlot} onClose={() => setNewContact(null)} onDirtyChange={changeNewContactDirty} onDone={finishNewContact} /> : null}
           {/* Context cue line: what the parser recognized and whether a match is ready */}
           {contextCue ? <div className={`${LAYOUT_STYLES.contextCue} ${STYLES.contextCue}`} data-kr-element="communications-context-cue" role="status"><strong className={STYLES.contextCueStrong}>{contextCue.label} reference recognized:</strong>{' '}<code className={STYLES.contextTag}>{contextCue.prefix} {contextCue.query}</code>{' '}{contextCue.kind === 'lead' ? 'Lead lookup comes with the Leads screen.' : contextLookupLoading ? 'Looking up matching records...' : contextMatches.length ? 'Match ready. Press Tab or Enter to use it.' : 'No match found yet; keep typing to continue.'}</div> : null}
           {/* Context suggestions: up to five contacts for the cue */}

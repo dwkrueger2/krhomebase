@@ -93,6 +93,8 @@ export interface KRContactRecord {
   /** Optional second generic phone row; the schema does not assign it a semantic type. */
   phoneSecondary?: string | null
   fax?: string | null
+  /** Web address, `https://...` (web patch 635). */
+  website?: string | null
   addressLine1: string
   addressLine2: string
   city: string
@@ -149,6 +151,7 @@ export interface KRContactDraft {
   phone: string
   phoneSecondary?: string
   fax?: string
+  website?: string
   addressLine1: string
   addressLine2: string
   city: string

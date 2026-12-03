@@ -13,6 +13,10 @@
  *
  * The prefixes are the person's own (User Settings → Preferences → WorkStream tags, `workstreamTagPrefixes`).
  *
+ * **`++` lists everyone** (web patch 635; the requester, Dec 2, 2026): clients, leads, people and businesses together,
+ * with **New contact** as its last line. It is fixed, not a preference; it gives way to a person's own prefix that starts
+ * with `+`. Its lines are in `workstreamContactTag.ts`.
+ *
  * **Matters by number only** (web patch 591, the requester, Nov 24, 2026): a matter's title mostly repeats its client's
  * name, so the matter tag follows digits and dots only (`##077.1`) and its chip is the number alone. It lists every
  * client's matters from the browser's contact list (each contact's `relatedMatters`; the client is the number before
@@ -37,9 +41,20 @@ import { contactSearchText } from './workStreamContacts'
 /** The four kinds of tag. */
 export type WorkstreamTagKind = keyof WorkstreamTagPrefixesPreference
 
+/** What a tag list shows: one of the four kinds, or every contact (`++`, web patch 635). */
+export type WorkstreamTagListKind = WorkstreamTagKind | 'contact'
+
+/** The fixed prefix that lists everyone and offers New contact (web patch 635). */
+export const CONTACT_TAG_PREFIX = '++'
+
+/** False when the person's own prefix starts with `+`: theirs wins. */
+export function contactTagAvailable(prefixes: WorkstreamTagPrefixesPreference): boolean {
+  return !Object.values(prefixes).some((prefix) => prefix.startsWith('+'))
+}
+
 /** A tag being typed: its kind, the prefix, what follows it, and where the prefix starts in the text before the caret. */
 export interface WorkstreamTagTrigger {
-  kind: WorkstreamTagKind
+  kind: WorkstreamTagListKind
   prefix: string
   query: string
   start: number
@@ -89,23 +104,27 @@ export interface WorkstreamTagCandidate {
 }
 
 /** The words a tag kind is called by in the list and the prompts. */
-export const WORKSTREAM_TAG_KIND_LABELS: Record<WorkstreamTagKind, string> = {
+export const WORKSTREAM_TAG_KIND_LABELS: Record<WorkstreamTagListKind, string> = {
   client: 'Clients and users',
   entity: 'Businesses',
   person: 'Leads and non-clients',
   matter: 'Matters',
+  contact: 'Contacts',
 }
 
 /**
  * The composer's prompt (web patch 591, the requester): the person's own tag prefixes, then the slash commands.
- * "Type a note. Tags: @@ client, ## matter no., !! lead, $$ business. Commands: /pc /email /n /t /sub: /help"
+ * "Type a note. Tags: @@ client, ## matter no., !! lead, $$ business, ++ any or new contact. Commands: /pc /email /n /t /sub: /help"
  */
 export function workstreamComposerPrompt(prefixes: WorkstreamTagPrefixesPreference): string {
-  return `Type a note. Tags: ${prefixes.client} client or user, ${prefixes.matter} matter no., ${prefixes.person} lead, ${prefixes.entity} business. Commands: /pc /email /n /t /sub: /help`
+  return `Type a note. Tags: ${prefixes.client} client or user, ${prefixes.matter} matter no., ${prefixes.person} lead, ${prefixes.entity} business${contactTagAvailable(prefixes) ? `, ${CONTACT_TAG_PREFIX} any or new contact` : ''}. Commands: /pc /email /n /t /sub: /help`
 }
 
 /** The longest query a tag list follows; past it the words are ordinary text again. */
 const MAX_QUERY = 40
+
+/** The most words `++` follows: a name, not a sentence. */
+const MAX_CONTACT_WORDS = 4
 
 /** At most this many lines in the list. */
 const MAX_CANDIDATES = 6
@@ -118,7 +137,9 @@ const MAX_CANDIDATES = 6
  * @returns The trigger, or null when no tag is being typed.
  */
 export function findWorkstreamTagTrigger(textBeforeCaret: string, prefixes: WorkstreamTagPrefixesPreference): WorkstreamTagTrigger | null {
-  const ordered = (Object.entries(prefixes) as Array<[WorkstreamTagKind, string]>).filter(([, prefix]) => prefix).sort((left, right) => right[1].length - left[1].length)
+  const own: Array<[WorkstreamTagListKind, string]> = (Object.entries(prefixes) as Array<[WorkstreamTagKind, string]>).filter(([, prefix]) => prefix)
+  if (contactTagAvailable(prefixes)) own.push(['contact', CONTACT_TAG_PREFIX])
+  const ordered = own.sort((left, right) => right[1].length - left[1].length)
   const earliest = Math.max(0, textBeforeCaret.length - MAX_QUERY - 3)
   for (let start = textBeforeCaret.length - 1; start >= earliest; start -= 1) {
     if (start > 0 && !/\s/.test(textBeforeCaret[start - 1]!)) continue
@@ -128,6 +149,7 @@ export function findWorkstreamTagTrigger(textBeforeCaret: string, prefixes: Work
       if (query.length > MAX_QUERY || /[\n\r]/.test(query) || /^\s/.test(query)) return null
       // The matter tag follows a number only (`077.1`); anything else is ordinary text again.
       if (kind === 'matter' && !/^[\d.]*$/.test(query)) return null
+      if (kind === 'contact' && query.trim().split(/\s+/).length > MAX_CONTACT_WORDS) return null
       return { kind, prefix, query, start }
     }
   }
@@ -135,7 +157,7 @@ export function findWorkstreamTagTrigger(textBeforeCaret: string, prefixes: Work
 }
 
 /** Scores a name against the query: the code exactly, the name exactly, the name's start, a word's start, anywhere. */
-function score(query: string, label: string, code: string | null, searchText: string): number {
+export function scoreTagMatch(query: string, label: string, code: string | null, searchText: string): number {
   if (!query) return 1
   if (code && code.toLowerCase() === query) return 1200
   const name = label.toLowerCase()
@@ -147,7 +169,7 @@ function score(query: string, label: string, code: string | null, searchText: st
 
 /** The best lines for a tag being typed, at most six. */
 export function workstreamTagCandidates(
-  trigger: Pick<WorkstreamTagTrigger, 'kind' | 'query'>,
+  trigger: { kind: WorkstreamTagKind; query: string },
   sources: { contacts: readonly KRContactRecord[]; matters: readonly WorkstreamTagMatter[]; leads: readonly WorkstreamTagLead[]; users?: readonly WorkstreamTagUser[]; clientId?: string | null },
 ): WorkstreamTagCandidate[] {
   const query = trigger.query.trim().toLowerCase()
@@ -168,7 +190,7 @@ export function workstreamTagCandidates(
         meta: 'Client',
         target: { kind: 'client', code: contact.clientNumber ?? contact.clientId },
         contact,
-      }, score(query, name, contact.clientNumber, contactSearchText(contact)))
+      }, scoreTagMatch(query, name, contact.clientNumber, contactSearchText(contact)))
     }
     // The same tag offers the firm's users (web patch 609, the requester, Dec 1, 2026: users will be tagged often).
     // A user chip opens Tasks; it never sets the entry's client.
@@ -179,7 +201,7 @@ export function workstreamTagCandidates(
         label: user.displayName,
         meta: user.staffCode ? `User · ${user.staffCode}` : 'User',
         target: { kind: 'user', code: user.id },
-      }, score(query, user.displayName, user.staffCode, `${user.displayName} ${user.staffCode ?? ''}`.toLowerCase()))
+      }, scoreTagMatch(query, user.displayName, user.staffCode, `${user.displayName} ${user.staffCode ?? ''}`.toLowerCase()))
     }
   } else if (trigger.kind === 'entity') {
     for (const contact of sources.contacts) {
@@ -191,7 +213,7 @@ export function workstreamTagCandidates(
         label: contact.displayName,
         meta: ['Business', contact.isClient && contact.clientNumber ? `Client ${contact.clientNumber}` : code].filter(Boolean).join(' · '),
         target: { kind: 'contact', code: code ?? contact.id },
-      }, score(query, contact.displayName, code, `${contactSearchText(contact)} ${code ?? ''}`.toLowerCase()))
+      }, scoreTagMatch(query, contact.displayName, code, `${contactSearchText(contact)} ${code ?? ''}`.toLowerCase()))
     }
   } else if (trigger.kind === 'person') {
     const leadByPerson = new Map(sources.leads.map((lead) => [lead.individualId, lead]))
@@ -207,7 +229,7 @@ export function workstreamTagCandidates(
         label: [lead?.lcid, contact.displayName].filter(Boolean).join(' '),
         meta: lead ? 'Lead' : ['Contact', contact.icid].filter(Boolean).join(' · '),
         target: lead?.lcid ? { kind: 'lead', code: lead.lcid } : { kind: 'contact', code: contact.icid ?? contact.id },
-      }, score(query, contact.displayName, code, `${contactSearchText(contact)} ${code ?? ''}`.toLowerCase()))
+      }, scoreTagMatch(query, contact.displayName, code, `${contactSearchText(contact)} ${code ?? ''}`.toLowerCase()))
     }
     // Leads whose person the browser's contact list does not hold.
     for (const lead of sources.leads) {
@@ -218,7 +240,7 @@ export function workstreamTagCandidates(
         label: [lead.lcid, lead.displayName].filter(Boolean).join(' '),
         meta: 'Lead',
         target: { kind: 'lead', code: lead.lcid ?? lead.id },
-      }, score(query, lead.displayName, lead.lcid, [lead.displayName, lead.lcid, lead.email, lead.phone].filter(Boolean).join(' ').toLowerCase()))
+      }, scoreTagMatch(query, lead.displayName, lead.lcid, [lead.displayName, lead.lcid, lead.email, lead.phone].filter(Boolean).join(' ').toLowerCase()))
     }
   } else {
     // Every matter the browser knows: the chosen client's list first (it has the titles the screen uses), then each

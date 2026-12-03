@@ -44,7 +44,7 @@ import { L } from '@/lib/KRUtilities'
 import { ContactApiError, fetchContactDetail, lookupClientNumber, setClientStatus, suggestClientNumber, updateContact } from '../contactEdits.client'
 import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '../contactValidators'
 import { contactSaveProblems, problemsFromApiDetails, problemSummary, stateForEditor, type ContactFieldProblems } from '../contactSaveProblems'
-import type { ContactUpdateBody } from '@krhomebase/contracts'
+import { websiteAddress, type ContactUpdateBody } from '@krhomebase/contracts'
 import type { KRContactDraft, KRContactRecord } from '../types'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
 import ContactEditCard, { getIndividualDisplayName } from './ContactEditCard.client'
@@ -127,6 +127,7 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     phone: contact.phone ?? '',
     phoneSecondary: contact.phoneSecondary ?? '',
     fax: contact.fax ?? '',
+    website: contact.website ?? '',
     addressLine1: contact.addressLine1,
     addressLine2: contact.addressLine2,
     city: contact.city,
@@ -381,6 +382,11 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     if (!phoneSecondary.ok) return setError(`Additional phone: ${phoneSecondary.message ?? 'Phone is invalid.'}`)
     const fax = normalizePhoneNumber(draft.fax ?? '')
     if (!fax.ok) return setError(`Fax: ${fax.message ?? 'Phone is invalid.'}`)
+    const website = websiteAddress(draft.website)
+    if (website === null) {
+      setFieldProblems({ website: 'Use a web address, for example example.com.' })
+      return setError('Website: use a web address, for example example.com.')
+    }
     const rawClientNumber = draft.clientNumber?.trim() ?? ''
     const clientNumber = rawClientNumber ? normalizeClientNumberForLookup(rawClientNumber) : null
     if (draft.isClient && rawClientNumber && !clientNumber) return setError('Client Number must be a positive whole number.')
@@ -426,6 +432,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       phone: phone.value || null,
       phoneSecondary: phoneSecondary.value || null,
       fax: fax.value || null,
+      website: website || null,
       addressLine1: text(draft.addressLine1),
       addressLine2: text(draft.addressLine2),
       city: text(draft.city),
