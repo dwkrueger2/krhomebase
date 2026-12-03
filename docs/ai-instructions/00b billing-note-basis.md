@@ -1,7 +1,7 @@
 # Billing Note Instructions: Basis and Upload
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 1, 2026 5:04pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 3, 2026 1:14am</small>
 
 This file is for the attorneys and developers who keep `billing-note.md`. **It is never uploaded.** Everything in `billing-note.md` goes to the AI model with every billing note request, so that file holds only what changes the model's answer. The reasons and sources live here.
 
@@ -11,13 +11,19 @@ A super admin uploads `billing-note.md` in Firm Settings → Billing Rates → A
 
 ## Size
 
-The whole file is sent as the system instruction of every request, after the built-in frame (`apps/api/src/features/billing-note/rules.ts`, `BILLING_NOTE_FRAME`). Version 1.1 is about 10,600 characters, roughly 2,600 tokens (version 1.0, with review notes and sources, was 14,200 characters). For comparison, the client's past time entries may take up to 15,000 characters and the whole request up to 58,000 (`BILLING_NOTE_CAPS`). Keep the file at its present size or smaller: add a rule only when the model gets something wrong without it.
+The whole file is sent as the system instruction of every request, after the built-in frame (`apps/api/src/features/billing-note/rules.ts`, `BILLING_NOTE_FRAME`). Version 1.2 is about 11,900 characters, roughly 3,000 tokens (version 1.1 was 10,600; version 1.0, with review notes and sources, was 14,200 characters). For comparison, the client's past time entries may take up to 15,000 characters and the whole request up to 58,000 (`BILLING_NOTE_CAPS`). Keep the file at its present size or smaller: add a rule only when the model gets something wrong without it.
 
 ## Decisions (the requester, Dec 1, 2026)
 
 - **Hours only from time the note states,** rounded up to the next 0.1. The frame lets the firm's file decide whether hours are suggested.
 - **No review notes.** The model answers only the frame's fields: description, hours, category and similar entries. A clerical task shows as category Administration with no hours; a note too vague to bill shows "Description needed" in the description.
 - **No sources in the uploaded file.** They do not change the model's answer and would add about 350 tokens to every request.
+
+## Decision (the requester, Dec 3, 2026, version 1.2)
+
+- **Official filings are billable.** Filing with a court, a county recorder or another government agency is valid billable time, by a lawyer or a paralegal. Filing in the firm's own files stays administrative. Version 1.1 treated both as clerical.
+- **Category General** for official filings, because Administration is the clerical category. The category list in KR Homebase did not change.
+- **Know before a fee dispute:** some courts treat filing and recording as clerical work when they decide what the other side must pay (see Sources: *Missouri v. Jenkins*, District of Kansas). This decision is about what the firm bills its own clients.
 
 ## What was kept and left out of the other attorney's skill files
 

@@ -37,7 +37,8 @@ export default function InstructionsTab({ host, environment }: { host: ToolHost;
         <ol className={LAYOUT_STYLES.list}>
           <li>Download <a className={STYLES.link} href="/instructions/billing-instructions.md" download>billing-instructions.md</a>. It tells the GPT how to write the JSON file and the compliance report.</li>
           <li>Download the client's reference sheet below. It lists the matter numbers, staff codes and rates the GPT may use.</li>
-          <li>Give both files and your billing notes to the GPT.</li>
+          <li>Download the firm's billing-note.md: in KR Homebase, Firm Settings, Billing Rates, AI billing note, Download .md. It decides the wording, the hours and the categories.</li>
+          <li>Give all three files and your billing notes to the GPT.</li>
           <li>Read the compliance report in its answer. Correct anything it marks, and ask it for the files again.</li>
           <li>Save the JSON file, and choose it on the Import tab.</li>
         </ol>

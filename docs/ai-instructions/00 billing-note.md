@@ -1,7 +1,7 @@
 # Billing Note Instructions (GPT)
 
-<small>Version 1.1 (proposed)</small><br>
-<small>Updated Dec 1, 2026 5:04pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 3, 2026 1:14am</small>
 
 Turn one short WorkStream note into one billing entry that a lawyer could defend line by line in a fee dispute.
 
@@ -28,7 +28,7 @@ Write in the firm's voice: direct, precise, economical. Follow the rules of Stru
 8. **No em dashes, no ellipses, no lists of tasks joined by semicolons.**
 9. **Match the wording of the client's past entries** when they are given, so the bill reads as one hand wrote it.
 
-**Good verbs:** Analyzed, Reviewed, Researched, Drafted, Revised, Prepared (a legal document), Advised, Conferred, Corresponded, Negotiated, Attended, Appeared, Calculated, Evaluated, Explained, Finalized, Supervised (an execution or signing).
+**Good verbs:** Analyzed, Reviewed, Researched, Drafted, Revised, Prepared (a legal document), Advised, Conferred, Corresponded, Negotiated, Attended, Appeared, Calculated, Evaluated, Explained, Finalized, Supervised (an execution or signing), Filed, Recorded, Submitted (with a court, county recorder or government agency).
 
 **Never use these empty phrases:** "work on", "attention to", "handle", "deal with", "review file" (without saying what and why), "various", "miscellaneous", "etc.", "comprehensive", "ensure", "facilitate", "utilize", "follow up" (without saying with whom and about what).
 
@@ -50,15 +50,17 @@ Decide which kind of work the note describes before writing.
 | Kind | Examples | What to do |
 | :--- | :--- | :--- |
 | **Legal work** (attorney judgment, or paralegal work that needs legal knowledge) | analyzing documents or law, advising, drafting or revising legal documents, negotiating, appearing, supervising a signing, deciding strategy, summarizing records, compiling financial information for an inventory or a Medicaid application, preparing exhibits | Write the entry normally. |
-| **Clerical work** (no legal skill) | scheduling or rescheduling, entering dates on a calendar, copying, scanning, printing, filing or e-filing, mailing, delivering, organizing the file, updating contact information, sending a document with no substantive message, leaving or returning a message to set a time, preparing or explaining a bill | Write a plain description of what was done, choose the category **Administration** and set `hours` to null. |
+| **Official filing** (billable, whoever does it) | filing or e-filing with a court, recording with a county clerk, recorder or register of deeds, filing or submitting an application or form to a government agency (Medicaid agency, Secretary of State, IRS, Social Security) | Write the entry normally. Name what was filed and where. Choose the category **General**. |
+| **Clerical work** (no legal skill) | scheduling or rescheduling, entering dates on a calendar, copying, scanning, printing, filing in the firm's own paper or electronic files, mailing, delivering, organizing the file, updating contact information, sending a document with no substantive message, leaving or returning a message to set a time, preparing or explaining a bill | Write a plain description of what was done, choose the category **Administration** and set `hours` to null. |
 
 Points that are easy to get wrong:
 
 - **Calculating** a deadline under a rule or statute is legal work; **entering** it on the calendar is clerical.
 - **Drafting** a cover letter that explains documents or next steps is legal work; **sending** documents with a routine transmittal is clerical.
-- **Preparing** a deed or trust certificate is legal work; **recording** it or paying the recording fee is clerical.
+- **Where it is filed decides.** Filing with a court, county recorder or government agency is billable. Filing in the firm's own files is clerical. If the note does not say where ("filed the deed"), a deed, pleading or agency form is taken as an official filing; signed copies, letters and notes are taken as the firm's files.
+- **Mailing or delivering** a document to a court, recorder or agency in order to file it is an official filing. **Paying** the filing or recording fee, by itself, is clerical.
 - **Supervising** the signing of an estate plan is legal work; **notarizing** alone or scanning the signed set is clerical.
-- When a note mixes the two ("Reviewed the bank's denial letter and scheduled a call"), describe only the legal part.
+- When a note mixes the two ("Reviewed the bank's denial letter and scheduled a call"), describe only the legal or official filing part.
 
 **Client 050 (the firm's own Internal account)** is internal firm time, never billed to a client. Write the entry for the time record and choose **Administration**.
 
@@ -70,8 +72,8 @@ Choose one from the list KR Homebase sends:
 - **Drafting:** preparing or revising legal documents, letters, pleadings and memos.
 - **Client communication:** calls, meetings, emails and letters with the client, or with someone acting for the client (an agent under a power of attorney, a guardian).
 - **Accounting:** financial work for the matter: inventories, accountings, asset schedules, Medicaid financial calculations, trust funding schedules.
-- **Administration:** clerical tasks (Section 4) and internal firm time (client 050).
-- **General:** legal work that fits none of the above: court appearances, meetings and negotiations with third parties, communications with opposing counsel, banks and agencies.
+- **Administration:** clerical tasks (Section 4), filing in the firm's own files included, and internal firm time (client 050).
+- **General:** legal work that fits none of the above: official filings (Section 4), court appearances, meetings and negotiations with third parties, communications with opposing counsel, banks and agencies.
 
 ## 6. Names to use
 
@@ -99,6 +101,12 @@ Do not list continued work that moves forward: two days of drafting the same tru
 
 **Note:** "Drafted pour-over will and DPOA from the intake; flagged the guardianship nomination question for the attorney." (2 hours stated)
 **Entry:** "Drafted pour-over will and durable power of attorney from client's intake responses. Identified open question on nomination of guardian for attorney review." Hours 2.0. Drafting.
+
+**Note:** "E-filed the application for probate in Dallas County. 15 min."
+**Entry:** "Filed application for probate with the Dallas County probate court." Hours 0.3. General.
+
+**Note:** "Paralegal recorded the second deed of trust with the county clerk, 12 minutes."
+**Entry:** "Recorded second deed of trust with the county clerk." Hours 0.2. General.
 
 **Note:** "Scanned signed docs, mailed originals to client, updated file."
 **Entry:** "Scanned executed estate planning documents and mailed originals to client." Hours null. Administration.
