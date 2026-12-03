@@ -1,7 +1,7 @@
 # AGENTS 06: Cloudflare D1 Migration Procedures
 
-<small>Version 1.7</small><br>
-<small>Updated Dec 3, 2026 2:03pm</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 3, 2026 5:08pm</small>
 
 This guide defines the SQL compatibility rules for Cloudflare D1 migrations, data imports and read-only schema verification in this repository.
 
@@ -48,6 +48,8 @@ pnpm.cmd exec wrangler d1 execute $Db --remote --command "PRAGMA table_info(work
 Before and after a migration, inspect `PRAGMA table_info`, `PRAGMA foreign_key_list`, and `PRAGMA foreign_key_check` for affected tables. Do not retry a failed remote migration until the failing statement or D1 constraint behavior has been isolated. Wrangler can surface the opaque `D1_RESET_DO` response when a remote execution is reset; that response is not itself a useful SQL diagnostic, so inspect the Wrangler log and validate the migration's statement order and foreign-key graph.
 
 When a migration changes a table's shape, test it against the actual current schema or a disposable D1-compatible SQLite database before asking the owner to run it remotely. Never claim that a migration was applied unless the owner's command and a read-only post-migration verification both succeed.
+
+**Outside tools (repository patch 113).** After writing a migration for `krhomebase`, run the read-only `pnpm deploy:check-tools` before giving it to the requester. It tries every waiting migration on an empty copy of the live tables, in memory, and names the tools whose calls use a table or column that goes away or gets stricter. Tell the requester the result. When it names a tool, or is not sure, the requester decides before the migration is applied. It does not see changed rows (for example a `lookup` row).
 
 ## The migration log (`kr_schema_migration`)
 

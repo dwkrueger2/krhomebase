@@ -1,7 +1,7 @@
 {
   "name": "@krhomebase/api",
   "version": "1.2.0",
-  "patchNum": "97",
+  "patchNum": "98",
   "patchDate": "12-03",
   "private": true,
   "type": "module",
@@ -14,6 +14,7 @@
     "test": "vitest run",
     "openapi:write": "tsx scripts/write-openapi.ts",
     "tool-calls:write": "tsx scripts/write-tool-calls.ts",
+    "tool-calls:check-deploy": "tsx scripts/check-tools-before-deploy.ts",
     "types:cf": "wrangler types --config kr-api-wrangler.jsonc"
   },
   "dependencies": {

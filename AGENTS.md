@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.49</small><br>
-<small>Updated Dec 3, 2026 2:19pm</small>
+<small>Version 2.50</small><br>
+<small>Updated Dec 3, 2026 5:08pm</small>
 
 ## Agent Guide Index
 
@@ -281,7 +281,8 @@ pnpm deploy:hot       # API and web as Worker versions, live at once (nobody els
 pnpm deploy:warn 5 -Estimate 3  # warn 5 minutes, sign everyone out, deploy API and web, open again (needs migration 034)
 pnpm deploy:hotDelay3   # the same warn deploy with 3 minutes of warning (deploy:hotDelay5: 5 minutes)
 pnpm deploy:status    # pending deploy, deploy window, live versions (deploy:finish and deploy:cancel: docs/11_Deployment_PromptStart.md 6.2)
-pnpm deploy:api       # deploy the API Worker (apps/api); the requester runs it
+pnpm deploy:check-tools  # read-only: which outside tools would a deploy, or a waiting migration, stop? (deploy:hot, deploy:warn and deploy:api run it first)
+pnpm deploy:api       # the same as deploy:hot -Only api; the requester runs it
 pnpm deploy:web       # deploy the web Worker (apps/web); needs the cf sign-in
 pnpm deploy:external  # deploy the external-api Worker; the requester runs it, after deploy:api
 pnpm deploy:sandbox   # deploy krhomebase-sandbox-api (the tool sandbox); the requester runs it (apps/sandbox-api/AGENTS.md)
@@ -317,7 +318,8 @@ pnpm listScripts      # show the root scripts
 | `dev:api` | `apps/api` | `wrangler dev --port 8788 --inspector-port 9344` |
 | `dev:web` | `apps/web` | `vite dev --port 3011` |
 | `build:web` | `apps/web` | `vite build` |
-| `deploy:api` | `apps/api` | `wrangler deploy` |
+| `deploy:check-tools` | `apps/api` | `tsx scripts/check-tools-before-deploy.ts` (reads only; ends with 0 safe, 10 tools would stop, 20 not sure) |
+| `deploy:api` | root | `scripts/Deploy-Krhomebase.ps1 -Mode hot -Only api` (since repository patch 113, so no root command puts an API live without the tool check) |
 | `deploy:web` | `apps/web` | `vinext-cloudflare deploy` |
 | `dev:external` | `apps/external-api` | `wrangler dev --port 8793 --inspector-port 9342` |
 | `deploy:external` | `apps/external-api` | `wrangler deploy` |

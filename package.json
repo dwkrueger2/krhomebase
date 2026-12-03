@@ -1,7 +1,7 @@
 {
   "name": "krhomebase",
   "version": "1.2.0",
-  "patchNum": "112",
+  "patchNum": "113",
   "patchDate": "12-03",
   "private": true,
   "description": "KR Homebase: web (Next.js on vinext) and api (Hono on Cloudflare Workers).",
@@ -21,7 +21,8 @@
     "dev:session": "wrangler dev --config workers/d1-workers/session-worker/session-worker.jsonc --port 8792 --inspector-port 9341 --persist-to workers/.wrangler/shared-state",
     "build": "pnpm run build:web",
     "build:web": "pnpm --dir apps/web run build",
-    "deploy:api": "pnpm --dir apps/api run deploy",
+    "deploy:check-tools": "pnpm --dir apps/api run tool-calls:check-deploy",
+    "deploy:api": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/Deploy-Krhomebase.ps1 -Mode hot -Only api",
     "deploy:web": "pnpm --dir apps/web run deploy",
     "deploy:external": "pnpm --dir apps/external-api run deploy",
     "deploy:sandbox": "pnpm --dir apps/sandbox-api run deploy",

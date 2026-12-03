@@ -1,7 +1,7 @@
 # 11_Deployment_PromptStart
 
-<small>Version 1.9</small><br>
-<small>Updated Nov 17, 2026 11:20am</small>
+<small>Version 2.0</small><br>
+<small>Updated Dec 3, 2026 5:08pm</small>
 
 **Purpose:** Drop this file into a new chat to start a **deployment session** for the `krhomebase` repository. It holds the project summary, the rules, what is live now, what is waiting to go live, and the deploy process in order. Read it first, then follow section 9.
 
@@ -96,6 +96,7 @@ Nothing. Every commit up to `98765b0` (repository patch 55, API patch 44, web pa
 5. Every binding target exists (D1 databases, R2 buckets, service-bound Workers).
 6. Secrets the release needs are present (`wrangler secret list --config kr-api-wrangler.jsonc`, names only).
 7. Note the live version ids (section 4), so a rollback target is known.
+8. `pnpm deploy:check-tools` (read-only, repository patch 113) says which outside tools the release, or a waiting migration, would stop. Run it again before each migration.
 
 ### 6.2 Hot deploy or warn deploy (repository patch 34, Nov 14, 2026)
 
@@ -112,10 +113,11 @@ The API and the web app go live with `scripts\Deploy-Krhomebase.ps1` (root scrip
 
 - **Options:** `-Only api` or `-Only web` (one Worker); `-Restart` (a second warn deploy restarts the countdown); `-Force` (a hot deploy while a warn deploy waits: cancels the warning first); `-AllowDirty` (deploy uncommitted files; otherwise the script stops with a one-line message giving the number of uncommitted files that are built); `-Verbose` (also lists the files, for example `pnpm run deploy:hot -Verbose`). Uncommitted files matching `scripts/Deploy-Krhomebase-ps1-ignore.txt` never stop a deploy: documents, tests, scripts, other Workers, editor settings and the generated `openapi.json`, which no build reads. The script counts them on one grey line. Add a pattern there only when no build reads those files.
 - **Deploying again before the delayed one goes live:** the waiting script reads `deploy-state\pending.json` again when it makes the versions live, so the newest upload wins. A second `pnpm deploy:warn` uploads, replaces the pending ids, keeps the countdown and ends.
+- **Outside tools (repository patch 113):** before the API is uploaded, hot and warn say which tools would stop. Safe: the deploy goes on. Tools would stop: a hot deploy is refused, and a warn deploy asks for `STOP TOOLS`. Not sure: nothing is deployed unless `-DeployUnchecked` is added; that option never lets a deploy through that would stop a tool. `docs/05_Outside_Tools.md`, section 4a.
 - **Safety:** the window ends on its own 15 minutes after the estimate runs out, so a closed terminal never keeps the firm out; the API then serves the versions live before. `deploy-state\last.json` holds the previous ids, and the script prints the rollback commands.
 - **Needs:** `pnpm deploy:warn` needs migration 034 (`Migration_Patch034_11_14_deploy_window.sql`); `pnpm deploy:hot` does not. The web upload needs the `cf` sign-in (`pnpm --dir apps/web exec cf auth login`) or `CLOUDFLARE_API_TOKEN`; the rest uses `wrangler login`.
 - **Not done by the script:** migrations, secrets (`wrangler secret put` before the upload, or `wrangler versions secret put`), and the other Workers (`pnpm deploy:public-article`, `deploy:pay`, `deploy:external` stay as they are).
-- The old one-step commands `pnpm deploy:api` and `pnpm deploy:web` still work (upload and make live at once).
+- `pnpm deploy:api` is now the same as `pnpm deploy:hot -Only api` (repository patch 113). The old one-step `pnpm deploy:web` still works (upload and make live at once).
 
 ### 6.3 The Nov 14, 2026 release, in order (done; kept as a worked example of a release with a secret, migrations and a new Worker)
 

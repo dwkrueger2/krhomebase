@@ -1,7 +1,7 @@
 # API sign-in: settings, routes and cookies
 
-<small>Version 2.1</small><br>
-<small>Updated Dec 3, 2026 2:06pm</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 3, 2026 5:08pm</small>
 
 How `krhomebase-api` signs people in. Code: `src/features/auth/` and `src/platform/`. Plan and history: `docs/03_Workers_And_Login_Plan.md`.
 
@@ -67,7 +67,7 @@ Run from the repository root, API first, then the web app. Each root script name
 
 ```powershell
 Set-Location D:\Repos\krhomebase
-pnpm deploy:api     # apps/api: wrangler deploy
+pnpm deploy:api     # the API only, after the tool check (the same as deploy:hot -Only api)
 pnpm build:web      # apps/web: vite build
 pnpm deploy:web     # apps/web: vinext-cloudflare deploy (uses the cf login, see below)
 ```

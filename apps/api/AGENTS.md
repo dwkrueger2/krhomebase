@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 1.92</small><br>
-<small>Updated Dec 3, 2026 2:19pm</small>
+<small>Version 1.93</small><br>
+<small>Updated Dec 3, 2026 5:08pm</small>
 
 ## Purpose
 
@@ -379,6 +379,7 @@ The design and security model are in `docs/05_Outside_Tools.md`. In this folder:
 - The tests use `test/fakes.ts`: a stand-in Session Worker and an in-memory D1 built from the real migration file with Node's `node:sqlite` (Node 22.13 or later).
 
 - **Call numbers (API patch 96, the requester, Dec 3, 2026; stage 1 of `docs/05_Outside_Tools.md`, section 4a):** every call open to tools has a `callNumber`. After changing one, or its contract, or the SQL behind it, run `pnpm openapi`, then `pnpm tool-calls`, which rewrites `openapi/tool-calls.json` (number, permission, tables used, every field) and the tool kit's copy of the numbers (`scripts/kitCalls.ts`; the kit's patch advances when that copy changes). It refuses, and `test/toolCalls.test.ts` fails, while a change that could break a tool is not settled: raise `callNumber` by one and add an entry (`stops-tools`) to `src/platform/toolCallChanges.ts`, or, only where it asks for a decision, add an entry saying why older tools are safe (`keeps-tools`). **Raise the number by hand for what it cannot see: a field whose meaning changed, or a rule made stricter in code.** When unsure, raise it. The tables are read from the source (`scripts/toolCallTables.ts`); nobody lists them. Not listed: tables reached through another Worker.
+- **The check before a deploy (API patch 98, stage 4):** `scripts/check-tools-before-deploy.ts` (reads the live values) and `scripts/deployToolCheck.ts` (the rules, tested in `test/deployToolCheck.test.ts`). It compares the code here with the live API's committed record and each active tool's `/tool-calls.json`, and tries the waiting migrations on an empty copy of the live tables. `docs/05_Outside_Tools.md`, section 4a.
 
 ## Documentation and review location
 

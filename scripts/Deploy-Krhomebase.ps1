@@ -9,14 +9,20 @@
 #   pnpm deploy:status                   the pending deploy, the deploy window, and what is live
 #   pnpm deploy:finish                   continue a warn deploy whose terminal was closed (or clear a stuck window)
 #   pnpm deploy:cancel                   end the warning; the uploaded versions are never made live
+#   pnpm deploy:check-tools              only say which outside tools a deploy would stop (changes nothing)
+#   pnpm deploy:api                      the same as pnpm deploy:hot -Only api
 #
 # Options (after the command): -Only api|web (one Worker), -Restart (a new warn deploy restarts the countdown),
 # -Force (a hot deploy while a warn deploy is pending: cancels the warning first), -AllowDirty (deploy with
 # uncommitted files; the build takes the working folder as it is), -Verbose (also list the uncommitted files; PowerShell's
-# own common parameter). Uncommitted files matching scripts\Deploy-Krhomebase-ps1-ignore.txt (documents, tests, scripts,
+# own common parameter), -DeployUnchecked (deploy although the tool check gave no answer). Uncommitted files matching scripts\Deploy-Krhomebase-ps1-ignore.txt (documents, tests, scripts,
 # other Workers) never stop a deploy; they are not part of the build.
 #
 # How it works:
+#  0. Tool check, before the API is uploaded (repository patch 113): which outside tools would the new API, or a waiting
+#     migration, stop? (apps/api/scripts/check-tools-before-deploy.ts; it only reads.) Safe: go on. Tools would stop: a
+#     hot deploy ends here; a warn deploy asks the requester to type STOP TOOLS. Not sure: nothing is deployed, unless
+#     -DeployUnchecked is added. That option never lets a deploy through that would stop a tool.
 #  1. Upload: `wrangler versions upload` (API) and `vinext-cloudflare deploy --no-promote` (web) build and upload a new
 #     version without making it live. The build is taken at upload, so the working folder may change right after.
 #     The version ids, the commit and the versions live before (the rollback targets) go to deploy-state\pending.json
@@ -52,7 +58,8 @@ param(
     [string]$Only = "both",
     [switch]$Restart,
     [switch]$Force,
-    [switch]$AllowDirty
+    [switch]$AllowDirty,
+    [switch]$DeployUnchecked
 )
 
 $ErrorActionPreference = "Stop"
@@ -280,15 +287,63 @@ function Get-CommitLabel {
         Write-Verbose ("Uncommitted changes that stop the deploy:`n" + ($counted -join "`n"))
         exit 1
     }
-    if ($counted.Count) { $label = "$label (with uncommitted changes)" }
-    elseif ($ignored.Count) { $label = "$label (uncommitted non-build files only)" }
+    $mark = ""
+    if ($counted.Count) { $mark = " (with uncommitted changes)" }
+    elseif ($ignored.Count) { $mark = " (uncommitted non-build files only)" }
     # Only plain characters go to wrangler's --message (it passes through cmd.exe in pnpm.cmd).
     $label = ($label -replace '[^A-Za-z0-9 ._:,()/-]', ' ') -replace '\s+', ' '
-    if ($label.Length -gt 90) { $label = $label.Substring(0, 90) }
-    return $label
+    # The mark is never cut off: the tool check reads it (Dec 3, 2026).
+    $room = 90 - $mark.Length
+    if ($label.Length -gt $room) { $label = $label.Substring(0, $room) }
+    return "$label$mark"
 }
 
 function Get-Workers { switch ($Only) { "api" { return @($ApiName) } "web" { return @($WebName) } default { return @($ApiName, $WebName) } } }
+
+<#
+.SYNOPSIS
+Stops the deploy when it would stop outside tools, unless it is a warn deploy and the requester types STOP TOOLS.
+.DESCRIPTION
+Only for a deploy of the API (the web app has no calls for tools). The answer is the exit code of
+apps/api/scripts/check-tools-before-deploy.ts: 0 safe, 10 tools would stop, 20 not sure, anything else the check failed.
+#>
+function Assert-ToolsChecked {
+    if ($Only -eq "web") { return }
+    Write-Host ""
+    Write-Host "== Outside tools: what this deploy would stop ==" -ForegroundColor Cyan
+    Push-Location $Api
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & pnpm.cmd exec tsx scripts/check-tools-before-deploy.ts 2>&1 | ForEach-Object { Write-Host "$_" }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+        Pop-Location
+    }
+    if ($code -eq 0) { return }
+    Write-Host ""
+    if ($code -eq 10) {
+        if ($Mode -ne "warn") {
+            Write-Host "Not deployed: it would stop tools. Use pnpm deploy:warn, so people are warned and you can approve it." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "The tools named above would stop when this goes live." -ForegroundColor Yellow
+        $typed = Read-Host "Type STOP TOOLS to deploy anyway (anything else cancels)"
+        if ($typed -cne "STOP TOOLS") {
+            Write-Host "Not deployed. Nothing was uploaded or changed." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "Approved." -ForegroundColor Yellow
+        return
+    }
+    if ($DeployUnchecked) {
+        Write-Host "The check gave no answer. Going on, because of -DeployUnchecked." -ForegroundColor Yellow
+        return
+    }
+    Write-Host "Not deployed: the check could not say whether tools would stop. Fix what it names, or add -DeployUnchecked." -ForegroundColor Red
+    exit 1
+}
 
 <# Uploads the chosen Workers and returns @{ api; web; commit; previousApi; previousWeb } (ids of what was uploaded and what was live). #>
 function Send-Release {
@@ -375,6 +430,7 @@ switch ($Mode) {
     }
 
     "hot" {
+        Assert-ToolsChecked
         $pending = Read-Pending
         if ($pending) {
             if (-not $Force) { throw "A warn deploy is pending (sign-out at $($pending.logoutAt)). Wait for it, run pnpm deploy:cancel, or add -Force." }
@@ -386,6 +442,7 @@ switch ($Mode) {
     }
 
     "warn" {
+        Assert-ToolsChecked
         $pending = Read-Pending
         if ($pending) {
             # Joining a waiting deploy: upload, replace the pending ids, keep the countdown unless -Restart.
