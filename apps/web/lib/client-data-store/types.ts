@@ -191,6 +191,11 @@ export interface ClientContactElement extends ClientDataElement {
    * the WorkStream matter tag (`##`). Absent in caches written before; reloaded in full once (`cacheLacksNewFields`).
    */
   readonly relatedMatters?: Array<{ id: string; matterNumber: string; title: string; status: string }>
+  /**
+   * Changed (Dec 2, 2026, web patch 632): the user account this contact belongs to (an id only), so a person's picture is
+   * found from the saved list too. Absent in caches written before; reloaded in full once (`cacheLacksNewFields`).
+   */
+  readonly linkedUserId?: string | null
 }
 
 /**

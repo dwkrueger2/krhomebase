@@ -10,8 +10,8 @@
  * With `loginEmail`, it draws the card of the person whose sign-in email that is: User Settings → Employee File
  * passes the signed-in person's email and shows their own card above their documents (the requester, Nov 12, 2026).
  * For a person linked to a sign-in account the API puts the login email on the contact, and the browser's cached copy
- * keeps the email; it does not keep `linkedUserId` or `isCurrentUser` (the store's safe projection), so those are not
- * used here.
+ * keeps the email; it does not keep `isCurrentUser` (the store's safe projection; `linkedUserId` is kept since web patch
+ * 632), so that is not used here.
  *
  * Other features do not import this file: `app/page.tsx` hands it to the users screens as an element, and it reads
  * whose card to draw from `PersonSlotContext` (`components/ui/editTarget.client.ts`) when no id is given.

@@ -35,6 +35,8 @@
  *   adds one; a folded entry says how many are done ("1/3"). The byline's "Task #..." link is gone where they show.
  * - Dec 2, 2026 (web patch 631, the requester): the writer's picture is a cached small copy with a hover card
  *   (`WriterIcon`); the selected entry has a yellow bar on its left, the one pointed at a muted dark yellow one.
+ * - Dec 2, 2026 (web patch 632, the requester): a double-click on the text edits the note, as Edit does; elsewhere on the
+ *   row it opens the entry.
  */
 
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
@@ -149,6 +151,11 @@ const LAYOUT_STYLES = {
   footerStatus: 'gap-[6px] inline-flex items-center',
 } as const
 
+/** A link, a chip or a button in the text: pressing it is its own, not the text's. */
+export function isOwnPress(target: EventTarget): boolean {
+  return Boolean((target as Element).closest?.('a, button, [data-ws-tag]'))
+}
+
 /** Converts safe URL and @mention tokens into accessible inline links/pills. */
 function renderBody(body: string, bodyHtml: string | undefined, contacts: readonly KRContactRecord[]) {
   // FB-0027: a tag chip in the note opens its record (`followWorkstreamTag`), not the row; web patch 597: its tip names it.
@@ -231,7 +238,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
                     {renderInPlace?.(message)}
                   </div>
                 ) : <>
-                <div className={STYLES.bubble}>{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}{renderBody(message.body, message.bodyHtml, contacts)}</div>
+                <div className={STYLES.bubble} title={canOpen ? 'Double-click to edit' : undefined} onDoubleClick={(event) => { if (!canOpen || isOwnPress(event.target)) return; event.stopPropagation(); onOpenInPlace?.(message.wsid, true) }}>{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}{renderBody(message.body, message.bodyHtml, contacts)}</div>
                 {message.attachments.length ? <div className={LAYOUT_STYLES.attachments}>{message.attachments.map((attachment) => <a className={`${LAYOUT_STYLES.attachment} ${STYLES.attachment}`} href={attachment.url} key={attachment.url} rel="noopener noreferrer" target="_blank" onClick={(event) => event.stopPropagation()}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> {attachment.label}</a>)}</div> : null}
                 {/* The entry's tasks, on their line (web patch 630) */}
                 <EntryTasks adding={addingTaskTo === message.wsid} canWrite={canOpen} tasks={message.activity?.tasks} wsid={message.wsid} onAddingEnd={() => setAddingTaskTo(null)} />

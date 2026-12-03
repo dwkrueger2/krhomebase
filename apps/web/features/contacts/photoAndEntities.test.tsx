@@ -141,5 +141,10 @@ describe('the cache and the WorkStream (web patch 586)', () => {
     expect(photos.get('user-ann')?.photo?.src).toBe('/api/v1/contacts/ind-ann/photo/mda_1')
     // Without a photo the hover card still has the person's details (web patch 631).
     expect(photos.get('user-bob')).toMatchObject({ photo: null })
+    // The same from the saved list (web patch 632): it dropped the account, so every picture became initials.
+    const saved = fromClientContactElement(toClientContactElement(contact('ind-ann', 'Ann Example', { linkedUserId: 'user-ann', photo: PHOTO })))
+    expect(writerPhotosOf([saved]).get('user-ann')?.photo?.src).toBe('/api/v1/contacts/ind-ann/photo/mda_1')
+    const { linkedUserId: _account, ...older } = toClientContactElement(contact('ind-ann', 'Ann Example', { linkedUserId: 'user-ann' }))
+    expect(cacheLacksNewFields({ collectionId: 'contacts', schemaVersion: 1, collectionVersion: 'v1', fetchedAt: 'x', elements: [older] } as never)).toBe(true)
   })
 })

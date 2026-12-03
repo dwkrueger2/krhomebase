@@ -510,7 +510,18 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
               ) : activity && row ? (
                 <>
                   {/* The matter is on the context line above (web patch 597: it was listed twice). */}
-                  <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
+                  {/* A double-click on the text edits it, as Edit note does (web patch 632) */}
+                  <div
+                    data-kr-element="workstream-entry-note"
+                    title={onUpdate ? 'Double-click to edit' : undefined}
+                    onDoubleClick={(event) => {
+                      if (!onUpdate || (event.target as Element).closest('a, button, [data-ws-tag]')) return
+                      event.stopPropagation()
+                      guardLeave(() => setEditing(true))
+                    }}
+                  >
+                    <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
+                  </div>
                   {/* Next steps saved before web patch 598, still shown; new entries have none. */}
                   {nextSteps ? <p className={STYLES.eyebrow}>Next steps</p> : null}
                   {nextSteps}

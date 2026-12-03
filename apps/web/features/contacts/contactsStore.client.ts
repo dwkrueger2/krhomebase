@@ -258,6 +258,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     relatedEntities: contact.relatedEntities ?? [], // Changed: web patch 586.
     photo: contact.photo ?? null, // Changed: web patch 586 (the id and circle only).
     relatedMatters: contact.relatedMatters.map(({ id, matterNumber, title, status }) => ({ id, matterNumber, title, status })), // Changed: web patch 595.
+    linkedUserId: contact.linkedUserId ?? null, // Changed: web patch 632.
     createdAt: contact.createdAt,
   }
 }
@@ -309,6 +310,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     relatedContacts: element.relatedContacts ?? [],
     relatedEntities: element.relatedEntities ?? [], // Changed: web patch 586 (absent in older caches).
     photo: element.photo ?? null,
+    linkedUserId: element.linkedUserId ?? null, // Changed: web patch 632 (absent in older caches).
   }
 }
 
@@ -396,7 +398,7 @@ export function cacheLacksTaxIdDigits(cached: ClientDataCollection<ClientContact
  * no photo and no matters; it is reloaded in full once.
  */
 export function cacheLacksNewFields(cached: ClientDataCollection<ClientContactElement>): boolean {
-  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element))
+  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element))
 }
 
 /** Reconciles changed contacts from the server while retaining unchanged encrypted elements locally. */
