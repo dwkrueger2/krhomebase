@@ -1,5 +1,5 @@
 // file: src/lib/report.ts
-/** The files this tool gives the person: the results report, a client's reference sheet for the GPT, and a download. */
+/** The files this tool gives the person: the results report, the client package for the GPT, and a download. */
 import { USUAL_CATEGORIES, type Finding } from './format.ts'
 import type { ClientRecord, ReadyEntry } from './homebase.ts'
 import type { RowResult } from './run.ts'
@@ -16,7 +16,7 @@ export const STATE_WORDS: Record<RowResult['state'], string> = {
 }
 
 /** Success and failure of every entry, as Markdown. */
-export function resultsReport(facts: { environment: string; clientNumber: string; clientName: string; fileName: string; fileSha256: string; when: Date }, entries: readonly ReadyEntry[], results: ReadonlyMap<number, RowResult>): string {
+export function resultsReport(facts: { environment: string; clientNumber: string; clientName: string; fileName: string; fileSha256: string; when: Date }, entries: readonly ReadyEntry[], results: ReadonlyMap<number, RowResult>, leftOut: readonly Finding[] = []): string {
   const count = (state: RowResult['state']) => entries.filter((entry) => (results.get(entry.row)?.state ?? 'waiting') === state).length
   return [
     '# Bulk Billing Entry: results',
@@ -35,6 +35,7 @@ export function resultsReport(facts: { environment: string; clientNumber: string
       return `| ${entry.row} | ${STATE_WORDS[result?.state ?? 'waiting']} | ${result?.bcid ?? ''} | ${entry.date} | ${entry.matterNumber} | ${cell(entry.staffCode)} | ${entry.hours.toFixed(2)} | ${entry.amount.toFixed(2)} | ${entry.billingStatus} | ${cell(entry.description)} | ${cell(result?.message ?? '')} |`
     }),
     '',
+    ...(leftOut.length ? ['## Left out by the check', '', ...leftOut.map((item) => `- ${item.row ? `Entry ${item.row}` : 'File'}, ${cell(item.field)}: ${cell(item.message)}`), ''] : []),
   ].join('\n')
 }
 
@@ -57,9 +58,9 @@ export function checkReport(fileName: string, findings: readonly Finding[], tota
 export function referenceSheet(record: ClientRecord): string {
   const rateOf = (id: string | null | undefined) => record.rateClasses?.find((item) => item.id === id)
   return [
-    `# Billing reference for client ${record.client.clientNumber}`,
+    `# Client package: client ${record.client.clientNumber} ${cell(record.client.displayName)}`,
     '',
-    'Use only these values in the JSON file. Give this sheet to the GPT with the billing instructions.',
+    'Use only these values in the JSON file.',
     '',
     `- Client number: ${record.client.clientNumber}`,
     `- Client name: ${record.client.displayName}`,
@@ -88,6 +89,24 @@ export function referenceSheet(record: ClientRecord): string {
 
 /** "1 entry", "2 entries". */
 export const entriesText = (count: number): string => `${count} ${count === 1 ? 'entry' : 'entries'}`
+
+/**
+ * Copies text. The older way is tried first: a tool in a frame is not always given the newer one.
+ *
+ * @returns True when it was copied.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  const box = document.createElement('textarea')
+  box.value = text
+  box.style.position = 'fixed'
+  box.style.opacity = '0'
+  document.body.append(box)
+  box.select()
+  const done = document.execCommand('copy')
+  box.remove()
+  if (done) return true
+  return navigator.clipboard.writeText(text).then(() => true, () => false)
+}
 
 /** Gives the person a file to keep. */
 export function download(fileName: string, text: string, type = 'text/markdown'): void {

@@ -1,16 +1,16 @@
 // file: src/App.tsx
 /**
  * The tool's page. It connects to the KR Homebase page around it, asks where it is (live, development or sandbox) and
- * what it may do, shows that plainly at the top, and draws the three tabs.
+ * what it may do, shows that plainly at the top, and draws the wizard and the history.
  */
 import { connectToHost, type ToolHost } from '@krhomebase/tool-sdk/frame'
 import type { ToolContext } from '@krhomebase/tool-sdk/types'
 import { useCallback, useEffect, useState } from 'react'
 import HistoryTab from './components/HistoryTab.tsx'
-import ImportTab from './components/ImportTab.tsx'
-import InstructionsTab from './components/InstructionsTab.tsx'
 import { Notice } from './components/parts.tsx'
+import Wizard from './components/Wizard.tsx'
 import { refusalWords } from './lib/homebase.ts'
+import { practiceHost } from './lib/practice.ts'
 import { HOST_ORIGINS } from './tool.ts'
 
 declare const __TOOL_MODE__: 'sandbox' | 'live'
@@ -40,8 +40,7 @@ const STYLES = {
 } as const
 
 const TABS = [
-  { id: 'instructions', label: 'Instructions' },
-  { id: 'import', label: 'Import' },
+  { id: 'wizard', label: 'Wizard' },
   { id: 'history', label: 'History' },
 ] as const
 type TabId = (typeof TABS)[number]['id']
@@ -52,7 +51,7 @@ export default function App() {
   const [host, setHost] = useState<ToolHost | null>(null)
   const [context, setContext] = useState<ToolContext | null>(null)
   const [problem, setProblem] = useState('')
-  const [tab, setTab] = useState<TabId>('import')
+  const [tab, setTab] = useState<TabId>('wizard')
   const [savedVersion, setSavedVersion] = useState(0)
 
   // React runs an effect twice while developing; the first connection is closed when the second one starts.
@@ -68,7 +67,9 @@ export default function App() {
         if (!live) return
         if (!reply.ok) return setProblem(refusalWords(reply))
         setContext(reply.data)
-        setHost(found)
+        // The sandbox keeps nothing itself, so the page remembers what was practiced. Never in live KR Homebase.
+        const practice = __TOOL_MODE__ === 'sandbox' && reply.data.environment === 'sandbox'
+        setHost(practice ? practiceHost(found, reply.data.user?.displayName ?? 'You') : found)
       },
       (error: unknown) => live && setProblem(error instanceof Error ? error.message : 'Not connected to KR Homebase.'),
     )
@@ -99,7 +100,7 @@ export default function App() {
 
       {environment === 'sandbox' && (
         <div className={`${LAYOUT_STYLES.banner} ${STYLES.sandbox}`} role="status" data-kr-element="bulk-billing-sandbox-banner">
-          SANDBOX: made-up data. Nothing you save here reaches KR Homebase.
+          SANDBOX: made-up data. Practice freely. Nothing you save here reaches KR Homebase, and it is gone when you reload the page.
         </div>
       )}
       {environment === 'development' && (
@@ -122,10 +123,9 @@ export default function App() {
               </button>
             ))}
           </nav>
-          {tab === 'instructions' && <InstructionsTab host={host} environment={environment} />}
           {/* Stays drawn while another tab is open, so a loaded file or a running save is never lost. */}
-          <div className={tab === 'import' ? '' : STYLES.hidden}>
-            <ImportTab host={host} environment={environment} onDirty={onDirty} onSaved={onSaved} />
+          <div className={tab === 'wizard' ? '' : STYLES.hidden}>
+            <Wizard host={host} environment={environment} onDirty={onDirty} onSaved={onSaved} onFileArrived={() => setTab('wizard')} onGoToHistory={() => setTab('history')} />
           </div>
           {tab === 'history' && <HistoryTab host={host} environment={environment} version={savedVersion} />}
         </>

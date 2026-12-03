@@ -15,7 +15,7 @@
       "rate": 300,
       "amount": 150,
       "billingStatus": "Bill Next Invoice",
-      "source": "Nov 3 - reviewed intake .5"
+      "source": "Nov 3: Jordan reviewed the signed intake form and the list of assets. .5 at 300. Bill it."
     },
     {
       "row": 2,
@@ -23,12 +23,13 @@
       "matterNumber": "901.1",
       "staffCode": "RE",
       "activityCategory": "Client communication",
-      "description": "Telephone call with the client about the trustee.",
+      "description": "Telephone call with the client about the choice of trustee.",
       "kind": "Time",
       "hours": 0.3,
       "rate": 125,
       "amount": 37.5,
-      "billingStatus": "Delay Bill"
+      "billingStatus": "Delay Bill",
+      "source": "Nov 4: Riley called the client about who should be trustee. 18 minutes at 125."
     },
     {
       "row": 3,
@@ -41,7 +42,22 @@
       "hours": 0,
       "rate": null,
       "amount": 2500,
-      "billingStatus": "Not Billable"
+      "billingStatus": "Bill Next Invoice",
+      "source": "Nov 5: Jordan drafted the revocable trust. Flat fee 2500. Bill it."
+    },
+    {
+      "row": 4,
+      "date": "2026-11-05",
+      "matterNumber": "901.1",
+      "staffCode": "JS",
+      "activityCategory": "Client communication",
+      "description": "Outgoing call to the client at 6:42 PM, 0:32 minutes, no charge.",
+      "kind": "Time",
+      "hours": 0,
+      "rate": null,
+      "amount": 0,
+      "billingStatus": "Not Billable",
+      "source": "Nov 5: Outgoing call from Jordan to the client at 6:42 PM, 0:32 minutes, no charge."
     }
   ]
 }

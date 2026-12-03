@@ -10,7 +10,7 @@ import { cents, type FileEntry, type Finding, type ParsedFile } from './format.t
 export interface ClientRecord {
   client: { id: string; clientNumber: string; displayName: string }
   matters: { id: string; matterNumber: string; title: string }[]
-  timeEntries: { date: string; matterNumber: string; description: string; hours: number; amount: number; staffId: string }[]
+  timeEntries: { id: string; date: string; matterNumber: string; description: string; hours: number; amount: number; billingStatus: string; staffId: string }[]
   staffOptions: { id: string; label: string; staffCode: string | null; defaultRateClassId?: string | null }[]
   rateClasses?: { id: string; label: string; rate: number }[]
   viewer: { canWrite: boolean }
@@ -70,6 +70,12 @@ export interface ReadyEntry extends FileEntry {
 
 const path = (text: string) => encodeURIComponent(text)
 
+/** A day as `YYYY-MM-DD`; KR Homebase writes `MM/DD/YYYY`, the sandbox's samples the other way. */
+export function dayKey(text: string): string {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text)
+  return match ? `${match[3]}-${match[1]}-${match[2]}` : text.slice(0, 10)
+}
+
 export async function findClient(host: ToolHost, clientNumber: string): Promise<ApiReply<{ clients: { id: string; clientNumber: string }[] }>> {
   return host.api.get(`/v1/clients?clientNumber=${path(clientNumber)}`)
 }
@@ -122,7 +128,7 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
   // No-charge entries (0 hours, 0 amount) differ only in their words, so those count too.
   const sameKey = (date: string, matterNumber: string, staffId: string, hours: number, amount: number, description: string) =>
     [date, matterNumber, staffId, cents(hours), cents(amount), hours === 0 && amount === 0 ? description.trim().toLowerCase() : ''].join('|')
-  const already = new Set(record.timeEntries.map((entry) => sameKey(entry.date, entry.matterNumber, entry.staffId, entry.hours, entry.amount, entry.description)))
+  const already = new Set(record.timeEntries.map((entry) => sameKey(dayKey(entry.date), entry.matterNumber, entry.staffId, entry.hours, entry.amount, entry.description)))
   const ready = file.entries.map((entry): ReadyEntry | null => {
     if (!entry) return null
     let failed = false
@@ -149,8 +155,7 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
     const amount = entry.kind === 'Time' ? cents(entry.hours * (rate ?? 0)) / 100 : (entry.amount ?? 0)
     if (entry.kind === 'Time' && entry.amount !== null && Math.abs(cents(entry.amount) - cents(amount)) > 1) error('amount', `Must be hours times rate: ${amount.toFixed(2)}.`)
     if (failed || !matter || !person) return null
-    const [year, month, day] = entry.date.split('-')
-    if (already.has(sameKey(`${month}/${day}/${year}`, matter.matterNumber, person.id, entry.hours, amount, entry.description))) {
+    if (already.has(sameKey(entry.date, matter.matterNumber, person.id, entry.hours, amount, entry.description))) {
       findings.push({ level: 'warning', row: entry.row, field: 'entry', message: 'Billing already has an entry with this date, matter, person, hours and amount.' })
     }
     return { ...entry, matterId: matter.id, staffId: person.id, staffLabel: person.label, rate: rate ?? 0, amount }

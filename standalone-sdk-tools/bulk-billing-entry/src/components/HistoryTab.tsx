@@ -44,7 +44,7 @@ export default function HistoryTab({ host, environment, version }: { host: ToolH
     setBatches(reply.data.batches)
     setHasMore(reply.data.hasMore)
   }, [host])
-  // Read again whenever the Import tab saved or deleted something.
+  // Read again whenever the wizard saved or deleted something.
   useEffect(() => void load(), [load, version])
 
   async function openBatch(id: string): Promise<void> {
@@ -79,7 +79,7 @@ export default function HistoryTab({ host, environment, version }: { host: ToolH
   return (
     <div className={LAYOUT_STYLES.stack}>
       <Card title="Batches saved with this tool" marker="BulkBillingHistory" actions={<Button marker="bulk-billing-history-refresh" onClick={() => void load()}>Refresh</Button>}>
-        {environment === 'sandbox' && <Notice tone="warning">The sandbox always shows the same sample batch. What you save here is not added to it.</Notice>}
+        {environment === 'sandbox' && <Notice tone="info">Practice batches stay here until you close or reload this page. sample-entries.json is a made-up batch that is always here.</Notice>}
         {problem && <Notice tone="error">{problem}</Notice>}
         {!batches && !problem && <span className={STYLES.muted}>Reading...</span>}
         {batches?.length === 0 && <span className={STYLES.muted}>Nothing has been saved with this tool yet.</span>}

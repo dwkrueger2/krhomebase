@@ -9,6 +9,9 @@
 export const FORMAT_NAME = 'krhomebase-bulk-billing'
 export const FORMAT_VERSION = 1
 /** KR Homebase accepts at most this many entries in one batch. */
+/** The made-up client of the example file; outside the sandbox a file for it is refused. */
+export const EXAMPLE_CLIENT_NAME = 'Casey Testperson'
+
 export const MAX_ENTRIES = 500
 export const MAX_FILE_BYTES = 2_000_000
 

@@ -1,7 +1,7 @@
 # Bulk Billing Entry
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 3, 2026 1:02am</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 3, 2026 2:29am</small>
 
 A KR Homebase outside tool. It reads a JSON file of Time & Fees entries, checks it, and saves the entries to one client, one at a time.
 
@@ -9,9 +9,16 @@ It is built as an outside developer would build it: only with the released tool 
 
 ## What it does
 
-1. **Instructions tab:** `billing-instructions.md` for the GPT, an example file, and a reference sheet for one client (matters, staff codes, rates).
-2. **Import tab:** checks the JSON file, matches it to the client, shows errors and warnings, warns that saving cannot be undone, saves, retries, reports, and deletes what it saved.
-3. **History tab:** the batches saved with this tool, their entries, a button that opens the client's Time & Fees in a new tab, and deleting.
+**Wizard tab,** six steps with a colorful progress bar:
+
+1. **Download:** `01 Billing Instructions for the GPT.md`, `02 JSON Example.json`, `03 Client Package - <number> <name>.md` (matters, staff codes, rates).
+2. **Ask the GPT:** the message to paste.
+3. **Upload:** the JSON file, dropped, chosen or pasted.
+4. **Validate:** checks it, matches it to the client, shows errors and warnings, and a list to copy for the GPT.
+5. **Inject:** warns that it cannot be undone, then saves the entries one at a time.
+6. **Review:** what became of each entry, the error report, retry, keep, or undo (deletes what it saved).
+
+**History tab:** the batches saved with this tool, their entries, a button that opens the client's Time & Fees in a new tab, and deleting.
 
 ## Rules it keeps
 
@@ -44,7 +51,7 @@ pnpm run typecheck
 pnpm run registration  # prints what the super admin types in, for both copies
 ```
 
-Open the sandbox page, `https://krhomebase-sandbox-api.dankrueger.workers.dev`, with the tool's address, client id and sandbox secret. An entry whose description contains `[sandbox fail]` is refused there, to try the failure report.
+Open the sandbox page, `https://krhomebase-sandbox-api.dankrueger.workers.dev`, with the tool's address, client id and sandbox secret. Step 3 has practice files there. The sandbox keeps nothing, so the page itself remembers what was saved until it is reloaded (`src/lib/practice.ts`, sandbox build only). An entry whose description contains `[sandbox fail]` is refused there, to try the failure report.
 
 ## Icons
 

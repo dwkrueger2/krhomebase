@@ -1,0 +1,10 @@
+{
+  "format": "krhomebase-bulk-billing",
+  "formatVersion": 1,
+  "client": { "clientNumber": "901", "clientName": "Casey Testperson" },
+  "entries": [
+    { "row": 1, "date": "2026-11-19", "matterNumber": "901.1", "staffCode": "JS", "activityCategory": "Review", "description": "Reviewed the trust with the client's changes.", "kind": "Time", "hours": 0.6, "rate": 300, "amount": 180, "billingStatus": "Bill Next Invoice" },
+    { "row": 2, "date": "2026-11-19", "matterNumber": "901.1", "staffCode": "JS", "activityCategory": "Drafting", "description": "Revised the trust. [sandbox fail]", "kind": "Time", "hours": 0.8, "rate": 300, "amount": 240, "billingStatus": "Bill Next Invoice" },
+    { "row": 3, "date": "2026-11-20", "matterNumber": "901.1", "staffCode": "RE", "activityCategory": "Client communication", "description": "Telephone call with the client to set the signing.", "kind": "Time", "hours": 0.2, "rate": 125, "amount": 25, "billingStatus": "Delay Bill" }
+  ]
+}

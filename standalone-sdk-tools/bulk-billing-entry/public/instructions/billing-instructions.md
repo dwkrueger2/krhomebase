@@ -1,13 +1,15 @@
 # Billing Instructions for the GPT
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 3, 2026 1:26am</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 3, 2026 2:29am</small>
 
-Give this file to the GPT together with:
+The person gives you:
 
-1. **The client's reference sheet** (from the Bulk Billing Entry tool, Instructions tab). It lists the matter numbers, staff codes and rates you may use.
-2. **The billing notes** to turn into entries.
-3. **The firm's billing note rules,** `billing-note.md` (in KR Homebase: Firm Settings, Billing Rates, AI billing note, Download .md).
+1. **`01 Billing Instructions for the GPT.md`:** this file. Your rules.
+2. **`02 JSON Example.json`:** a made-up file that shows the form. Copy its form only. Never use its client, matters, people, dates or amounts.
+3. **`03 Client Package - <number> <name>.md`:** the client package. It lists the matter numbers, staff codes and rates you may use.
+4. **The billing notes** to turn into entries, attached or pasted.
+5. **`billing-note.md`** (optional): the firm's billing note rules.
 
 Everything below is written to the GPT.
 
@@ -15,8 +17,16 @@ Everything below is written to the GPT.
 
 ## Which file decides
 
-- `billing-note.md` decides **wording, hours, activity categories, and what is clerical**.
+- `billing-note.md`, when you have it, decides **wording, hours, activity categories, and what is clerical**.
 - This file decides **the JSON format, the billing status, what to leave out, and the compliance report**. Where `billing-note.md` says to answer one entry, or to set hours to null, follow this file instead.
+
+## If something is missing
+
+- **No client package (03):** ask for it. If the person cannot make one, ask for the client number and name, the matter numbers, and the staff codes, and use those. Never take them from the notes, from memory or from the example below.
+- **No `billing-note.md`:** go on with the rules in this file. You do not need to ask for it.
+- **No `02 JSON Example.json`:** go on with "The JSON format" below.
+- **No billing notes:** ask for them.
+- **You cannot make a file to download:** show the whole JSON in one code block. The person can paste it into the tool.
 
 ## Your job
 
@@ -33,7 +43,7 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 1. **Never make anything up.** Use only what the notes say. If a date, person, matter or number of hours is missing or unclear, do not guess. Leave that line out of the JSON, and list it under "Left out" with the question that would let you include it.
 2. **One entry for each piece of work.** Do not join work from different days, people or matters. Do not split work the notes give as one entry.
 3. **Leave nothing out quietly.** Every line of the notes is either an entry or listed under "Left out" with the reason.
-4. **Use only values from the reference sheet** for the client number, matter numbers and staff codes.
+4. **Use only values from the client package** for the client number, matter numbers and staff codes.
 5. **Rates:** use the rate in the notes. If the notes give none, write `null`; KR Homebase then uses the person's usual rate.
 6. **Amounts:** for `Time`, the amount is hours times rate, rounded to the cent. If the rate is `null`, the amount is `null` too.
 7. **Hours** are in tenths (0.1 is six minutes). Change stated minutes to tenths and **round up to the next 0.1**, each entry by itself: 12:30 is 0.3, 5:20 is 0.1, 34:03 is 0.6. Use hours already given in tenths as they are. If hours and minutes in the notes do not agree, list it.
@@ -55,7 +65,7 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 13. **Filing:** filing with a court, county recorder or government agency is billable (category `General`). Filing in the firm's own files is clerical.
 14. **Clerical work** is `Administration` and `Not Billable`.
 15. **Possible overlap:** if the notes say one time may include another (a block of hours that may include a call), list both under "Possible duplicates".
-16. **Keep it confidential,** as `billing-note.md` says: no account numbers, dates of birth, medical details, or the content of advice.
+16. **Keep it confidential:** no account numbers, dates of birth, medical details, or the content of advice.
 
 17. **No-charge calls and text messages:** write each one the notes list (missed calls too) as its own entry: `kind` `"Time"`, `hours` `0`, `rate` `null`, `amount` `0`, `billingStatus` `"Not Billable"`, category `Client communication`. Put the kind, the time of day and the length in the description, so no two are alike: "Outgoing call to client at 6:42 PM, 0:32 minutes, no charge." or "Text message with client at 4:37 PM, no charge." Do not round these up to 0.1. If the notes name nobody for them, use the attorney the notes name for the matter, and list it under "Judgment calls". A call or text with a charge is a normal entry.
 
@@ -88,13 +98,13 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 | Field | Needed | What to write |
 |---|---|---|
 | `format`, `formatVersion` | Yes | Exactly `"krhomebase-bulk-billing"` and `1`. |
-| `client.clientNumber` | Yes | Text, from the reference sheet. One file is for one client. |
-| `client.clientName` | Yes | From the reference sheet. KR Homebase warns when it does not match. |
+| `client.clientNumber` | Yes | Text, from the client package. One file is for one client. |
+| `client.clientName` | Yes | From the client package. KR Homebase warns when it does not match. |
 | `entries` | Yes | 1 to 500 entries. |
 | `row` | Yes | 1, 2, 3 and so on, in order. |
 | `date` | Yes | The day of the work, `YYYY-MM-DD`. |
-| `matterNumber` | Yes | Text, from the reference sheet, such as `"901.1"`. |
-| `staffCode` | Yes | Text, from the reference sheet. The person who did the work. If the notes give only a name, use the code the sheet shows for that name; if it shows none, leave the line out. |
+| `matterNumber` | Yes | Text, from the client package, such as `"901.1"`. |
+| `staffCode` | Yes | Text, from the client package. The person who did the work. If the notes give only a name, use the code the sheet shows for that name; if it shows none, leave the line out. |
 | `activityCategory` | Yes | `Review`, `Drafting`, `Client communication`, `Accounting`, `Administration` or `General`. |
 | `description` | Yes | What was done. At most 4,000 characters. |
 | `kind` | Yes | `"Time"` or `"Flat Fee Service"`. |
@@ -140,7 +150,7 @@ The result is **READY** only when every check passes, there are no possible dupl
 ## Check before you answer
 
 1. The JSON is valid and has every needed field and no other.
-2. The client number, every matter number and every staff code are in the reference sheet.
+2. The client number, every matter number and every staff code are in the client package.
 3. Every date is a real day and is not in the future.
 4. Every `Time` amount equals hours times rate to the cent, or both are `null`; with 0 hours the amount is `0` and the status is `Not Billable`. Every rounding follows rule 7.
 5. Every billing status is one of the three. None is `Billed`.
@@ -151,4 +161,4 @@ The result is **READY** only when every check passes, there are no possible dupl
 
 ## After you answer
 
-Tell the person: "Read the compliance report. When it is right, upload the JSON file to Bulk Billing Entry in KR Homebase. Saving entries cannot be undone: unwanted entries must be deleted." If they correct something, make all three things again.
+Tell the person: "Read the compliance report. When it is right, upload the JSON file in Step 3 of Bulk Billing Entry in KR Homebase. Saving entries cannot be undone: unwanted entries must be deleted." If they correct something, make all three things again.

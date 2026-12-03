@@ -8,7 +8,9 @@ const LAYOUT_STYLES = {
   spacer: 'grow',
   notice: 'px-[8px] py-[4px]',
   backdrop: 'p-[10px] fixed inset-0 z-50 flex items-center justify-center',
-  dialog: 'p-[10px] gap-[8px] w-full max-w-[520px] flex flex-col',
+  dialog: 'p-[10px] gap-[8px] w-full max-h-full flex flex-col',
+  dialogNarrow: 'max-w-[520px] overflow-y-auto',
+  dialogWide: 'max-w-[960px]',
   actions: 'gap-[6px] flex flex-wrap justify-end',
 } as const
 
@@ -70,7 +72,7 @@ export function Notice({ tone, marker, children }: { tone: 'info' | 'warning' | 
 }
 
 /** The tool's own dialog (KR Homebase does not allow the browser's alert, confirm or prompt boxes). */
-export function Dialog({ title, marker, onClose, children, actions }: { title: string; marker: string; onClose: () => void; children: ReactNode; actions: ReactNode }) {
+export function Dialog({ title, marker, wide = false, onClose, children, actions }: { title: string; marker: string; wide?: boolean; onClose: () => void; children: ReactNode; actions: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
@@ -88,7 +90,7 @@ export function Dialog({ title, marker, onClose, children, actions }: { title: s
   }, [])
   return (
     <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`}>
-      <div ref={box} tabIndex={-1} className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} role="dialog" aria-modal="true" aria-label={title} data-kr-id={marker}>
+      <div ref={box} tabIndex={-1} className={`${LAYOUT_STYLES.dialog} ${wide ? LAYOUT_STYLES.dialogWide : LAYOUT_STYLES.dialogNarrow} ${STYLES.dialog}`} role="dialog" aria-modal="true" aria-label={title} data-kr-id={marker}>
         <h2 className={STYLES.title}>{title}</h2>
         {children}
         <div className={LAYOUT_STYLES.actions}>{actions}</div>
