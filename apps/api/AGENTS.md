@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 1.84</small><br>
-<small>Updated Dec 2, 2026 10:40pm</small>
+<small>Version 1.85</small><br>
+<small>Updated Dec 2, 2026 11:25pm</small>
 
 ## Purpose
 
@@ -230,7 +230,7 @@ The contract test gives write routes a full-schema test database (the maintenanc
 
 `src/features/preferences/` (Settings plan `docs/08_Settings_Dashboard_Plan.md`, decision 1, stage 2) serves `GET /v1/me/preferences` and `PUT /v1/me/preferences`: the signed-in person's own theme, auto logout time and starting section. The person comes from the session only; there is no route to read or change anyone else's.
 
-- **Table:** `user_preference` (one row per person and key, JSON value; migration `docs/Schema_8.0/migrations/Migration_Patch026_11_11_user_preference.sql`, applied Nov 11, 2026). Keys: `appearance` (`theme`), `session` (`autoLogoutMinutes`), `navigation` (`startingSection`), `dashboard` (`dashboardWidgets`, stage 3: each widget's shown-or-hidden and order, by widget id), `workstream-tags` (`workstreamTagPrefixes`, FB-0027, API patch 60: the four WorkStream tag prefixes, checked by `WorkstreamTagPrefixesPreference`; defaults `@@` client, `##` matter, `!!` person, `$$` entity since API patch 61; a key of its own, because each write stores one field per key and sharing `workstream` would drop `workstreamTypes`); `rules.ts` `PREFERENCE_FIELDS` maps them. `trainer` (help tours, API patch 79: on or off, and the state and version of each tour seen; `TrainerPreference`). A new field always gets a new key for that reason. Values are compared by content, so an unchanged widget set is not written again.
+- **Table:** `user_preference` (one row per person and key, JSON value; migration `docs/Schema_8.0/migrations/Migration_Patch026_11_11_user_preference.sql`, applied Nov 11, 2026). Keys: `appearance` (`theme`), `session` (`autoLogoutMinutes`), `navigation` (`startingSection`), `dashboard` (`dashboardWidgets`, stage 3: each widget's shown-or-hidden and order, by widget id), `workstream-tags` (`workstreamTagPrefixes`, FB-0027, API patch 60: the four WorkStream tag prefixes, checked by `WorkstreamTagPrefixesPreference`; defaults `@@` client, `##` matter, `!!` person, `$$` entity since API patch 61; a key of its own, because each write stores one field per key and sharing `workstream` would drop `workstreamTypes`), `workstream-contact-tags` (`workstreamContactTags`, API patch 88: the Any contact and New contact tags, defaults `++` and `+++`; a key of its own so saved four-tag rows stay valid; a write that leaves two of the six tags in each other's way is refused, `WORKSTREAM_TAGS_CLASH`, contracts `workstreamTagsProblem`); `rules.ts` `PREFERENCE_FIELDS` maps them. `trainer` (help tours, API patch 79: on or off, and the state and version of each tour seen; `TrainerPreference`). A new field always gets a new key for that reason. Values are compared by content, so an unchanged widget set is not written again.
 - **Reading** fills every field: a missing row, a row that is not JSON, or a value no longer allowed reads as the default from `DEFAULT_USER_PREFERENCES` (contracts). Reads write nothing.
 - **Writing** saves only the fields that change, each key an upsert with its own `audit_log` row (resource `preferences`) in one batch; a change to nothing writes nothing. The PUT passes the write gate (not exempt).
 - A missing table or binding answers 503 `PREFERENCES_UNAVAILABLE`. The test database adds the table from the migration file when built with `fullSchema` (`test/fakes.ts`).

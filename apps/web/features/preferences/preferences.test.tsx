@@ -19,7 +19,7 @@ import PreferencesPage from '@/features/preferences/components/PreferencesPage.c
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider.client'
 import { AUTH_ERROR_MESSAGES, AUTH_NOTICE_CODES } from '@/features/auth/authErrors'
 
-const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
+const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
 const USER = { displayName: 'Test Person', firmName: 'Test Firm', avatarInitials: 'TP' }
 const PANELS = Object.fromEntries(SHELL_NAV_ITEMS.map((item) => [item.id, <p key={item.id}>panel-{item.id}</p>])) as Record<ShellSectionId, ReactNode>
 
@@ -101,12 +101,12 @@ describe('WorkStream view preference (Nov 13, 2026)', () => {
 })
 
 describe('WorkStream tags (web patch 636)', () => {
-  it('shows ++ and +++, which cannot be changed', async () => {
+  it('shows six boxes in one row, ++ and +++ the last two (web patch 637)', async () => {
     const { default: WorkstreamTagPreferencesCard } = await import('@/features/preferences/components/WorkstreamTagPreferencesCard.client')
     const html = renderToStaticMarkup(<WorkstreamTagPreferencesCard />)
-    expect(html).toMatch(/workstream-fixed-tag-2"[^>]*>\+\+</)
-    expect(html).toMatch(/workstream-fixed-tag-3"[^>]*>\+\+\+</)
-    expect(html).toContain('The same for everyone.')
-    expect(html.match(/<input/g)).toHaveLength(4)
+    expect(html.match(/<input/g)).toHaveLength(6)
+    expect(html).toMatch(/workstream-tag-prefix-contact"[^>]*value="\+\+"/)
+    expect(html).toMatch(/workstream-tag-prefix-newContact"[^>]*value="\+\+\+"/)
+    expect(html).not.toContain('role="alert"')
   })
 })

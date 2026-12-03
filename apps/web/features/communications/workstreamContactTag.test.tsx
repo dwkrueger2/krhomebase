@@ -1,7 +1,7 @@
 // file: apps/web/features/communications/workstreamContactTag.test.tsx
 /** `++` in WorkStream notes (web patch 635): its trigger, its lines, the list's New contact, and the box. Made-up people only. */
 
-import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
+import { DEFAULT_WORKSTREAM_TAGS } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import NewContactBox from '@/features/contacts/components/NewContactBox.client'
@@ -9,7 +9,7 @@ import { newContactForm, withPaste } from '@/features/contacts/newContactForm'
 import type { KRContactRecord } from '@/features/contacts/types'
 import WorkstreamTagList from './components/WorkstreamTagList.client'
 import { contactTagCandidate, contactTagCandidates, createdContactCandidate, createdLeadCandidate } from './workstreamContactTag'
-import { contactTagAvailable, findWorkstreamTagTrigger, newContactShortcut, workstreamComposerPrompt, workstreamTagChipAttributes } from './workstreamTags'
+import { findWorkstreamTagTrigger, newContactShortcut, workstreamComposerPrompt, workstreamTagChipAttributes } from './workstreamTags'
 
 const contact = (id: string, displayName: string, extra: Partial<KRContactRecord> = {}): KRContactRecord =>
   ({ id, kind: 'individual', typeLabel: 'Individual', displayName, firstName: null, lastName: null, preferredName: null, email: null, phone: null, isClient: false, clientId: null, clientNumber: null, clientStatus: null, relatedMatters: [], relatedContacts: [], ...extra }) as KRContactRecord
@@ -28,7 +28,7 @@ const LEADS = [
 const lines = (query: string) => contactTagCandidates(query, { contacts: CONTACTS, leads: LEADS }).map((line) => line.label)
 
 describe('the ++ trigger', () => {
-  const prefixes = DEFAULT_WORKSTREAM_TAG_PREFIXES
+  const prefixes = DEFAULT_WORKSTREAM_TAGS
 
   it('follows a name at the start of a word', () => {
     expect(findWorkstreamTagTrigger('Called ++Cal Sam', prefixes)).toEqual({ kind: 'contact', prefix: '++', query: 'Cal Sam', start: 7 })
@@ -42,20 +42,31 @@ describe('the ++ trigger', () => {
   })
 
   it('opens New contact at a third +, alone or after a name (web patch 636)', () => {
-    const name = (text: string) => newContactShortcut(findWorkstreamTagTrigger(text, prefixes))
-    expect(name('+++')).toBe('')
-    expect(name('Called ++Cal Sample+')).toBe('Cal Sample')
+    const name = (text: string, own = prefixes) => newContactShortcut(findWorkstreamTagTrigger(text, own), own)
+    expect(name('+++')).toEqual({ name: '', extra: 0 })
+    expect(name('Called ++Cal Sample+')).toEqual({ name: 'Cal Sample', extra: 1 })
     expect(name('++')).toBeNull()
     expect(name('++Cal')).toBeNull()
+    expect(name('++Cal +')).toBeNull()
     expect(name('C+++')).toBeNull()
     expect(findWorkstreamTagTrigger('+++ and more', prefixes)).toBeNull()
   })
 
-  it("gives way to the person's own prefix", () => {
-    const own = { ...prefixes, entity: '+' }
-    expect(contactTagAvailable(own)).toBe(false)
-    expect(findWorkstreamTagTrigger('++Cal', own)?.kind).toBe('entity')
-    expect(workstreamComposerPrompt(own)).not.toContain('new contact')
+  it("follows the person's own symbols (web patch 637)", () => {
+    const own = { ...prefixes, contact: '~', newContact: '&&' }
+    const name = (text: string) => newContactShortcut(findWorkstreamTagTrigger(text, own), own)
+    expect(findWorkstreamTagTrigger('Met ~Cal', own)?.kind).toBe('contact')
+    expect(findWorkstreamTagTrigger('++Cal', own)).toBeNull()
+    expect(name('&&')).toEqual({ name: '', extra: 0 })
+    expect(name('~Cal Sample&&')).toEqual({ name: 'Cal Sample', extra: 2 })
+    expect(name('+++')).toBeNull()
+    expect(workstreamComposerPrompt(own)).toContain('~ any contact, && new contact')
+  })
+
+  it('is off when empty', () => {
+    const off = { ...prefixes, entity: '+', contact: '', newContact: '' }
+    expect(findWorkstreamTagTrigger('++Cal', off)?.kind).toBe('entity')
+    expect(workstreamComposerPrompt(off)).not.toContain('new contact')
   })
 })
 

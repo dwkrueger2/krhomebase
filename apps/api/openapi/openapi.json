@@ -40563,6 +40563,27 @@
                               "additionalProperties": false,
                               "description": "The symbols that start a tag in the WorkStream editor, by kind of record."
                             },
+                            "workstreamContactTags": {
+                              "type": "object",
+                              "properties": {
+                                "contact": {
+                                  "type": "string",
+                                  "pattern": "^[!@#$%^&*~+=]{1,3}$",
+                                  "description": "Any contact: clients, leads, people and businesses."
+                                },
+                                "newContact": {
+                                  "type": "string",
+                                  "pattern": "^[!@#$%^&*~+=]{1,3}$",
+                                  "description": "Opens the New contact box."
+                                }
+                              },
+                              "required": [
+                                "contact",
+                                "newContact"
+                              ],
+                              "additionalProperties": false,
+                              "description": "The symbols that list any contact, and that open New contact, in the WorkStream editor."
+                            },
                             "assignCreatorByDefault": {
                               "type": "boolean",
                               "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
@@ -40661,6 +40682,7 @@
                             "personalTheme",
                             "workstreamTypes",
                             "workstreamTagPrefixes",
+                            "workstreamContactTags",
                             "assignCreatorByDefault",
                             "aiModelCode",
                             "billingNoteContext",
@@ -40866,7 +40888,7 @@
       },
       "put": {
         "summary": "Changes one or more of the signed-in person's own preferences and returns the whole set; a personal theme that leaves text hard to read is refused.",
-        "description": "Any signed-in user.\n\nSide effects: Writes user_preference (one row per changed key); Writes audit_log (one row per changed key).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PREFERENCES_UNAVAILABLE, PERSONAL_THEME_LOW_CONTRAST, THEMES_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes user_preference (one row per changed key); Writes audit_log (one row per changed key).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PREFERENCES_UNAVAILABLE, PERSONAL_THEME_LOW_CONTRAST, WORKSTREAM_TAGS_CLASH, THEMES_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "preferences"
         ],
@@ -41058,6 +41080,27 @@
                     ],
                     "additionalProperties": false,
                     "description": "The symbols that start a tag in the WorkStream editor, by kind of record."
+                  },
+                  "workstreamContactTags": {
+                    "type": "object",
+                    "properties": {
+                      "contact": {
+                        "type": "string",
+                        "pattern": "^[!@#$%^&*~+=]{1,3}$",
+                        "description": "Any contact: clients, leads, people and businesses."
+                      },
+                      "newContact": {
+                        "type": "string",
+                        "pattern": "^[!@#$%^&*~+=]{1,3}$",
+                        "description": "Opens the New contact box."
+                      }
+                    },
+                    "required": [
+                      "contact",
+                      "newContact"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The symbols that list any contact, and that open New contact, in the WorkStream editor."
                   },
                   "assignCreatorByDefault": {
                     "type": "boolean",
@@ -41356,6 +41399,27 @@
                               "additionalProperties": false,
                               "description": "The symbols that start a tag in the WorkStream editor, by kind of record."
                             },
+                            "workstreamContactTags": {
+                              "type": "object",
+                              "properties": {
+                                "contact": {
+                                  "type": "string",
+                                  "pattern": "^[!@#$%^&*~+=]{1,3}$",
+                                  "description": "Any contact: clients, leads, people and businesses."
+                                },
+                                "newContact": {
+                                  "type": "string",
+                                  "pattern": "^[!@#$%^&*~+=]{1,3}$",
+                                  "description": "Opens the New contact box."
+                                }
+                              },
+                              "required": [
+                                "contact",
+                                "newContact"
+                              ],
+                              "additionalProperties": false,
+                              "description": "The symbols that list any contact, and that open New contact, in the WorkStream editor."
+                            },
                             "assignCreatorByDefault": {
                               "type": "boolean",
                               "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
@@ -41454,6 +41518,7 @@
                             "personalTheme",
                             "workstreamTypes",
                             "workstreamTagPrefixes",
+                            "workstreamContactTags",
                             "assignCreatorByDefault",
                             "aiModelCode",
                             "billingNoteContext",
@@ -41572,7 +41637,7 @@
             }
           },
           "422": {
-            "description": "A personal theme that leaves text hard to read (PERSONAL_THEME_LOW_CONTRAST), with the pairs in details.",
+            "description": "A personal theme that leaves text hard to read (PERSONAL_THEME_LOW_CONTRAST), with the pairs in details; or WorkStream tags that are in each other’s way (WORKSTREAM_TAGS_CLASH).",
             "content": {
               "application/json": {
                 "schema": {

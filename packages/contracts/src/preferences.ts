@@ -18,6 +18,7 @@
  *   team-status-roster   {"teamStatusRoster": ["<employee id>", ...]}   (Team Status widget roster)
  *   workstream   {"workstreamTypes": ["PhoneCalls", "Notes"]}   (plan 10, Nov 13, 2026; empty means All)
  *   workstream-tags   {"workstreamTagPrefixes": {"client": "@@", "entity": "$$", "person": "!!", "matter": "##"}}   (FB-0027, Nov 24, 2026; ## and $$ swapped in web patch 591)
+ *   workstream-contact-tags   {"workstreamContactTags": {"contact": "++", "newContact": "+++"}}   (web patch 637)
  *   tasks        {"assignCreatorByDefault": true}   (plan 10, stage 5, decision D20 of Nov 13, 2026)
  *   ai           {"aiModelCode": "ABC1234" | null}   (the billing note, Dec 1, 2026; null means the firm default model)
  *   billing-note {"billingNoteContext": {"pastBilling": true, "workstreamMonths": "none"}}   (the billing note's last context choice)
@@ -127,15 +128,55 @@ export type WorkstreamTagPrefixesPreference = z.infer<typeof WorkstreamTagPrefix
 export const DEFAULT_WORKSTREAM_TAG_PREFIXES: WorkstreamTagPrefixesPreference = { client: '@@', entity: '$$', person: '!!', matter: '##' }
 
 /**
- * The two tags that are the same for everyone (web patches 635 and 636; the requester, Dec 2, 2026): `++` lists every
- * contact, and a third `+` opens the New contact box. They give way to a person's own prefix that starts with `+`.
+ * The other two tags (web patch 637; the requester, Dec 2, 2026: "make the ++ and +++ editable"): `contact` lists every
+ * contact, `newContact` opens the New contact box at once. A field of their own, so the four saved before them stay as
+ * they are. `newContact` may start with `contact`; its extra symbols then also open the box after a name (`++Ann Example+`).
  */
-export const WORKSTREAM_CONTACT_TAG = '++'
-export const WORKSTREAM_NEW_CONTACT_TAG = '+++'
+export const WorkstreamContactTagsPreference = z
+  .object({
+    contact: WorkstreamTagPrefix.describe('Any contact: clients, leads, people and businesses.'),
+    newContact: WorkstreamTagPrefix.describe('Opens the New contact box.'),
+  })
+  .strict()
+  .describe('The symbols that list any contact, and that open New contact, in the WorkStream editor.')
+export type WorkstreamContactTagsPreference = z.infer<typeof WorkstreamContactTagsPreference>
+export const DEFAULT_WORKSTREAM_CONTACT_TAGS: WorkstreamContactTagsPreference = { contact: '++', newContact: '+++' }
 
-/** False when the person's own prefix starts with `+`: theirs wins. */
-export function workstreamContactTagAvailable(prefixes: WorkstreamTagPrefixesPreference): boolean {
-  return !Object.values(prefixes).some((prefix) => prefix.startsWith('+'))
+/** All six tags together. */
+export type WorkstreamTags = WorkstreamTagPrefixesPreference & WorkstreamContactTagsPreference
+export const DEFAULT_WORKSTREAM_TAGS: WorkstreamTags = { ...DEFAULT_WORKSTREAM_TAG_PREFIXES, ...DEFAULT_WORKSTREAM_CONTACT_TAGS }
+
+/** True when two tags cannot both be used: the same, or one starts the other (`newContact` may start with `contact`). */
+function tagsClash(left: keyof WorkstreamTags, right: keyof WorkstreamTags, tags: WorkstreamTags): boolean {
+  if (tags[left] === tags[right]) return true
+  if (tags[right].startsWith(tags[left])) return !(left === 'contact' && right === 'newContact')
+  return tags[left].startsWith(tags[right]) && !(right === 'contact' && left === 'newContact')
+}
+
+const TAG_KINDS = Object.keys(DEFAULT_WORKSTREAM_TAGS) as ReadonlyArray<keyof WorkstreamTags>
+
+/** The kinds whose symbols cannot be used as they are: not one to three symbols, or in another tag's way. */
+export function workstreamTagClashes(tags: WorkstreamTags): Array<keyof WorkstreamTags> {
+  return TAG_KINDS.filter((kind) => !WorkstreamTagPrefix.safeParse(tags[kind]).success || TAG_KINDS.some((other) => other !== kind && tags[other] !== '' && tagsClash(kind, other, tags)))
+}
+
+/** What is wrong with the six tags, in one sentence, or null. Checked by the Preferences card and the API. */
+export function workstreamTagsProblem(tags: WorkstreamTags): string | null {
+  for (const kind of TAG_KINDS) {
+    const checked = WorkstreamTagPrefix.safeParse(tags[kind])
+    if (!checked.success) return checked.error.issues[0]?.message ?? 'Check the tag symbols.'
+  }
+  return workstreamTagClashes(tags).length ? 'Each tag must differ, and none may start another (only New contact may start with Any contact).' : null
+}
+
+/**
+ * The six tags a person has. One of the last two is empty (off) when the person's own four, saved before there were six,
+ * are in its way.
+ */
+export function workstreamTagsOf(preferences: Partial<{ workstreamTagPrefixes: WorkstreamTagPrefixesPreference; workstreamContactTags: WorkstreamContactTagsPreference }>): WorkstreamTags {
+  const tags: WorkstreamTags = { ...(preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES), ...(preferences.workstreamContactTags ?? DEFAULT_WORKSTREAM_CONTACT_TAGS) }
+  const clashes = workstreamTagClashes(tags)
+  return { ...tags, contact: clashes.includes('contact') ? '' : tags.contact, newContact: clashes.includes('newContact') ? '' : tags.newContact }
 }
 
 /**
@@ -209,6 +250,7 @@ export const UserPreferences = z.object({
   personalTheme: PersonalTheme.describe('The theme the person uses, their text size and their own color changes (stage 2b).'),
   workstreamTypes: WorkstreamTypesPreference,
   workstreamTagPrefixes: WorkstreamTagPrefixesPreference,
+  workstreamContactTags: WorkstreamContactTagsPreference,
   assignCreatorByDefault: AssignCreatorByDefaultPreference,
   aiModelCode: AiModelCodePreference,
   billingNoteContext: BillingNoteContextChoice,
@@ -226,6 +268,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   personalTheme: DEFAULT_PERSONAL_THEME,
   workstreamTypes: [],
   workstreamTagPrefixes: DEFAULT_WORKSTREAM_TAG_PREFIXES,
+  workstreamContactTags: DEFAULT_WORKSTREAM_CONTACT_TAGS,
   assignCreatorByDefault: true,
   aiModelCode: null,
   billingNoteContext: DEFAULT_BILLING_NOTE_CONTEXT,

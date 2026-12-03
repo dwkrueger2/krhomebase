@@ -6,11 +6,11 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_USER_PREFERENCES, UpdateUserPreferencesBody, UserPreferences } from './preferences.ts'
+import { DEFAULT_USER_PREFERENCES, DEFAULT_WORKSTREAM_TAGS, UpdateUserPreferencesBody, UserPreferences, workstreamTagsOf, workstreamTagsProblem } from './preferences.ts'
 
 describe('user preferences', () => {
   it('has defaults that pass their own schema (light, 60 minutes, Dashboard)', () => {
-    expect(UserPreferences.parse(DEFAULT_USER_PREFERENCES)).toEqual({ theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
+    expect(UserPreferences.parse(DEFAULT_USER_PREFERENCES)).toEqual({ theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
   })
 
   it('accepts a change of one preference', () => {
@@ -36,6 +36,25 @@ describe('user preferences', () => {
     expect(trainer({ 'Homebase Feedback': { state: 'done', version: 1 } })).toBe(false)
     expect(trainer({ 'homebase-feedback': { state: 'seen', version: 1 } })).toBe(false)
     expect(trainer({ 'homebase-feedback': { state: 'done', version: 0 } })).toBe(false)
+  })
+
+  it('checks the six tags together; only New contact may start with Any contact (web patch 637)', () => {
+    const problem = (change: Partial<typeof DEFAULT_WORKSTREAM_TAGS>) => workstreamTagsProblem({ ...DEFAULT_WORKSTREAM_TAGS, ...change })
+    expect(problem({})).toBeNull()
+    expect(problem({ contact: '~', newContact: '&&' })).toBeNull()
+    expect(problem({ newContact: '++' })).toMatch(/must differ/)
+    expect(problem({ contact: '+++', newContact: '++' })).toMatch(/must differ/)
+    expect(problem({ entity: '+' })).toMatch(/must differ/)
+    expect(problem({ newContact: '@@@' })).toMatch(/must differ/)
+    expect(problem({ contact: '' })).toMatch(/one to three/)
+    expect(problem({ contact: 'c:' })).toMatch(/one to three/)
+  })
+
+  it("keeps a person's four saved tags, and turns off a new one that is in their way", () => {
+    const four = { client: '@', entity: '+', person: '!', matter: '#' }
+    expect(workstreamTagsOf({ workstreamTagPrefixes: four })).toEqual({ ...four, contact: '', newContact: '' })
+    expect(workstreamTagsOf({ workstreamTagPrefixes: { ...four, entity: '$' } })).toEqual({ ...four, entity: '$', contact: '++', newContact: '+++' })
+    expect(workstreamTagsOf({})).toEqual(DEFAULT_WORKSTREAM_TAGS)
   })
 
   it('accepts WorkStream tag prefixes of one to three symbols, all different, none starting another (FB-0027)', () => {

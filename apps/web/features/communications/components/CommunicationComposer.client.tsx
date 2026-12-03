@@ -28,7 +28,7 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import type { NewTaskRow } from '@/features/tasks/entryTasks'
 import { useState } from 'react'
-import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
+import { workstreamTagsOf } from '@krhomebase/contracts'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { workstreamComposerPrompt } from '../workstreamTags'
 import { COMMUNICATION_ACTIVITY_TYPE_TRIGGER_RULES } from '../communicationActivityTypeTriggers'
@@ -217,7 +217,7 @@ export default function CommunicationComposer({
 }: CommunicationComposerProps) {
   const [draft, setDraft] = useState<Pick<WorkStreamRTEDraftState, 'body' | 'contextCue' | 'contextMatchCount'>>({ body: '', contextCue: null, contextMatchCount: 0 })
   // The prompt names the person's own tag prefixes (web patch 591).
-  const tagPrefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
+  const tagPrefixes = workstreamTagsOf(usePreferences().data.preferences)
   const [showStatusHelp, setShowStatusHelp] = useState(false)
   const [showCodeHelp, setShowCodeHelp] = useState(false)
   const selectedActivities = WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS.filter((option) => activityTypes.includes(option.value))

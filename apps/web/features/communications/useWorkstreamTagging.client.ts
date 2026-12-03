@@ -6,7 +6,7 @@
  * Escape, and puts the picked record into the note as a chip (`workstreamTagChipAttributes`) followed by a space.
  * `WorkStreamRTE` uses it; the rules and the chip's shape are in `workstreamTags.ts`.
  *
- * - The prefixes are the person's own (`usePreferences`, `workstreamTagPrefixes`; the defaults outside the provider).
+ * - The prefixes are the person's own (`usePreferences`, `workstreamTagsOf`; the defaults outside the provider).
  * - Leads are read from the API once per page, the first time the lead tag is typed (`fetchLeads`, open leads, 500 at
  *   most). Without them the lead tag still lists the people who are not clients.
  * - The client tag also lists the firm's users (web patch 609, the requester, Dec 1, 2026), read once per page the first
@@ -15,11 +15,11 @@
  * - `++` (web patch 635; the requester, Dec 2, 2026) lists clients, leads, people and businesses together
  *   (`contactTagCandidates`). Its last line is **New contact**, only for people who may add contacts (`canCreate`); picking
  *   it hands the name and its place in the note to `onNewContact`. `forgetLeads` reads the leads again after one is added.
- * - A third `+` (`newContactShortcut`, web patch 636) opens New contact at once; that `+` is taken out of the note again.
+ * - A third `+` (`newContactShortcut`, web patch 636) opens New contact at once; after a name that `+` is taken out of the note again.
  * - A chip cannot be typed into (`contenteditable="false"`); Backspace removes it whole.
  */
 
-import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
+import { workstreamTagsOf } from '@krhomebase/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { fetchLeads } from '@/features/leads/api.client'
@@ -89,7 +89,8 @@ function caretText(editor: HTMLElement): { node: Text; offset: number; before: s
 
 /** See the file comment. */
 export function useWorkstreamTagging({ canCreate = false, clientId, contacts, editorRef, matters, onNewContact, onTagged }: UseWorkstreamTaggingOptions) {
-  const prefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
+  const { preferences } = usePreferences().data
+  const prefixes = useMemo(() => workstreamTagsOf(preferences), [preferences])
   const [trigger, setTrigger] = useState<WorkstreamTagTrigger | null>(null)
   const [highlighted, setHighlighted] = useState(0)
   const [leads, setLeads] = useState<readonly WorkstreamTagLead[]>(NO_LEADS)
@@ -119,7 +120,7 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
   }, [users, wantsUsers])
 
   const candidates = useMemo(
-    () => (!trigger ? [] : trigger.kind === 'contact' ? contactTagCandidates(trigger.query, { contacts, leads }) : workstreamTagCandidates({ kind: trigger.kind, query: trigger.query }, { contacts, matters, leads, users, clientId })),
+    () => (!trigger || trigger.kind === 'newContact' ? [] : trigger.kind === 'contact' ? contactTagCandidates(trigger.query, { contacts, leads }) : workstreamTagCandidates({ kind: trigger.kind, query: trigger.query }, { contacts, matters, leads, users, clientId })),
     [clientId, contacts, leads, matters, trigger, users],
   )
 
@@ -128,18 +129,23 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
     const editor = editorRef.current
     const caret = editor ? caretText(editor) : null
     const next = caret ? findWorkstreamTagTrigger(caret.before, prefixes) : null
-    const name = canCreate ? newContactShortcut(next) : null
-    if (editor && caret && next && name !== null) {
-      // The third +: taken out again, so the note holds `++name` as when New contact is picked from the list.
+    const shortcut = canCreate ? newContactShortcut(next, prefixes) : null
+    if (editor && caret && next && shortcut) {
+      // After a name: taken out again, so the note holds `++name` as when New contact is picked from the list.
+      const end = caret.offset - shortcut.extra
       const extra = editor.ownerDocument.createRange()
-      extra.setStart(caret.node, caret.offset - 1)
+      extra.setStart(caret.node, end)
       extra.setEnd(caret.node, caret.offset)
       extra.deleteContents()
       const range = editor.ownerDocument.createRange()
       range.setStart(caret.node, next.start)
-      range.setEnd(caret.node, caret.offset - 1)
+      range.setEnd(caret.node, end)
       setTrigger(null)
-      onNewContactRef.current?.({ query: name, typed: range.toString(), range })
+      onNewContactRef.current?.({ query: shortcut.name, typed: range.toString(), range })
+      return
+    }
+    if (next?.kind === 'newContact') {
+      setTrigger(null)
       return
     }
     setTrigger((current) => (current?.kind === next?.kind && current?.query === next?.query && current?.start === next?.start ? current : next))

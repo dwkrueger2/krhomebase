@@ -58,7 +58,7 @@ import { contextCandidateInsertText, contextCandidateLabel, rankContacts } from 
 import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
 import { chipPlace, replaceWithChip, type NewContactRequest } from '../workstreamChipInsert.client'
 import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
-import { CONTACT_TAG_PREFIX, WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
+import { WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
 import WorkStreamEntrySelector, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 import WorkstreamNewContact from './WorkstreamNewContact.client'
 import WorkstreamTagList from './WorkstreamTagList.client'
@@ -310,7 +310,7 @@ export default function WorkStreamRTE({
     // A form that holds work stays open, and its contact goes to the newest place.
     onNewContact: (request) => {
       setNewContact((current) => ({ ...request, key: current && newContactDirty ? current.key : (current?.key ?? 0) + 1 }))
-      // The third + was taken out of the note.
+      // Symbols after a name were taken out of the note.
       readDraft()
     },
     onTagged: takeTagged,
@@ -332,13 +332,14 @@ export default function WorkStreamRTE({
     if (element) setEditorBody(element.innerText || element.textContent || '', element.innerHTML)
   }
 
-  /** New contact was closed without one: a `++` with no name goes, and the cursor is back in the note. */
+  /** New contact was closed without one: a tag with no name after it goes, and the cursor is back in the note. */
   function closeNewContact(): void {
     const editor = editorRef.current
     const range = newContact?.range
+    const bare = newContact && !newContact.query ? newContact.typed : null
     setNewContact(null)
     if (!editor || !range || !editor.contains(range.commonAncestorContainer)) return
-    if (range.toString() === CONTACT_TAG_PREFIX) range.deleteContents()
+    if (range.toString() === bare) range.deleteContents()
     editor.focus()
     range.collapse(false)
     const selection = editor.ownerDocument.getSelection()
@@ -627,7 +628,7 @@ export default function WorkStreamRTE({
           {/* Note: the contentEditable surface */}
           <div aria-label={editorAriaLabel} aria-multiline="true" className={`${STYLES.editorInput} ${active ? STYLES.editorActive : STYLES.editorIdle}`} contentEditable={!disabled} data-kr-element={editorDataKrElement} data-placeholder={placeholder} onBlur={tagging.close} onFocus={() => setActive(true)} onClick={(event) => handleEditorClick(event.target)} onInput={(event) => handleInput(event.currentTarget)} onKeyDown={handleKeyDown} ref={editorRef} role="textbox" suppressContentEditableWarning />
           {/* Tag list (FB-0027): the records for the tag being typed */}
-          {tagging.trigger ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onNewContact={tagging.offersNew ? tagging.startNewContact : undefined} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
+          {tagging.trigger && tagging.trigger.kind !== 'newContact' ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onNewContact={tagging.offersNew ? tagging.startNewContact : undefined} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
           {/* Why Send is waiting (web patch 635) */}
           {newContactNotice ? <p className={`${LAYOUT_STYLES.status} ${STYLES.notice}`} role="alert">{newContactNotice}</p> : null}
           {/* New contact: in Entry Context, or a pop-out */}

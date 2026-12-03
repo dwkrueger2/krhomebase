@@ -11,11 +11,10 @@
  * | `person` | `!!`    | leads, and people who are not clients         | the lead (`lead`, LCID) or the contact   |
  * | `entity` | `$$`    | businesses, clients or not                    | the business (`contact`, its ECID)       |
  *
- * The prefixes are the person's own (User Settings → Preferences → WorkStream tags, `workstreamTagPrefixes`).
+ * The prefixes are the person's own, all six (User Settings → Preferences → WorkStream tags; contracts `workstreamTagsOf`).
  *
  * **`++` lists everyone** (web patch 635; the requester, Dec 2, 2026): clients, leads, people and businesses together,
- * with **New contact** as its last line. It is fixed, not a preference; it gives way to a person's own prefix that starts
- * with `+`. Its lines are in `workstreamContactTag.ts`. **A third `+`** (`+++`, or after the name: `++Ann Example+`) opens the
+ * with **New contact** as its last line. Its lines are in `workstreamContactTag.ts`. **A third `+`** (`+++`, or after the name: `++Ann Example+`) opens the
  * New contact box at once, with no list to pick from (web patch 636; the requester, Dec 2, 2026).
  *
  * **Matters by number only** (web patch 591, the requester, Nov 24, 2026): a matter's title mostly repeats its client's
@@ -34,7 +33,7 @@
  * Pure functions only: the editor's half is `useWorkstreamTagging.client.ts`.
  */
 
-import { WORKSTREAM_CONTACT_TAG, WORKSTREAM_NEW_CONTACT_TAG, workstreamContactTagAvailable, type WorkstreamTagPrefixesPreference } from '@krhomebase/contracts'
+import type { WorkstreamTagPrefixesPreference, WorkstreamTags } from '@krhomebase/contracts'
 import { codeLinkTitle, codeTextParts, openKRCode, type KRCodeKind, type KRCodeTarget } from '@/components/ui/codeLinks'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { contactSearchText } from './workStreamContacts'
@@ -45,16 +44,10 @@ export type WorkstreamTagKind = keyof WorkstreamTagPrefixesPreference
 /** What a tag list shows: one of the four kinds, or every contact (`++`, web patch 635). */
 export type WorkstreamTagListKind = WorkstreamTagKind | 'contact'
 
-/** The fixed prefix that lists everyone and offers New contact (web patch 635), and the one that opens New contact at once. */
-export const CONTACT_TAG_PREFIX = WORKSTREAM_CONTACT_TAG
-export const NEW_CONTACT_TAG_PREFIX = WORKSTREAM_NEW_CONTACT_TAG
-
-/** False when the person's own prefix starts with `+`: theirs wins. */
-export const contactTagAvailable = workstreamContactTagAvailable
-
 /** A tag being typed: its kind, the prefix, what follows it, and where the prefix starts in the text before the caret. */
 export interface WorkstreamTagTrigger {
-  kind: WorkstreamTagListKind
+  /** `newContact` opens a box; it has no list. */
+  kind: WorkstreamTagListKind | 'newContact'
   prefix: string
   query: string
   start: number
@@ -116,8 +109,8 @@ export const WORKSTREAM_TAG_KIND_LABELS: Record<WorkstreamTagListKind, string> =
  * The composer's prompt (web patch 591, the requester): the person's own tag prefixes, then the slash commands.
  * "Type a note. Tags: @@ client, ## matter no., !! lead, $$ business, ++ any contact, +++ new contact. Commands: /pc /email /n /t /sub: /help"
  */
-export function workstreamComposerPrompt(prefixes: WorkstreamTagPrefixesPreference): string {
-  return `Type a note. Tags: ${prefixes.client} client or user, ${prefixes.matter} matter no., ${prefixes.person} lead, ${prefixes.entity} business${contactTagAvailable(prefixes) ? `, ${CONTACT_TAG_PREFIX} any contact, ${NEW_CONTACT_TAG_PREFIX} new contact` : ''}. Commands: /pc /email /n /t /sub: /help`
+export function workstreamComposerPrompt(prefixes: WorkstreamTags): string {
+  return `Type a note. Tags: ${prefixes.client} client or user, ${prefixes.matter} matter no., ${prefixes.person} lead, ${prefixes.entity} business${prefixes.contact ? `, ${prefixes.contact} any contact` : ''}${prefixes.newContact ? `, ${prefixes.newContact} new contact` : ''}. Commands: /pc /email /n /t /sub: /help`
 }
 
 /** The longest query a tag list follows; past it the words are ordinary text again. */
@@ -136,9 +129,8 @@ const MAX_CANDIDATES = 6
  * @param textBeforeCaret - The caret's text node up to the caret (a chip is its own node, so it is never searched).
  * @returns The trigger, or null when no tag is being typed.
  */
-export function findWorkstreamTagTrigger(textBeforeCaret: string, prefixes: WorkstreamTagPrefixesPreference): WorkstreamTagTrigger | null {
-  const own: Array<[WorkstreamTagListKind, string]> = (Object.entries(prefixes) as Array<[WorkstreamTagKind, string]>).filter(([, prefix]) => prefix)
-  if (contactTagAvailable(prefixes)) own.push(['contact', CONTACT_TAG_PREFIX])
+export function findWorkstreamTagTrigger(textBeforeCaret: string, prefixes: WorkstreamTags): WorkstreamTagTrigger | null {
+  const own = (Object.entries(prefixes) as Array<[WorkstreamTagTrigger['kind'], string]>).filter(([, prefix]) => prefix)
   const ordered = own.sort((left, right) => right[1].length - left[1].length)
   const earliest = Math.max(0, textBeforeCaret.length - MAX_QUERY - 3)
   for (let start = textBeforeCaret.length - 1; start >= earliest; start -= 1) {
@@ -150,17 +142,26 @@ export function findWorkstreamTagTrigger(textBeforeCaret: string, prefixes: Work
       // The matter tag follows a number only (`077.1`); anything else is ordinary text again.
       if (kind === 'matter' && !/^[\d.]*$/.test(query)) return null
       if (kind === 'contact' && query.trim().split(/\s+/).length > MAX_CONTACT_WORDS) return null
-      // A + may only end it (`newContactShortcut`); with more after it, it is ordinary text.
-      if (kind === 'contact' && query.slice(0, -1).includes('+')) return null
+      // New contact opens as its last symbol is typed; with more after it, it is ordinary text.
+      if (kind === 'newContact' && query) return null
       return { kind, prefix, query, start }
     }
   }
   return null
 }
 
-/** The name when a third `+` ends what is being typed (`+++` is an empty name), or null. */
-export function newContactShortcut(trigger: Pick<WorkstreamTagTrigger, 'kind' | 'query'> | null): string | null {
-  return trigger?.kind === 'contact' && trigger.query.endsWith('+') ? trigger.query.slice(0, -1).trim() : null
+/**
+ * New contact's shortcut: its tag alone (`+++`), or its extra symbols after a name (`++Ann Example+`; the whole tag when it
+ * does not start with Any contact's). A symbol after a space does not count ("Ann & Bob").
+ *
+ * @returns The name (empty for the tag alone) and how many symbols to take out again, or null.
+ */
+export function newContactShortcut(trigger: Pick<WorkstreamTagTrigger, 'kind' | 'query'> | null, prefixes: Pick<WorkstreamTags, 'contact' | 'newContact'>): { name: string; extra: number } | null {
+  if (trigger?.kind === 'newContact') return { name: '', extra: 0 }
+  if (trigger?.kind !== 'contact' || !prefixes.newContact) return null
+  const end = prefixes.newContact.startsWith(prefixes.contact) ? prefixes.newContact.slice(prefixes.contact.length) : prefixes.newContact
+  const name = trigger.query.endsWith(end) ? trigger.query.slice(0, -end.length) : ''
+  return name && !/\s$/.test(name) ? { name, extra: end.length } : null
 }
 
 /** Scores a name against the query: the code exactly, the name exactly, the name's start, a word's start, anywhere. */

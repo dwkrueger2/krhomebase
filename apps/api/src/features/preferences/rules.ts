@@ -30,7 +30,9 @@ import {
   type ThemeContrastProblem,
   DEFAULT_USER_PREFERENCES,
   StartingSection,
+  WorkstreamContactTagsPreference,
   WorkstreamTagPrefixesPreference,
+  workstreamTagsProblem,
   WorkstreamTypesPreference,
   AssignCreatorByDefaultPreference,
   AiModelCodePreference,
@@ -105,6 +107,8 @@ export const PREFERENCE_FIELDS: { readonly [F in Field]: { key: string; schema: 
   workstreamTypes: { key: 'workstream', schema: WorkstreamTypesPreference },
   // A key of its own (FB-0027): each write stores one field, so sharing "workstream" would drop workstreamTypes.
   workstreamTagPrefixes: { key: 'workstream-tags', schema: WorkstreamTagPrefixesPreference },
+  // A key of its own (API patch 88), so the four tags saved before it are not touched.
+  workstreamContactTags: { key: 'workstream-contact-tags', schema: WorkstreamContactTagsPreference },
   assignCreatorByDefault: { key: 'tasks', schema: AssignCreatorByDefaultPreference },
   // The billing note (API patch 72, the requester, Dec 1, 2026): the person's own AI model and their last context choice.
   aiModelCode: { key: 'ai', schema: AiModelCodePreference },
@@ -168,6 +172,11 @@ export async function updatePreferences(
   const current = await loadPreferences(queries, actor.userId)
   // A personal theme is cleaned and checked before anything is compared or saved.
   if (body.personalTheme) body = { ...body, personalTheme: checkedPersonalTheme(body.personalTheme, await firmThemes()) }
+  // The six tags are two fields, so they are checked together as they will be.
+  if (body.workstreamTagPrefixes || body.workstreamContactTags) {
+    const problem = workstreamTagsProblem({ ...current.preferences.workstreamTagPrefixes, ...current.preferences.workstreamContactTags, ...body.workstreamTagPrefixes, ...body.workstreamContactTags })
+    if (problem) throw new PreferenceError('WORKSTREAM_TAGS_CLASH', problem, 422)
+  }
   const writes: PreferenceWrite[] = []
   for (const field of FIELDS) {
     const value = body[field]

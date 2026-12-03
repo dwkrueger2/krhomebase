@@ -6,7 +6,7 @@
  *
  * Run: pnpm --dir apps/web exec vitest run features/communications/workstreamTags.test.tsx
  */
-import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
+import { DEFAULT_WORKSTREAM_TAGS } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { onKRCodeOpen, type KRCodeTarget } from '@/components/ui/codeLinks'
@@ -37,7 +37,7 @@ const SOURCES = { contacts: CONTACTS, matters: MATTERS, leads: LEADS, clientId: 
 
 describe('WorkStream tags (FB-0027)', () => {
   it('finds a doubled prefix at the start of a word only, and gives up after a line break', () => {
-    const prefixes = DEFAULT_WORKSTREAM_TAG_PREFIXES
+    const prefixes = DEFAULT_WORKSTREAM_TAGS
     expect(findWorkstreamTagTrigger('Called @@ann', prefixes)).toEqual({ kind: 'client', prefix: '@@', query: 'ann', start: 7 })
     expect(findWorkstreamTagTrigger('$$', prefixes)).toEqual({ kind: 'entity', prefix: '$$', query: '', start: 0 })
     expect(findWorkstreamTagTrigger('Met !!dee le', prefixes)?.kind).toBe('person')
@@ -50,7 +50,7 @@ describe('WorkStream tags (FB-0027)', () => {
     expect(findWorkstreamTagTrigger('mail@@example', prefixes)).toBeNull()
     expect(findWorkstreamTagTrigger('Called @@ ann', prefixes)).toBeNull()
     // Own prefixes: the longer one wins at one place.
-    expect(findWorkstreamTagTrigger('x @@ann', { client: '@', entity: '#', person: '!', matter: '$' })).toEqual({ kind: 'client', prefix: '@', query: '@ann', start: 2 })
+    expect(findWorkstreamTagTrigger('x @@ann', { ...prefixes, client: '@', entity: '#', person: '!', matter: '$' })).toEqual({ kind: 'client', prefix: '@', query: '@ann', start: 2 })
   })
 
   it('lists the firm users under the client tag; a user chip opens the person in the record panel and sets no client (web patches 609 and 625)', () => {
@@ -136,7 +136,7 @@ describe('WorkStream tags (FB-0027)', () => {
   })
 
   it('names the tags in the composer prompt and draws Auto AI greyed above Send (web patch 591)', () => {
-    expect(workstreamComposerPrompt(DEFAULT_WORKSTREAM_TAG_PREFIXES)).toBe('Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business, ++ any contact, +++ new contact. Commands: /pc /email /n /t /sub: /help')
+    expect(workstreamComposerPrompt(DEFAULT_WORKSTREAM_TAGS)).toBe('Type a note. Tags: @@ client or user, ## matter no., !! lead, $$ business, ++ any contact, +++ new contact. Commands: /pc /email /n /t /sub: /help')
     const html = renderToStaticMarkup(
       <CommunicationComposer
         activityTypes={['PhoneCalls']}

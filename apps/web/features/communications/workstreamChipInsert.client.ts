@@ -39,7 +39,7 @@ export function replaceWithChip(editor: HTMLElement, range: Range, candidate: Wo
  */
 export function chipPlace(editor: HTMLElement, request: NewContactRequest): Range {
   const { range, typed } = request
-  if (editor.contains(range.commonAncestorContainer) && range.toString().startsWith('++')) return range
+  if (editor.contains(range.commonAncestorContainer) && range.toString().startsWith(typed)) return range
   const page = editor.ownerDocument
   const found = page.createRange()
   const walker = page.createTreeWalker(editor, NodeFilter.SHOW_TEXT)

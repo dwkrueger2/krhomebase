@@ -28,9 +28,8 @@ import { createPortal } from 'react-dom'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import { COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS } from '../communicationActivityTypeTriggers'
 import { INTERNAL_CLIENT_NUMBER, INTERNAL_MATTER_NUMBER, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS } from '../communicationTypes'
-import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
+import { workstreamTagsOf } from '@krhomebase/contracts'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
-import { CONTACT_TAG_PREFIX, contactTagAvailable, NEW_CONTACT_TAG_PREFIX } from '../workstreamTags'
 
 interface HelpDialogProps {
   onClose: () => void
@@ -146,7 +145,7 @@ function HelpDialogFrame({ children, dataKrElement, onClose, title, titleId, wid
  * The companion help document is docs/help-docs/WorkStream-Quick-Entry-Status.md (not yet ported).
  */
 export default function WorkStreamQuickEntryHelpDialog({ onClose }: HelpDialogProps) {
-  const prefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
+  const prefixes = workstreamTagsOf(usePreferences().data.preferences)
   return (
     <HelpDialogFrame dataKrElement="communications-code-help-dialog" onClose={onClose} title="WorkStream quick-entry help" titleId="communications-code-help-title" widthClass={LAYOUT_STYLES.quickEntryWidth}>
       {/* Activity rules: these are the entry types and command forms the composer understands. */}
@@ -186,8 +185,8 @@ export default function WorkStreamQuickEntryHelpDialog({ onClose }: HelpDialogPr
         <li><code className={STYLES.code}>{prefixes.person}</code> a lead, or a person who is not a client.</li>
         <li><code className={STYLES.code}>{prefixes.entity}</code> a business, client or not.</li>
         {/* Everyone, with New contact last (web patch 635) */}
-        {contactTagAvailable(prefixes) ? <li><code className={STYLES.code}>{CONTACT_TAG_PREFIX}</code> any client, lead, person or business. The last line, New contact, adds one.</li> : null}
-        {contactTagAvailable(prefixes) ? <li><code className={STYLES.code}>{NEW_CONTACT_TAG_PREFIX}</code> opens New contact at once (also after a name: <code className={STYLES.code}>{CONTACT_TAG_PREFIX}Ann Example+</code>). Paste an email signature, check the fields, press Create.</li> : null}
+        {prefixes.contact ? <li><code className={STYLES.code}>{prefixes.contact}</code> any client, lead, person or business. The last line, New contact, adds one.</li> : null}
+        {prefixes.newContact ? <li><code className={STYLES.code}>{prefixes.newContact}</code> opens New contact at once{prefixes.contact ? <> (also after a name: <code className={STYLES.code}>{prefixes.contact}Ann Example{prefixes.newContact.startsWith(prefixes.contact) ? prefixes.newContact.slice(prefixes.contact.length) : prefixes.newContact}</code>)</> : null}. Paste an email signature, check the fields, press Create.</li> : null}
       </ul>
       <p className={`${LAYOUT_STYLES.example} ${STYLES.body}`}>
         Change these symbols in User Settings → Preferences → WorkStream tags.

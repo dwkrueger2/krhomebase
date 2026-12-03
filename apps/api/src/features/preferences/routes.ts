@@ -47,12 +47,12 @@ export const updatePreferencesRoute = defineRoute({
   feature: 'preferences',
   summary: "Changes one or more of the signed-in person's own preferences and returns the whole set; a personal theme that leaves text hard to read is refused.",
   access: 'signed-in',
-  errors: [UNAVAILABLE, 'PERSONAL_THEME_LOW_CONTRAST', 'THEMES_UNAVAILABLE'],
+  errors: [UNAVAILABLE, 'PERSONAL_THEME_LOW_CONTRAST', 'WORKSTREAM_TAGS_CLASH', 'THEMES_UNAVAILABLE'],
   sideEffects: ['Writes user_preference (one row per changed key)', 'Writes audit_log (one row per changed key)'],
   request: { body: { content: json(UpdateUserPreferencesBody), required: true } },
   responses: {
     200: { description: 'The preferences after the change.', content: json(successEnvelope(UserPreferencesData)) },
-    422: { description: 'A personal theme that leaves text hard to read (PERSONAL_THEME_LOW_CONTRAST), with the pairs in details.', content: json(ErrorEnvelope) },
+    422: { description: 'A personal theme that leaves text hard to read (PERSONAL_THEME_LOW_CONTRAST), with the pairs in details; or WorkStream tags that are in each other’s way (WORKSTREAM_TAGS_CLASH).', content: json(ErrorEnvelope) },
     503: unavailableBody,
   },
 })

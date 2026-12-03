@@ -37,7 +37,7 @@
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
-import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
+import { workstreamTagsOf } from '@krhomebase/contracts'
 import { useMemo, useState, type ReactNode } from 'react'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -45,7 +45,6 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
 import { workstreamEntryContext, type EntryContextField, type EntryContextGroup, type WorkstreamInsertion } from '../workstreamEntryContext'
-import { CONTACT_TAG_PREFIX, contactTagAvailable, NEW_CONTACT_TAG_PREFIX } from '../workstreamTags'
 import { insertIntoWorkstreamEditor } from '../workstreamInsert.client'
 
 interface CommunicationAttributionPanelProps {
@@ -131,7 +130,7 @@ function RowActions({ label, onCopy, onInsert }: { label: string; onCopy: () => 
 
 /** Entry Context: see the file comment. */
 export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, newContactRef, noteHtml = null, onNewEntry }: CommunicationAttributionPanelProps) {
-  const prefixes = usePreferences().data.preferences.workstreamTagPrefixes ?? DEFAULT_WORKSTREAM_TAG_PREFIXES
+  const prefixes = workstreamTagsOf(usePreferences().data.preferences)
   const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
   const [status, setStatus] = useState('')
 
@@ -179,7 +178,7 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
       {!groups.length ? (
         // Empty: no client chosen and nothing tagged
         <p className={`${LAYOUT_STYLES.empty} ${STYLES.empty}`} data-kr-element="entry-context-empty">
-          {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business{contactTagAvailable(prefixes) ? `, ${CONTACT_TAG_PREFIX} any contact, ${NEW_CONTACT_TAG_PREFIX} new contact` : ''}). Its contacts show here to copy or insert.
+          {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business{prefixes.contact ? `, ${prefixes.contact} any contact` : ''}{prefixes.newContact ? `, ${prefixes.newContact} new contact` : ''}). Its contacts show here to copy or insert.
         </p>
       ) : null}
       {groups.map((group) => (
