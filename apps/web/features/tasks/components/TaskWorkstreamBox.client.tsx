@@ -3,26 +3,32 @@
 /**
  * The WorkStream entry a task came from, as a brief box on the task card (the requester, Nov 18, 2026, web patch 571):
  * its types (colored), date and title, and the note's first lines. The entry's code is linked once, in the task's
- * description just above ("From WorkStream (#SHZ7GWE.)", `TaskDetailCard`), so the box carries no link of its own. The entry is the first `WS #<wsid>` the task's description names
+ * description just above ("From WorkStream (#SHZ7GWE.)", `TaskDetailCard`), so the box carries no link of its own then. The entry is the task's own (`task.entry`, migration 098); before that, the first `WS #<wsid>` the description names
  * (`findWorkstreamReferences`, D21); a task made from a WorkStream Task type names its entry that way.
  *
  * Dec 2, 2026 (web patch 627, the requester): a click on the title or the text starts editing the entry here, with the
  * entry's own editor (`WorkstreamEntryLoader`, in place; types, title, rich text, tags); Save or Cancel goes back to the
  * brief box. Unsaved text asks "Leave without saving?" as everywhere.
  *
+ * Web patch 630 (the requester): the entry's tasks show under it (`EntryTasks`), this one marked.
+ *
  * An entry that cannot be read shows the box's name alone. The type chips are
  * the WorkStream ones (`features/communications`), so the box carries that feature's color class.
  */
 
-import { findWorkstreamReferences, type WorkstreamActivity } from '@krhomebase/contracts'
+import { findWorkstreamReferences, type Task, type WorkstreamActivity } from '@krhomebase/contracts'
 import { useEffect, useRef, useState } from 'react'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from '@/features/communications/components/Communications.module.css'
 import WorkstreamEntryLoader from '@/features/communications/components/WorkstreamEntryLoader.client'
 import { WorkstreamTypeTags } from '@/features/communications/components/WorkstreamTypeTags.client'
 import { activityTypesOf } from '@/features/communications/workstreamLedgerRows'
+import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import { fetchLinkedWorkstreamEntry } from '../api.client'
+import { withTaskChange } from '../entryTasks'
+import { onTaskChanged } from '../taskChanges'
 import { formatShortDateTime } from '../taskRows'
+import EntryTasks from './EntryTasks.client'
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
@@ -55,16 +61,18 @@ const LAYOUT_STYLES = {
 } as const
 
 export interface TaskWorkstreamBoxProps {
-  description: string | null
+  task: Pick<Task, 'id' | 'description' | 'entry'>
   /** May edit the entry (staff roles): its title and text start the editor. */
   canWrite?: boolean
   /** Told while the entry's edit is not saved. */
   onDirtyChange?: (dirty: boolean) => void
 }
 
-/** Draws the box for the first WorkStream entry the description names, or nothing when it names none. */
-export default function TaskWorkstreamBox({ canWrite = false, description, onDirtyChange }: TaskWorkstreamBoxProps) {
-  const wsid = findWorkstreamReferences(description ?? '')[0] ?? null
+/** Draws the box for the task's WorkStream entry, or nothing when it has none. */
+export default function TaskWorkstreamBox({ canWrite = false, onDirtyChange, task }: TaskWorkstreamBoxProps) {
+  // The entry the task belongs to; an older server says it only in the description.
+  const named = findWorkstreamReferences(task.description ?? '')[0] ?? null
+  const wsid = task.entry?.wsid ?? (task.entry === undefined ? named : null)
   const [activity, setActivity] = useState<WorkstreamActivity | null>(null)
   const [editing, setEditing] = useState(false)
   const [problem, setProblem] = useState('')
@@ -106,11 +114,21 @@ export default function TaskWorkstreamBox({ canWrite = false, description, onDir
     }
   }, [wsid])
 
+  // A task saved anywhere in this window shows here too (web patch 630).
+  useEffect(() => onTaskChanged((changed) => setActivity((current) => (current ? withTaskChange(current, changed) : current))), [])
+
   if (!wsid) return null
   return (
     <section aria-label={`WorkStream entry ${wsid}`} className={`${LAYOUT_STYLES.box} ${STYLES.box} ${communicationColors.panelColors}`} data-kr-element="task-workstream-box" ref={boxRef}>
-      {/* The box's name; the entry's link is in the description above (one link, the requester's choice). */}
-      <span className={STYLES.label}>WorkStream entry</span>
+      {/* The box's name, with the entry's link unless the description above already has it (one link, the requester's choice) */}
+      <span className={STYLES.label}>
+        WorkStream entry{' '}
+        {named === wsid ? null : (
+          <KRCodeLink code={wsid} kind="workstream">
+            {wsid}
+          </KRCodeLink>
+        )}
+      </span>
       {problem ? (
         <p className={`${LAYOUT_STYLES.text} ${STYLES.error}`} role="alert">
           {problem}
@@ -161,6 +179,8 @@ export default function TaskWorkstreamBox({ canWrite = false, description, onDir
               {activity.note.trim() ? <p className={`${LAYOUT_STYLES.text} ${STYLES.excerpt}`}>{activity.note.trim()}</p> : null}
             </>
           )}
+          {/* The entry's tasks: this one and its neighbors (web patch 630) */}
+          <EntryTasks canWrite={canWrite} currentId={task.id} showAdd tasks={activity.tasks} wsid={wsid} onDirtyChange={onDirtyChange} />
         </>
       ) : null}
     </section>

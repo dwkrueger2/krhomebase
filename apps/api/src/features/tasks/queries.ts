@@ -6,8 +6,11 @@
  *   again; `status`, `priority` and `billing_status` CHECK lists; `billing_value` 0 or more; `lead_user_id` is the
  *   supervising **user** (not a sales lead); `assigned_to_user_id` is the first current assignee, kept for the old
  *   screens and as the fallback for tasks without `task_assignee` rows. `workstream_activity_wsid` is not read or
- *   written (null on insert): it is a foreign key that would keep the WorkStream entry from being deleted; tasks and
- *   entries refer to each other in text only (`Task #ABC1234`, `WS #XYZ7890`).
+ *   written (null on insert): it is a foreign key that would keep the WorkStream entry from being deleted.
+ *   `workstream_activity_id` (migration 098, API patch 82) is the entry the task belongs to, or null.
+ * - `workstream_activity`, `workstream_activity_type`: a task's entry. This area reads the entry, gives it the Task type
+ *   and its first task (`task_id`) when a task is put on it, moves it with the task's client and matter, and renames it
+ *   with its only task while both have the same title. Everything else of an entry is the WorkStream area's.
  * - `task_assignee`: the assignees, UNIQUE `(task_id, user_id, assignment_role, is_current)`, so a task may hold at
  *   most one current and one ended row per user and role. This area writes only `assignment_role = 'assignee'` and
  *   keeps one row per user: a removed user's row is ended, a returning user's row is made current again.
@@ -54,6 +57,11 @@ export interface TaskRow {
   created_by_user_id: string
   created_at: string
   updated_at: string | null
+  /** The entry the task belongs to (migration 098), its public id, its lead, and how many tasks it has. */
+  workstream_activity_id: string | null
+  entry_wsid: string | null
+  entry_lead_id: string | null
+  entry_task_count: number | null
   /** `COALESCE(due_date, '9999-12-31')`, the first part of the page position. */
   due_key: string
   client_number: string | null
@@ -130,8 +138,30 @@ export interface TaskWrite {
   now: string
 }
 
+/** A WorkStream entry a task may be put on. */
+export interface EntryRow {
+  id: string
+  wsid: string
+  client_id: string | null
+  lead_id: string | null
+  matter_id: string | null
+}
+
+/** What a task's change does to its entry, in the same batch. */
+export interface EntryChange {
+  entryId: string
+  /** The entry and its other tasks go to this client and matter. */
+  moveTo?: { clientId: string; matterId: string }
+  /** The task leaves its entry. */
+  leave?: boolean
+  /** The entry is renamed with its only task, while its title is still the task's old one. */
+  renameFrom?: string
+}
+
 export interface TaskInsert extends TaskWrite {
   createdByUserId: string
+  /** The entry the task belongs to, or null. */
+  entryId: string | null
   /** The new assignees, the first one first, each with the id its new row gets. */
   assignees: Array<{ id: string; userId: string }>
 }
@@ -140,6 +170,12 @@ export interface TaskQueries {
   /** Up to `limit + 1` tasks after the cursor, in list order. */
   list(filter: TaskListFilter, cursor: TaskCursor | null, limit: number): Promise<TaskRow[]>
   task(taskId: string): Promise<TaskRow | null>
+  /** The tasks of these entries, oldest first, those saved together in the order written (API patch 82). */
+  ofEntries(activityIds: string[]): Promise<TaskRow[]>
+  /** The entry with this public id, or null. */
+  entry(wsid: string): Promise<EntryRow | null>
+  /** The client's `.0` matter (Client General Matters), or null. */
+  generalMatter(clientId: string): Promise<string | null>
   /** The current assignee rows of these tasks, oldest assignment first. One query for the whole list. */
   currentAssignees(taskIds: string[]): Promise<AssigneeRow[]>
   clientExists(clientId: string): Promise<boolean>
@@ -152,7 +188,7 @@ export interface TaskQueries {
   /** Saves a new task with its assignee rows; false when its public id was taken in between. */
   insert(row: TaskInsert, audit: AuditEntry): Promise<boolean>
   /** Saves every column of `TaskWrite` on an existing task. */
-  update(row: TaskWrite, audit: AuditEntry): Promise<void>
+  update(row: TaskWrite, audit: AuditEntry, entry?: EntryChange): Promise<void>
   /** Replaces the current assignees (`assignees` the whole new set, the first one first). */
   replaceAssignees(taskId: string, assignees: Array<{ id: string; userId: string }>, byUserId: string, now: string, audit: AuditEntry): Promise<void>
   /** A task's follow-up notes, newest first. */
@@ -164,12 +200,16 @@ export interface TaskQueries {
 const TASK_SELECT = `SELECT t.id, t.title, t.description, t.type_label, t.status, t.priority, t.client_id, t.matter_id,
        t.assigned_to_user_id, t.assigned_by_user_id, t.lead_user_id, t.billing_value, t.billing_status,
        t.billing_description, t.due_date, t.completed_at, t.created_by_user_id, t.created_at, t.updated_at,
+       t.workstream_activity_id, w.wsid AS entry_wsid, w.lead_id AS entry_lead_id,
+       CASE WHEN t.workstream_activity_id IS NULL THEN NULL ELSE
+         (SELECT COUNT(*) FROM task s WHERE s.workstream_activity_id = t.workstream_activity_id) END AS entry_task_count,
        COALESCE(t.due_date, '${NO_DUE_DATE}') AS due_key,
        c.client_number, c.display_name AS client_display_name, m.matter_number, m.title AS matter_title,
        au.email AS assigned_to_email, ai.preferred_name AS assigned_to_preferred_name, ai.first_name AS assigned_to_first_name, ai.last_name AS assigned_to_last_name,
        su.email AS supervisor_email, si.preferred_name AS supervisor_preferred_name, si.first_name AS supervisor_first_name, si.last_name AS supervisor_last_name,
        cu.email AS created_by_email, ci.preferred_name AS created_by_preferred_name, ci.first_name AS created_by_first_name, ci.last_name AS created_by_last_name
   FROM task t
+  LEFT JOIN workstream_activity w ON w.id = t.workstream_activity_id
   LEFT JOIN client c ON c.id = t.client_id
   LEFT JOIN matter m ON m.id = t.matter_id
   LEFT JOIN user au ON au.id = t.assigned_to_user_id
@@ -256,6 +296,54 @@ export function createTaskQueries(db: D1Database): TaskQueries {
     ]
   }
 
+  /** A task is put on an entry: the entry gets the Task type when it lacks it, and its first task. */
+  function joinStatements(entryId: string, taskId: string, now: string): D1PreparedStatement[] {
+    return [
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO workstream_activity_type (activity_id, subgroup, created_at)
+           SELECT w.id, 'Tasks', ?2 FROM workstream_activity w WHERE w.id = ?1 AND w.subgroup <> 'Tasks'`,
+        )
+        .bind(entryId, now),
+      db.prepare('UPDATE workstream_activity SET task_id = COALESCE(task_id, ?2), updated_at = ?3 WHERE id = ?1').bind(entryId, taskId, now),
+    ]
+  }
+
+  /** What a task's change does to its entry (`EntryChange`), run before the task's own update. */
+  function entryStatements(row: TaskWrite, change: EntryChange): D1PreparedStatement[] {
+    const statements: D1PreparedStatement[] = []
+    if (change.renameFrom !== undefined) {
+      statements.push(
+        db
+          .prepare(
+            `UPDATE workstream_activity SET subject = ?2, updated_at = ?4
+              WHERE id = ?1 AND subject = ?3 AND (SELECT COUNT(*) FROM task s WHERE s.workstream_activity_id = ?1) = 1`,
+          )
+          .bind(change.entryId, row.title, change.renameFrom, row.now),
+      )
+    }
+    if (change.moveTo) {
+      statements.push(
+        db.prepare('UPDATE workstream_activity SET client_id = ?2, matter_id = ?3, updated_at = ?4 WHERE id = ?1').bind(change.entryId, change.moveTo.clientId, change.moveTo.matterId, row.now),
+        db.prepare('UPDATE task SET client_id = ?2, matter_id = ?3, updated_at = ?4 WHERE workstream_activity_id = ?1').bind(change.entryId, change.moveTo.clientId, change.moveTo.matterId, row.now),
+      )
+    }
+    if (change.leave) {
+      statements.push(
+        db.prepare('UPDATE task SET workstream_activity_id = NULL WHERE id = ?1').bind(row.id),
+        // The entry's first task is now its oldest one left, or none.
+        db
+          .prepare(
+            `UPDATE workstream_activity SET updated_at = ?3,
+                    task_id = (SELECT s.id FROM task s WHERE s.workstream_activity_id = ?1 ORDER BY s.created_at, s.rowid LIMIT 1)
+              WHERE id = ?1 AND task_id = ?2`,
+          )
+          .bind(change.entryId, row.id, row.now),
+      )
+    }
+    return statements
+  }
+
   return {
     list: (filter, cursor, limit) =>
       run(async () => {
@@ -286,6 +374,28 @@ export function createTaskQueries(db: D1Database): TaskQueries {
       }),
 
     task: (taskId) => run(() => db.prepare(`${TASK_SELECT} WHERE t.id = ?1 LIMIT 1`).bind(taskId).first<TaskRow>()),
+
+    ofEntries: (activityIds) =>
+      run(async () => {
+        if (!activityIds.length) return []
+        const sql = `${TASK_SELECT} WHERE t.workstream_activity_id IN (SELECT value FROM json_each(?1)) ORDER BY t.created_at, t.rowid`
+        return (await db.prepare(sql).bind(JSON.stringify(activityIds)).all<TaskRow>()).results ?? []
+      }),
+
+    entry: (wsid) => run(() => db.prepare('SELECT id, wsid, client_id, lead_id, matter_id FROM workstream_activity WHERE wsid = ?1 LIMIT 1').bind(wsid).first<EntryRow>()),
+
+    generalMatter: (clientId) =>
+      run(async () => {
+        const row = await db
+          .prepare(
+            `SELECT m.id FROM matter m
+              WHERE m.matter_number LIKE '%.0' AND EXISTS (SELECT 1 FROM matter_party mp WHERE mp.matter_id = m.id AND mp.client_id = ?1 AND mp.is_primary_client = 1)
+              ORDER BY m.created_at LIMIT 1`,
+          )
+          .bind(clientId)
+          .first<{ id: string }>()
+        return row?.id ?? null
+      }),
 
     currentAssignees: (taskIds) =>
       run(async () => {
@@ -337,10 +447,11 @@ export function createTaskQueries(db: D1Database): TaskQueries {
             .prepare(
               `INSERT INTO task (id, title, description, type_label, status, priority, client_id, matter_id, lead_user_id,
                  billing_value, billing_status, billing_description, due_date, completed_at, created_at, updated_at,
-                 assigned_to_user_id, assigned_by_user_id, created_by_user_id, workstream_activity_wsid, project_identifier)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, NULL, ?16, ?16, NULL, NULL)`,
+                 assigned_to_user_id, assigned_by_user_id, created_by_user_id, workstream_activity_wsid, project_identifier, workstream_activity_id)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, NULL, ?16, ?16, NULL, NULL, ?17)`,
             )
-            .bind(row.id, ...writeValues(row), row.createdByUserId),
+            .bind(row.id, ...writeValues(row), row.createdByUserId, row.entryId),
+          ...(row.entryId ? joinStatements(row.entryId, row.id, row.now) : []),
           ...assigneeStatements(row.id, row.assignees, row.createdByUserId, row.now),
           auditStatement(db, audit),
         ])
@@ -352,9 +463,10 @@ export function createTaskQueries(db: D1Database): TaskQueries {
       }
     },
 
-    async update(row, audit) {
+    async update(row, audit, entry) {
       await run(() =>
         db.batch([
+          ...(entry ? entryStatements(row, entry) : []),
           db
             .prepare(
               `UPDATE task SET title = ?2, description = ?3, type_label = ?4, status = ?5, priority = ?6, client_id = ?7, matter_id = ?8,

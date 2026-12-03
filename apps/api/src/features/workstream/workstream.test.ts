@@ -265,7 +265,7 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
     expect(activity.taskId).toMatch(/^[A-Z0-9]{7}$/)
     expect(one(`SELECT title, description, status, client_id, matter_id, assigned_to_user_id, created_by_user_id FROM task WHERE id = ?`, activity.taskId)).toEqual({
       title: 'Follow up',
-      description: `From WorkStream entry WS #${activity.wsid}.`,
+      description: null,
       status: 'open',
       client_id: 'cl-55',
       matter_id: 'm55-1',
@@ -273,7 +273,8 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
       created_by_user_id: 'u-admin',
     })
     expect(one(`SELECT COUNT(*) AS n FROM task_assignee WHERE task_id = ? AND is_current = 1`, activity.taskId)).toEqual({ n: 2 })
-    expect(one(`SELECT action FROM audit_log WHERE target_id = ? AND action = 'LINK_TASK'`, activity.id)).toEqual({ action: 'LINK_TASK' })
+    expect(one(`SELECT workstream_activity_id AS entry FROM task WHERE id = ?`, activity.taskId)).toEqual({ entry: activity.id })
+    expect(activity.tasks).toMatchObject([{ id: activity.taskId, title: 'Follow up', entry: { wsid: activity.wsid, taskCount: 1 } }])
   })
 
   it('assigns the task to the person saving when no assignee is chosen, and to nobody for an empty list', async () => {
@@ -310,6 +311,38 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
     expect(one(`SELECT COUNT(*) AS n FROM workstream_activity_type`)).toEqual({ n: 0 })
   })
 
+  it('writes several tasks with an entry, in order, each with its own date, priority and people (API patch 82)', async () => {
+    const activity = await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Call', tasks: [{ title: 'File the deed', dueDate: '2026-12-04', priority: 'high', assigneeUserIds: ['u-sam', 'u-admin'] }, {}, { title: 'Nobody yet', assigneeUserIds: [] }] })
+    expect(activity.subgroups).toEqual(['Notes', 'Tasks'])
+    expect(activity.tasks!.map((task) => [task.title, task.dueDate, task.priority, task.assignees.map((person) => person.userId)])).toEqual([
+      ['File the deed', '2026-12-04', 'high', ['u-sam', 'u-admin']],
+      ['Call', null, 'normal', ['u-admin']],
+      ['Nobody yet', null, 'normal', []],
+    ])
+    expect(activity.taskId).toBe(activity.tasks![0]!.id)
+    const more = await data(await call('PATCH', `/v1/workstream/${activity.wsid}`, { tasks: [{ title: 'Later' }] }), WorkstreamSavedData)
+    expect(more.taskError).toBeNull()
+    expect(more.activity.tasks!.map((task) => task.title)).toEqual(['File the deed', 'Call', 'Nobody yet', 'Later'])
+    const feed = await data(await call('GET', '/v1/workstream/feed'), WorkstreamListData)
+    expect(feed.activities[0]!.tasks).toHaveLength(4)
+    expect(await errorCode(await call('POST', '/v1/workstream', { subgroup: 'Notes', clientId: 'cl-55', title: 'X', tasks: [{ assigneeUserIds: ['u-client'] }] }), 422)).toBe('WORKSTREAM_ASSIGNEE_NOT_FOUND')
+    // A moved entry takes its tasks along; a deleted one leaves them.
+    await call('POST', `/v1/workstream/${activity.wsid}/move`, { clientId: 'cl-66' })
+    expect(one(`SELECT COUNT(*) AS n FROM task WHERE client_id = 'cl-66' AND matter_id = 'm66-0'`)).toEqual({ n: 4 })
+    await call('DELETE', `/v1/workstream/${activity.wsid}`)
+    expect(one(`SELECT COUNT(*) AS n FROM task WHERE workstream_activity_id IS NULL`)).toEqual({ n: 4 })
+  })
+
+  it('renames its only task with the entry while both have the same title (API patch 82)', async () => {
+    const one1 = await create({ subgroup: 'Tasks', clientId: 'cl-55', title: 'Same' })
+    const renamed = await data(await call('PATCH', `/v1/workstream/${one1.wsid}`, { title: 'New name' }), WorkstreamSavedData)
+    expect(renamed.activity.tasks!.map((task) => task.title)).toEqual(['New name'])
+    await call('PATCH', `/v1/tasks/${renamed.activity.taskId}`, { title: 'Own name' })
+    await call('PATCH', `/v1/workstream/${one1.wsid}`, { title: 'Entry name' })
+    const apart = await data(await call('PATCH', `/v1/workstream/${one1.wsid}`, { note: 'x' }), WorkstreamSavedData)
+    expect(apart.activity.title).toBe('Entry name')
+  })
+
   it('works out the changed types: a whole set keeps the main type when it can, a main type alone keeps the others', () => {
     expect(changedTypes(['Notes'], { subgroups: ['Tasks', 'Notes'] })).toEqual(['Notes', 'Tasks'])
     expect(changedTypes(['Notes', 'Tasks'], { subgroups: ['Tasks'] })).toEqual(['Tasks'])
@@ -323,7 +356,7 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
   it('reports a task that could not be made in taskError, and the entry stands', async () => {
     const queries = createWorkstreamQueries(env.db)
     const actor: WorkstreamActor = { userId: 'u-admin', email: 'admin@example.com', role: 'super_admin', displayName: 'Ada Admin', requestId: 'req-2' }
-    const failing = { create: async () => Promise.reject(Object.assign(new Error('no'), { code: 'TASK_MATTER_NOT_FOR_CLIENT' })), assign: async () => undefined }
+    const failing = { create: async () => Promise.reject(Object.assign(new Error('no'), { code: 'TASK_MATTER_NOT_FOR_CLIENT' })), assign: async () => undefined, ofEntries: async () => null }
     const saved = await createActivity(queries, actor, { subgroup: 'Tasks', clientId: 'cl-55', title: 'Stands' }, '2026-11-18T12:00:00.000Z', failing)
     expect(saved.taskError).toBe('TASK_MATTER_NOT_FOR_CLIENT')
     expect(saved.activity).toMatchObject({ title: 'Stands', taskId: null })

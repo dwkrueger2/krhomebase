@@ -23,6 +23,10 @@
  * record never breaks the database. The column `task.workstream_activity_wsid` (a foreign key to
  * `workstream_activity(wsid)`, which would block deleting the entry) is not used. `findTaskReferences` and
  * `findWorkstreamReferences` read the references out of a title or note.
+ *
+ * Changed Dec 2, 2026 (API patch 82, migration 098, the requester): the entry a task belongs to is a real link
+ * (`task.workstream_activity_id`, set to nothing when the entry is deleted); an entry may have several tasks. The task
+ * says so in `entry`, and `workstreamWsid` on create puts a new task on an entry. Text references stay as they were.
  */
 
 import { z } from 'zod'
@@ -85,6 +89,13 @@ export const TaskAssignee = z.object({
 })
 export type TaskAssignee = z.infer<typeof TaskAssignee>
 
+/** The WorkStream entry a task belongs to (API patch 82). */
+export const TaskEntry = z.object({
+  wsid: z.string().describe("The entry's public id."),
+  taskCount: z.number().int().min(1).describe('How many tasks the entry has, this one included.'),
+})
+export type TaskEntry = z.infer<typeof TaskEntry>
+
 export const Task = z.object({
   id: z.string().describe("The task's public id: seven capital letters and digits, written `Task #ABC1234` in text (D21)."),
   title: z.string().describe('What is to be done.'),
@@ -102,6 +113,7 @@ export const Task = z.object({
     .array(TaskAssignee)
     .describe('The current assignees, the first assignee first. A task saved before assignee rows existed shows its single `assigned_to_user_id` (the old route\'s fallback).'),
   assignedByUserId: z.string().nullable().describe('Who assigned the task.'),
+  entry: TaskEntry.nullable().optional().describe('The WorkStream entry the task belongs to, or null (a firm task, or its entry was deleted). Left out by older servers.'),
   supervisorUserId: z.string().nullable().describe('The supervising user (column `lead_user_id`; not a sales lead).'),
   supervisorLabel: z.string().nullable().describe("The supervising user's name."),
   billingValue: z.number().nullable().describe('Billing value, 0 or more.'),
@@ -153,6 +165,11 @@ export const TaskCreateBody = z.object({
   billingStatus: TaskBillingStatus.optional().describe('Billing status; Not ready when left out.'),
   billingDescription: text(4000).optional().describe('Billing description.'),
   dueDate: dueDate.optional().describe('Due date (`YYYY-MM-DD`).'),
+  workstreamWsid: z
+    .string()
+    .regex(TASK_ID_PATTERN, 'A WorkStream id is seven letters and digits.')
+    .optional()
+    .describe("The WorkStream entry the task belongs to: the task takes the entry's client and matter, and the entry gets the Task type. Not for outside tools."),
 })
 export type TaskCreateBody = z.infer<typeof TaskCreateBody>
 
@@ -163,7 +180,7 @@ export const TaskUpdateBody = z
     typeLabel: text(200).nullable().optional().describe('Kind of task; null or blank clears it.'),
     status: TaskStatus.optional().describe('Status; Completed sets `completedAt`, any other status clears it.'),
     priority: TaskPriority.optional(),
-    clientId: id('Another client account; null clears it (the matter\'s primary client is kept when a matter stays).').nullable().optional(),
+    clientId: id('Another client account; null clears it (the matter\'s primary client is kept when a matter stays). A task that belongs to a WorkStream entry takes the entry and its other tasks along (`.0` matter when none is chosen); null takes the task off its entry.').nullable().optional(),
     matterId: id("Another of the client's primary-client matters; null clears it.").nullable().optional(),
     supervisorUserId: id('The supervising user; null clears it.').nullable().optional(),
     billingValue: billingValue.nullable().optional().describe('Billing value; null clears it.'),

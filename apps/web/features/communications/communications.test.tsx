@@ -333,7 +333,8 @@ describe('first draws', () => {
     expect(html).toContain('phone call + task</strong> entry')
     expect(html).toContain('Cnt:306')
     expect(html).toContain('Matter:306.2')
-    expect(html).toContain('Assignees: 1')
+    // The one task's Assignees menu is gone (web patch 630): the rows under the editor name the people.
+    expect(html).not.toContain('Assignees:')
     expect(html).toContain('Parser:')
     expect(html).toContain('HELP')
     expect(html).toContain('data-kr-element="communications-composer-input"')

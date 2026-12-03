@@ -13,6 +13,8 @@
  *   others are rows of `workstream_activity_type` (migration 002). An entry with the Task type gets a real task on the
  *   Tasks screen, kept in `taskId`, with its assignees (`assigneeUserIds`); the task's description names the entry
  *   (`WS #<wsid>`).
+ * - Dec 2, 2026 (API patch 82, migration 098, the requester): an entry may have several tasks (`tasks`), and a save may
+ *   write new ones (`tasks` of the create and change bodies). The link is real (`task.workstream_activity_id`).
  *
  *   GET    /v1/workstream                    entries of a client (and matter) or a lead, newest first, paged
  *   GET    /v1/workstream/feed               every entry, newest first, paged (the Communications section)
@@ -35,6 +37,7 @@
  */
 
 import { z } from 'zod'
+import { Task, TaskPriority } from './tasks.ts'
 
 /** The seven activity types (Schema 8.0 CHECK on `workstream_activity.subgroup`). */
 export const WORKSTREAM_SUBGROUPS = ['PhoneCalls', 'Emails', 'Notes', 'Tasks', 'ReceivedFiles', 'SentFiles', 'WIP'] as const
@@ -80,6 +83,7 @@ export const WorkstreamActivity = z.object({
   documentUrl: z.string().nullable().describe('Link to that document.'),
   documentLabel: z.string().nullable().describe('Its label.'),
   taskId: z.string().nullable().describe('The task made for the entry\'s Task type (Tasks screen, `Task #<id>`), or null.'),
+  tasks: z.array(Task).optional().describe('The tasks that belong to the entry, oldest first (API patch 82); left out by older servers, for outside tools, and after a write that did not read them.'),
   assigneeUserId: z.string().nullable().describe('Assigned staff user (the first task assignee when the entry has a task).'),
   assigneeUserIds: z.array(z.string()).describe('The task\'s current assignees, the first first, when the entry has a task; else the assigned staff user, or none.'),
   assigneeContactId: z.string().nullable().describe('Assigned contact (instead of a user).'),
@@ -206,6 +210,25 @@ const activityAt = z.string().datetime({ offset: true }).optional().describe('Wh
 const subgroupSet = z.array(WorkstreamSubgroup).min(1).max(7)
 const taskAssignees = z.array(id('A staff user id.')).max(20)
 
+/** The most tasks written with one save of an entry. */
+export const WORKSTREAM_MAX_NEW_TASKS = 20
+
+/** A task written together with its entry (API patch 82): the few fields of the row under the editor. */
+export const WorkstreamTaskInput = z.object({
+  title: z.string().trim().max(300).optional().describe("What is to be done; the entry's title when blank or left out."),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'A due date is YYYY-MM-DD.').optional().describe('Due date (`YYYY-MM-DD`).'),
+  priority: TaskPriority.optional().describe('Priority; Normal when left out.'),
+  assigneeUserIds: taskAssignees.optional().describe("Active staff users, the first first; the entry's assignee when left out, nobody when empty."),
+})
+export type WorkstreamTaskInput = z.infer<typeof WorkstreamTaskInput>
+
+const newTasks = z
+  .array(WorkstreamTaskInput)
+  .min(1)
+  .max(WORKSTREAM_MAX_NEW_TASKS)
+  .optional()
+  .describe('New tasks on the entry (API patch 82); the entry gets the Task type when it lacks it. With this, no task is made for the Task type alone.')
+
 export const WorkstreamCreateBody = z
   .object({
     subgroup: WorkstreamSubgroup.describe('The main activity type.'),
@@ -216,6 +239,7 @@ export const WorkstreamCreateBody = z
     clientId: id('Owning client account (or give leadId).').optional(),
     leadId: id('Owning lead (or give clientId).').optional(),
     matterId: id('The client\'s matter; the client\'s `.0` matter when left out (D12). Not allowed on a lead entry.').optional(),
+    tasks: newTasks,
     title,
     note,
     noteHtml,
@@ -239,6 +263,7 @@ export const WorkstreamUpdateBody = z.object({
   assigneeUserIds: taskAssignees
     .optional()
     .describe('The whole new set of the task\'s assignees (the entry must have the Task type), the first first; the first is also the entry\'s assignee. Empty: nobody.'),
+  tasks: newTasks,
   matterId: id('Another matter of the same client.').optional(),
   title: title.optional(),
   note,

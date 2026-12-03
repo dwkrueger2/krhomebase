@@ -43,6 +43,7 @@ import {
   type WorkstreamUpdateBody,
 } from '@krhomebase/contracts'
 import type { z } from 'zod'
+import { announceTaskChange } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 
 /** A refused or failed WorkStream call. */
@@ -139,17 +140,24 @@ export function fetchWorkstreamAssignees(): Promise<WorkstreamAssigneesData> {
   return send(WorkstreamAssigneesData, 'GET', '/api/v1/workstream/assignees')
 }
 
+/** The tasks of a saved entry are announced (`taskChanges.ts`), so the Tasks list and open task cards show the same. */
+async function withTasksAnnounced(reply: Promise<WorkstreamSavedData>): Promise<WorkstreamSavedData> {
+  const data = await reply
+  for (const task of data.activity.tasks ?? []) announceTaskChange(task)
+  return data
+}
+
 export function createWorkstreamEntry(body: WorkstreamCreateBody): Promise<WorkstreamSavedData> {
-  return send(WorkstreamSavedData, 'POST', '/api/v1/workstream', body)
+  return withTasksAnnounced(send(WorkstreamSavedData, 'POST', '/api/v1/workstream', body))
 }
 
 export function updateWorkstreamEntry(wsid: string, body: WorkstreamUpdateBody): Promise<WorkstreamSavedData> {
-  return send(WorkstreamSavedData, 'PATCH', `/api/v1/workstream/${encodeURIComponent(wsid)}`, body)
+  return withTasksAnnounced(send(WorkstreamSavedData, 'PATCH', `/api/v1/workstream/${encodeURIComponent(wsid)}`, body))
 }
 
 /** Reassigns an entry to a client's matter (the client's `.0` when no matter is given; D12, D16). */
 export function moveWorkstreamEntry(wsid: string, clientId: string, matterId?: string | null): Promise<WorkstreamSavedData> {
-  return send(WorkstreamSavedData, 'POST', `/api/v1/workstream/${encodeURIComponent(wsid)}/move`, matterId ? { clientId, matterId } : { clientId })
+  return withTasksAnnounced(send(WorkstreamSavedData, 'POST', `/api/v1/workstream/${encodeURIComponent(wsid)}/move`, matterId ? { clientId, matterId } : { clientId }))
 }
 
 export function deleteWorkstreamEntry(wsid: string): Promise<WorkstreamDeletedData> {

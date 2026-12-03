@@ -41,6 +41,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { withTaskChange } from '@/features/tasks/entryTasks'
+import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstream, fetchWorkstreamAssignees, fetchWorkstreamEntry, updateWorkstreamEntry } from '../api.client'
 import type { CommunicationsViewer } from '../communicationTypes'
@@ -170,6 +172,12 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
     })()
   }, [clientId, reloadKey])
 
+  // A task saved anywhere in this window shows under its entry; an entry moved to another client leaves (web patch 630).
+  useEffect(
+    () => onTaskChanged((task) => setActivities((current) => current.map((activity) => withTaskChange(activity, task)).filter((activity) => activity.clientId === clientId))),
+    [clientId],
+  )
+
   // The staff list for the assignee choices, once.
   useEffect(() => {
     let cancelled = false
@@ -245,7 +253,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
       note: input.note,
       noteHtml: input.noteHtml,
       nextSteps: input.nextSteps,
-      ...(input.assigneeUserIds ? { assigneeUserIds: input.assigneeUserIds } : {}),
+      ...(input.tasks?.length ? { tasks: input.tasks } : {}),
       // Web patch 594: the date of the work, when one was chosen.
       ...(input.activityAt ? { activityAt: input.activityAt } : {}),
     })
@@ -314,6 +322,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
             clientNumber={clientNumber}
             contacts={contacts}
             inline
+            viewerUserId={viewer?.userId ?? null}
             startEditing={inPlace.id === row.id && inPlace.edit}
             onClose={() => fold(row.id)}
             onDelete={remove}
@@ -384,6 +393,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
           contacts={contacts}
           defaultMatterId={generalMatter?.id ?? null}
           matters={sortedMatters}
+          viewerUserId={viewer?.userId ?? null}
           onClose={() => setAddOpen(false)}
           onCreate={create}
         />

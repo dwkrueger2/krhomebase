@@ -58,8 +58,8 @@ import { failure } from '../../platform/envelope.ts'
 import { mailerFor } from '../../platform/googleWorkspaceMailer.ts'
 import { logLine } from '../../platform/log.ts'
 import type { AppEnv } from '../../platform/types.ts'
-import { taskQueriesFor } from '../tasks/queries.ts'
-import { createTask, replaceTaskAssignees, type TaskActor } from '../tasks/rules.ts'
+import { taskQueriesFor, TasksUnavailableError } from '../tasks/queries.ts'
+import { createTask, replaceTaskAssignees, tasksOfEntries, type TaskActor } from '../tasks/rules.ts'
 import { WorkstreamUnavailableError, workstreamQueriesFor, type WorkstreamQueries } from './queries.ts'
 import {
   addComment,
@@ -355,19 +355,28 @@ function handle(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRoute>,
 const valid = <T,>(c: Context<AppEnv>, part: 'param' | 'query' | 'json') => (c.req as any).valid(part) as T
 
 /**
- * The Tasks rules for an entry's Task type (FB-0017), run as the same person: the task is made and reassigned with
- * the Tasks area's own checks and audit rows. Undefined without the database binding.
+ * The Tasks rules for an entry's tasks (FB-0017; API patch 82), run as the same person: a task is made, reassigned and
+ * read with the Tasks area's own checks and audit rows. An outside tool sees an entry's tasks only with `tasks:read`.
+ * Undefined without the database binding.
  */
 function taskPortFor(c: Context<AppEnv>, actor: WorkstreamActor, now: string): WorkstreamTaskPort | undefined {
   const queries = taskQueriesFor(c.env)
   if (!queries) return undefined
   const taskActor: TaskActor = { userId: actor.userId, email: actor.email ?? '', role: actor.role ?? '', requestId: actor.requestId }
   return {
-    async create(input) {
-      const owner = { ...(input.clientId ? { clientId: input.clientId } : {}), ...(input.matterId ? { matterId: input.matterId } : {}) }
+    async create({ wsid, ...input }) {
       // The assignees are always given, so the creator's Task Settings default is never asked.
-      const saved = await createTask(queries, taskActor, { title: input.title, description: input.description, ...owner, assigneeUserIds: input.assigneeUserIds }, now, async () => false)
+      const saved = await createTask(queries, taskActor, { ...input, workstreamWsid: wsid }, now, async () => false)
       return saved.task.id
+    },
+    async ofEntries(activityIds) {
+      const tool = c.get('tool')
+      if (tool && !tool.scopes.includes('tasks:read')) return null
+      try {
+        return await tasksOfEntries(queries, activityIds)
+      } catch (caught) {
+        throw caught instanceof TasksUnavailableError ? new WorkstreamUnavailableError(caught) : caught
+      }
     },
     async assign(taskId, assigneeUserIds) {
       await replaceTaskAssignees(queries, taskActor, taskId, { userIds: assigneeUserIds }, now)
@@ -378,22 +387,26 @@ function taskPortFor(c: Context<AppEnv>, actor: WorkstreamActor, now: string): W
 export function registerWorkstream(app: OpenAPIHono<AppEnv>) {
   const now = () => new Date().toISOString()
   // Fixed paths first, so `feed`, `assignees` and `email` are never read as a `{wsid}`.
-  handle(app, workstreamFeedRoute, 'feed', (q, _actor, c) => feedActivities(q, valid<WorkstreamFeedQuery>(c, 'query')))
+  handle(app, workstreamFeedRoute, 'feed', (q, actor, c) => feedActivities(q, valid<WorkstreamFeedQuery>(c, 'query'), taskPortFor(c, actor, now())))
   handle(app, workstreamAssigneesRoute, 'assignees', (q) => listAssignees(q))
   handle(app, workstreamRecipientsRoute, 'email-recipients', (q, _actor, c) => emailRecipients(q, valid<WorkstreamEmailRecipientsQuery>(c, 'query').clientId))
   handle(app, workstreamEmailPreviewRoute, 'email-preview', (q, actor, c) => previewEmail(q, actor, valid<WorkstreamEmailBody>(c, 'json')))
   handle(app, workstreamEmailSendRoute, 'email-send', (q, actor, c) => sendEmail(q, mailerFor(c.env as never), actor, valid<WorkstreamEmailBody>(c, 'json'), now()))
-  handle(app, listWorkstreamRoute, 'list', (q, _actor, c) => listActivities(q, valid<WorkstreamListQuery>(c, 'query')))
+  handle(app, listWorkstreamRoute, 'list', (q, actor, c) => listActivities(q, valid<WorkstreamListQuery>(c, 'query'), taskPortFor(c, actor, now())))
   handle(app, createWorkstreamRoute, 'create', (q, actor, c) => {
     const at = now()
     return createActivity(q, actor, valid<WorkstreamCreateBody>(c, 'json'), at, taskPortFor(c, actor, at))
   })
-  handle(app, getWorkstreamRoute, 'get', (q, _actor, c) => getActivity(q, valid<WorkstreamParams>(c, 'param').wsid))
+  handle(app, getWorkstreamRoute, 'get', (q, actor, c) => getActivity(q, valid<WorkstreamParams>(c, 'param').wsid, taskPortFor(c, actor, now())))
   handle(app, updateWorkstreamRoute, 'update', (q, actor, c) => {
     const at = now()
     return updateActivity(q, actor, valid<WorkstreamParams>(c, 'param').wsid, valid<WorkstreamUpdateBody>(c, 'json'), at, taskPortFor(c, actor, at))
   })
-  handle(app, moveWorkstreamRoute, 'move', (q, actor, c) => moveActivity(q, actor, valid<WorkstreamParams>(c, 'param').wsid, valid<WorkstreamMoveBody>(c, 'json').clientId, now(), valid<WorkstreamMoveBody>(c, 'json').matterId))
+  handle(app, moveWorkstreamRoute, 'move', (q, actor, c) => {
+    const at = now()
+    const body = valid<WorkstreamMoveBody>(c, 'json')
+    return moveActivity(q, actor, valid<WorkstreamParams>(c, 'param').wsid, body.clientId, at, body.matterId, taskPortFor(c, actor, at))
+  })
   handle(app, deleteWorkstreamRoute, 'delete', (q, actor, c) => deleteActivity(q, actor, valid<WorkstreamParams>(c, 'param').wsid))
   handle(app, listWorkstreamCommentsRoute, 'comments', (q, actor, c) => listComments(q, actor, valid<WorkstreamParams>(c, 'param').wsid))
   handle(app, addWorkstreamCommentRoute, 'comment-add', (q, actor, c) => addComment(q, actor, valid<WorkstreamParams>(c, 'param').wsid, valid<WorkstreamCommentBody>(c, 'json').body, now()))

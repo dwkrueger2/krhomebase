@@ -31,6 +31,12 @@
  *   the task as it is. The entry is saved first: a task that cannot be made or reassigned is reported in `taskError`
  *   and the entry stands, as a sent email stands when its entry cannot be recorded.
  *
+ * Changed Dec 2, 2026 (API patch 82, migration 098, the requester): an entry may have several tasks. Every reply carries
+ * them (`tasks`, read through the port); a save may write new ones (`tasks` of the create and change bodies, and the entry
+ * gets the Task type). The link is the task's own (`task.workstream_activity_id`), written with the task by the Tasks area;
+ * a new task's description no longer names the entry. A moved entry takes its tasks along; its only task with the same
+ * title is renamed with it. Deleting an entry leaves its tasks.
+ *
  * Changed Nov 25, 2026 (API patch 62, the requester): the date of an entry KR Homebase wrote itself (a billing
  * document it sent, an email sent from WorkStream; contracts `workstreamDateLocked`) cannot change: a change sending
  * another `activityAt` answers 409 `WORKSTREAM_DATE_LOCKED`. Sending the same time again is not a change.
@@ -67,7 +73,9 @@ import {
   type WorkstreamListData,
   type WorkstreamListQuery,
   type WorkstreamSavedData,
+  type Task,
   type WorkstreamSubgroup,
+  type WorkstreamTaskInput,
   type WorkstreamUpdateBody,
 } from '@krhomebase/contracts'
 import { buildFirmEmail, previewHtml } from '../../platform/firmEmail.ts'
@@ -88,8 +96,10 @@ const WSID_ATTEMPTS = 8
  * each other. Each call runs the Tasks rules with the same person and writes its own audit row.
  */
 export interface WorkstreamTaskPort {
-  /** Makes the task for an entry's Task type; answers the task's public id. */
-  create(input: { title: string; description: string; clientId: string | null; matterId: string | null; assigneeUserIds: string[] }): Promise<string>
+  /** Makes a task on an entry; answers the task's public id. */
+  create(input: { wsid: string; title: string; assigneeUserIds: string[]; dueDate?: string; priority?: WorkstreamTaskInput['priority'] }): Promise<string>
+  /** The tasks of these entries, by entry row id; null when the caller may not read tasks (an outside tool). */
+  ofEntries(activityIds: string[]): Promise<Map<string, Task[]> | null>
   /** Replaces the task's current assignees (the whole set, the first first). */
   assign(taskId: string, assigneeUserIds: string[]): Promise<void>
 }
@@ -191,7 +201,7 @@ export function personName(person: Pick<PersonRow, 'preferred_name' | 'first_nam
 }
 
 /** One row as the wire shape. */
-export function serializeActivity(row: ActivityRow): WorkstreamActivity {
+export function serializeActivity(row: ActivityRow, tasks?: Task[]): WorkstreamActivity {
   const isHtml = row.note_format === 'html'
   const body = row.note_body ?? ''
   const main: WorkstreamSubgroup = (WORKSTREAM_SUBGROUPS as readonly string[]).includes(row.subgroup) ? (row.subgroup as WorkstreamSubgroup) : 'Notes'
@@ -220,6 +230,7 @@ export function serializeActivity(row: ActivityRow): WorkstreamActivity {
     documentUrl: row.document_url,
     documentLabel: row.document_label,
     taskId: row.task_id,
+    ...(tasks ? { tasks } : {}),
     assigneeUserId: row.assignee_user_id,
     assigneeUserIds,
     assigneeContactId: row.assignee_contact_id,
@@ -274,10 +285,16 @@ export function parseSubgroups(value: string | undefined): WorkstreamSubgroup[] 
   return Array.from(new Set(parts)) as WorkstreamSubgroup[]
 }
 
-function page(rows: ActivityRow[], limit: number): WorkstreamListData {
+/** The entries as the wire shape, with their tasks when the caller may read them. */
+async function withTasks(rows: ActivityRow[], tasks: WorkstreamTaskPort | undefined): Promise<WorkstreamActivity[]> {
+  const byEntry = tasks && rows.length ? await tasks.ofEntries(rows.map((row) => row.id)) : null
+  return rows.map((row) => serializeActivity(row, byEntry ? (byEntry.get(row.id) ?? []) : undefined))
+}
+
+async function page(rows: ActivityRow[], limit: number, tasks: WorkstreamTaskPort | undefined): Promise<WorkstreamListData> {
   const pageRows = rows.slice(0, limit)
   const last = pageRows.at(-1)
-  return { activities: pageRows.map(serializeActivity), nextCursor: rows.length > limit && last ? encodeCursor(last) : null }
+  return { activities: await withTasks(pageRows, tasks), nextCursor: rows.length > limit && last ? encodeCursor(last) : null }
 }
 
 async function requireClient(q: WorkstreamQueries, clientId: string): Promise<ClientRow> {
@@ -315,29 +332,30 @@ function auditFor(actor: WorkstreamActor, action: string, row: { id: string; cli
 }
 
 /** A client's or a lead's entries, newest first, one page. Writes nothing. */
-export async function listActivities(q: WorkstreamQueries, query: WorkstreamListQuery): Promise<WorkstreamListData> {
+export async function listActivities(q: WorkstreamQueries, query: WorkstreamListQuery, tasks?: WorkstreamTaskPort): Promise<WorkstreamListData> {
   if (Boolean(query.clientId) === Boolean(query.leadId)) throw new WorkstreamError('WORKSTREAM_OWNER_REQUIRED', 422, 'Give a clientId or a leadId, not both.')
   const cursor = decodeCursor(query.cursor)
   const common = { subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId }
   if (query.leadId) {
     if (query.matterId) throw new WorkstreamError('WORKSTREAM_LEAD_HAS_NO_MATTER', 422, 'A lead\'s entries have no matter.')
     await requireLead(q, query.leadId)
-    return page(await q.list({ leadId: query.leadId, ...common }, cursor, query.limit), query.limit)
+    return page(await q.list({ leadId: query.leadId, ...common }, cursor, query.limit), query.limit, tasks)
   }
   const clientId = query.clientId!
   await requireClient(q, clientId)
   const matter = query.matterId ? await requireClientMatter(q, clientId, query.matterId) : null
   const rows = await q.list({ clientId, matterId: matter?.id, includeNoMatter: Boolean(matter?.matter_number.endsWith('.0')), ...common }, cursor, query.limit)
-  return page(rows, query.limit)
+  return page(rows, query.limit, tasks)
 }
 
 /** Every entry, newest first, one page (the Communications section). Writes nothing. */
-export async function feedActivities(q: WorkstreamQueries, query: WorkstreamFeedQuery): Promise<WorkstreamListData> {
-  return page(await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId }, decodeCursor(query.cursor), query.limit), query.limit)
+export async function feedActivities(q: WorkstreamQueries, query: WorkstreamFeedQuery, tasks?: WorkstreamTaskPort): Promise<WorkstreamListData> {
+  return page(await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId }, decodeCursor(query.cursor), query.limit), query.limit, tasks)
 }
 
-export async function getActivity(q: WorkstreamQueries, wsid: string): Promise<WorkstreamSavedData> {
-  return { activity: serializeActivity(await requireActivity(q, wsid)) }
+export async function getActivity(q: WorkstreamQueries, wsid: string, tasks?: WorkstreamTaskPort): Promise<WorkstreamSavedData> {
+  const [activity] = await withTasks([await requireActivity(q, wsid)], tasks)
+  return { activity: activity! }
 }
 
 /** The staff users given for a task, each once, in order; refused when one is not an active staff user (422 `WORKSTREAM_ASSIGNEE_NOT_FOUND`). */
@@ -361,22 +379,33 @@ function taskErrorCode(error: unknown): string {
   return typeof code === 'string' && code ? code : 'WORKSTREAM_TASK_UNAVAILABLE'
 }
 
+/** New tasks as they were written, each with its people checked; the entry's own when none were named. */
+async function newTaskRows(q: WorkstreamQueries, rows: readonly WorkstreamTaskInput[], entryAssignees: readonly string[]): Promise<Array<WorkstreamTaskInput & { assigneeUserIds: string[] }>> {
+  const named = await checkedTaskAssignees(q, rows.flatMap((row) => row.assigneeUserIds ?? []))
+  return rows.map((row) => ({ ...row, assigneeUserIds: row.assigneeUserIds ? named.filter((id) => row.assigneeUserIds!.includes(id)).sort((a, b) => row.assigneeUserIds!.indexOf(a) - row.assigneeUserIds!.indexOf(b)) : [...entryAssignees] }))
+}
+
 /**
- * Makes the task for an entry with the Task type and keeps its id on the entry (FB-0017). Answers the error code when
- * it could not, else null.
+ * Makes the tasks written with an entry, or the one for its Task type (FB-0017), in order. Answers the error code of the
+ * first that could not be made (the later ones are still tried), else null.
  */
-async function makeTask(
-  q: WorkstreamQueries,
-  tasks: WorkstreamTaskPort | undefined,
-  actor: WorkstreamActor,
-  entry: { id: string; wsid: string; subject: string; clientId: string | null; matterId: string | null },
-  assigneeUserIds: string[],
-  now: string,
-): Promise<string | null> {
+async function makeTasks(tasks: WorkstreamTaskPort | undefined, actor: WorkstreamActor, entry: { wsid: string; subject: string }, rows: ReadonlyArray<WorkstreamTaskInput & { assigneeUserIds: string[] }>): Promise<string | null> {
+  let failed: string | null = null
+  for (const row of rows) failed = (await makeTask(tasks, actor, entry, row)) ?? failed
+  return failed
+}
+
+/** Makes one task on an entry. Answers the error code when it could not, else null. */
+async function makeTask(tasks: WorkstreamTaskPort | undefined, actor: WorkstreamActor, entry: { wsid: string; subject: string }, row: WorkstreamTaskInput & { assigneeUserIds: string[] }): Promise<string | null> {
   if (!tasks) return 'WORKSTREAM_TASK_UNAVAILABLE'
   try {
-    const taskId = await tasks.create({ title: entry.subject, description: `From WorkStream entry WS #${entry.wsid}.`, clientId: entry.clientId, matterId: entry.matterId, assigneeUserIds })
-    await q.linkTask(entry.id, taskId, now, auditFor(actor, 'LINK_TASK', { id: entry.id, clientId: entry.clientId }, { wsid: entry.wsid, taskId }))
+    await tasks.create({
+      wsid: entry.wsid,
+      title: row.title?.trim() || entry.subject.slice(0, 300),
+      assigneeUserIds: row.assigneeUserIds,
+      ...(row.dueDate ? { dueDate: row.dueDate } : {}),
+      ...(row.priority ? { priority: row.priority } : {}),
+    })
     return null
   } catch (error) {
     console.error(JSON.stringify({ requestId: actor.requestId, area: 'WORKSTREAM:task', wsid: entry.wsid, code: taskErrorCode(error) }))
@@ -401,7 +430,7 @@ export async function createActivity(q: WorkstreamQueries, actor: WorkstreamActo
     matterId = (await matterForClient(q, clientId, body.matterId)).id
   }
   if ((body.assigneeUserId || body.assigneeUserIds?.length) && body.assigneeContactId) throw new WorkstreamError('WORKSTREAM_ASSIGNEE_CONFLICT', 422, 'Assign the entry to a user or to a contact, not both.')
-  const types = activityTypes(body.subgroup, body.subgroups)
+  const types = activityTypes(body.subgroup, body.tasks?.length ? [...(body.subgroups ?? []), 'Tasks'] : body.subgroups)
   const wantsTask = types.includes('Tasks')
   const listed = wantsTask && body.assigneeUserIds !== undefined ? await checkedTaskAssignees(q, body.assigneeUserIds) : null
   const noOtherAssignee = !body.assigneeContactId && !body.assigneeLabel?.trim()
@@ -409,6 +438,7 @@ export async function createActivity(q: WorkstreamQueries, actor: WorkstreamActo
   const assigneeUserId = listed ? (listed[0] ?? null) : (body.assigneeUserId ?? (noOtherAssignee ? actor.userId : null))
   const assigneeLabel = (listed ? null : body.assigneeLabel?.trim()) || (assigneeUserId ? await assigneeName(q, actor, assigneeUserId) : null)
   const taskAssignees = listed ?? (wantsTask ? await checkedTaskAssignees(q, assigneeUserId ? [assigneeUserId] : []) : [])
+  const newTasks = body.tasks?.length ? await newTaskRows(q, body.tasks, taskAssignees) : wantsTask ? [{ assigneeUserIds: taskAssignees }] : []
   const html = body.noteHtml?.trim() ? sanitizeNoteHtml(body.noteHtml.trim()) : null
   const id = `wsa_${crypto.randomUUID()}`
   for (let attempt = 0; attempt < WSID_ATTEMPTS; attempt += 1) {
@@ -439,9 +469,9 @@ export async function createActivity(q: WorkstreamQueries, actor: WorkstreamActo
       auditFor(actor, 'CREATE', { id, clientId }, { wsid, subgroup: types[0], subgroups: types, subject: body.title.trim(), leadId, matterId }),
     )
     if (!saved) continue
-    if (!wantsTask) return getActivity(q, wsid)
-    const taskError = await makeTask(q, tasks, actor, { id, wsid, subject: body.title.trim(), clientId, matterId }, taskAssignees, now)
-    return { ...(await getActivity(q, wsid)), taskError }
+    if (!wantsTask) return getActivity(q, wsid, tasks)
+    const taskError = await makeTasks(tasks, actor, { wsid, subject: body.title.trim() }, newTasks)
+    return { ...(await getActivity(q, wsid, tasks)), taskError }
   }
   throw new WorkstreamError('WORKSTREAM_WSID_EXHAUSTED', 409, 'A WorkStream id could not be assigned. Try again.')
 }
@@ -475,7 +505,7 @@ export async function updateActivity(q: WorkstreamQueries, actor: WorkstreamActo
     throw new WorkstreamError('WORKSTREAM_DATE_LOCKED', 409, 'KR Homebase wrote this entry itself (a document or email it sent), so its date cannot change.')
   }
   const currentTypes = currentEntry.subgroups
-  const nextTypes = changedTypes(currentTypes, body)
+  const nextTypes = changedTypes(currentTypes, body.tasks?.length ? { ...body, subgroups: [...(body.subgroups ?? currentTypes), 'Tasks'] } : body)
   const types = nextTypes ?? currentTypes
   const wantsTask = types.includes('Tasks')
   if (body.assigneeUserIds !== undefined && !wantsTask) throw new WorkstreamError('WORKSTREAM_TASK_TYPE_REQUIRED', 422, 'Only an entry with the Task type has task assignees.')
@@ -501,6 +531,8 @@ export async function updateActivity(q: WorkstreamQueries, actor: WorkstreamActo
   }
   const subgroup = types[0]!
   const subject = body.title?.trim() || current.subject
+  const entryAssignees = listed ?? (assignee.userId ? [assignee.userId] : [])
+  const newTasks = body.tasks?.length ? await newTaskRows(q, body.tasks, entryAssignees) : wantsTask && !current.task_id ? [{ assigneeUserIds: entryAssignees }] : []
   await q.update(
     {
       id: current.id,
@@ -518,14 +550,15 @@ export async function updateActivity(q: WorkstreamQueries, actor: WorkstreamActo
       assigneeContactId: assignee.contactId,
       assigneeLabel: assignee.label,
       now,
+      previousSubject: current.subject,
     },
     auditFor(actor, 'UPDATE', { id: current.id, clientId: current.client_id }, { wsid, subgroup, subgroups: types, subject, matterId, fields: Object.keys(body) }),
   )
   // FB-0017: a Task type with no task yet gets one; the assignees sent go to the task.
-  if (!wantsTask || (current.task_id && !listed)) return getActivity(q, wsid)
-  let taskError: string | null = null
-  if (!current.task_id) {
-    taskError = await makeTask(q, tasks, actor, { id: current.id, wsid, subject, clientId: current.client_id, matterId }, listed ?? (assignee.userId ? [assignee.userId] : []), now)
+  if (!newTasks.length && (!wantsTask || !listed || !current.task_id)) return getActivity(q, wsid, tasks)
+  let taskError: string | null = newTasks.length ? await makeTasks(tasks, actor, { wsid, subject }, newTasks) : null
+  if (!current.task_id || !listed) {
+    // Nobody else to assign: the new tasks have their own people.
   } else if (!tasks) {
     taskError = 'WORKSTREAM_TASK_UNAVAILABLE'
   } else {
@@ -536,14 +569,14 @@ export async function updateActivity(q: WorkstreamQueries, actor: WorkstreamActo
       console.error(JSON.stringify({ requestId: actor.requestId, area: 'WORKSTREAM:task-assign', wsid, code: taskError }))
     }
   }
-  return { ...(await getActivity(q, wsid)), taskError }
+  return { ...(await getActivity(q, wsid, tasks)), taskError }
 }
 
 /**
  * Moves (reassigns) an entry to a client's matter: the chosen one, else the client's `.0` (D12); the entry leaves any
- * lead. D16: an entry saved on Internal (client 050, matter 050.1) is reassigned this way to the right client and matter.
+ * lead, and takes its tasks along (API patch 82). D16: an entry saved on Internal (client 050, matter 050.1) is reassigned this way to the right client and matter.
  */
-export async function moveActivity(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string, clientId: string, now: string, matterId?: string): Promise<WorkstreamSavedData> {
+export async function moveActivity(q: WorkstreamQueries, actor: WorkstreamActor, wsid: string, clientId: string, now: string, matterId?: string, tasks?: WorkstreamTaskPort): Promise<WorkstreamSavedData> {
   const current = await requireActivity(q, wsid)
   const client = await requireClient(q, clientId)
   const matter = await matterForClient(q, client.id, matterId)
@@ -564,10 +597,11 @@ export async function moveActivity(q: WorkstreamQueries, actor: WorkstreamActor,
       assigneeContactId: current.assignee_contact_id,
       assigneeLabel: current.assignee_label,
       now,
+      previousSubject: current.subject,
     },
     auditFor(actor, 'MOVE', { id: current.id, clientId: client.id }, { wsid, fromClientId: current.client_id, fromLeadId: current.lead_id, toClientId: client.id, toMatterId: matter.id }),
   )
-  return getActivity(q, wsid)
+  return getActivity(q, wsid, tasks)
 }
 
 /** An entry's comments, oldest first (API patch 63). Writes nothing. */

@@ -26,6 +26,7 @@
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import type { NewTaskRow } from '@/features/tasks/entryTasks'
 import { useState } from 'react'
 import { DEFAULT_WORKSTREAM_TAG_PREFIXES } from '@krhomebase/contracts'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
@@ -35,6 +36,7 @@ import type { CommunicationContextCueMatch } from '../communicationContextTrigge
 import { WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationClientState, type CommunicationUser, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { ACTIVITY_TYPE_STYLES } from './CommunicationActivityIcon.client'
 import WorkStreamQuickEntryHelpDialog, { CommunicationContextHelpDialog } from './WorkStreamQuickEntryHelpDialog.client'
+import WorkstreamTaskStrip from './WorkstreamTaskStrip.client'
 import WorkStreamRTE, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEDraftState, type WorkStreamRTEMatterOption } from './WorkStreamRTE.client'
 
 interface CommunicationComposerProps {
@@ -48,7 +50,10 @@ interface CommunicationComposerProps {
   contextLocked?: boolean
   currentUser: CommunicationUser
   contacts: readonly KRContactRecord[]
-  /** Staff choices shown by WorkStreamRTE when Task is selected. */
+  /** The new tasks, while Task is one of the types (web patch 630); the panel owns and sends them. */
+  taskRows?: readonly NewTaskRow[]
+  onTaskRowsChange?: (rows: NewTaskRow[]) => void
+  /** Staff choices for the new tasks. */
   assigneeOptions?: readonly WorkStreamRTEAssigneeOption[]
   matterOptions?: readonly WorkStreamRTEMatterOption[]
   selectedMatterNumber?: string | null
@@ -205,9 +210,11 @@ export default function CommunicationComposer({
   onDraftChange,
   onMatterChange,
   onSubmit,
+  onTaskRowsChange,
   selectedMatterNumber,
   statusBusy = false,
   statusMessage = 'URLs are clickable · Ctrl+Enter to send',
+  taskRows = [],
 }: CommunicationComposerProps) {
   const [draft, setDraft] = useState<Pick<WorkStreamRTEDraftState, 'body' | 'contextCue' | 'contextMatchCount'>>({ body: '', contextCue: null, contextMatchCount: 0 })
   // The prompt names the person's own tag prefixes (web patch 591).
@@ -271,7 +278,10 @@ export default function CommunicationComposer({
         onHelpRequest={() => setShowCodeHelp(true)}
         placeholder={workstreamComposerPrompt(tagPrefixes)}
         selectedMatterNumber={selectedMatterNumber}
+        showAssigneeMenu={false}
       />
+      {/* The entry's new tasks, a thin row each (web patch 630) */}
+      {onTaskRowsChange && activityTypes.includes('Tasks') && taskRows.length ? <WorkstreamTaskStrip assigneeOptions={assigneeOptions} defaultAssigneeIds={currentUser.id ? [currentUser.id] : []} disabled={disabled} rows={taskRows} onChange={onTaskRowsChange} /> : null}
       {/* Composer footer: persistence status and parser diagnostics remain separate rows for quick scanning. */}
       <div className={`${LAYOUT_STYLES.footer} ${STYLES.footer}`} data-kr-element="communications-composer-footer">
         <div className={LAYOUT_STYLES.status} data-kr-element="communications-composer-status">

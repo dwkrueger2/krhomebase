@@ -45,9 +45,9 @@ export function draftPlaceId(context: CommunicationsContext | null | undefined):
   return 'workstream:feed'
 }
 
-/** True when the draft holds no words, link or picture: nothing worth keeping. */
-export function draftIsEmpty(draft: Pick<WorkstreamDraft, 'body' | 'html'>): boolean {
-  return !draft.body.trim() && !/<(a|img)\b/i.test(draft.html)
+/** True when the draft holds no words, link, picture or task title: nothing worth keeping. */
+export function draftIsEmpty(draft: Pick<WorkstreamDraft, 'body' | 'html' | 'tasks'>): boolean {
+  return !draft.tasks?.some((task) => task.title.trim()) && !draft.body.trim() && !/<(a|img)\b/i.test(draft.html)
 }
 
 /** True when a draft saved at `savedAt` is older than `DRAFT_KEEP_DAYS` at `now`. */

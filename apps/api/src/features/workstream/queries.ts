@@ -5,7 +5,9 @@
  *
  * - `workstream_activity`: the entries. Exactly one of `client_id` and `lead_id`; `wsid` UNIQUE (seven letters and
  *   digits); `subgroup` one of the seven activity types (the main one); `visibility` always `internal`; `task_id` the
- *   task made for the Task type (FB-0017; no foreign key, so the entry can still be deleted).
+ *   entry's first task (FB-0017; no foreign key, so the entry can still be deleted; written by the Tasks area).
+ * - `task` (migration 098): an entry's tasks (`workstream_activity_id`). This area moves them with the entry and renames
+ *   the only task that has the entry's title; everything else of a task is the Tasks area's.
  * - `workstream_activity_type` (migration 002, FB-0016): the entry's other activity types, one row each
  *   (`activity_id`, `subgroup`), removed with the entry. A type filter matches the main type or any of these.
  * - `task_assignee`: read only, the current assignees of an entry's task (`assigneeUserIds`).
@@ -187,6 +189,8 @@ export interface ActivityUpdate {
   assigneeContactId: string | null
   assigneeLabel: string | null
   now: string
+  /** The entry's title before the change: its only task is renamed with it while it has this title (API patch 82). */
+  previousSubject: string
 }
 
 export interface WorkstreamQueries {
@@ -202,8 +206,6 @@ export interface WorkstreamQueries {
   /** Saves a new entry; false when its `wsid` was already taken. */
   insert(row: ActivityInsert, audit: AuditEntry): Promise<boolean>
   update(row: ActivityUpdate, audit: AuditEntry): Promise<void>
-  /** Keeps the task made for the entry's Task type (FB-0017). */
-  linkTask(id: string, taskId: string, now: string, audit: AuditEntry): Promise<void>
   remove(id: string, audit: AuditEntry): Promise<void>
   /** An entry's comments, oldest first (API patch 63). */
   comments(activityId: string): Promise<CommentRow[]>
@@ -418,6 +420,21 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
     async update(row, audit) {
       await run(() =>
         db.batch([
+          // The entry's tasks follow it: the only one is renamed while it has the entry's title; all take its client and
+          // matter (a lead's entry leaves its tasks' client as it is).
+          db
+            .prepare(
+              `UPDATE task SET title = ?2, updated_at = ?4
+                WHERE workstream_activity_id = ?1 AND title = ?3 AND ?2 <> ?3
+                  AND (SELECT COUNT(*) FROM task s WHERE s.workstream_activity_id = ?1) = 1`,
+            )
+            .bind(row.id, row.subject, row.previousSubject, row.now),
+          db
+            .prepare(
+              `UPDATE task SET client_id = ?2, matter_id = ?3, updated_at = ?4
+                WHERE workstream_activity_id = ?1 AND ?2 IS NOT NULL AND (client_id IS NOT ?2 OR matter_id IS NOT ?3)`,
+            )
+            .bind(row.id, row.clientId, row.matterId, row.now),
           db
             .prepare(
               `UPDATE workstream_activity SET client_id = ?2, lead_id = ?3, matter_id = ?4, subgroup = ?5, activity_at = ?6, subject = ?7,
@@ -445,10 +462,6 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
           auditStatement(db, audit),
         ]),
       )
-    },
-
-    async linkTask(id, taskId, now, audit) {
-      await run(() => db.batch([db.prepare('UPDATE workstream_activity SET task_id = ?2, updated_at = ?3 WHERE id = ?1').bind(id, taskId, now), auditStatement(db, audit)]))
     },
 
     async remove(id, audit) {

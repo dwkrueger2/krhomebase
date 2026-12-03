@@ -31,6 +31,8 @@
  *   in its comment box (a reply is a comment, `workstream_activity_comment`); before, it only selected the entry for
  *   the attribution panel removed in web patch 590. An entry with comments shows their count beside its type
  *   (`WorkstreamCommentBadge`), expanded or folded, and the badge opens the entry where they are listed.
+ * - Dec 2, 2026 (web patch 630, the requester): an entry's tasks hang under it on a thin line (`EntryTasks`), and + Task
+ *   adds one; a folded entry says how many are done ("1/3"). The byline's "Task #..." link is gone where they show.
  */
 
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
@@ -42,6 +44,8 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useState, type ReactNode } from 'react'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import EntryTasks from '@/features/tasks/components/EntryTasks.client'
+import { taskCountLabel } from '@/features/tasks/entryTasks'
 import { followWorkstreamTag, linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { sanitizeWorkstreamNoteHtml, subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
@@ -180,6 +184,8 @@ export function threadPagingSentence(count: number, hasOlder: boolean): string {
  * which collapsed rows are expanded.
  */
 export default function CommunicationThread({ collapsedView, contextLabel = 'Firm WorkStream feed', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid }: CommunicationThreadProps) {
+  // The entry a task is being added to.
+  const [addingTaskTo, setAddingTaskTo] = useState<string | null>(null)
   const [expandedMessageIds, setExpandedMessageIds] = useState<Set<string>>(new Set())
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
 
@@ -233,7 +239,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
               })()}
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
                 {/* Message identity stays above the bubble to match the reference communication layout. */}
-                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
+                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
                 {inPlace ? (
                   // The entry's full view in place (web patch 597); its own clicks never fold or select the row.
                   <div className={STYLES.inPlace} data-kr-element="communication-entry-in-place" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
@@ -242,16 +248,19 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
                 ) : <>
                 <div className={STYLES.bubble}>{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}{renderBody(message.body, message.bodyHtml, contacts)}</div>
                 {message.attachments.length ? <div className={LAYOUT_STYLES.attachments}>{message.attachments.map((attachment) => <a className={`${LAYOUT_STYLES.attachment} ${STYLES.attachment}`} href={attachment.url} key={attachment.url} rel="noopener noreferrer" target="_blank" onClick={(event) => event.stopPropagation()}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> {attachment.label}</a>)}</div> : null}
+                {/* The entry's tasks, on their line (web patch 630) */}
+                <EntryTasks adding={addingTaskTo === message.wsid} canWrite={canOpen} tasks={message.activity?.tasks} wsid={message.wsid} onAddingEnd={() => setAddingTaskTo(null)} />
                 <div className={LAYOUT_STYLES.messageTools} onClick={(event) => event.stopPropagation()}>
                   <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-reply" title={canOpen ? 'Reply with a comment on this entry' : undefined} type="button" onClick={() => (canOpen ? onOpenInPlace?.(message.wsid, false, true) : onSelectMessage(message.wsid))}><KRHomebaseIcons.Reply className={STYLES.icon} /> Reply</button>
                   {/* Web patch 597: the entry in place, as on the client tab (full view, or straight to the editor) */}
                   {canOpen ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-open" title="Show the whole entry here" type="button" onClick={() => onOpenInPlace?.(message.wsid, false)}><KRHomebaseIcons.Chevron className={STYLES.icon} /> Open</button> : null}
                   {canOpen ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-edit" title="Edit this entry here" type="button" onClick={() => onOpenInPlace?.(message.wsid, true)}><KRHomebaseIcon className={STYLES.icon} name="pencil" /> Edit</button> : null}
+                  {canOpen && message.activity?.tasks ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-add-task" title="Add a task to this entry" type="button" onClick={() => setAddingTaskTo(message.wsid)}><KRHomebaseIcon className={STYLES.icon} name="check" /> + Task</button> : null}
                   {onReassign ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-reassign" type="button" onClick={(event) => { event.stopPropagation(); onReassign(message.wsid) }}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> Reassign</button> : null}
                 </div>
                 </>}
               </div> : <div className={LAYOUT_STYLES.collapsedContent}>
-                <div className={LAYOUT_STYLES.collapsedHeader}><button aria-expanded={false} aria-label={`Expand ${message.author.name} ${activityLabel}`} className={`${LAYOUT_STYLES.collapsedToggle} ${STYLES.collapsedToggle}`} onClick={(event) => { event.stopPropagation(); toggleMessage(message) }} title="Expand communication entry" type="button"><KRHomebaseIcons.Chevron className={STYLES.icon} /></button><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={LAYOUT_STYLES.collapsedMeta}>{message.createdLabel}</span></div>
+                <div className={LAYOUT_STYLES.collapsedHeader}><button aria-expanded={false} aria-label={`Expand ${message.author.name} ${activityLabel}`} className={`${LAYOUT_STYLES.collapsedToggle} ${STYLES.collapsedToggle}`} onClick={(event) => { event.stopPropagation(); toggleMessage(message) }} title="Expand communication entry" type="button"><KRHomebaseIcons.Chevron className={STYLES.icon} /></button><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}{message.activity?.tasks?.length ? <span className={STYLES.activityBadge} data-kr-element="communication-entry-task-count" title="Tasks done">{taskCountLabel(message.activity.tasks)}</span> : null}<span className={LAYOUT_STYLES.collapsedMeta}>{message.createdLabel}</span></div>
                 <div className={STYLES.collapsedPreview}>{message.body || message.subject}</div>
               </div>}
             </article>

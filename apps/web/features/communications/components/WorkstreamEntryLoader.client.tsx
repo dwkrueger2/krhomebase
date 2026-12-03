@@ -13,6 +13,8 @@ import type { WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contrac
 import { useEffect, useState } from 'react'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { withTaskChange } from '@/features/tasks/entryTasks'
+import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { deleteWorkstreamEntry, fetchWorkstreamAssignees, fetchWorkstreamEntry, updateWorkstreamEntry } from '../api.client'
 import WorkstreamEntryDialog, { type WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
@@ -65,6 +67,9 @@ export default function WorkstreamEntryLoader({ inline = false, onClose, onDirty
     // onFailed is the host's; a new one must not read the entry again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wsid])
+
+  // A task saved anywhere in this window shows under the entry (web patch 630).
+  useEffect(() => onTaskChanged((task) => setActivity((current) => (current ? withTaskChange(current, task) : current))), [])
 
   useEffect(() => {
     if (activity) onLoaded?.(activity, assignees)

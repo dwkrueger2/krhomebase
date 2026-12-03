@@ -13,6 +13,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { L } from '@/lib/KRUtilities'
 import { fetchTask } from '../api.client'
+import { withSiblingChange } from '../entryTasks'
 import { onTaskChanged } from '../taskChanges'
 import TaskDetailCard from './TaskDetailCard.client'
 
@@ -41,7 +42,7 @@ export interface TaskCodeViewProps {
 export default function TaskCodeView({ canWrite, onDirtyChange, renderJumps, taskId }: TaskCodeViewProps) {
   const [task, setTask] = useState<Task | null>(null)
   const [failed, setFailed] = useState('')
-  useEffect(() => onTaskChanged((changed) => (changed.id === taskId ? setTask(changed) : undefined)), [taskId])
+  useEffect(() => onTaskChanged((changed) => setTask((current) => (changed.id === taskId ? changed : current ? withSiblingChange(current, changed) : current))), [taskId])
 
   useEffect(() => {
     let cancelled = false

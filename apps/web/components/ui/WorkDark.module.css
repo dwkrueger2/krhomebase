@@ -5,13 +5,19 @@
  * `dark` the ordinary `--kr-theme-*` names take the Communication Colors, so a component written with the ordinary names
  * (the task card, the task editor) needs no second set of classes. A CSS file is allowed here by AGENTS_05 ("When a
  * separate CSS file is appropriate": component-scoped custom properties). Read both classes where it is used (`RecordPanel`,
- * `TasksPanel`, `TaskPopup`, `TaskEditDialog`); a module that is only imported is dropped from the production build.
+ * `TasksPanel`, `TaskRowPopover`, `EntryTasks`); a module that is only imported is dropped from the production build.
  */
 
 /** On an outer element: reds and greens that can be read on dark, worked out before the names below change. */
 .scope {
   --WorkDarkDanger: color-mix(in srgb, var(--kr-theme-danger) 45%, white);
   --WorkDarkSuccess: color-mix(in srgb, var(--kr-theme-success) 45%, white);
+}
+
+/** A dark part inside a dark part keeps the colors already worked out (worked out again they would be too pale). */
+.dark .scope {
+  --WorkDarkDanger: inherit;
+  --WorkDarkSuccess: inherit;
 }
 
 /** On an element inside it: the ordinary names in the dark colors. `color-scheme` darkens the browser's own lists. */

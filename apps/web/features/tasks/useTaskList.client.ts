@@ -13,6 +13,7 @@ import { TASK_OPEN_STATUSES, type Task, type TasksData, type TaskStatus, type Ta
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { L } from '@/lib/KRUtilities'
 import { fetchTasks, replaceTaskAssignees, updateTask, type TasksRequest } from './api.client'
+import { withSiblingChange } from './entryTasks'
 import { onTaskChanged } from './taskChanges'
 import { crossesDone } from './taskGroups'
 import { appendTasks, isTaskClosed, upsertTask, type TaskView } from './taskRows'
@@ -143,7 +144,8 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
       onTaskChanged((task) => {
         confirmed.current.set(task.id, task)
         if ((pending.current.get(task.id) ?? 0) > 1) return
-        setTasks((current) => upsertTask(current, task))
+        // The other tasks of its entry go to another client with it (web patch 630).
+        setTasks((current) => upsertTask(current, task).map((other) => withSiblingChange(other, task)))
       }),
     [],
   )

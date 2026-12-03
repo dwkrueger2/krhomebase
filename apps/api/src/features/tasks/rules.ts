@@ -28,6 +28,12 @@
  *   second removal, and an empty set left `assigned_to_user_id` behind. Only `assignment_role = 'assignee'` rows are
  *   read and written.
  * - Completing a task that is already Completed keeps its first `completed_at` (the old PATCH reset it).
+ * - Dec 2, 2026 (API patch 82, migration 098, the requester): a task may belong to a WorkStream entry, which may have
+ *   several. A task put on an entry (`workstreamWsid`) takes its client and matter. Giving such a task another client or
+ *   matter moves its entry and the entry's other tasks along (to the client's `.0` when no matter is chosen, D12); taking
+ *   the client away takes the task off its entry, since a firm task is not in WorkStream. A lead's entry is never moved
+ *   this way. An entry and its only task with the same title are renamed together. An outside tool changes an entry this
+ *   way only with `workstream:write`.
  * - The reply is the camelCase `Task` with names (client, matter, assignees, supervisor, creator), not raw rows.
  */
 
@@ -35,7 +41,7 @@ import { TASK_OPEN_STATUSES, TASK_STATUSES, type Task, type TaskAssigneesBody, t
 import type { AuditEntry } from '../../platform/queries.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
 import { WORKSTREAM_ROLES } from '../workstream/rules.ts'
-import type { AssigneeRow, TaskCursor, TaskNoteRow, TaskQueries, TaskRow, TaskWrite } from './queries.ts'
+import type { AssigneeRow, EntryChange, TaskCursor, TaskNoteRow, TaskQueries, TaskRow, TaskWrite } from './queries.ts'
 
 /** Staff roles that may read and write tasks (D9: every staff user, the same as WorkStream; no client or outside accountant accounts). */
 export const TASK_ROLES = WORKSTREAM_ROLES
@@ -60,6 +66,8 @@ export interface TaskActor {
   email: string
   role: string
   requestId: string
+  /** False for an outside tool without `workstream:write`: it may not put a task on an entry or move one. */
+  mayChangeEntries?: boolean
 }
 
 /** A person's name: preferred name, else first and last name, else the fallback. */
@@ -97,6 +105,7 @@ export function serializeTask(row: TaskRow, assigneeRows: AssigneeRow[]): Task {
     matterTitle: row.matter_title,
     assignees,
     assignedByUserId: row.assigned_by_user_id,
+    entry: row.entry_wsid ? { wsid: row.entry_wsid, taskCount: Math.max(1, Number(row.entry_task_count ?? 1)) } : null,
     supervisorUserId: row.lead_user_id,
     supervisorLabel: row.lead_user_id ? personName(row.supervisor_preferred_name, row.supervisor_first_name, row.supervisor_last_name, row.supervisor_email ?? row.lead_user_id) : null,
     billingValue: row.billing_value,
@@ -213,6 +222,20 @@ export async function listTasks(q: TaskQueries, actor: TaskActor, query: TasksQu
   }
 }
 
+/** The tasks of these WorkStream entries, oldest first, by entry row id (API patch 82). Writes nothing. */
+export async function tasksOfEntries(q: TaskQueries, activityIds: string[]): Promise<Map<string, Task[]>> {
+  const rows = await q.ofEntries(activityIds)
+  const tasks = await withAssignees(q, rows)
+  const byEntry = new Map<string, Task[]>()
+  rows.forEach((row, index) => byEntry.set(row.workstream_activity_id!, [...(byEntry.get(row.workstream_activity_id!) ?? []), tasks[index]!]))
+  return byEntry
+}
+
+/** Refuses an outside tool that may not change WorkStream entries. */
+function requireEntryWrite(actor: TaskActor): void {
+  if (actor.mayChangeEntries === false) throw new TaskError('TASK_ENTRY_NOT_ALLOWED', 422, 'This tool may not change WorkStream entries.')
+}
+
 /** One task (404 `TASK_NOT_FOUND`). Writes nothing. */
 export async function getTask(q: TaskQueries, taskId: string): Promise<TaskSavedData> {
   return savedTask(q, taskId)
@@ -223,17 +246,31 @@ export async function getTask(q: TaskQueries, taskId: string): Promise<TaskSaved
  * caller. With no `assigneeUserIds`, the caller is assigned when `assignCreatorByDefault` (their Task Settings
  * preference, read only then) says so, else nobody; an empty list is nobody. The id is a new public code, retried on
  * a clash. Codes: `TASK_CLIENT_NOT_FOUND`, `TASK_MATTER_NOT_FOUND`, `TASK_MATTER_NOT_FOR_CLIENT`,
- * `TASK_ASSIGNEE_NOT_FOUND`, `TASK_SUPERVISOR_NOT_FOUND`, `TASK_ID_EXHAUSTED`.
+ * `TASK_ASSIGNEE_NOT_FOUND`, `TASK_SUPERVISOR_NOT_FOUND`, `TASK_ID_EXHAUSTED`; with `workstreamWsid`
+ * `TASK_ENTRY_NOT_FOUND`, `TASK_ENTRY_CLIENT_DIFFERS`, `TASK_ENTRY_NOT_ALLOWED`.
  */
 export async function createTask(q: TaskQueries, actor: TaskActor, body: TaskCreateBody, now: string, assignCreatorByDefault: () => Promise<boolean>): Promise<TaskSavedData> {
-  const owner = await resolveClientAndMatter(q, body.clientId ?? null, body.matterId ?? null)
+  let owner: { clientId: string | null; matterId: string | null }
+  let entryId: string | null = null
+  if (body.workstreamWsid) {
+    requireEntryWrite(actor)
+    const entry = await q.entry(body.workstreamWsid)
+    if (!entry) throw new TaskError('TASK_ENTRY_NOT_FOUND', 404, 'No WorkStream entry has that id.')
+    if ((body.clientId && body.clientId !== entry.client_id) || (body.matterId && body.matterId !== entry.matter_id)) {
+      throw new TaskError('TASK_ENTRY_CLIENT_DIFFERS', 422, 'The task must have the client and matter of its WorkStream entry.')
+    }
+    entryId = entry.id
+    owner = { clientId: entry.client_id, matterId: entry.matter_id }
+  } else {
+    owner = await resolveClientAndMatter(q, body.clientId ?? null, body.matterId ?? null)
+  }
   await requireSupervisor(q, body.supervisorUserId ?? null)
   const requested = body.assigneeUserIds ?? ((await assignCreatorByDefault()) ? [actor.userId] : [])
   const assignees = await assigneeEntries(q, requested)
   const status = body.status ?? 'open'
   for (let attempt = 0; attempt < TASK_ID_ATTEMPTS; attempt += 1) {
     const id = generatePublicCode()
-    const saved = await insertTask(q, actor, body, owner, assignees, status, id, now)
+    const saved = await insertTask(q, actor, body, { ...owner, entryId }, assignees, status, id, now)
     if (saved) return savedTask(q, id)
   }
   throw new TaskError('TASK_ID_EXHAUSTED', 409, 'A task id could not be assigned. Try again.')
@@ -244,7 +281,7 @@ function insertTask(
   q: TaskQueries,
   actor: TaskActor,
   body: TaskCreateBody,
-  owner: { clientId: string | null; matterId: string | null },
+  owner: { clientId: string | null; matterId: string | null; entryId: string | null },
   assignees: Array<{ id: string; userId: string }>,
   status: string,
   id: string,
@@ -267,17 +304,18 @@ function insertTask(
       dueDate: body.dueDate ?? null,
       completedAt: completedAtFor(status, null, null, now),
       createdByUserId: actor.userId,
+      entryId: owner.entryId,
       assignees,
       now,
     },
-    auditFor(actor, 'CREATE', id, owner.clientId, { status, matterId: owner.matterId, assigneeUserIds: assignees.map((entry) => entry.userId) }),
+    auditFor(actor, 'CREATE', id, owner.clientId, { status, matterId: owner.matterId, assigneeUserIds: assignees.map((entry) => entry.userId), ...(body.workstreamWsid ? { wsid: body.workstreamWsid } : {}) }),
   )
 }
 
 /**
  * Changes only the fields sent; null clears what may be cleared. The client and matter are checked together as on
  * create (a matter kept while the client changes must belong to the new client). Codes: `TASK_NOT_FOUND` and the
- * create codes except the assignee one.
+ * create codes except the assignee one; for a task on an entry `TASK_GENERAL_MATTER_MISSING`, `TASK_ENTRY_NOT_ALLOWED`.
  */
 export async function updateTask(q: TaskQueries, actor: TaskActor, taskId: string, body: TaskUpdateBody, now: string): Promise<TaskSavedData> {
   const current = await requireTask(q, taskId)
@@ -290,10 +328,29 @@ export async function updateTask(q: TaskQueries, actor: TaskActor, taskId: strin
   if (clientSent || matterSent) owner = await resolveClientAndMatter(q, pick(body.clientId, current.client_id), pick(body.matterId, current.matter_id))
   if (body.supervisorUserId !== undefined) await requireSupervisor(q, body.supervisorUserId)
 
+  // The task's entry goes along (see the file header).
+  const title = body.title?.trim() || current.title
+  let entryChange: EntryChange | undefined
+  if (current.workstream_activity_id) {
+    const entryId = current.workstream_activity_id
+    const ownerChanged = owner.clientId !== current.client_id || owner.matterId !== current.matter_id
+    if (title !== current.title && actor.mayChangeEntries !== false) entryChange = { entryId, renameFrom: current.title }
+    if (ownerChanged && !current.entry_lead_id) {
+      requireEntryWrite(actor)
+      if (!owner.clientId) entryChange = { entryId, leave: true }
+      else {
+        const matterId = owner.matterId ?? (await q.generalMatter(owner.clientId))
+        if (!matterId) throw new TaskError('TASK_GENERAL_MATTER_MISSING', 422, 'This client has no .0 Client General Matters, so the WorkStream entry has no matter to go to. Choose a matter.')
+        owner = { clientId: owner.clientId, matterId }
+        entryChange = { ...entryChange, entryId, moveTo: { clientId: owner.clientId!, matterId } }
+      }
+    }
+  }
+
   const status = body.status ?? current.status
   const row: TaskWrite = {
     id: current.id,
-    title: body.title?.trim() || current.title,
+    title,
     description: clearable(body.description, current.description),
     typeLabel: clearable(body.typeLabel, current.type_label),
     status,
@@ -308,7 +365,7 @@ export async function updateTask(q: TaskQueries, actor: TaskActor, taskId: strin
     completedAt: body.status === undefined ? current.completed_at : completedAtFor(status, current.status, current.completed_at, now),
     now,
   }
-  await q.update(row, auditFor(actor, 'UPDATE', current.id, row.clientId, { fields: Object.keys(body), status: row.status }))
+  await q.update(row, auditFor(actor, 'UPDATE', current.id, row.clientId, { fields: Object.keys(body), status: row.status, ...(entryChange?.leave || entryChange?.moveTo ? { wsid: current.entry_wsid, entry: entryChange.leave ? 'left' : 'moved' } : {}) }), entryChange)
   return savedTask(q, current.id)
 }
 

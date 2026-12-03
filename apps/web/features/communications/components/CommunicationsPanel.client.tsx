@@ -49,6 +49,7 @@ import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.clie
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { fetchClientMatters } from '@/features/matters/api.client'
+import { newTaskInputs, newTaskRow, type NewTaskRow } from '@/features/tasks/entryTasks'
 import { L } from '@/lib/KRUtilities'
 import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstreamAssignees, updateWorkstreamEntry, WorkstreamApiError } from '../api.client'
 import { resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationComposerOwner, type CommunicationsContext } from '../communicationSaveTarget'
@@ -148,6 +149,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const [collapsedView, setCollapsedView] = useState(false)
   const [composerActivityTypes, setComposerActivityTypes] = useState<WorkstreamCommunicationActivityType[]>(DEFAULT_COMPOSER_TYPES)
+  // The new tasks written with the entry (web patch 630).
+  const [composerTasks, setComposerTasks] = useState<NewTaskRow[]>([])
   const [selectedWsid, setSelectedWsid] = useState<string | null>(null)
   const [statusOverride, setStatusOverride] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -170,6 +173,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const restoreComposer = useCallback((draft: WorkstreamDraft | null): void => {
     const types = (draft?.activityTypes ?? []).filter((type): type is WorkstreamCommunicationActivityType => ACTIVITY_TYPE_VALUES.has(type))
     setComposerActivityTypes(types.length ? types : DEFAULT_COMPOSER_TYPES)
+    // A draft from before web patch 630 holds the people of its one task.
+    setComposerTasks(draft?.tasks?.length ? draft.tasks.map((task) => newTaskRow(task as Partial<NewTaskRow>)) : draft && types.includes('Tasks') ? [newTaskRow({ assigneeUserIds: [...draft.assigneeUserIds] })] : [])
     if (context?.leadId) return
     if (!context?.clientId) {
       const state = draft && CLIENT_STATES.has(draft.clientState) ? draft.clientState as CommunicationClientState : 'Internal'
@@ -183,9 +188,15 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const workstreamDraft = useWorkstreamDraft({
     scope: viewer?.userId ?? null,
     placeId: draftPlaceId(context),
-    choices: { activityTypes: composerActivityTypes, clientState: composerClientState, owner: composerOwner, matter: composerMatter },
+    choices: { activityTypes: composerActivityTypes, clientState: composerClientState, owner: composerOwner, matter: composerMatter, tasks: composerTasks },
     restore: restoreComposer,
   })
+
+  // Task chosen: one blank row for the person writing.
+  const writesTasks = composerActivityTypes.includes('Tasks')
+  useEffect(() => {
+    if (writesTasks && !composerTasks.length) setComposerTasks([newTaskRow({ assigneeUserIds: currentUser.id ? [currentUser.id] : [] })])
+  }, [composerTasks.length, currentUser.id, writesTasks])
 
   // The list's owner: the fixed context, else the client chosen in the composer, else the firm feed.
   const listClientId = context?.clientId ?? (!context?.leadId && composerClientState === 'Client' ? composerOwner?.clientId ?? null : null)
@@ -330,12 +341,13 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         // Slash commands are normalized from the plain body. Preserve rich
         // HTML when no command prefix needs to be removed from it.
         noteHtml: noteHtml && parsed.body === body.trim() ? noteHtml : undefined,
-        // FB-0017: the Assignees menu's people are the task's (all of them); other entries keep the API's default.
-        ...(savedActivityTypes.includes('Tasks') && assigneeUserIds ? { assigneeUserIds: [...assigneeUserIds] } : {}),
+        // The new tasks (web patch 630); `/task` typed in the note with no rows makes one task, for the person writing.
+        ...(!savedActivityTypes.includes('Tasks') ? {} : writesTasks && composerTasks.length ? { tasks: newTaskInputs(composerTasks) } : assigneeUserIds ? { assigneeUserIds: [...assigneeUserIds] } : {}),
         // Web patch 594: the date of the work, when the person chose one (left out, the API uses the time of the save).
         ...(activityAt ? { activityAt } : {}),
       })
       workstreamDraft.onSent()
+      setComposerTasks([])
       const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
       const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId)
       if (belongsToList) feed.prepend([entry])
@@ -343,7 +355,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       setStatusOverride(
         taskError
           ? `Saved ${activity.wsid} to ${target.label}, but its task on the Tasks screen was not made (${taskError}); edit the entry to try again.`
-          : `Saved ${activity.wsid} to ${target.label}${activity.taskId ? ` with Task #${activity.taskId}` : ''}.`,
+          : `Saved ${activity.wsid} to ${target.label}${(activity.tasks?.length ?? 0) > 1 ? ` with ${activity.tasks!.length} tasks` : activity.taskId ? ` with Task #${activity.taskId}` : ''}.`,
       )
       L(`[COMMUNICATIONS_PANEL:228] save done wsid=${activity.wsid} task=${activity.taskId ?? '-'}${taskError ? ` taskError=${taskError}` : ''}`)
     } catch (error) {
@@ -399,6 +411,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             }}
             onMatterChange={setComposerMatter}
             onSubmit={handleDraftSubmit}
+            onTaskRowsChange={setComposerTasks}
+            taskRows={composerTasks}
             selectedMatterNumber={selectedMatterNumber}
             statusBusy={feed.loading || saving}
             statusMessage={statusMessage}
@@ -429,6 +443,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
                   clientNumber={message.activity.clientNumber}
                   contacts={contacts}
                   inline
+                  viewerUserId={viewer?.userId ?? null}
                   startEditing={inPlace?.wsid === message.wsid && inPlace.edit}
                   focusComment={inPlace?.wsid === message.wsid && inPlace.reply}
                   // Web patch 598: a comment added here updates the entry's comment count in the thread.

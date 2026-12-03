@@ -12,6 +12,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { withTaskChange } from '@/features/tasks/entryTasks'
+import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { fetchWorkstream, WorkstreamApiError } from './api.client'
 import { communicationEntryFromActivity, type CommunicationEntry, type CommunicationUser, type WorkstreamCommunicationActivityType } from './communicationTypes'
@@ -133,6 +135,20 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
   const replace = useCallback((entry: CommunicationEntry, stillBelongs: boolean) => {
     setEntries((current) => (stillBelongs ? current.map((row) => (row.wsid === entry.wsid ? entry : row)) : current.filter((row) => row.wsid !== entry.wsid)))
   }, [])
+
+  // A task saved anywhere in this window shows under its entry (web patch 630).
+  useEffect(
+    () =>
+      onTaskChanged((task) =>
+        setEntries((current) =>
+          current.map((entry) => {
+            const changed = entry.activity ? withTaskChange(entry.activity, task) : undefined
+            return changed && changed !== entry.activity ? communicationEntryFromActivity(changed, currentUser) : entry
+          }),
+        ),
+      ),
+    [currentUser],
+  )
 
   return { entries, hasOlder: Boolean(nextCursor), loading, loadingOlder, error, loadCount, loadOlder, prepend, replace }
 }

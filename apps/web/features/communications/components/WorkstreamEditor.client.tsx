@@ -32,13 +32,19 @@
  *  - Nov 30, 2026 (web patch 598, the requester: "change the 'next things to do' to 'Comments'"): the "Next things to
  *    do" field is gone; replies are comments, added in the full view (`WorkstreamComments`). `nextSteps` are handed to
  *    `onSave` unchanged, so the steps of an older entry are kept.
+ *  - Dec 2, 2026 (web patch 630, the requester): while Task is chosen and the entry has no task yet (`offerTasks`), its new
+ *    tasks are written in rows under the editor (`WorkstreamTaskStrip`) and handed to `onSave`. The Assignees menu is gone;
+ *    an entry's own tasks are changed on their line (`EntryTasks`).
  */
 
+import type { WorkstreamTaskInput } from '@krhomebase/contracts'
 import { useEffect, useRef, useState } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { newTaskInputs, newTaskRow, type NewTaskRow } from '@/features/tasks/entryTasks'
 import { detectCommunicationActivityTypeTrigger } from '../communicationActivityTypeTriggers'
 import type { WorkstreamCommunicationActivityType } from '../communicationTypes'
+import WorkstreamTaskStrip from './WorkstreamTaskStrip.client'
 import WorkStreamRTE, { type WorkStreamRTEDraftState } from './WorkStreamRTE.client'
 
 export interface WorkstreamEditorAssigneeOption {
@@ -60,13 +66,15 @@ export interface WorkstreamEditorProps {
   onActivityTypesChange?: (activityTypes: WorkstreamCommunicationActivityType[]) => void
   /** Called when the note's words imply a type (the add dialog follows it until the person picks one). */
   onActivityTypeDetected?: (activityType: WorkstreamCommunicationActivityType) => void
-  /** Staff users for the task's "Assignees" menu, shown while Task is one of the types (with the type buttons). */
+  /** Staff users for the new tasks' people. */
   assigneeOptions?: readonly WorkstreamEditorAssigneeOption[]
-  /** The task's assignees at first. */
-  assigneeUserIds?: readonly string[]
+  /** Who a new task is for at first. */
+  defaultAssigneeIds?: readonly string[]
+  /** New tasks may be written with this save: the entry has none yet. */
+  offerTasks?: boolean
   onCancel: () => void
-  /** Saves; a rejection keeps the draft and shows its message. `assigneeUserIds` is the assignee menu's choice; `activityAt` the "When" chip's (null: Now). */
-  onSave: (note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[], activityAt?: string | null) => void | Promise<void>
+  /** Saves; a rejection keeps the draft and shows its message. `tasks` are the new tasks; `activityAt` the "When" chip's (null: Now). */
+  onSave: (note: string, nextSteps: string[], noteHtml?: string, tasks?: WorkstreamTaskInput[], activityAt?: string | null) => void | Promise<void>
   /** When the work was done (the entry's time); left out, Now (web patch 594). */
   activityAt?: string | null
   /** The entry's date cannot change: KR Homebase wrote it (a document or email it sent; web patch 595). */
@@ -108,18 +116,22 @@ const LAYOUT_STYLES = {
   action: 'gap-[4px] inline-flex items-center',
 } as const
 
-/** Edits one WorkStream note: title, rich text, and (while Task is chosen) the task's people. */
+const NOBODY: readonly string[] = []
+const NO_STAFF: readonly WorkstreamEditorAssigneeOption[] = []
+
+/** Edits one WorkStream note: title, rich text, and (while Task is chosen) its new tasks. */
 export default function WorkstreamEditor({
   activityAt = null,
   workDateLocked = false,
   activityTypes,
-  assigneeOptions = [],
-  assigneeUserIds,
+  assigneeOptions = NO_STAFF,
+  defaultAssigneeIds = NOBODY,
   contacts,
   dataKrElement = 'workstream-rich-text-editor',
   nextSteps,
   note,
   noteHtml,
+  offerTasks = false,
   onActivityTypesChange,
   onActivityTypeDetected,
   onCancel,
@@ -134,18 +146,18 @@ export default function WorkstreamEditor({
 }: WorkstreamEditorProps) {
   const [draftNote, setDraftNote] = useState(note)
   const [draftHtml, setDraftHtml] = useState(noteHtml ?? '')
-  const [draftAssignees, setDraftAssignees] = useState<string[]>(() => [...(assigneeUserIds ?? [])])
+  const [taskRows, setTaskRows] = useState<NewTaskRow[]>(() => [newTaskRow({ assigneeUserIds: [...defaultAssigneeIds] })])
   const [draftActivityAt, setDraftActivityAt] = useState<string | null>(activityAt)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const showTypes = Boolean(activityTypes && onActivityTypesChange)
   // The editor's first report is where it started: the HTML as the browser drew it, not as it was stored.
   const startHtmlRef = useRef<string | null>(null)
-  const startAssignees = [...(assigneeUserIds ?? [])].sort().join('|')
+  const writesTasks = offerTasks && showTypes && Boolean(activityTypes?.includes('Tasks'))
   const dirty = draftNote.trim() !== note.trim()
     || draftActivityAt !== activityAt
     || (startHtmlRef.current !== null && draftHtml !== startHtmlRef.current)
-    || [...draftAssignees].sort().join('|') !== startAssignees
+    || (writesTasks && (taskRows.length > 1 || taskRows.some((row) => row.title.trim() || row.dueDate || row.priority !== 'normal')))
   const onDirtyChangeRef = useRef(onDirtyChange)
   onDirtyChangeRef.current = onDirtyChange
   useEffect(() => { onDirtyChangeRef.current?.(dirty) }, [dirty])
@@ -154,7 +166,7 @@ export default function WorkstreamEditor({
     setSaving(true)
     setSaveError('')
     try {
-      await onSave(draftNote.trim(), [...nextSteps], draftHtml.trim() || undefined, draftAssignees, draftActivityAt)
+      await onSave(draftNote.trim(), [...nextSteps], draftHtml.trim() || undefined, writesTasks ? newTaskInputs(taskRows) : undefined, draftActivityAt)
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'The WorkStream entry was not saved.')
     } finally {
@@ -170,7 +182,7 @@ export default function WorkstreamEditor({
           <input aria-label="WorkStream activity title" className={STYLES.input} disabled={saving} placeholder="Short activity title (the note's first line when left empty)" value={title} onChange={(event) => onTitleChange?.(event.target.value)} />
         </label>
       ) : null}
-      {/* The shared WorkStream editor: the same surface, type buttons and task assignee menu as the Workstream composer. */}
+      {/* The shared WorkStream editor: the same surface, and type buttons as the Workstream composer. */}
       <WorkStreamRTE
         activityTypes={activityTypes?.length ? activityTypes : ['Notes']}
         assigneeOptions={assigneeOptions}
@@ -182,7 +194,6 @@ export default function WorkstreamEditor({
         editorDataKrElement="communications-composer-input-workstream-editor"
         initialActivityAt={activityAt}
         workDateLocked={workDateLocked}
-        initialAssigneeUserIds={assigneeUserIds ?? []}
         initialBody={note}
         initialHtml={noteHtml ?? undefined}
         onActivityTypesChange={(types) => onActivityTypesChange?.(types)}
@@ -192,19 +203,20 @@ export default function WorkstreamEditor({
           setDraftNote(draft.body)
           if (startHtmlRef.current === null) startHtmlRef.current = draft.html
           setDraftHtml(draft.html)
-          setDraftAssignees(draft.assigneeUserIds)
           setDraftActivityAt(draft.activityAt)
           onNoteChange?.({ text: draft.body, activityAt: draft.activityAt })
           const trigger = detectCommunicationActivityTypeTrigger(draft.body)
           if (trigger) onActivityTypeDetected?.(trigger.activityType)
         }}
         showActivityTypes={showTypes}
-        showAssigneeMenu={showTypes}
+        showAssigneeMenu={false}
         showContextControls={false}
         showMatterMenu={false}
         showSendButton={false}
         tagClientId={tagClientId}
       />
+      {/* The new tasks, a thin row each */}
+      {writesTasks ? <WorkstreamTaskStrip assigneeOptions={assigneeOptions} defaultAssigneeIds={defaultAssigneeIds} disabled={saving} rows={taskRows} onChange={setTaskRows} /> : null}
       {saveError ? (
         <p className={STYLES.error} role="alert">
           {saveError}

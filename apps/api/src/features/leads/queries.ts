@@ -7,7 +7,7 @@
  * - `individual`, `individual_contact_method`: the person's name and current email and phone (current rows only,
  *   primary first, then the newest; the old route's rule).
  * - `user`, `individual`: the assignee's name. `client`: the converted client's number.
- * - `workstream_activity`, `matter`, `matter_party`: on conversion, the lead's entries move to the client's `.0`.
+ * - `workstream_activity`, `matter`, `matter_party`: on conversion, the lead's entries (and their tasks, `task`) move to the client's `.0`.
  *
  * Lists are newest first by `received_at` (index `idx_lead_status_received`), paged with a cursor of `received_at`
  * and `id`. Writes are one batch with the `audit_log` row (resource `leads`). A new LCID is the crud Worker's rule:
@@ -195,6 +195,10 @@ export function createLeadQueries(db: D1Database): LeadQueries {
     async convert(leadId, clientId, generalMatterId, now, audit) {
       const results = await run(() =>
         db.batch([
+          // The entries' tasks go along (migration 098); a task already given a client keeps it.
+          db
+            .prepare('UPDATE task SET client_id = ?2, matter_id = ?3, updated_at = ?4 WHERE client_id IS NULL AND workstream_activity_id IN (SELECT w.id FROM workstream_activity w WHERE w.lead_id = ?1)')
+            .bind(leadId, clientId, generalMatterId, now),
           db
             .prepare("UPDATE workstream_activity SET client_id = ?2, lead_id = NULL, matter_id = ?3, updated_at = ?4 WHERE lead_id = ?1")
             .bind(leadId, clientId, generalMatterId, now),
@@ -202,7 +206,7 @@ export function createLeadQueries(db: D1Database): LeadQueries {
           auditStatement(db, audit),
         ]),
       )
-      return Number(results[0]?.meta.changes ?? 0)
+      return Number(results[1]?.meta.changes ?? 0)
     },
   }
 }

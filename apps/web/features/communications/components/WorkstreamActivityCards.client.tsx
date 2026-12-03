@@ -21,10 +21,13 @@
  *  - Nov 30, 2026 (web patch 598, the requester: "we need signifiers to have it indicate if there's a comment when the
  *    row is collapsed"): an entry with comments shows a speech bubble and their count after its title
  *    (`WorkstreamCommentBadge`), folded or expanded; expanding the row shows them.
+ *  - Dec 2, 2026 (web patch 630, the requester): the entry's tasks hang under its line (`EntryTasks`); the full view in
+ *    place shows them itself.
  */
 
 import type { ReactNode } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import type { LedgerActivityRow, LedgerRowPresentation } from '../workstreamLedgerRows'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import { WorkstreamKindCell } from './WorkstreamTypeTags.client'
@@ -74,6 +77,7 @@ const LAYOUT_STYLES = {
   chevron: 'size-[12px]',
   // Web patch 596: the full view in place, under the line, across both columns.
   expandedContent: 'col-span-2 min-w-0',
+  tasks: 'col-span-2 min-w-0 pl-[14px]',
   // Web patch 598: the title and its comment badge share the title column; the title gives way first.
   titleCell: 'gap-[4px] flex min-w-0 items-center',
   titleText: 'min-w-0 truncate',
@@ -137,6 +141,12 @@ export default function WorkstreamActivityCards({ expandedContent, onOpen, onSel
       >
         <KRHomebaseIcons.Chevron className={`${LAYOUT_STYLES.chevron} ${expanded ? 'rotate-180' : ''}`} />
       </button>
+      {/* The entry's tasks, on their line (web patch 630) */}
+      {inPlace ? null : (
+        <div className={LAYOUT_STYLES.tasks}>
+          <EntryTasks canWrite tasks={row.activity.tasks} wsid={row.id} />
+        </div>
+      )}
       {/* The entry's full view in place (web patch 596): read, or edit through its pencil. */}
       {inPlace ? (
         <div className={LAYOUT_STYLES.expandedContent} data-kr-element="workstream-activity-card-expanded">

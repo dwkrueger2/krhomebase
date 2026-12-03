@@ -18,7 +18,7 @@ import { createApp } from '../../app.ts'
 import { clearSessionCache } from '../../platform/sessionClient.ts'
 import { createTestD1, SIGNED_IN_HEADERS, signedInEnv } from '../../../test/fakes.ts'
 import { createTaskQueries } from './queries.ts'
-import { completedAtFor, listStatuses } from './rules.ts'
+import { completedAtFor, createTask, listStatuses, updateTask } from './rules.ts'
 
 const app = createApp()
 let env: { db: D1Database; sqlite: DatabaseSync }
@@ -206,11 +206,11 @@ describe('POST /v1/tasks', () => {
     expect((await data(await call('POST', '/v1/tasks', { title: 'Creator again' }), TaskSavedData)).task.assignees.map((item) => item.userId)).toEqual(['u-staff'])
   })
 
-  it('never uses the WorkStream link column, and a taken public id answers false so the caller tries again (D21)', async () => {
+  it('never uses the old WorkStream link column (the entry is workstream_activity_id since migration 098), and a taken public id answers false so the caller tries again (D21)', async () => {
     const { task: saved } = await data(await call('POST', '/v1/tasks', { title: 'Linked in text: WS #AB12CD3' }), TaskSavedData)
     expect(one(`SELECT workstream_activity_wsid FROM task WHERE id = ?`, saved.id)).toEqual({ workstream_activity_wsid: null })
-    expect(saved).not.toHaveProperty('workstreamWsid')
-    const row = { title: 'Clash', description: null, typeLabel: null, status: 'open', priority: 'normal', clientId: null, matterId: null, supervisorUserId: null, billingValue: null, billingStatus: 'not_ready', billingDescription: null, dueDate: null, completedAt: null, now: 'now', createdByUserId: 'u-staff', assignees: [] }
+    expect(saved.entry).toBeNull()
+    const row = { title: 'Clash', description: null, typeLabel: null, status: 'open', priority: 'normal', clientId: null, matterId: null, supervisorUserId: null, billingValue: null, billingStatus: 'not_ready', billingDescription: null, dueDate: null, completedAt: null, now: 'now', createdByUserId: 'u-staff', entryId: null, assignees: [] }
     const audit = { requestId: 'r', actorUserId: 'u-staff', actorEmail: null, actorRole: 'staff', resource: 'tasks', action: 'CREATE', targetTable: 'task', targetId: saved.id }
     expect(await createTaskQueries(env.db).insert({ ...row, id: saved.id }, audit)).toBe(false)
     expect(one(`SELECT COUNT(*) AS n FROM task`)).toEqual({ n: 1 })
@@ -313,6 +313,65 @@ describe('PUT /v1/tasks/{taskId}/assignees', () => {
     expect(await errorCode(await call('PUT', '/v1/tasks/NONE000/assignees', { userIds: [] }), 404)).toBe('TASK_NOT_FOUND')
     expect(await errorCode(await call('PUT', '/v1/tasks/TASK001/assignees', { userIds: ['u-gone'] }), 422)).toBe('TASK_ASSIGNEE_NOT_FOUND')
     expect(rows()).toEqual([])
+  })
+})
+
+describe('a task on a WorkStream entry (API patch 82, migration 098)', () => {
+  const add = async (body: Record<string, unknown>) => (await data(await call('POST', '/v1/tasks', { workstreamWsid: 'AB12CD3', ...body }), TaskSavedData)).task
+
+  it("takes the entry's client and matter, gives the entry the Task type and its first task, and counts the entry's tasks", async () => {
+    run(`UPDATE workstream_activity SET subgroup = 'Notes' WHERE id = 'wsa-1'`)
+    const first = await add({ title: 'First' })
+    expect(first).toMatchObject({ clientId: 'cl-100', matterId: 'm100-0', entry: { wsid: 'AB12CD3', taskCount: 1 } })
+    expect((await add({ title: 'Second', clientId: 'cl-100', matterId: 'm100-0' })).entry).toEqual({ wsid: 'AB12CD3', taskCount: 2 })
+    expect(one(`SELECT task_id FROM workstream_activity WHERE id = 'wsa-1'`)).toEqual({ task_id: first.id })
+    expect(all(`SELECT subgroup FROM workstream_activity_type WHERE activity_id = 'wsa-1'`)).toEqual([{ subgroup: 'Tasks' }])
+    expect(await errorCode(await call('POST', '/v1/tasks', { title: 'x', workstreamWsid: 'ZZZZZZ9' }), 404)).toBe('TASK_ENTRY_NOT_FOUND')
+    expect(await errorCode(await call('POST', '/v1/tasks', { title: 'x', workstreamWsid: 'AB12CD3', clientId: 'cl-200' }), 422)).toBe('TASK_ENTRY_CLIENT_DIFFERS')
+  })
+
+  it('takes the entry and its other tasks to another client, on the .0 matter when none is chosen', async () => {
+    const [a, b] = [await add({ title: 'A' }), await add({ title: 'B' })]
+    expect(await errorCode(await call('PATCH', `/v1/tasks/${a.id}`, { clientId: 'cl-200', matterId: null }), 422)).toBe('TASK_GENERAL_MATTER_MISSING')
+    matter('m200-0', '200.0', 'cl-200')
+    expect((await data(await call('PATCH', `/v1/tasks/${a.id}`, { clientId: 'cl-200', matterId: null }), TaskSavedData)).task).toMatchObject({ clientId: 'cl-200', matterId: 'm200-0' })
+    expect(one(`SELECT client_id, matter_id FROM workstream_activity WHERE id = 'wsa-1'`)).toEqual({ client_id: 'cl-200', matter_id: 'm200-0' })
+    expect(one(`SELECT client_id, matter_id FROM task WHERE id = ?`, b.id)).toEqual({ client_id: 'cl-200', matter_id: 'm200-0' })
+  })
+
+  it('leaves its entry when the client is taken away; the entry keeps its other task', async () => {
+    const [a, b] = [await add({ title: 'A' }), await add({ title: 'B' })]
+    expect((await data(await call('PATCH', `/v1/tasks/${a.id}`, { clientId: null, matterId: null }), TaskSavedData)).task).toMatchObject({ clientId: null, entry: null })
+    expect(one(`SELECT client_id, task_id FROM workstream_activity WHERE id = 'wsa-1'`)).toEqual({ client_id: 'cl-100', task_id: b.id })
+  })
+
+  it('renames the entry with its only task while both have the same title', async () => {
+    const only = await add({ title: 'Call the bank' })
+    await call('PATCH', `/v1/tasks/${only.id}`, { title: 'Call the new bank' })
+    expect(one(`SELECT subject FROM workstream_activity WHERE id = 'wsa-1'`)).toEqual({ subject: 'Call the new bank' })
+    await add({ title: 'Another' })
+    await call('PATCH', `/v1/tasks/${only.id}`, { title: 'Changed alone' })
+    expect(one(`SELECT subject FROM workstream_activity WHERE id = 'wsa-1'`)).toEqual({ subject: 'Call the new bank' })
+  })
+
+  it('never moves a lead entry, and stays when its entry is deleted', async () => {
+    run(`INSERT INTO lead (id, individual_id, lcid, source, status, urgency) VALUES ('lead-9', 'i-cli', 'L009', 'manual', 'new', 'normal')`)
+    run(`INSERT INTO workstream_activity (id, wsid, lead_id, subgroup, subject) VALUES ('wsa-9', 'LEAD999', 'lead-9', 'Notes', 'Intro')`)
+    const { task: saved } = await data(await call('POST', '/v1/tasks', { title: 'Send forms', workstreamWsid: 'LEAD999' }), TaskSavedData)
+    expect(saved.clientId).toBeNull()
+    await call('PATCH', `/v1/tasks/${saved.id}`, { clientId: 'cl-100' })
+    expect(one(`SELECT client_id, lead_id FROM workstream_activity WHERE id = 'wsa-9'`)).toEqual({ client_id: null, lead_id: 'lead-9' })
+    run(`DELETE FROM workstream_activity WHERE id = 'wsa-9'`)
+    expect((await data(await call('GET', `/v1/tasks/${saved.id}`), TaskSavedData)).task.entry).toBeNull()
+  })
+
+  it('refuses a tool without workstream:write', async () => {
+    const queries = createTaskQueries(env.db)
+    const tool = { userId: 'u-staff', email: 'sam@example.com', role: 'staff', requestId: 'r', mayChangeEntries: false }
+    await expect(createTask(queries, tool, { title: 'x', workstreamWsid: 'AB12CD3' }, 'now', async () => false)).rejects.toMatchObject({ code: 'TASK_ENTRY_NOT_ALLOWED' })
+    const mine = await add({ title: 'Mine' })
+    await expect(updateTask(queries, tool, mine.id, { clientId: null, matterId: null }, 'now')).rejects.toMatchObject({ code: 'TASK_ENTRY_NOT_ALLOWED' })
+    expect((await updateTask(queries, tool, mine.id, { status: 'waiting' }, 'now')).task.status).toBe('waiting')
   })
 })
 

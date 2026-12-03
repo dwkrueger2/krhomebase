@@ -70,8 +70,8 @@
  *   "Leave without saving?" as an edit does.
  */
 
-import { workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup } from '@krhomebase/contracts'
-import { useEffect, useRef, useState } from 'react'
+import { workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup, type WorkstreamTaskInput } from '@krhomebase/contracts'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -80,6 +80,7 @@ import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
 import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import { followWorkstreamTag, linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { communicationDateLabel, parseWorkstreamSlashCommands, sanitizeWorkstreamNoteHtml } from '../communicationTypes'
 import { activityTypesOf, ledgerRowFromActivity, titleFromNote } from '../workstreamLedgerRows'
@@ -102,8 +103,8 @@ export interface WorkstreamSummaryUpdate {
   /** HTML from the editor; null turns the note back to plain text. */
   noteHtml: string | null
   nextSteps: string[]
-  /** The task's people, sent only while Task is one of the types (FB-0017). */
-  assigneeUserIds?: string[]
+  /** New tasks, only while Task is one of the types and the entry has none yet (web patch 630). */
+  tasks?: WorkstreamTaskInput[]
   /** When the work was done (ISO), sent only when the person changed it (web patch 594). */
   activityAt?: string
 }
@@ -117,8 +118,8 @@ export interface WorkstreamEntryCreateInput {
   nextSteps: string[]
   /** One of the client's matters; null for the client's .0 (the API's choice, D12). */
   matterId: string | null
-  /** The task's people, only while Task is chosen. */
-  assigneeUserIds?: string[]
+  /** The new tasks, only while Task is chosen (web patch 630). */
+  tasks?: WorkstreamTaskInput[]
   /** When the work was done (ISO); left out, the time of the save (web patch 594). */
   activityAt?: string
 }
@@ -135,6 +136,8 @@ export interface WorkstreamEntryDialogProps {
   canDelete: boolean
   /** Contacts for the Reassign client search. */
   contacts: readonly KRContactRecord[]
+  /** The signed-in person: who a new task is for at first. */
+  viewerUserId?: string | null
   /** Adding: the client's matters, `.0` first, and the one chosen at first. */
   matters?: readonly Matter[]
   defaultMatterId?: string | null
@@ -265,7 +268,7 @@ export function workstreamEntryChanged(state: {
 
 /** Draws the dialog for one entry, or for a new one. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false } = props
+  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
   const adding = !activity
   const [editing, setEditing] = useState(adding || startEditing)
   const [title, setTitle] = useState(activity?.title ?? '')
@@ -280,6 +283,10 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   const [editorDirty, setEditorDirty] = useState(false)
   // A typed comment not yet added (web patch 598); only the full view shows the comment box.
   const [commentDirty, setCommentDirty] = useState(false)
+  // A typed new task not yet added (web patch 630).
+  const [taskDirty, setTaskDirty] = useState(false)
+  // Who a new task is for at first: the entry's people, else the person here.
+  const taskPeople = useMemo(() => (activity?.assigneeUserIds.length ? activity.assigneeUserIds : viewerUserId ? [viewerUserId] : []), [activity?.assigneeUserIds, viewerUserId])
   // The billing note (web patch 615): its pop-out, and the note as it is being written.
   const [billingNoteOpen, setBillingNoteOpen] = useState(false)
   const [draftHasText, setDraftHasText] = useState(Boolean(activity?.note.trim()))
@@ -302,7 +309,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     matterId: adding ? matterId : '',
     startMatterId: adding ? (defaultMatterId ?? matters[0]?.id ?? '') : '',
   })
-  const dirty = entryChanged || (!editing && commentDirty)
+  const dirty = entryChanged || (!editing && (commentDirty || taskDirty))
   useReportUnsavedChanges(`workstream-entry-${activity?.wsid ?? 'new'}`, dirty)
   // The parent of an in-place form asks before folding it while changed (web patch 596).
   useEffect(() => {
@@ -342,8 +349,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   }, [billingNoteOpen, deleteOpen, dirty, inline, onClose, pendingLeave, reassignOpen])
 
   /** Saves the edit, or the new entry. The editor shows a rejection and keeps the draft (next steps pass through unchanged). */
-  async function save(note: string, nextSteps: string[], noteHtml?: string, assigneeUserIds?: string[], activityAt?: string | null): Promise<void> {
-    const withTask = (list: WorkstreamSubgroup[]) => (list.includes('Tasks') ? { assigneeUserIds: assigneeUserIds ?? activity?.assigneeUserIds ?? [] } : {})
+  async function save(note: string, nextSteps: string[], noteHtml?: string, tasks?: WorkstreamTaskInput[], activityAt?: string | null): Promise<void> {
+    const withTask = (list: WorkstreamSubgroup[]) => (list.includes('Tasks') && tasks?.length ? { tasks } : {})
     if (activity) {
       const movedTime = activityAt && activityAt !== activity.activityAt ? { activityAt } : {}
       await onUpdate?.(activity.wsid, { subgroups: types, title: title.trim() || activity.title, note, noteHtml: noteHtml ?? null, nextSteps, ...withTask(types), ...movedTime })
@@ -461,7 +468,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   assigneeOptions={assigneeOptions}
                   activityAt={activity?.activityAt ?? null}
                   workDateLocked={activity ? workstreamDateLocked(activity) : false}
-                  assigneeUserIds={activity?.assigneeUserIds ?? []}
+                  defaultAssigneeIds={taskPeople}
+                  offerTasks={!activity?.taskId}
                   contacts={contacts}
                   dataKrElement={adding ? 'workstream-add-editor' : 'workstream-edit-editor'}
                   nextSteps={activity?.nextSteps ?? []}
@@ -499,6 +507,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                     </a>
                   ) : null}
                   <p className={STYLES.helper}>{updatedLine(activity)}</p>
+                  {/* The entry's tasks, on their line (web patch 630) */}
+                  <EntryTasks canWrite={Boolean(onUpdate)} showAdd tasks={activity.tasks} wsid={activity.wsid} onDirtyChange={setTaskDirty} />
                   {/* The replies (web patch 598), where "Next things to do" was. */}
                   <WorkstreamComments
                     commentCount={activity.commentCount ?? 0}
@@ -577,7 +587,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
               <U6ConfirmationDialog
                 cancelLabel="Stay"
                 confirmLabel="Leave"
-                description={adding ? 'This new activity has not been saved. Leaving throws it away.' : !editing && commentDirty ? 'Your comment has not been saved. Leaving throws it away.' : 'Your changes to this entry have not been saved. Leaving throws them away.'}
+                description={adding ? 'This new activity has not been saved. Leaving throws it away.' : !editing && commentDirty ? 'Your comment has not been saved. Leaving throws it away.' : !editing && taskDirty ? 'Your new task has not been saved. Leaving throws it away.' : 'Your changes to this entry have not been saved. Leaving throws them away.'}
                 open
                 title="Leave without saving?"
                 onCancel={() => setPendingLeave(null)}
@@ -586,6 +596,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   setPendingLeave(null)
                   setEditorDirty(false)
                   setCommentDirty(false)
+                  setTaskDirty(false)
                   leave()
                 }}
               />
@@ -600,7 +611,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
               <U6ConfirmationDialog
                 busy={deleteBusy}
                 confirmLabel="Delete entry"
-                description="This permanently deletes the selected WorkStream entry and removes it from the client history."
+                description={`This permanently deletes the selected WorkStream entry and removes it from the client history.${activity?.tasks?.length ? ` Its ${activity.tasks.length === 1 ? 'task stays' : `${activity.tasks.length} tasks stay`} on the Tasks screen, but no longer in WorkStream.` : ''}`}
                 error={deleteError}
                 open
                 title="Delete WorkStream entry?"

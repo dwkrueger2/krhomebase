@@ -34,6 +34,7 @@ const STAFF = { roles: TASK_ROLES }
 const unavailable503 = error('Tasks cannot be read or saved right now (TASKS_UNAVAILABLE).')
 const savedReply = { description: 'The task.', content: json(successEnvelope(TaskSavedData)) }
 const LINK_ERRORS = ['TASK_CLIENT_NOT_FOUND', 'TASK_MATTER_NOT_FOUND', 'TASK_MATTER_NOT_FOR_CLIENT', 'TASK_SUPERVISOR_NOT_FOUND']
+const ENTRY_CREATE_ERRORS = ['TASK_ENTRY_NOT_FOUND', 'TASK_ENTRY_CLIENT_DIFFERS', 'TASK_ENTRY_NOT_ALLOWED']
 const link404 = 'no such client or matter (TASK_CLIENT_NOT_FOUND, TASK_MATTER_NOT_FOUND)'
 const link422 = 'the matter is not a primary-client matter of the client (TASK_MATTER_NOT_FOR_CLIENT), or the supervisor is not an active staff user (TASK_SUPERVISOR_NOT_FOUND)'
 
@@ -75,14 +76,14 @@ export const createTaskRoute = defineRoute({
   access: STAFF,
   toolAccess: 'tasks:write',
   toolChannels: ['frame'],
-  errors: [...LINK_ERRORS, 'TASK_ASSIGNEE_NOT_FOUND', 'TASK_ID_EXHAUSTED', 'TASKS_UNAVAILABLE'],
-  sideEffects: ['Writes task', 'Writes task_assignee', 'Writes audit_log'],
+  errors: [...LINK_ERRORS, ...ENTRY_CREATE_ERRORS, 'TASK_ASSIGNEE_NOT_FOUND', 'TASK_ID_EXHAUSTED', 'TASKS_UNAVAILABLE'],
+  sideEffects: ['Writes task', 'Writes task_assignee', 'Writes workstream_activity and workstream_activity_type (a task put on an entry)', 'Writes audit_log'],
   request: { body: { content: json(TaskCreateBody), required: true } },
   responses: {
     200: savedReply,
-    404: error(`A link was not found: ${link404}.`),
+    404: error(`A link was not found: ${link404}, or no WorkStream entry has that id (TASK_ENTRY_NOT_FOUND).`),
     409: error('No free task id after eight tries (TASK_ID_EXHAUSTED).'),
-    422: error(`A refused field: ${link422}, or an assignee is not an active staff user (TASK_ASSIGNEE_NOT_FOUND).`),
+    422: error(`A refused field: ${link422}, an assignee is not an active staff user (TASK_ASSIGNEE_NOT_FOUND), the client or matter is not the entry's (TASK_ENTRY_CLIENT_DIFFERS), or a tool may not change entries (TASK_ENTRY_NOT_ALLOWED).`),
     503: unavailable503,
   },
 })
@@ -91,17 +92,17 @@ export const updateTaskRoute = defineRoute({
   method: 'patch',
   path: '/v1/tasks/{taskId}',
   feature: 'tasks',
-  summary: "Changes a task's fields (only the fields sent; null clears what may be cleared); the completion time follows the status.",
+  summary: "Changes a task's fields (only the fields sent; null clears what may be cleared); the completion time follows the status. A task on a WorkStream entry takes its entry to another client or matter.",
   access: STAFF,
   toolAccess: 'tasks:write',
   toolChannels: ['frame'],
-  errors: ['TASK_NOT_FOUND', ...LINK_ERRORS, 'TASKS_UNAVAILABLE'],
-  sideEffects: ['Writes task', 'Writes audit_log'],
+  errors: ['TASK_NOT_FOUND', ...LINK_ERRORS, 'TASK_GENERAL_MATTER_MISSING', 'TASK_ENTRY_NOT_ALLOWED', 'TASKS_UNAVAILABLE'],
+  sideEffects: ['Writes task', "Writes workstream_activity (the task's entry: moved or renamed with it)", 'Writes audit_log'],
   request: { params: TaskParams, body: { content: json(TaskUpdateBody), required: true } },
   responses: {
     200: savedReply,
     404: error(`No task has that id (TASK_NOT_FOUND), or ${link404}.`),
-    422: error(`A refused field: ${link422}.`),
+    422: error(`A refused field: ${link422}, the new client has no .0 matter for the task's entry (TASK_GENERAL_MATTER_MISSING), or a tool may not change entries (TASK_ENTRY_NOT_ALLOWED).`),
     503: unavailable503,
   },
 })
@@ -172,7 +173,7 @@ function handle(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRoute>,
     const serverTool = c.get('tool')?.channel === 'server'
     if (!queries || (!session && !serverTool)) return failure(c, 503, 'TASKS_UNAVAILABLE', 'Tasks are not available right now.')
     try {
-      const actor: TaskActor = { userId: session?.userId ?? '', email: session?.email ?? '', role: session?.role ?? '', requestId: c.get('requestId') }
+      const actor: TaskActor = { userId: session?.userId ?? '', email: session?.email ?? '', role: session?.role ?? '', requestId: c.get('requestId'), mayChangeEntries: !c.get('tool') || Boolean(c.get('tool')?.scopes.includes('workstream:write')) }
       const data = await work(queries, actor, c)
       logLine(`TASKS:${tag}`, c.get('requestId'), { route: route.path })
       return c.json({ ok: true as const, data, requestId: c.get('requestId') }, 200)

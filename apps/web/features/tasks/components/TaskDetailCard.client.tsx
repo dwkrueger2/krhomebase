@@ -21,7 +21,9 @@
  */
 
 import type { Task, WorkstreamAssignee } from '@krhomebase/contracts'
-import { Fragment, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRCodeText from '@/components/ui/KRCodeText.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
@@ -132,11 +134,23 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dirty])
 
+  // Another client or matter takes the entry and its other tasks along, and no client takes the task off it: ask first.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [askMove, setAskMove] = useState(false)
+  const others = (saved.entry?.taskCount ?? 1) - 1
+  const ownerChanged = card.draft.clientId !== saved.clientId || card.draft.matterId !== saved.matterId
+  const leavesEntry = ownerChanged && card.draft.clientId === null
+  const mustAsk = Boolean(saved.entry) && ownerChanged && (others > 0 || leavesEntry)
+
   function closeEditors(): void {
     setDescribing(false)
     setChoosingClient(false)
   }
-  async function save(): Promise<void> {
+  async function save(agreed = false): Promise<void> {
+    if (mustAsk && !agreed) {
+      setAskMove(true)
+      return
+    }
     if (await card.save()) closeEditors()
   }
   function cancel(): void {
@@ -161,7 +175,7 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
   )
 
   return (
-    <div data-kr-id="task-detail-card">
+    <div data-kr-id="task-detail-card" ref={rootRef}>
       <div className={LAYOUT_STYLES.body}>
         {/* Head, always in view: finish the task, its title, then what happened and Save Changes */}
         <div className={`${LAYOUT_STYLES.head} ${STYLES.head}`} data-kr-element="task-detail-title-row">
@@ -245,7 +259,7 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
         )}
 
         {/* The WorkStream entry the task came from */}
-        <TaskWorkstreamBox canWrite={canWrite} description={task.description} onDirtyChange={setEntryDirty} />
+        <TaskWorkstreamBox canWrite={canWrite} task={task} onDirtyChange={setEntryDirty} />
 
         {/* Work facts: status, dates, client and matter, people */}
         <dl className={`${LAYOUT_STYLES.text} ${LAYOUT_STYLES.facts}`} data-kr-element="task-detail-work">
@@ -394,6 +408,26 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
           <TaskNotes canWrite={canWrite} taskId={task.id} onDirtyChange={setNoteDirty} />
         </div>
       </div>
+      {/* Drawn on the page the card is on (the panel may be in its own window) */}
+      {askMove && rootRef.current
+        ? createPortal(
+            <div data-kr-theme-scope="krhomebase">
+              <U6ConfirmationDialog
+                cancelLabel="Cancel"
+                confirmLabel={leavesEntry ? 'Take it off' : 'Move them'}
+                description={leavesEntry ? 'With no client this becomes a firm task. It leaves its WorkStream entry; the entry stays where it is.' : `The WorkStream entry and its ${others === 1 ? 'other task' : `${others} other tasks`} move to this client and matter too.`}
+                open
+                title={leavesEntry ? 'Take this task off its entry?' : 'Move the entry and its tasks?'}
+                onCancel={() => setAskMove(false)}
+                onConfirm={() => {
+                  setAskMove(false)
+                  void save(true)
+                }}
+              />
+            </div>,
+            rootRef.current.ownerDocument.body,
+          )
+        : null}
     </div>
   )
 }
