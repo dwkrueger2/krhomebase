@@ -1,0 +1,26 @@
+{
+  // Two separate Workers from one code base: one for the tool sandbox (made-up data), one for live KR Homebase.
+  // Deploy only with --env sandbox or --env live, right after the build of the same name (package.json scripts).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "krhomebase-bulk-billing-no-env",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "env": {
+    "sandbox": {
+      "name": "krhomebase-bulk-billing-sandbox",
+      "vars": { "TOOL_MODE": "sandbox" },
+      "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
+      "version_metadata": { "binding": "CF_VERSION_METADATA" }
+    },
+    "live": {
+      "name": "krhomebase-bulk-billing",
+      "vars": { "TOOL_MODE": "live" },
+      "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true },
+      "version_metadata": { "binding": "CF_VERSION_METADATA" }
+    }
+  }
+}

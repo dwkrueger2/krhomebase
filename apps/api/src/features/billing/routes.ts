@@ -26,7 +26,13 @@
  * Who may call (old role lists, unchanged): reading, the office read roles; writing, the billing write roles;
  * unlock, detach, void and payment void, super admin only (the old route checked that inside and answered 422; here
  * it is the route's access and answers 403). The billing-record GET is open with `billing:read`; the other seven
- * approved billing GET routes live in billing-documents, pay-links and card-payments. Billing writes remain closed.
+ * approved billing GET routes live in billing-documents, pay-links and card-payments.
+ *
+ * Outside tools with `billing:write` (the requester, Dec 3, 2026; frame only, so the person's own role applies): the
+ * time entry create and delete, with the rules of contracts `toolBilling.ts` (tracking, no Billed, own entries only), and
+ *   GET    /v1/billing/time-entry-batches                                     the calling tool's own batches
+ *   GET    /v1/billing/time-entry-batches/{batchId}                           one of them with its entries
+ * Every other billing write stays closed to tools (entry changes, invoices, payments, trust, the register).
  *
  * Pay links (Billing part 7d) have their own area, `features/pay-links/` (list, post paid links, print link, the pay
  * Worker's webhook); the invoice void here revokes the invoice's open links after the void is saved.
@@ -58,6 +64,12 @@ import {
   PaymentVoidData,
   successEnvelope,
   TimeEntryBody,
+  TimeEntryCreateBody,
+  TimeEntryCreateData,
+  ToolEntryBatchData,
+  ToolEntryBatchListData,
+  ToolEntryBatchParams,
+  ToolEntryBatchQuery,
   TimeEntryParams,
   TrustEntryBody,
   TrustRequestBody,
@@ -95,6 +107,8 @@ import {
   voidInvoice,
   voidPayment,
   type Actor,
+  listToolBatches,
+  readToolBatch,
 } from './rules.ts'
 
 /** Office roles that may read billing (old KR_API_V1_INTERNAL_READ_ROLES). */
@@ -130,6 +144,8 @@ type WriteSpec = {
   data: z.ZodType
   /** Part 7e: the route calls Stripe (adds the 502 answer). */
   stripe?: boolean
+  /** Dec 3, 2026: open to outside tools with `billing:write`, in the signed-in frame only. */
+  tools?: boolean
 }
 
 function writeRoute(spec: WriteSpec) {
@@ -141,6 +157,7 @@ function writeRoute(spec: WriteSpec) {
     access: { roles: spec.superAdmin ? SUPER_ADMIN : BILLING_WRITE_ROLES },
     errors: ['VALIDATION_CLIENT_NOT_FOUND', ...spec.errors, UNAVAILABLE],
     sideEffects: [...spec.sideEffects, 'Writes audit_log'],
+    ...(spec.tools ? { toolAccess: 'billing:write' as const, toolChannels: ['frame'] as const } : {}),
     request: { params: spec.params, ...(spec.body ? { body: { required: true, content: json(spec.body) } } : {}) },
     responses: { [spec.status]: { description: 'Done.', content: json(successEnvelope(spec.data)) }, ...writeResponses, ...(spec.stripe ? stripeResponses : {}) },
   })
@@ -167,13 +184,14 @@ export const billingRecordRoute = defineRoute({
 export const createTimeEntryRoute = writeRoute({
   method: 'post',
   path: '/v1/billing/clients/{clientId}/time-entries',
-  summary: 'Add a time or flat-fee entry to one of the client\'s matters.',
-  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT'],
-  sideEffects: ['Writes time_entry'],
+  summary: 'Add a time or flat-fee entry to one of the client\'s matters. An outside tool sends tracking and may not use Billed; the same batch key and entry key again answer the entry already saved.',
+  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_TRACKING_TOOLS_ONLY', 'VALIDATION_TOOL_ENTRY_REFUSED', 'VALIDATION_STAFF_NOT_FOUND', 'VALIDATION_TOOL_BATCH_MISMATCH'],
+  sideEffects: ['Writes time_entry', 'Writes import_batch (an outside tool\'s entry)'],
   params: BillingClientParams,
-  body: TimeEntryBody,
+  body: TimeEntryCreateBody,
   status: 201,
-  data: BillingWriteData,
+  data: TimeEntryCreateData,
+  tools: true,
 })
 export const updateTimeEntryRoute = writeRoute({
   method: 'patch',
@@ -189,12 +207,51 @@ export const updateTimeEntryRoute = writeRoute({
 export const deleteTimeEntryRoute = writeRoute({
   method: 'delete',
   path: '/v1/billing/clients/{clientId}/time-entries/{entryId}',
-  summary: 'Delete an unbilled time or flat-fee entry.',
-  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED'],
-  sideEffects: ['Deletes time_entry'],
+  summary: 'Delete an unbilled time or flat-fee entry. An outside tool may delete only entries it saved itself.',
+  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_TOOL_ENTRY_NOT_OWN'],
+  sideEffects: ['Deletes time_entry', 'Writes import_batch (the count, for an outside tool\'s entry)'],
   params: TimeEntryParams,
   status: 200,
   data: BillingWriteData,
+  tools: true,
+})
+
+/** A tool's own batches (the history a tool shows). Frame only: the person's billing read role applies. */
+export const listToolBatchesRoute = defineRoute({
+  method: 'get',
+  path: '/v1/billing/time-entry-batches',
+  feature: 'billing',
+  summary: "The calling outside tool's own batches of time entries, newest first (never another tool's, and never the file they came from).",
+  access: { roles: BILLING_READ_ROLES },
+  toolAccess: 'billing:write',
+  toolChannels: ['frame'],
+  errors: ['TOOL_CALLER_REQUIRED', UNAVAILABLE],
+  sideEffects: ['None'],
+  request: { query: ToolEntryBatchQuery },
+  responses: {
+    200: { description: 'The batches.', content: json(successEnvelope(ToolEntryBatchListData)) },
+    403: errorBody('Called without a tool (TOOL_CALLER_REQUIRED).'),
+    503: errorBody('The database cannot be reached (BILLING_UNAVAILABLE).'),
+  },
+})
+
+export const readToolBatchRoute = defineRoute({
+  method: 'get',
+  path: '/v1/billing/time-entry-batches/{batchId}',
+  feature: 'billing',
+  summary: "One of the calling outside tool's own batches, with the entries that still exist.",
+  access: { roles: BILLING_READ_ROLES },
+  toolAccess: 'billing:write',
+  toolChannels: ['frame'],
+  errors: ['TOOL_CALLER_REQUIRED', 'VALIDATION_TOOL_BATCH_NOT_FOUND', UNAVAILABLE],
+  sideEffects: ['None'],
+  request: { params: ToolEntryBatchParams },
+  responses: {
+    200: { description: 'The batch and its entries.', content: json(successEnvelope(ToolEntryBatchData)) },
+    403: errorBody('Called without a tool (TOOL_CALLER_REQUIRED).'),
+    404: errorBody('No such batch for this tool (VALIDATION_TOOL_BATCH_NOT_FOUND).'),
+    503: errorBody('The database cannot be reached (BILLING_UNAVAILABLE).'),
+  },
 })
 export const createInvoiceRoute = writeRoute({
   method: 'post',
@@ -473,8 +530,29 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
     }
   })
 
+  app.openapi(listToolBatchesRoute, async (c) => {
+    const tool = c.get('tool')
+    if (!tool) return failure(c, 403, 'TOOL_CALLER_REQUIRED', 'Only an outside tool calls this route.')
+    const queries = billingQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    return c.json({ ok: true as const, data: await listToolBatches(queries, tool, c.req.valid('query')), requestId: c.get('requestId') }, 200)
+  })
+
+  app.openapi(readToolBatchRoute, async (c) => {
+    const tool = c.get('tool')
+    if (!tool) return failure(c, 403, 'TOOL_CALLER_REQUIRED', 'Only an outside tool calls this route.')
+    const queries = billingQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    try {
+      return c.json({ ok: true as const, data: await readToolBatch(queries, tool, c.req.valid('param').batchId), requestId: c.get('requestId') }, 200)
+    } catch (error) {
+      if (error instanceof BillingError && error.status === 404) return failure(c, 404, error.code, error.message)
+      throw error
+    }
+  })
+
   type ClientP = { clientId: string }
-  handleWrite(app, createTimeEntryRoute, 201, 'time_entry_created', async (q, c, a) => ({ id: await createTimeEntry(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a) }))
+  handleWrite(app, createTimeEntryRoute, 201, 'time_entry_created', async (q, c, a) => createTimeEntry(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a, c.get('tool')))
   handleWrite(app, updateTimeEntryRoute, 200, 'time_entry_updated', async (q, c, a) => {
     const p = valid<ClientP & { entryId: string }>(c, 'param')
     await updateTimeEntry(q, p.clientId, p.entryId, valid(c, 'json'), a)
@@ -482,7 +560,7 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
   })
   handleWrite(app, deleteTimeEntryRoute, 200, 'time_entry_deleted', async (q, c, a) => {
     const p = valid<ClientP & { entryId: string }>(c, 'param')
-    await deleteTimeEntry(q, p.clientId, p.entryId, a)
+    await deleteTimeEntry(q, p.clientId, p.entryId, a, c.get('tool'))
     return { id: p.entryId }
   })
   handleWrite(app, createInvoiceRoute, 201, 'invoice_created', async (q, c, a) => createInvoice(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a))

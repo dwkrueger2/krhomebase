@@ -91,6 +91,7 @@ import { defineRoute } from '../../platform/defineRoute.ts'
 import { failure } from '../../platform/envelope.ts'
 import { logLine } from '../../platform/log.ts'
 import { randomBase64Url } from '../../platform/crypto.ts'
+import { isDevelopmentServer } from '../../platform/runtime.ts'
 import { checkToolHealth, fetchToolIcon } from '../../platform/toolHealth.ts'
 import { signSandboxSecret } from '../../platform/toolSandbox.ts'
 import type { AppEnv } from '../../platform/types.ts'
@@ -833,7 +834,7 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
     const session = c.get('session')
     const user = tool.channel === 'frame' && session ? { displayName: session.displayName, role: session.role, firmName: session.firmName } : null
     return c.json(
-      { ok: true as const, data: { tool: { clientId: tool.clientId, label: tool.label, scopes: tool.scopes }, channel: tool.channel, user }, requestId: c.get('requestId') },
+      { ok: true as const, data: { tool: { clientId: tool.clientId, label: tool.label, scopes: tool.scopes }, channel: tool.channel, environment: isDevelopmentServer(c.env) ? ('development' as const) : ('live' as const), user }, requestId: c.get('requestId') },
       200,
     )
   })

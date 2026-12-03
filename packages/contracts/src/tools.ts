@@ -397,6 +397,13 @@ export const ToolTokenData = z.object({
 })
 export type ToolTokenData = z.infer<typeof ToolTokenData>
 
+/** Where an answer came from (the requester, Dec 3, 2026), so a tool can say when it shows sample data. */
+export const ToolEnvironments = ['live', 'development', 'sandbox'] as const
+export const ToolEnvironment = z
+  .enum(ToolEnvironments)
+  .describe('live: the deployed KR Homebase. development: KR Homebase on a development computer, which uses the live database. sandbox: the tool sandbox, made-up data, nothing is saved.')
+export type ToolEnvironment = z.infer<typeof ToolEnvironment>
+
 /** Who is calling: the tool, and for the frame path the signed-in person. Any tool may read this. */
 export const ToolContextData = z.object({
   tool: z
@@ -407,6 +414,7 @@ export const ToolContextData = z.object({
     })
     .describe('The calling tool.'),
   channel: z.enum(['frame', 'server']).describe('frame: called from the browser through the host page. server: called from the tool server.'),
+  environment: ToolEnvironment,
   user: z
     .object({
       displayName: z.string().describe('Name of the person using the tool.'),

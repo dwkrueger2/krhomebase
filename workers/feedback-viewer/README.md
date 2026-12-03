@@ -1,7 +1,7 @@
 # Homebase Feedback Viewer (an outside tool built with the tool kit)
 
-<small>Version 2.10</small><br>
-<small>Updated Nov 23, 2026 1:20pm</small>
+<small>Version 2.11</small><br>
+<small>Updated Dec 3, 2026 12:54am</small>
 
 ## Read this first: this tool is a test of the KR Homebase tool kit
 
@@ -97,6 +97,7 @@ Health route: https://krhomebase-feedback-viewer.dankrueger.workers.dev/health-c
 Icon route: https://krhomebase-feedback-viewer.dankrueger.workers.dev/tool-icon.svg
 Roles (any one of them sees the tool): super_admin, attorney, paralegal, staff
 Shown: Developers only
+Trusts (hostOrigins): https://krhomebase.com, http://localhost:3011
 Permissions requested: homebase-feedback:read, homebase-feedback:write
 Server access (client secret): no
 ```

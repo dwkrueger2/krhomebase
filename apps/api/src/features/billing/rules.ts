@@ -35,18 +35,19 @@
  *    and a payment of it carries the payer's name (`payer_name`).
  */
 
-import type { BillingInvoice, BillingLedgerEntry, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
-import { billToJson, parseBillTo, readBillingRateSchedule, sameBillTo } from '@krhomebase/contracts'
+import type { BillingInvoice, BillingLedgerEntry, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
+import { billToJson, parseBillTo, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
-import type { ApplyAllocation, ApplyPlan, BillingQueries, ClientRow, InvoiceLineRow, InvoiceRow, LedgerEntryRow, MatterRow, PaymentRow, StaffRow, TimeEntryRow, TrustRequestRow } from './queries.ts'
+import { sha256Hex } from '../../platform/crypto.ts'
+import type { ApplyAllocation, ApplyPlan, BillingQueries, ClientRow, EntryBatchRow, InvoiceLineRow, InvoiceRow, LedgerEntryRow, MatterRow, PaymentRow, StaffRow, TimeEntryRow, TrustRequestRow } from './queries.ts'
 
 /** A write refused for a reason the person can fix, with the old error code. */
 export class BillingError extends Error {
   constructor(
     readonly code: string,
-    readonly status: 404 | 409 | 422 | 502,
+    readonly status: 403 | 404 | 409 | 422 | 502,
     message?: string,
     readonly details?: Record<string, string>,
   ) {
@@ -549,15 +550,159 @@ function timeEntryValues(body: TimeEntryBody, actor: Actor, now: string, current
   }
 }
 
-export async function createTimeEntry(queries: BillingQueries, clientId: string, body: TimeEntryBody, actor: Actor): Promise<string> {
+export async function createTimeEntry(queries: BillingQueries, clientId: string, body: TimeEntryCreateBody, actor: Actor, tool: ToolCallerRef | null = null): Promise<TimeEntryCreateData> {
+  if (tool) return createToolTimeEntry(queries, clientId, body, actor, tool)
+  if (body.tracking) throw new BillingError('VALIDATION_TRACKING_TOOLS_ONLY', 422, 'Only an outside tool sends tracking.')
   const client = await requireClient(queries, clientId)
   await requireClientMatter(queries, body.matterId, client)
   const now = new Date().toISOString()
   const id = newId('time')
   const values = timeEntryValues(body, actor, now)
   const audit = auditor(queries, actor, client.id)
-  await runWithPublicCode(queries, 'time_entry', 'bcid', (bcid) => [queries.insertTimeEntry(id, bcid, values), audit('CREATE', 'time_entry', id, values.matterId, { ...values, bcid })])
-  return id
+  const code = await runWithPublicCode(queries, 'time_entry', 'bcid', (bcid) => [queries.insertTimeEntry(id, bcid, values), audit('CREATE', 'time_entry', id, values.matterId, { ...values, bcid })])
+  return { id, bcid: code, created: true, batchId: null }
+}
+
+// ----------------------------------------------------------------------------------------------------------
+// Entries written by outside tools (contracts `toolBilling.ts`; the requester, Dec 3, 2026)
+
+/** The outside tool making the call (a frame call: the signed-in person's own roles were already checked). */
+export type ToolCallerRef = { toolId: string; clientId: string }
+
+/** How a tool's rows are marked in `source_system`. */
+export const toolSourceSystem = (tool: ToolCallerRef) => `tool:${tool.clientId}`
+/** The batch row's id: the same tool and batch key always give the same id, and no other tool can reach it. */
+export const toolBatchId = async (tool: ToolCallerRef, batchKey: string) => `ibt_${(await sha256Hex(`${tool.toolId}|${batchKey}`)).slice(0, 32)}`
+/** The entry's id, worked out the same way: sending an entry again meets the entry already saved. */
+export const toolEntryId = async (tool: ToolCallerRef, batchKey: string, entryKey: string) => `time_t${(await sha256Hex(`${tool.toolId}|${batchKey}|${entryKey}`)).slice(0, 32)}`
+
+/** The JSON kept in a batch's `notes`; a value that does not read gives blanks. */
+function batchNotes(row: Pick<EntryBatchRow, 'notes'>): { clientId: string; batchKey: string; saved: number; deleted: number } {
+  let value: Record<string, unknown> = {}
+  try {
+    value = JSON.parse(row.notes ?? '{}') as Record<string, unknown>
+  } catch {
+    // An unreadable note leaves the counts at zero; the entries themselves are not affected.
+  }
+  return { clientId: String(value.clientId ?? ''), batchKey: String(value.batchKey ?? ''), saved: num(value.saved), deleted: num(value.deleted) }
+}
+
+/**
+ * Saves one entry for an outside tool. Stages: (1) the rules that need no database (`toolTimeEntryProblem`); (2) the
+ * client, the matter and the staff member; (3) an entry already saved under the same keys is answered as it is; (4) the
+ * batch must be this client's and this file's; (5) the batch row, the entry, the count and the audit row go in one
+ * database batch. Two calls at once meet at the entry's id: the later one answers the first one's entry.
+ */
+async function createToolTimeEntry(queries: BillingQueries, clientId: string, body: TimeEntryCreateBody, actor: Actor, tool: ToolCallerRef): Promise<TimeEntryCreateData> {
+  const problem = toolTimeEntryProblem(body)
+  const tracking = body.tracking
+  if (problem || !tracking) throw new BillingError('VALIDATION_TOOL_ENTRY_REFUSED', 422, problem?.message ?? 'Tracking is missing.', { field: problem?.field ?? 'tracking' })
+  const client = await requireClient(queries, clientId)
+  await requireClientMatter(queries, body.matterId, client)
+  const staff = (await queries.staff()).find((row) => row.id === body.staffId)
+  if (!staff || staff.account_status === 'deactivated' || staff.is_active === 0) throw new BillingError('VALIDATION_STAFF_NOT_FOUND', 422, 'That staff member is not an active account.', { field: 'staffId' })
+
+  const id = await toolEntryId(tool, tracking.batchKey, tracking.entryKey)
+  const batchId = await toolBatchId(tool, tracking.batchKey)
+  const alreadySaved = async (): Promise<TimeEntryCreateData | null> => {
+    const existing = await queries.timeEntryById(id)
+    if (!existing) return null
+    if (!(await matterBelongsToClient(queries, existing.matter_id, client))) throw new BillingError('VALIDATION_TOOL_BATCH_MISMATCH', 409, 'This entry key was used for another client.')
+    return { id, bcid: existing.bcid, created: false, batchId: existing.import_batch_id }
+  }
+  const found = await alreadySaved()
+  if (found) return found
+
+  const batch = await queries.entryBatch(batchId, toolSourceSystem(tool))
+  if (batch && (batchNotes(batch).clientId !== client.id || batch.file_sha256 !== tracking.fileSha256)) {
+    throw new BillingError('VALIDATION_TOOL_BATCH_MISMATCH', 409, 'This batch key was used for another client or another file. Use a new one.')
+  }
+
+  const now = new Date().toISOString()
+  const values = timeEntryValues(body, actor, now)
+  const audit = auditor(queries, actor, client.id)
+  const source = { sourceSystem: toolSourceSystem(tool), sourceRecordId: `${tracking.batchKey}/${tracking.entryKey}`, batchId, rowNumber: tracking.rowNumber }
+  try {
+    const code = await runWithPublicCode(queries, 'time_entry', 'bcid', (bcid) => [
+      queries.insertEntryBatch({
+        id: batchId,
+        sourceSystem: source.sourceSystem,
+        fileName: tracking.fileName,
+        fileSha256: tracking.fileSha256,
+        rowCount: tracking.rowCount,
+        userId: actor.userId,
+        notesJson: JSON.stringify({ clientId: client.id, batchKey: tracking.batchKey, saved: 0, deleted: 0 }),
+        now,
+      }),
+      queries.insertTimeEntry(id, bcid, values, source),
+      queries.countBatchEntry(batchId, 'saved', now),
+      // The entry as any other, and which tool and batch it came from. Never the file it came from.
+      audit('CREATE', 'time_entry', id, values.matterId, { ...values, bcid, tool: tool.clientId, batchId }),
+    ])
+    return { id, bcid: code, created: true, batchId }
+  } catch (error) {
+    if (isUniqueClash(error, 'time_entry', 'id')) {
+      const winner = await alreadySaved()
+      if (winner) return winner
+    }
+    throw error
+  }
+}
+
+function projectBatch(row: EntryBatchRow): ToolEntryBatch {
+  const notes = batchNotes(row)
+  return {
+    id: row.id,
+    batchKey: notes.batchKey,
+    clientId: notes.clientId,
+    clientNumber: row.client_number ?? '',
+    clientName: row.client_name ?? '',
+    fileName: row.source_file_name,
+    fileSha256: row.file_sha256 ?? '',
+    rowCount: num(row.row_count),
+    savedCount: notes.saved,
+    remainingCount: num(row.remaining),
+    deletedCount: notes.deleted,
+    onInvoiceCount: num(row.on_invoice),
+    createdBy: row.person_name ?? '',
+    createdAt: row.imported_at,
+  }
+}
+
+/** A tool's own batches, newest first. Reads only. */
+export async function listToolBatches(queries: BillingQueries, tool: ToolCallerRef, query: ToolEntryBatchQuery): Promise<ToolEntryBatchListData> {
+  const rows = await queries.entryBatches(toolSourceSystem(tool), { clientId: query.clientId ?? null, fileSha256: query.fileSha256 ?? null }, TOOL_BATCH_LIST_MAX + 1)
+  return { batches: rows.slice(0, TOOL_BATCH_LIST_MAX).map(projectBatch), hasMore: rows.length > TOOL_BATCH_LIST_MAX }
+}
+
+/** One of a tool's own batches with the entries that still exist. Another tool's batch answers as if it did not exist. */
+export async function readToolBatch(queries: BillingQueries, tool: ToolCallerRef, batchId: string): Promise<ToolEntryBatchData> {
+  const batch = await queries.entryBatch(batchId, toolSourceSystem(tool))
+  if (!batch) throw new BillingError('VALIDATION_TOOL_BATCH_NOT_FOUND', 404, 'No such batch for this tool.')
+  const [rows, staffRows] = await Promise.all([queries.entriesOfBatch(batchId, toolSourceSystem(tool)), queries.staff()])
+  const staff = new Map(staffRows.map((row) => [row.id, row]))
+  const entries = rows.map((row): ToolBatchEntry => {
+    const flatFee = row.billing_mode === 'flat_fee_billable' || row.billing_mode === 'flat_fee_tracked'
+    return {
+      id: row.id,
+      bcid: row.bcid || null,
+      entryKey: (row.source_record_id ?? '').split('/')[1] ?? '',
+      rowNumber: num(row.source_row_number),
+      matterNumber: row.matter_number ?? row.matter_id,
+      date: dateForDisplay(row.entry_date),
+      description: row.description,
+      activityCategory: row.activity_code || 'General',
+      kind: flatFee ? 'Flat Fee Service' : 'Time',
+      hours: num(row.hours),
+      rate: num(row.rate),
+      amount: entryAmount(row),
+      billingStatus: billingStatusForUi(row.billing_status),
+      staff: staffLabel(staff.get(row.user_id), row.user_id),
+      onInvoice: Boolean(row.invoice_id || row.is_billed),
+      changed: Boolean(row.updated_at && row.updated_at !== row.created_at),
+    }
+  })
+  return { batch: projectBatch(batch), entries }
 }
 
 /** The invoice a time entry is on: `time_entry.invoice_id`, or a visible line item listing it. */
@@ -585,13 +730,22 @@ export async function updateTimeEntry(queries: BillingQueries, clientId: string,
   await queries.run([queries.updateTimeEntry(entryId, values), audit('UPDATE', 'time_entry', entryId, values.matterId, values)])
 }
 
-/** Only unbilled entries may be deleted; posted accounting records stay. */
-export async function deleteTimeEntry(queries: BillingQueries, clientId: string, entryId: string, actor: Actor): Promise<void> {
+/**
+ * Only unbilled entries may be deleted; posted accounting records stay. An outside tool may delete only entries it
+ * saved itself, and not one an invoice lists. A batch's deleted count follows every delete, also one made in Billing.
+ */
+export async function deleteTimeEntry(queries: BillingQueries, clientId: string, entryId: string, actor: Actor, tool: ToolCallerRef | null = null): Promise<void> {
   const client = await requireClient(queries, clientId)
   const current = await requireClientTimeEntry(queries, client, entryId)
+  if (tool && current.source_system !== toolSourceSystem(tool)) throw new BillingError('VALIDATION_TOOL_ENTRY_NOT_OWN', 403, 'A tool may delete only entries it saved itself.')
   if (current.invoice_id || current.is_billed) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'A billed entry cannot be deleted.')
+  if (tool && (await attachedInvoiceOf(queries, current))) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'An entry on an invoice cannot be deleted by a tool.')
   const audit = auditor(queries, actor, client.id)
-  await queries.run([queries.deleteTimeEntry(entryId), audit('DELETE', 'time_entry', entryId, current.matter_id, { description: current.description, amount: entryAmount(current) })])
+  await queries.run([
+    queries.deleteTimeEntry(entryId),
+    ...(current.import_batch_id ? [queries.countBatchEntry(current.import_batch_id, 'deleted', new Date().toISOString())] : []),
+    audit('DELETE', 'time_entry', entryId, current.matter_id, { description: current.description, amount: entryAmount(current), ...(tool ? { tool: tool.clientId } : {}) }),
+  ])
 }
 
 /**

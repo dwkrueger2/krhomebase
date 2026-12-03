@@ -1,18 +1,31 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 1.4</small><br>
-<small>Updated Nov 23, 2026 9:30pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 3, 2026 12:54am</small>
 
 Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit keeps working.
 
-## Next release (version not assigned)
+## 1.3.0 (Dec 3, 2026)
 
 **Added**
 
-- `sandboxOnly` in `defineTool`: ask the super admin to tick **Sandbox only**, so KR Homebase treats the tool as not there (`tool_sandbox_only`) while its sandbox secret keeps working. The registration sheet prints it on its `Shown:` line. KR Homebase offers the box already, so a super admin can tick it for a tool built with 1.2.0.
+- **`billing:write`** works now (it was listed but opened nothing). A tool may save Time & Fees entries one at a time, with tracking, list its own batches, and delete its own entries that are not on an invoice. Frame only. Entries may be Delay Bill, Bill Next Invoice or Not Billable; never Billed. Guide section 6.1.
+- `environment` in `GET /v1/tools/context` (`ToolContext.environment`): `live`, `development` or `sandbox`, so a tool can say when it shows sample data.
+- `frameAncestors(tool)` in `@krhomebase/tool-sdk/manifest`: the frame header for the addresses your tool trusts. The registration sheet prints those addresses too (`Trusts (hostOrigins):`).
+- `GET /v1/workstream/{wsid}/comments` is open to tools with `workstream:read`. Writing comments stays closed.
+- The server client has `requestTimeoutMs` (30 seconds unless you set it).
+- The guide names Hello KRH as the framework sample (section 10), and how to open a KR Homebase screen in a new tab (section 4).
+- `sandboxOnly` in `defineTool`: ask the super admin to tick **Sandbox only**, so KR Homebase treats the tool as not there (`tool_sandbox_only`) while its sandbox secret keeps working. The registration sheet prints it on its `Shown:` line.
 
 **Changed**
 
+- **The server client never throws.** A refused token, a network failure (`NETWORK_FAILED`) and a time-out (`REQUEST_TIMEOUT`) answer `{ ok: false, ... }` with the code, the details and the request id. If your server catches `TOKEN_REFUSED` errors, check `reply.ok` instead. `getAccessToken()` still throws, now a `ToolTokenError` with `code`, `reason` and `requestId`. A bad secret is not asked for twice.
+- **The API reference is current** (64 routes) and replaces 1.2.0's, which was out of date on 27 routes. What changed in KR Homebase since 1.2.0:
+  - **Tasks:** a task can belong to a WorkStream entry (`entry`; `workstreamWsid` on create) and an entry can have several tasks. A task for a client also makes a WorkStream entry when the tool holds `workstream:write` too. Descriptions may hold bold words, links and tags (`descriptionHtml`; `description` always holds the plain words). Giving a task another client or matter moves its entry, and needs `workstream:write` (`TASK_ENTRY_NOT_ALLOWED`).
+  - **WorkStream:** entries carry `tasks` (with `tasks:read`), `commentCount` and a date that is locked when KR Homebase wrote the entry itself (`WORKSTREAM_DATE_LOCKED`); lists take more filters (`enteredByUserId`, `assignedUserId`, `mentionsUserId`, `from`, `to`, `openTasks`); notes are cleaned when saved and when answered.
+  - **Bill to:** a matter, an invoice and a payment may name who is billed or who paid when that is not the client (`billTo`, `payerName`). The work and the account stay the client's.
+  - **Contacts and leads:** a new contact or lead may take an address, a second phone, a website and a duplicate check (`CONTACT_POSSIBLE_DUPLICATE`); contacts carry their matters, related businesses and photo.
+  - **Feedback:** a request's `kind` may be changed.
 - The API reference lists a permitted user as a plain email string (`ToolPermittedUsersData.emails`); it no longer names any address. The kit's `ToolPermittedUsersData` was already `string[]`.
 - A sandbox secret carries no email, only whether the tool permits anyone: in the sandbox, `getPermittedUsers()` answers the sandbox's own made-up staff (`example.com`), or an empty list. A sandbox secret made before this change is refused as outdated; ask for a new one.
 

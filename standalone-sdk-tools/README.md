@@ -1,6 +1,6 @@
 # Standalone SDK Tools
-<small>Version 1.1</small><br>
-<small>Updated Nov 20, 2026 2:28pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 3, 2026 1:02am</small>
 
 This folder contains SDK tools developed alongside KR Homebase while remaining portable. Each tool is a self-contained project directory that can be copied to another repository without changing the Homebase workspace.
 
@@ -19,6 +19,7 @@ This folder contains SDK tools developed alongside KR Homebase while remaining p
 | Directory | Purpose | Build |
 |---|---|---|
 | `google-chat-scraper/` | Read-only Google Chat import staging and human review for Workstream activity proposals. | vinext on Cloudflare Workers; the ingestion Worker and its D1 live inside the tool directory. |
+| `bulk-billing-entry/` | Checks a JSON file of Time & Fees entries and saves them to one client, with history and deletes. | Vite and React, served by its own Worker (one for the sandbox, one for live). No database. |
 
 For the first tool's current setup and open requirements, see [`google-chat-scraper/README.md`](google-chat-scraper/README.md).
 

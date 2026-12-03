@@ -1,11 +1,13 @@
 # Hello KRH: Kit and API Shortcomings, with Corrective Prompts
 
-<small>Version 1.0</small><br>
-<small>Updated Nov 23, 2026 4:15pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 3, 2026 12:49am</small>
 
 Hello KRH is the tool kit's Hello World sample, developed in the SDK repository (`D:\Repos\krhomebase-sdk\hello-krhomebase`, `dwkrueger2/krhomebase-sdk`). This list stays here, not there, because outside developers can read that repository. Building Hello KRH from only the released kit (1.2.0, `krhomebase-sdk-1.2.0.zip`) showed these gaps. Each has what was seen, why it matters to an outside developer, and a prompt to paste into a Claude Code session in the KR Homebase checkout (`D:\Repos\krhomebase`). Each prompt follows that repository's guides; none asks for a deploy, a secret or a database write (those stay the requester's).
 
 How the gaps were checked (Nov 23, 2026): both apps type check and build; the frame half was run in a browser inside a local stand-in host on port 3011 that answers the kit protocol with made-up data (handshake, theme, title, `/v1/tools/context`, `setDirty` true then false after Save Changes); the server half's refusal path was sent once to the tool sandbox with obviously fake values. No live KR Homebase data was read.
+
+**Done in kit 1.3.0 (Dec 3, 2026):** gaps 1, 7, 8 and 11; from gap 6, `environment` in the context (the `RATE_LIMITED` waiting time is still open). Still open: 2, 3, 4, 5, the rest of 6, 9, 10 and 12.
 
 ## Summary
 

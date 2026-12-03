@@ -1,6 +1,6 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.3</small><br>
-<small>Updated Nov 23, 2026 9:30pm</small>
+<small>Version 2.4</small><br>
+<small>Updated Dec 3, 2026 12:49am</small>
 
 **Headline:** other developers can add a tool to the left menu without a redeploy. A super admin registers the tool's address and grants it permissions. KR Homebase shows the tool in a sealed frame, in the workspace or popped out. The tool reaches data only through KR Homebase, and only within its grant.
 
@@ -127,13 +127,32 @@ The following writes are open **only on the signed-in frame path**; existing per
 - `workstream:write`: `POST /v1/workstream`, `PATCH /v1/workstream/{wsid}`, `POST /v1/workstream/{wsid}/move`, `DELETE /v1/workstream/{wsid}` and `POST /v1/workstream/email`. Email preview and recipient helpers remain closed; email sending retains its existing role check.
 - `timekeeping:write`: `PUT /v1/timekeeping/team-status`, clock-in, clock-out, missed-clock-out, punch create/update/void, time events, approval and reopen routes. Frame calls retain the employee's own/team/all Attendance checks.
 
-`billing:write` remains closed. `documents:write` also remains `TBD`: the only existing document write route is `POST /v1/employee-documents` for private employee HR files, which is excluded; there is no general documents-write route. `documents:read` and `reports:read` remain `TBD` because no matching business routes are open.
+- `billing:write` (the requester, Dec 3, 2026): `POST /v1/billing/clients/{clientId}/time-entries`, `DELETE /v1/billing/clients/{clientId}/time-entries/{entryId}`, `GET /v1/billing/time-entry-batches` and `GET /v1/billing/time-entry-batches/{batchId}`. See "Time entries written by tools" below. Every other billing write stays closed to tools.
+- `workstream:read` also opens `GET /v1/workstream/{wsid}/comments` (Dec 3, 2026). Adding, changing and deleting comments stay closed.
+
+`documents:write` remains `TBD`: the only existing document write route is `POST /v1/employee-documents` for private employee HR files, which is excluded; there is no general documents-write route. `documents:read` and `reports:read` remain `TBD` because no matching business routes are open.
 
 Frame calls still require the signed-in person's route roles, fine-grained permission and existing own/team/all checks. Server calls have no person: route `access` roles and person permissions do not apply; `toolAccess` and the token's granted scope are the gate. Server handlers do not impersonate a person. In timekeeping, own/team/all are frame-person rules only; the server scope grants the tool a read-all view. A server time-card request must supply `employeeId`; `GET /clock-state` has no employee parameter and returns an empty no-person state with `canClock: false`.
 
 **SDK download:** `GET /v1/tools/sdk` reports metadata from `DOCUMENTS` R2 `tool-sdk/latest.json` and its versioned ZIP; `GET /v1/tools/sdk/download` downloads the ZIP. These routes have no `toolAccess` and are limited to super admins and people with `developer_tools` read. Release preparation prints owner-run R2 upload commands; see `packages/tool-sdk/AGENTS.md`, "Storing a kit ZIP in KR Homebase".
 
 Each business area opens its routes when it is built, by adding `toolAccess: '<area>:read'` or `'<area>:write'` to `defineRoute()`. `toolChannels: ['frame']` restricts write routes to signed-in frame calls. `tool-registration:read` is a server-only exception for a tool server to read its own registration's permitted-user list. A new permission is added to `ToolScopes` (contracts) and the kit's `TOOL_SCOPES` together; SDK source changes go through the separate distribution handoff and do not rebuild a released kit version. The generated `apps/api/openapi/openapi.json` describes the route's permission and any channel limit.
+
+### Time entries written by tools (the requester, Dec 3, 2026)
+
+The requester's choice: a tool uses the same route a person's save uses, one call per entry, with enough identification for the tool to track, retry, report and delete its own entries. Invoices and locked entries stay out of reach. Shapes and rules: `packages/contracts/src/toolBilling.ts`.
+
+- **Identification.** Each entry carries a batch key, an entry key, its row number, and the name and SHA-256 of the file it came from. The file itself is never sent or kept. The entry's id is worked out from the tool, the batch key and the entry key, so the database itself refuses a second copy: a retry after a lost reply answers the entry already saved (`created: false`). No other tool can reach the same id.
+- **Validation.** `toolTimeEntryProblem` (shared by the API and the sandbox): Delay Bill, Bill Next Invoice or Not Billable only; a real date; a description, category and staff member; a Time entry's amount equals hours times rate. The API adds: the client's own matter, an active staff account, and a batch that stays with one client and one file. 422 `VALIDATION_TOOL_ENTRY_REFUSED` names the field.
+- **Own deletes.** A tool deletes only entries it saved (403 `VALIDATION_TOOL_ENTRY_NOT_OWN`), and only while they are on no invoice (409 `VALIDATION_BILLED_TIME_ENTRY_LOCKED`).
+- **History.** The two batch routes answer only the calling tool's own batches. They also tell how many entries were saved, still exist, were deleted (in the tool or in Billing) and are on an invoice.
+- **Where it is kept.** Columns that already existed, so there is no migration: `import_batch` (one row a batch; `source_system` is `tool:<client id>`; `notes` holds the client, the batch key and two counts) and `time_entry.source_system`, `source_record_id`, `import_batch_id`, `source_row_number`. The audit row is the entry's usual one, plus the tool and batch. The uploaded file is in no table and no log.
+- **Frame only,** so the person's own billing role applies, and the audit names them.
+- **Tests:** `apps/api/src/features/billing/toolEntries.test.ts`.
+
+### The environment
+
+`GET /v1/tools/context` answers `environment`: `live`, `development` (`pnpm dev`, which uses the live database) or `sandbox`, so a tool can tell the person which one they are in.
 
 ## 5. Where the code is
 
@@ -214,7 +233,7 @@ A separate Worker, `krhomebase-sandbox-api` (`apps/sandbox-api`), lets an outsid
 - **Schema documentation:** refresh the generated `docs/Schema_8.0` table pages from the live database so they include the already-applied `workspace_tool.permitted_users` column.
 - **Built-in tools as packages:** each built-in menu item becomes its own `packages/tools/<name>` package declared with `defineTool` (agreed in principle; not started).
 - **Kit delivery:** decided Nov 20, 2026: a release zip in the private GitHub repository `dwkrueger2/krhomebase-sdk` (`pnpm release:tool-sdk`). On a personal GitHub account every person given access can also push; a GitHub organization (free) allows read-only access. A private package registry can replace the zip later.
-- **Routes for tools:** see the approved route list in section 4. `billing:write`, `documents:read/write` and `reports:read` remain closed and are marked TBD in the registration form. The employee HR upload is excluded from `documents:write`. The kit's next release needs a refreshed API reference for the newly opened routes; do not rebuild released kit 1.1.0.
+- **Routes for tools:** see the approved route list in section 4. `documents:read/write` and `reports:read` remain closed and are marked TBD in the registration form. The employee HR upload is excluded from `documents:write`. The kit's next release needs a refreshed API reference for the newly opened routes; do not rebuild released kit 1.1.0.
 - **Protocol theme updates:** `krh:init` sends the theme once. A tool left open while the person changes theme keeps its old colors. Consider a `krh:theme` protocol message in a later kit release; report only, not implemented.
 - **SDK R2 uploads:** `scripts/Release-ToolSdk.ps1` now prints the versioned ZIP and `latest.json` commands targeting `krhomebase-media-dev/tool-sdk/`; the requester reviews and runs them. The API serves only the pointer's validated `tool-sdk/` key.
 - **Server path address:** `krhomebase-external-api` still has no Custom Domain (`docs/04_Deployed_Architecture.md` section 7), so a tool server (path B) cannot reach KR Homebase yet; the frame path works.

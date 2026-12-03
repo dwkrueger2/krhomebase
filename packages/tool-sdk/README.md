@@ -1,10 +1,10 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 2.3</small><br>
-<small>Updated Nov 23, 2026 9:30pm</small>
+<small>Version 2.4</small><br>
+<small>Updated Dec 3, 2026 12:54am</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
-**Kit version:** 1.2.0 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
+**Kit version:** 1.3.0 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
 
 **What you build:** a web page you host yourself. A KR Homebase super admin adds it to the left menu. When someone opens it, KR Homebase shows your page in its workspace inside a sealed frame, and in its own window when the person pops it out. Your page reads and writes KR Homebase data only through this kit and only within the permissions the super admin granted.
 
@@ -60,13 +60,13 @@ The super admin needs from you: the label, description, version, your page's add
 
 ## 3. Install
 
-The kit is delivered as a file, `krhomebase-tool-sdk-1.2.0.tgz`, inside the release zip (section 0). Copy it into your project and install it:
+The kit is delivered as a file, `krhomebase-tool-sdk-1.3.0.tgz`, inside the release zip (section 0). Copy it into your project and install it:
 
 ```powershell
-pnpm add ./krhomebase-tool-sdk-1.2.0.tgz
+pnpm add ./krhomebase-tool-sdk-1.3.0.tgz
 ```
 
-`npm install ./krhomebase-tool-sdk-1.2.0.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
+`npm install ./krhomebase-tool-sdk-1.3.0.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
 
 | Import | Use |
 |---|---|
@@ -116,6 +116,10 @@ The person can pop your tool out into its own window and close it again. Each ti
 
 Your page runs from its own address, sealed off from KR Homebase. It may run scripts, use forms, open new tabs, download files and use its own cookies and storage. It may **not** change the KR Homebase page's address, show `alert`, `confirm` or `prompt` boxes (draw your own dialogs), or use the camera, microphone or location. Do not count on the clipboard: browsers may refuse `navigator.clipboard` in the frame, so also select the text so the person can press Ctrl+C. It never sees the KR Homebase session.
 
+**The frame header.** If your page sends `X-Frame-Options`, remove it: KR Homebase cannot show the page. Send this header instead, so only the addresses you trust can frame your page: `Content-Security-Policy: ${frameAncestors(tool)}` (`frameAncestors` is in `@krhomebase/tool-sdk/manifest`; it reads your `hostOrigins`). A KR Homebase on a developer's own computer is `http://localhost:3011`.
+
+**Opening a KR Homebase screen.** Your page may open a KR Homebase address in a new tab (`<a target="_blank" rel="noopener">`), built from `host.hostOrigin`. A client's Time & Fees is `<hostOrigin>/?section=billing:<clientId>&billingTab=time-fees`.
+
 ### Dashboard widgets
 
 A tool may also offer small cards for the KR Homebase Dashboard. Describe each with `defineWidget` (also in `@krhomebase/tool-sdk/manifest`) and list them in `defineTool({ ..., widgets: [...] })`:
@@ -153,7 +157,7 @@ export const tool = defineTool({
   roles: ['staff', 'paralegal'],     // optional suggestion (section 5.2)
   localOnly: false,                  // optional request: shown only under a local KR Homebase (section 5.2)
   developersOnly: false,             // optional request: shown only to KR Homebase developers (section 5.2)
-  sandboxOnly: false,                // optional request: the tool sandbox only, never live data (section 5.2; next kit release)
+  sandboxOnly: false,                // optional request: the tool sandbox only, never live data (section 5.2)
   icon: 'documents',                 // optional built-in fallback (section 5.1); left out: the default tool icon
   serverAccess: false,
 })
@@ -194,7 +198,7 @@ Draw like the KR Homebase menu icons: a 24 by 24 grid, strokes of about 1.8, rou
 
 Every KR Homebase account holds one role: `super_admin`, `attorney`, `paralegal`, `staff`, `billing`, `client` or `external_cpa` (`TOOL_ROLES` in `@krhomebase/tool-sdk/types`). The super admin ticks the roles your tool is for; a person holding **any one** of them sees it in the menu. `super_admin` is always included. `roles` in `defineTool` is your suggestion and is printed on the registration sheet. A frame call still needs the person's own permission for each route, whatever their role.
 
-**Shown options.** Two boxes narrow who sees a tool beyond its roles. **Local development only** shows it only while KR Homebase runs on a developer's computer (`pnpm dev`); use it for a copy at a `localhost` address, because a local KR Homebase and the deployed one share the same tool list. **Developers only** shows it only to people who hold KR Homebase's Internal Developer permission. Ask for them with `localOnly: true` and `developersOnly: true` in `defineTool`; the sheet prints them on its `Shown:` line. A third box, **Sandbox only**, keeps the tool to the tool sandbox (section 9): KR Homebase treats it as not there for everyone (no menu entry, no access token, every call refused with `tool_sandbox_only`), while its sandbox secret keeps working. Ask for it with `sandboxOnly: true` (in the next kit release; KR Homebase offers the box already) while you build and test, especially when you ask for permissions only for your sandbox tests.
+**Shown options.** Two boxes narrow who sees a tool beyond its roles. **Local development only** shows it only while KR Homebase runs on a developer's computer (`pnpm dev`); use it for a copy at a `localhost` address, because a local KR Homebase and the deployed one share the same tool list. **Developers only** shows it only to people who hold KR Homebase's Internal Developer permission. Ask for them with `localOnly: true` and `developersOnly: true` in `defineTool`; the sheet prints them on its `Shown:` line. A third box, **Sandbox only**, keeps the tool to the tool sandbox (section 9): KR Homebase treats it as not there for everyone (no menu entry, no access token, every call refused with `tool_sandbox_only`), while its sandbox secret keeps working. Ask for it with `sandboxOnly: true` while you build and test, especially when you ask for permissions only for your sandbox tests.
 
 ### 5.3 The health route: `/health-check` (required)
 
@@ -218,9 +222,43 @@ A permission is `<area>:read` (look) or `<area>:write` (create, change, delete).
 `contacts`, `leads`, `workstream`, `tasks`, `timekeeping`, `billing`, `matters`, `documents`, `homebase-feedback` (each `:read` and `:write`), `reports:read`, and `tool-registration:read` (server path only). A new permission comes with a new version of this kit.
 
 - A route accepts tools only when KR Homebase opened it to them. **The API reference in the release zip** lists only those routes: `api-reference/API-REFERENCE.md` (to read: each route, the permission it needs, its parameters and its body) and `api-reference/openapi-tools.json` (the same routes as an OpenAPI 3.1 file, for a type generator). Each route's description ends with a line `Outside tools: ...` naming the permission it needs.
-- **Routes open to tools today:** `GET /v1/tools/context` (any tool), `GET /v1/tools/permitted-users` (`tool-registration:read`, server path only, and only this registration's list), the Homebase Feedback routes, and the approved contacts, client/matters, leads, tasks, WorkStream, billing and timekeeping routes, every one listed in `api-reference/API-REFERENCE.md` in the release zip. Frame calls retain the person's authorization checks. Server calls have no person and use the route's granted scope; time-card calls name an employee, while server clock-state returns no person's clock.
+- **Routes open to tools today:** `GET /v1/tools/context` (any tool), `GET /v1/tools/permitted-users` (`tool-registration:read`, server path only, and only this registration's list), the Homebase Feedback routes, and the approved contacts, client/matters, leads, tasks, WorkStream, billing and timekeeping routes, every one listed in `api-reference/API-REFERENCE.md` in the release zip. WorkStream comments may be read (`workstream:read`) but not written. Frame calls retain the person's authorization checks. Server calls have no person and use the route's granted scope; time-card calls name an employee, while server clock-state returns no person's clock.
 - **Check your grant yourself:** `GET /v1/tools/context` answers the permissions your call may use (`tool.scopes`), on both paths and in the sandbox, so you need not ask the super admin.
 - A frame call also needs the person to be allowed: KR Homebase applies both your permissions and the person's role and login email. The super admin chooses permitted emails from the firm's KR Homebase accounts; an empty list denies everyone.
+
+### 6.1 Saving Time & Fees entries (`billing:write`)
+
+A tool with `billing:write` may save time and flat-fee entries, one call each, see the ones it saved, and delete them. **Frame only**, so the signed-in person's own billing rights apply. It cannot mark an entry Billed, change an entry, or touch invoices, payments or trust.
+
+| Call | What it does |
+|---|---|
+| `POST /v1/billing/clients/{clientId}/time-entries` | Save one entry. |
+| `DELETE /v1/billing/clients/{clientId}/time-entries/{entryId}` | Delete one of your own entries that is not on an invoice. |
+| `GET /v1/billing/time-entry-batches` (`?clientId=`, `?fileSha256=`) | Your own batches, newest first. |
+| `GET /v1/billing/time-entry-batches/{batchId}` | One batch, with the entries that still exist. |
+
+Every entry you save carries `tracking`:
+
+```ts
+const reply = await host.api.post('/v1/billing/clients/' + clientId + '/time-entries', {
+  matterId, date: '2026-11-02', description: 'Drafted the will.', activityCategory: 'Drafting',
+  kind: 'Time', hours: 1.5, rate: 200, amount: 300, billingStatus: 'Delay Bill', staffId,
+  tracking: {
+    batchKey,                 // one new UUID for each batch
+    entryKey: 'row-1',        // different for every entry of the batch
+    rowNumber: 1, rowCount: 24,
+    fileName: 'entries.json', // the name only: the file itself is never sent
+    fileSha256,               // SHA-256 of the file, so you can see whether it was used before
+  },
+})
+// reply.data: { id, bcid, created, batchId }
+```
+
+- **Send it again when you are not sure.** After a time-out you cannot know whether the entry was saved. Send the same entry with the same `batchKey` and `entryKey`: if it was saved, KR Homebase answers that entry with `created: false` and saves nothing. You can also pick up an interrupted batch this way (the list gives its `batchKey`).
+- **Retry** `BRIDGE_TIMEOUT`, `BILLING_UNAVAILABLE`, `RATE_LIMITED` and any HTTP 5xx. Other refusals need a change first.
+- **Rules:** `billingStatus` is `Delay Bill`, `Bill Next Invoice` or `Not Billable`; the description, activity category and staff member are required; the date is a real day; a `Time` entry has hours above zero and an amount equal to hours times rate (to the cent); a `Flat Fee Service` has no hours unless `internalTimeTracked` is true. A broken rule is `VALIDATION_TOOL_ENTRY_REFUSED`, and `details.field` names the field. Read the client's matters, staff and rates from `GET /v1/billing/clients/{clientId}` (`billing:read`).
+- **Not undoable.** Saving a batch cannot be taken back in one step; tell the person before they start. Entries on an invoice can no longer be deleted (`VALIDATION_BILLED_TIME_ENTRY_LOCKED`).
+- **In the sandbox** nothing is saved, so the history always shows the one sample batch. An entry whose description contains `[sandbox fail]` is refused, to try your failure report.
 
 ## 7. Your server (path B)
 
@@ -241,6 +279,7 @@ const permitted = await kr.getPermittedUsers() // requires tool-registration:rea
 
 When your server needs the emails currently permitted for its registration, grant `tool-registration:read` and call `kr.getPermittedUsers()`. It returns only this registration's list. Treat a failed reply as denied access; do not fall back to a local allowlist or allow the user through.
 
+- **Calls never throw** (since kit 1.3.0). A refused token, a network failure and a time-out answer `{ ok: false, error, requestId, status }`, as in the frame. Only `getAccessToken()` throws (`ToolTokenError`, with `code`, `reason` and `requestId`). Each call waits `requestTimeoutMs` (30 seconds unless you set it).
 - The client fetches a 15-minute access token on the first call, keeps it until a minute before it ends, and fetches a new one when needed. Its `scopes` option asks for fewer permissions than were granted.
 - **Keep the client secret on your server only.** Use a secret store or an environment setting. Never put it in a browser page, the frame page, a log or a code repository.
 - Calls are limited to about 120 a minute per token. Over the limit, the reply is `RATE_LIMITED` (HTTP 429); wait a minute.
@@ -260,6 +299,8 @@ When your server needs the emails currently permitted for its registration, gran
 | `RATE_LIMITED` | Too many calls. | Wait a minute. |
 | `VALIDATION_FAILED` | The body did not match what the route expects. | `details` lists the fields. |
 | `BRIDGE_TIMEOUT`, `BRIDGE_CLOSED`, `BAD_PATH` | Made by the kit: no answer, disconnected, or a path outside `/v1/`. | Check the path; reload the tool. |
+| `NETWORK_FAILED`, `REQUEST_TIMEOUT` | Made by the kit's server client: KR Homebase could not be reached, or did not answer in time. | Try again later. |
+| `VALIDATION_TOOL_ENTRY_REFUSED`, `VALIDATION_TOOL_ENTRY_NOT_OWN`, `VALIDATION_TOOL_BATCH_MISMATCH` | A time entry broke a rule, is not one your tool saved, or reuses a batch key for another client or file. | Section 6.1. |
 
 `details.reason` for `TOOL_FORBIDDEN`: `tool_unknown`, `tool_disabled`, `role_not_allowed` (the person's role may not use the tool), `user_not_allowed` (the person's email is not on the registration, or the list is empty), `developers_only` (the tool is shown only to Internal Developers), `tool_sandbox_only` (registered as Sandbox only: use the tool sandbox), `tool_local_only` (registered as Local development only: it works only in a KR Homebase run with `pnpm dev`), `route_not_open_to_tools`, `scope_not_granted` (`details.needs` names the permission), `tool_channel_not_allowed` (the route works on the other path only: write routes only in the frame, `GET /v1/tools/permitted-users` only from a server; `details.availableChannels` names it), `server_access_disabled`, `ip_not_allowed`.
 
@@ -278,7 +319,7 @@ You need the tool's client id and a **sandbox secret** from the super admin (sec
 1. Add the sandbox address to `hostOrigins` in `defineTool`, and, if your page sends a Content-Security-Policy, allow it in `frame-ancestors` beside `https://krhomebase.com`.
 2. Serve your page, for example on `http://localhost:5173` (the sandbox can frame a `localhost` page; KR Homebase cannot).
 3. Open the sandbox address in your browser. Type your page's address, the client id and the sandbox secret, choose the display mode (`workspace`, `popout`, `widget`) and the theme (light, dark), and press **Open tool**.
-4. The sandbox frames your page with KR Homebase's own frame settings, answers `krh:hello` with `krh:init` and each `krh:request` from the sample data, and lists every message beside the frame. `/v1/tools/context` names a sample person; their permissions are your tool's.
+4. The sandbox frames your page with KR Homebase's own frame settings, answers `krh:hello` with `krh:init` and each `krh:request` from the sample data, and lists every message beside the frame. `/v1/tools/context` names a sample person; their permissions are your tool's. **Show which one you are in:** the same reply has `environment`: `sandbox` here, `live` in KR Homebase, `development` on a developer's computer (which uses the live database).
 
 **A server (path B):** set `baseUrl` to the sandbox address and `clientSecret` to the sandbox secret in `createServerClient`; nothing else changes. `kr.getPermittedUsers()` answers the sandbox's own made-up staff (`example.com` addresses) when your tool permitted anyone when the sandbox secret was made, and an empty list when it permitted nobody. No real email is in a sandbox secret.
 
@@ -292,13 +333,15 @@ When the tool works in the sandbox, host it at its https address and send the re
 
 ```powershell
 $Example = "C:\path\to\hello-tool"   # copy the example folder out of the kit
-Copy-Item .\krhomebase-tool-sdk-1.2.0.tgz $Example
+Copy-Item .\krhomebase-tool-sdk-1.3.0.tgz $Example
 Set-Location $Example
 pnpm install
 pnpm dev        # serves http://localhost:5173
 ```
 
 Then open it in the sandbox (section 9) with the client id and sandbox secret the super admin gave you; the example already lists the sandbox in `hostOrigins`. Its health route and icon are `public/health-check` and `public/tool-icon.svg` (sections 5.3 and 5.1). `server-sync.mjs` shows the server path (`pnpm run sync`, with the three settings named at its top); point it at the sandbox address with the sandbox secret to try it today.
+
+**For a framework app with its own server** (vinext or Next.js), see Hello KRH in the same repository as this kit, `hello-krhomebase/`: `HelloKRH-Web` (the frame page: `connectToHost` inside `useEffect`, the health route as a route, the frame header) and `HelloKRH-Server` (the server client in a Worker, with the secret as a Worker secret). It may still be built on an earlier kit; its own `README.md` says which.
 
 ## 11. Rules for every tool
 

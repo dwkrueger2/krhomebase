@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50.5 47.7 249.5 235" width="249.5" height="235">
+  <style>
+    .center { animation: centerpulse 2.2s infinite; transform-origin: 0 0; }
+    @keyframes centerpulse {
+      0%, 100% { transform: translate(170px, 170px) scale(1); }
+      50% { transform: translate(170px, 170px) scale(1.07); }
+    }
+    .nd0 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse0 1.8s infinite; animation-delay: 0.00s; }
+    @keyframes pulse0 { 0%, 100% { r: 11px; } 50% { r: 14.9px; } }
+    .dot0 { offset-path: path('M170,170 L170.0,75.0'); animation: travel0 1.8s infinite; animation-delay: 0.00s; }
+    @keyframes travel0 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd1 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse1 1.8s infinite; animation-delay: 0.12s; }
+    @keyframes pulse1 { 0%, 100% { r: 8px; } 50% { r: 10.8px; } }
+    .dot1 { offset-path: path('M170,170 L200.9,111.1'); animation: travel1 1.8s infinite; animation-delay: 0.12s; }
+    @keyframes travel1 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd2 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse2 1.8s infinite; animation-delay: 0.24s; }
+    @keyframes pulse2 { 0%, 100% { r: 13px; } 50% { r: 17.6px; } }
+    .dot2 { offset-path: path('M170,170 L259.9,107.9'); animation: travel2 1.8s infinite; animation-delay: 0.24s; }
+    @keyframes travel2 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd3 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse3 1.8s infinite; animation-delay: 0.36s; }
+    @keyframes pulse3 { 0%, 100% { r: 9px; } 50% { r: 12.2px; } }
+    .dot3 { offset-path: path('M170,170 L250.2,160.3'); animation: travel3 1.8s infinite; animation-delay: 0.36s; }
+    @keyframes travel3 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd4 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse4 1.8s infinite; animation-delay: 0.48s; }
+    @keyframes pulse4 { 0%, 100% { r: 7px; } 50% { r: 9.5px; } }
+    .dot4 { offset-path: path('M170,170 L285.5,213.8'); animation: travel4 1.8s infinite; animation-delay: 0.48s; }
+    @keyframes travel4 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd5 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse5 1.8s infinite; animation-delay: 0.60s; }
+    @keyframes pulse5 { 0%, 100% { r: 12px; } 50% { r: 16.2px; } }
+    .dot5 { offset-path: path('M170,170 L217.2,223.3'); animation: travel5 1.8s infinite; animation-delay: 0.60s; }
+    @keyframes travel5 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd6 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse6 1.8s infinite; animation-delay: 0.72s; }
+    @keyframes pulse6 { 0%, 100% { r: 8px; } 50% { r: 10.8px; } }
+    .dot6 { offset-path: path('M170,170 L193.9,266.9'); animation: travel6 1.8s infinite; animation-delay: 0.72s; }
+    @keyframes travel6 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd7 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse7 1.8s infinite; animation-delay: 0.84s; }
+    @keyframes pulse7 { 0%, 100% { r: 10px; } 50% { r: 13.5px; } }
+    .dot7 { offset-path: path('M170,170 L149.5,253.0'); animation: travel7 1.8s infinite; animation-delay: 0.84s; }
+    @keyframes travel7 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd8 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse8 1.8s infinite; animation-delay: 0.96s; }
+    @keyframes pulse8 { 0%, 100% { r: 9px; } 50% { r: 12.2px; } }
+    .dot8 { offset-path: path('M170,170 L94.4,255.3'); animation: travel8 1.8s infinite; animation-delay: 0.96s; }
+    @keyframes travel8 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd9 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse9 1.8s infinite; animation-delay: 1.08s; }
+    @keyframes pulse9 { 0%, 100% { r: 13px; } 50% { r: 17.6px; } }
+    .dot9 { offset-path: path('M170,170 L98.9,196.9'); animation: travel9 1.8s infinite; animation-delay: 1.08s; }
+    @keyframes travel9 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd10 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse10 1.8s infinite; animation-delay: 1.20s; }
+    @keyframes pulse10 { 0%, 100% { r: 8px; } 50% { r: 10.8px; } }
+    .dot10 { offset-path: path('M170,170 L66.3,157.4'); animation: travel10 1.8s infinite; animation-delay: 1.20s; }
+    @keyframes travel10 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd11 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse11 1.8s infinite; animation-delay: 1.32s; }
+    @keyframes pulse11 { 0%, 100% { r: 12px; } 50% { r: 16.2px; } }
+    .dot11 { offset-path: path('M170,170 L95.7,118.7'); animation: travel11 1.8s infinite; animation-delay: 1.32s; }
+    @keyframes travel11 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+    .nd12 { transform-box: fill-box; transform-origin: 50% 50%; animation: pulse12 1.8s infinite; animation-delay: 1.44s; }
+    @keyframes pulse12 { 0%, 100% { r: 9px; } 50% { r: 12.2px; } }
+    .dot12 { offset-path: path('M170,170 L114.8,64.9'); animation: travel12 1.8s infinite; animation-delay: 1.44s; }
+    @keyframes travel12 { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+  </style>
+  <rect x="50.5" y="47.7" width="249.5" height="235" rx="20" fill="#0e2b2d"/>
+  <g>
+    <line x1="170" y1="170" x2="170.0" y2="75.0" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="200.9" y2="111.1" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="259.9" y2="107.9" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="250.2" y2="160.3" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="285.5" y2="213.8" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="217.2" y2="223.3" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="193.9" y2="266.9" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="149.5" y2="253.0" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="94.4" y2="255.3" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="98.9" y2="196.9" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="66.3" y2="157.4" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="95.7" y2="118.7" stroke="#3f6560" stroke-width="2"/>
+    <line x1="170" y1="170" x2="114.8" y2="64.9" stroke="#3f6560" stroke-width="2"/>
+    <circle class="nd0" cx="170.0" cy="75.0" r="11" fill="#c9a86a"/>
+    <circle class="dot0" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd1" cx="200.9" cy="111.1" r="8" fill="#7a9b8e"/>
+    <circle class="dot1" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd2" cx="259.9" cy="107.9" r="13" fill="#b3714a"/>
+    <circle class="dot2" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd3" cx="250.2" cy="160.3" r="9" fill="#c9a86a"/>
+    <circle class="dot3" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd4" cx="285.5" cy="213.8" r="7" fill="#7a9b8e"/>
+    <circle class="dot4" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd5" cx="217.2" cy="223.3" r="12" fill="#b3714a"/>
+    <circle class="dot5" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd6" cx="193.9" cy="266.9" r="8" fill="#c9a86a"/>
+    <circle class="dot6" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd7" cx="149.5" cy="253.0" r="10" fill="#7a9b8e"/>
+    <circle class="dot7" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd8" cx="94.4" cy="255.3" r="9" fill="#b3714a"/>
+    <circle class="dot8" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd9" cx="98.9" cy="196.9" r="13" fill="#c9a86a"/>
+    <circle class="dot9" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd10" cx="66.3" cy="157.4" r="8" fill="#7a9b8e"/>
+    <circle class="dot10" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd11" cx="95.7" cy="118.7" r="12" fill="#b3714a"/>
+    <circle class="dot11" r="3.5" fill="#e8dcc8"/>
+    <circle class="nd12" cx="114.8" cy="64.9" r="9" fill="#c9a86a"/>
+    <circle class="dot12" r="3.5" fill="#e8dcc8"/>
+  </g>
+  <g class="center">
+    <circle r="34" fill="#e8dcc8"/>
+    <text y="12" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" fill="#0e2b2d" text-anchor="middle">C</text>
+  </g>
+</svg>

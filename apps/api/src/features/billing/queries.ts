@@ -41,6 +41,29 @@ export type TimeEntryRow = {
   is_billed: number
   invoice_id: string | null
   bcid: string | null
+  /** The outside tool that saved it (`tool:<client id>`), and its batch; null for a person's entry. */
+  source_system: string | null
+  source_record_id: string | null
+  import_batch_id: string | null
+  source_row_number: number | null
+  created_at: string
+  updated_at: string | null
+}
+/** One outside tool's batch of time entries (`import_batch`), with its counts. */
+export type EntryBatchRow = {
+  id: string
+  source_system: string
+  source_file_name: string
+  file_sha256: string | null
+  row_count: number | null
+  imported_at: string
+  /** JSON: `clientId`, `batchKey`, `saved`, `deleted`. Never the file. */
+  notes: string | null
+  person_name: string | null
+  client_number: string | null
+  client_name: string | null
+  remaining: number
+  on_invoice: number
 }
 export type InvoiceRow = {
   id: string
@@ -127,7 +150,17 @@ export type AccountTotalsRow = {
 }
 
 const TIME_ENTRY_COLUMNS =
-  'id, matter_id, user_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, amount_inc_tax, billing_mode, billing_status, description, is_billed, invoice_id, bcid'
+  'id, matter_id, user_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, amount_inc_tax, billing_mode, billing_status, description, is_billed, invoice_id, bcid, source_system, source_record_id, import_batch_id, source_row_number, created_at, updated_at'
+/** A batch with its person, its client and its counts (the entries are found through `idx_time_entry_source`). */
+const ENTRY_BATCH_SELECT = `SELECT b.id, b.source_system, b.source_file_name, b.file_sha256, b.row_count, b.imported_at, b.notes,
+    COALESCE(NULLIF(TRIM(i.preferred_name), ''), NULLIF(TRIM(COALESCE(i.first_name, '') || ' ' || COALESCE(i.last_name, '')), ''), u.email) AS person_name,
+    cl.client_number, cl.display_name AS client_name,
+    (SELECT COUNT(*) FROM time_entry t WHERE t.source_system = b.source_system AND t.import_batch_id = b.id) AS remaining,
+    (SELECT COUNT(*) FROM time_entry t WHERE t.source_system = b.source_system AND t.import_batch_id = b.id AND (t.is_billed = 1 OR t.invoice_id IS NOT NULL)) AS on_invoice
+  FROM import_batch b
+  LEFT JOIN user u ON u.id = b.imported_by_user_id
+  LEFT JOIN individual i ON i.id = u.individual_id
+  LEFT JOIN client cl ON cl.id = json_extract(b.notes, '$.clientId')`
 const INVOICE_COLUMNS =
   'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, status, notes, ivid, bill_to_json'
 const PAYMENT_COLUMNS =
@@ -152,6 +185,12 @@ export type TimeEntryValues = {
   description: string
   now: string
 }
+
+/** Where an outside tool's entry came from (contracts `toolBilling.ts`). */
+export type TimeEntrySource = { sourceSystem: string; sourceRecordId: string; batchId: string; rowNumber: number }
+
+/** Values for a new batch row. */
+export type NewEntryBatch = { id: string; sourceSystem: string; fileName: string; fileSha256: string; rowCount: number; userId: string; notesJson: string; now: string }
 
 /** Values for a new invoice. */
 export type NewInvoice = {
@@ -336,8 +375,18 @@ export interface BillingQueries {
   /** Highest all-digit invoice number in the firm (invoice numbers are unique firm-wide). */
   highestInvoiceNumber(): Promise<number>
 
+  // ---- outside tools' batches
+  entryBatch(batchId: string, sourceSystem: string): Promise<EntryBatchRow | null>
+  entryBatches(sourceSystem: string, filter: { clientId: string | null; fileSha256: string | null }, limit: number): Promise<EntryBatchRow[]>
+  /** A batch's entries that still exist, with their matter numbers, in file order. */
+  entriesOfBatch(batchId: string, sourceSystem: string): Promise<(TimeEntryRow & { matter_number: string | null })[]>
+
   // ---- writes (statements only)
-  insertTimeEntry(id: string, bcid: string, values: TimeEntryValues): D1PreparedStatement
+  insertTimeEntry(id: string, bcid: string, values: TimeEntryValues, source?: TimeEntrySource): D1PreparedStatement
+  /** Makes the batch row of an outside tool's first entry; later entries of the batch leave it as it is. */
+  insertEntryBatch(row: NewEntryBatch): D1PreparedStatement
+  /** Adds one to a batch's count of saved or deleted entries. */
+  countBatchEntry(batchId: string, what: 'saved' | 'deleted', now: string): D1PreparedStatement
   updateTimeEntry(id: string, values: TimeEntryValues): D1PreparedStatement
   deleteTimeEntry(id: string): D1PreparedStatement
   markTimeEntryBilled(id: string, invoiceId: string, now: string): D1PreparedStatement
@@ -545,6 +594,29 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return row ?? { open_balance: 0, open_count: 0, receivable_debits: 0, receivable_credits: 0, trust_credits: 0, trust_debits: 0, unapplied: 0 }
     },
 
+    // ---- outside tools' batches
+    entryBatch(batchId, sourceSystem) {
+      return db.prepare(`${ENTRY_BATCH_SELECT} WHERE b.id = ?1 AND b.source_system = ?2`).bind(batchId, sourceSystem).first<EntryBatchRow>()
+    },
+    entryBatches(sourceSystem, filter, limit) {
+      return all<EntryBatchRow>(
+        db
+          .prepare(
+            `${ENTRY_BATCH_SELECT} WHERE b.source_system = ?1 AND (?2 IS NULL OR json_extract(b.notes, '$.clientId') = ?2) AND (?3 IS NULL OR b.file_sha256 = ?3)
+             ORDER BY b.imported_at DESC, b.id DESC LIMIT ?4`,
+          )
+          .bind(sourceSystem, filter.clientId, filter.fileSha256, limit),
+      )
+    },
+    entriesOfBatch(batchId, sourceSystem) {
+      const columns = TIME_ENTRY_COLUMNS.split(', ').map((name) => `t.${name}`).join(', ')
+      return all<TimeEntryRow & { matter_number: string | null }>(
+        db
+          .prepare(`SELECT ${columns}, m.matter_number FROM time_entry t LEFT JOIN matter m ON m.id = t.matter_id WHERE t.source_system = ?2 AND t.import_batch_id = ?1 ORDER BY t.source_row_number, t.id`)
+          .bind(batchId, sourceSystem),
+      )
+    },
+
     // ---- for writes
     timeEntryById(entryId) {
       return db.prepare(`SELECT ${TIME_ENTRY_COLUMNS} FROM time_entry WHERE id = ?1`).bind(entryId).first<TimeEntryRow>()
@@ -604,14 +676,31 @@ export function createBillingQueries(db: D1Database): BillingQueries {
     },
 
     // ---- writes
-    insertTimeEntry(id, bcid, v) {
+    insertTimeEntry(id, bcid, v, source) {
       return db
         .prepare(
           `INSERT INTO time_entry (id, matter_id, user_id, employee_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, tax_amount, amount_inc_tax,
-             billing_mode, billing_status, fee_arrangement, display_on_invoice, included_in_flat_fee, flat_fee_component_id, description, is_billed, invoice_id, bcid, created_at, updated_at)
-           VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?9, ?10, ?11, ?12, 1, 0, NULL, ?13, 0, NULL, ?14, ?15, ?15)`,
+             billing_mode, billing_status, fee_arrangement, display_on_invoice, included_in_flat_fee, flat_fee_component_id, description, is_billed, invoice_id, bcid, created_at, updated_at,
+             source_system, source_record_id, import_batch_id, source_row_number)
+           VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?9, ?10, ?11, ?12, 1, 0, NULL, ?13, 0, NULL, ?14, ?15, ?15, ?16, ?17, ?18, ?19)`,
         )
-        .bind(id, v.matterId, v.userId, v.activityCode, v.activityDescription, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.feeArrangement, v.description, bcid, v.now)
+        .bind(
+          id, v.matterId, v.userId, v.activityCode, v.activityDescription, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.feeArrangement, v.description, bcid, v.now,
+          source?.sourceSystem ?? null, source?.sourceRecordId ?? null, source?.batchId ?? null, source?.rowNumber ?? null,
+        )
+    },
+    insertEntryBatch(row) {
+      return db
+        .prepare(
+          `INSERT OR IGNORE INTO import_batch (id, source_system, source_file_name, source_file_type, file_sha256, row_count, imported_by_user_id, imported_at, status, notes, created_at, updated_at)
+           VALUES (?1, ?2, ?3, 'application/json', ?4, ?5, ?6, ?7, 'imported', ?8, ?7, ?7)`,
+        )
+        .bind(row.id, row.sourceSystem, row.fileName, row.fileSha256, row.rowCount, row.userId, row.now, row.notesJson)
+    },
+    countBatchEntry(batchId, what, now) {
+      // Both paths are fixed text; nothing from a request reaches the SQL.
+      const path = what === 'saved' ? '$.saved' : '$.deleted'
+      return db.prepare(`UPDATE import_batch SET notes = json_set(notes, '${path}', COALESCE(json_extract(notes, '${path}'), 0) + 1), updated_at = ?2 WHERE id = ?1`).bind(batchId, now)
     },
     updateTimeEntry(id, v) {
       return db

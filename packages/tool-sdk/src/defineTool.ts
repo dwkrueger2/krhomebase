@@ -63,7 +63,7 @@ export interface ToolManifest {
    */
   developersOnly?: boolean
   /**
-   * Optional (next kit release): ask the super admin to tick **Sandbox only**, so KR Homebase treats the tool as not there
+   * Optional (kit 1.3.0): ask the super admin to tick **Sandbox only**, so KR Homebase treats the tool as not there
    * (no menu entry, no access token, every call refused with `tool_sandbox_only`) while its sandbox secret keeps working.
    * Use it while the tool is built and tested against the tool sandbox's made-up data, especially when it asks for
    * permissions only for those tests. A request, printed on the sheet; the super admin decides.
@@ -149,11 +149,28 @@ export function registrationSheet(manifest: Readonly<ToolManifest>): string {
     `Icon route: ${new URL(TOOL_ICON_PATH, manifest.entryUrl).href}`,
     `Roles (any one of them sees the tool): ${manifest.roles?.length ? manifest.roles.join(', ') : 'not suggested'}`,
     `Shown: ${shownOptions(manifest)}`,
+    `Trusts (hostOrigins): ${trustedOrigins(manifest).join(', ')}`,
     `Permissions requested: ${manifest.scopes.length ? manifest.scopes.join(', ') : 'none (reads only who is using it)'}`,
     `Server access (client secret): ${manifest.serverAccess ? 'yes' : 'no'}`,
     ...(manifest.serverAccess && manifest.serverIpAllowlist?.length ? [`Server addresses: ${manifest.serverIpAllowlist.join(', ')}`] : []),
     ...(manifest.widgets?.length ? [`Dashboard widgets: ${manifest.widgets.map((widget) => `${widget.title} (${widget.id}, ${widget.size})`).join('; ')}`] : []),
   ].join('\n')
+}
+
+/** The trusted addresses as plain origins, without repeats. */
+function trustedOrigins(manifest: Pick<ToolManifest, 'hostOrigins'>): string[] {
+  return [...new Set(manifest.hostOrigins.map((address) => new URL(address).origin))]
+}
+
+/**
+ * The Content-Security-Policy part that lets only the trusted KR Homebase addresses show the tool's page in a frame
+ * (kit 1.3.0). Send it as a header with the page: `Content-Security-Policy: ${frameAncestors(tool)}`.
+ *
+ * @param manifest - A value returned by `defineTool` (only `hostOrigins` is read).
+ * @returns For example `frame-ancestors https://krhomebase.com`.
+ */
+export function frameAncestors(manifest: Pick<ToolManifest, 'hostOrigins'>): string {
+  return `frame-ancestors ${trustedOrigins(manifest).join(' ')}`
 }
 
 /**

@@ -7018,6 +7018,15 @@
                           ],
                           "description": "frame: called from the browser through the host page. server: called from the tool server."
                         },
+                        "environment": {
+                          "type": "string",
+                          "enum": [
+                            "live",
+                            "development",
+                            "sandbox"
+                          ],
+                          "description": "live: the deployed KR Homebase. development: KR Homebase on a development computer, which uses the live database. sandbox: the tool sandbox, made-up data, nothing is saved."
+                        },
                         "user": {
                           "type": [
                             "object",
@@ -7048,6 +7057,7 @@
                       "required": [
                         "tool",
                         "channel",
+                        "environment",
                         "user"
                       ]
                     },
@@ -18445,10 +18455,869 @@
         }
       }
     },
+    "/v1/billing/time-entry-batches": {
+      "get": {
+        "summary": "The calling outside tool's own batches of time entries, newest first (never another tool's, and never the file they came from).",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Only this client's batches."
+            },
+            "required": false,
+            "description": "Only this client's batches.",
+            "name": "clientId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$",
+              "description": "Only batches of this file, to see whether it was used before."
+            },
+            "required": false,
+            "description": "Only batches of this file, to see whether it was used before.",
+            "name": "fileSha256",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The batches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "batches": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "The batch."
+                              },
+                              "batchKey": {
+                                "type": "string",
+                                "description": "The tool's own key, to continue the batch: entries already saved are answered, not saved twice."
+                              },
+                              "clientId": {
+                                "type": "string",
+                                "description": "The client account."
+                              },
+                              "clientNumber": {
+                                "type": "string",
+                                "description": "Its client number."
+                              },
+                              "clientName": {
+                                "type": "string",
+                                "description": "Its name."
+                              },
+                              "fileName": {
+                                "type": "string",
+                                "description": "Name of the file the entries came from."
+                              },
+                              "fileSha256": {
+                                "type": "string",
+                                "description": "SHA-256 of that file."
+                              },
+                              "rowCount": {
+                                "type": "integer",
+                                "description": "How many entries the file holds."
+                              },
+                              "savedCount": {
+                                "type": "integer",
+                                "description": "How many entries were saved from it, deleted ones included."
+                              },
+                              "remainingCount": {
+                                "type": "integer",
+                                "description": "How many of them still exist."
+                              },
+                              "deletedCount": {
+                                "type": "integer",
+                                "description": "How many of them were deleted since, here or in Billing."
+                              },
+                              "onInvoiceCount": {
+                                "type": "integer",
+                                "description": "How many of the remaining ones are on an invoice and can no longer be deleted."
+                              },
+                              "createdBy": {
+                                "type": "string",
+                                "description": "Who started it."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When its first entry was saved (ISO time)."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "batchKey",
+                              "clientId",
+                              "clientNumber",
+                              "clientName",
+                              "fileName",
+                              "fileSha256",
+                              "rowCount",
+                              "savedCount",
+                              "remainingCount",
+                              "deletedCount",
+                              "onInvoiceCount",
+                              "createdBy",
+                              "createdAt"
+                            ]
+                          },
+                          "description": "This tool's batches, newest first, at most 100."
+                        },
+                        "hasMore": {
+                          "type": "boolean",
+                          "description": "True when older batches exist."
+                        }
+                      },
+                      "required": [
+                        "batches",
+                        "hasMore"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Called without a tool (TOOL_CALLER_REQUIRED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/time-entry-batches/{batchId}": {
+      "get": {
+        "summary": "One of the calling outside tool's own batches, with the entries that still exist.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_CALLER_REQUIRED, VALIDATION_TOOL_BATCH_NOT_FOUND, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^ibt_[a-f0-9]{32}$",
+              "description": "The batch (`ibt_...`), as the save or the list answered it."
+            },
+            "required": true,
+            "description": "The batch (`ibt_...`), as the save or the list answered it.",
+            "name": "batchId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The batch and its entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "batch": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "The batch."
+                            },
+                            "batchKey": {
+                              "type": "string",
+                              "description": "The tool's own key, to continue the batch: entries already saved are answered, not saved twice."
+                            },
+                            "clientId": {
+                              "type": "string",
+                              "description": "The client account."
+                            },
+                            "clientNumber": {
+                              "type": "string",
+                              "description": "Its client number."
+                            },
+                            "clientName": {
+                              "type": "string",
+                              "description": "Its name."
+                            },
+                            "fileName": {
+                              "type": "string",
+                              "description": "Name of the file the entries came from."
+                            },
+                            "fileSha256": {
+                              "type": "string",
+                              "description": "SHA-256 of that file."
+                            },
+                            "rowCount": {
+                              "type": "integer",
+                              "description": "How many entries the file holds."
+                            },
+                            "savedCount": {
+                              "type": "integer",
+                              "description": "How many entries were saved from it, deleted ones included."
+                            },
+                            "remainingCount": {
+                              "type": "integer",
+                              "description": "How many of them still exist."
+                            },
+                            "deletedCount": {
+                              "type": "integer",
+                              "description": "How many of them were deleted since, here or in Billing."
+                            },
+                            "onInvoiceCount": {
+                              "type": "integer",
+                              "description": "How many of the remaining ones are on an invoice and can no longer be deleted."
+                            },
+                            "createdBy": {
+                              "type": "string",
+                              "description": "Who started it."
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "description": "When its first entry was saved (ISO time)."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "batchKey",
+                            "clientId",
+                            "clientNumber",
+                            "clientName",
+                            "fileName",
+                            "fileSha256",
+                            "rowCount",
+                            "savedCount",
+                            "remainingCount",
+                            "deletedCount",
+                            "onInvoiceCount",
+                            "createdBy",
+                            "createdAt"
+                          ],
+                          "description": "The batch."
+                        },
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "Id of the entry."
+                              },
+                              "bcid": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Seven-character Billing Code ID."
+                              },
+                              "entryKey": {
+                                "type": "string",
+                                "description": "The tool's key for it."
+                              },
+                              "rowNumber": {
+                                "type": "integer",
+                                "description": "Its place in the file."
+                              },
+                              "matterNumber": {
+                                "type": "string",
+                                "description": "Matter it is on now."
+                              },
+                              "date": {
+                                "type": "string",
+                                "description": "Date of the work, `MM/DD/YYYY`."
+                              },
+                              "description": {
+                                "type": "string",
+                                "description": "What it is for."
+                              },
+                              "activityCategory": {
+                                "type": "string",
+                                "description": "Activity category."
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "Time",
+                                  "Flat Fee Service"
+                                ],
+                                "description": "Time or Flat Fee Service."
+                              },
+                              "hours": {
+                                "type": "number",
+                                "description": "Hours."
+                              },
+                              "rate": {
+                                "type": "number",
+                                "description": "Rate."
+                              },
+                              "amount": {
+                                "type": "number",
+                                "description": "Amount."
+                              },
+                              "billingStatus": {
+                                "type": "string",
+                                "enum": [
+                                  "Delay Bill",
+                                  "Bill Next Invoice",
+                                  "Billed",
+                                  "Not Billable"
+                                ],
+                                "description": "Billing status now."
+                              },
+                              "staff": {
+                                "type": "string",
+                                "description": "Staff member (`CODE - Name`)."
+                              },
+                              "onInvoice": {
+                                "type": "boolean",
+                                "description": "True when it is on an invoice: it can no longer be deleted."
+                              },
+                              "changed": {
+                                "type": "boolean",
+                                "description": "True when it was changed in Billing after it was saved."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "bcid",
+                              "entryKey",
+                              "rowNumber",
+                              "matterNumber",
+                              "date",
+                              "description",
+                              "activityCategory",
+                              "kind",
+                              "hours",
+                              "rate",
+                              "amount",
+                              "billingStatus",
+                              "staff",
+                              "onInvoice",
+                              "changed"
+                            ]
+                          },
+                          "description": "Its entries that still exist, in file order."
+                        }
+                      },
+                      "required": [
+                        "batch",
+                        "entries"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Called without a tool (TOOL_CALLER_REQUIRED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such batch for this tool (VALIDATION_TOOL_BATCH_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/billing/clients/{clientId}/time-entries": {
       "post": {
-        "summary": "Add a time or flat-fee entry to one of the client's matters.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Add a time or flat-fee entry to one of the client's matters. An outside tool sends tracking and may not use Billed; the same batch key and entry key again answer the entry already saved.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -18525,6 +19394,54 @@
                   },
                   "internalTimeTracked": {
                     "type": "boolean"
+                  },
+                  "tracking": {
+                    "type": "object",
+                    "properties": {
+                      "batchKey": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{16,64}$",
+                        "description": "The tool's own key for this batch (one injection), the same for every entry in it. Make a new one, such as a UUID, for each injection."
+                      },
+                      "entryKey": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                        "description": "The tool's own key for this entry, different for every entry of the batch. Sending the same batch key and entry key again answers the entry already saved."
+                      },
+                      "rowNumber": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 500,
+                        "description": "Which entry of the file this is, from 1."
+                      },
+                      "rowCount": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 500,
+                        "description": "How many entries the file holds."
+                      },
+                      "fileName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Name of the file the entries came from, for the history. The file itself is never sent."
+                      },
+                      "fileSha256": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$",
+                        "description": "SHA-256 of the file, so the same file can be recognized if it is used again."
+                      }
+                    },
+                    "required": [
+                      "batchKey",
+                      "entryKey",
+                      "rowNumber",
+                      "rowCount",
+                      "fileName",
+                      "fileSha256"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Outside tools only, and required for them. Left out by people."
                   }
                 },
                 "required": [
@@ -18560,11 +19477,33 @@
                       "type": "object",
                       "properties": {
                         "id": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "Id of the entry. A tool deletes it with this id."
+                        },
+                        "bcid": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Seven-character Billing Code ID shown in Billing."
+                        },
+                        "created": {
+                          "type": "boolean",
+                          "description": "True when this call saved the entry; false when the same tool had saved it before (same batch key and entry key), and nothing was written."
+                        },
+                        "batchId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The batch the entry belongs to (an outside tool's entry); null for a person's."
                         }
                       },
                       "required": [
-                        "id"
+                        "id",
+                        "bcid",
+                        "created",
+                        "batchId"
                       ]
                     },
                     "requestId": {
@@ -19319,8 +20258,8 @@
         }
       },
       "delete": {
-        "summary": "Delete an unbilled time or flat-fee entry.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Delete an unbilled time or flat-fee entry. An outside tool may delete only entries it saved itself.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -86739,7 +87678,7 @@
     "/v1/workstream/{wsid}/comments": {
       "get": {
         "summary": "An entry's comments (the replies to it), oldest first, with each writer's name.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted workstream:read.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_NOT_FOUND, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],

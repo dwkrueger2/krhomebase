@@ -43,7 +43,15 @@ import {
   TaskNoteBody,
   TaskParams,
   TaskUpdateBody,
+  TimeEntryCreateBody,
+  TimeEntryParams,
+  ToolEntryBatchParams,
   ToolTokenBody,
+  toolTimeEntryProblem,
+  type TimeEntryCreateData,
+  type ToolEntryBatchData,
+  type ToolEntryBatchListData,
+  type WorkstreamCommentsData,
   WorkstreamCreateBody,
   WorkstreamEmailBody,
   WorkstreamMoveBody,
@@ -101,6 +109,8 @@ import {
   SAMPLE_FRAME_PERSON,
   SAMPLE_NOW,
   SAMPLE_TODAY,
+  SAMPLE_BATCH,
+  SAMPLE_BATCH_ID,
   SAMPLE_PERMITTED_EMAILS,
   STAFF,
   TASKS,
@@ -204,6 +214,26 @@ function activitiesFor(call: SandboxCall, owner: 'feed' | 'owned'): SandboxAnswe
   return ok({ activities: rows, nextCursor: null } satisfies WorkstreamListData)
 }
 
+/** Put this in a description to have the sandbox refuse that entry as unavailable (503), to try a failed entry. */
+export const SANDBOX_FAIL_TEXT = '[sandbox fail]'
+
+/** A made-up 32-digit hexadecimal id for a text, always the same for the same text. Not a security measure. */
+function sampleHex(text: string): string {
+  let out = ''
+  for (let part = 0; part < 4; part += 1) {
+    let hash = 0x811c9dc5 ^ part
+    for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0
+    out += hash.toString(16).padStart(8, '0')
+  }
+  return out
+}
+
+const SAMPLE_TOOL_ENTRY = {
+  matterId: 'mat_sbx_901_1', date: '2026-11-19', description: 'Drafted the deed (sample)', activityCategory: 'Drafting', kind: 'Time', hours: 0.5, rate: 300, amount: 150,
+  billingStatus: 'Delay Bill', staffId: 'usr_sbx_jordan',
+  tracking: { batchKey: 'sandbox-sample-batch-02', entryKey: 'row-1', rowNumber: 1, rowCount: 1, fileName: 'sample.json', fileSha256: '1f'.repeat(32) },
+}
+
 /** The sample entry after a change: the fields a tool sent, over the stored sample (nothing is saved). */
 function changedActivity(base: WorkstreamActivity, body: Record<string, unknown>): WorkstreamActivity {
   const changed: WorkstreamActivity = { ...base, updatedAt: SAMPLE_NOW }
@@ -250,6 +280,7 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       ok({
         tool: { clientId: call.clientId, label: 'Sandbox tool', scopes: call.grant.scopes },
         channel: call.channel,
+        environment: 'sandbox',
         user: call.channel === 'frame' ? { ...SAMPLE_FRAME_PERSON } : null,
       } satisfies ToolContextData),
   },
@@ -343,6 +374,51 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       const number = contact.clientNumber ?? body.clientNumber ?? '903'
       return ok({ clientId: contact.clientId ?? NEW_ID('cl'), clientNumber: number, status: 'active', generalMatterNumber: `${number}.0` } satisfies ClientStatusData)
     },
+  },
+
+  // Billing: time entries written by tools (billing:write). Nothing is saved: the history always shows the sample batch.
+  {
+    method: 'POST', path: '/v1/billing/clients/{clientId}/time-entries', access: 'billing:write', channels: FRAME, body: TimeEntryCreateBody,
+    sample: { path: '/v1/billing/clients/cl_sbx_901/time-entries', body: SAMPLE_TOOL_ENTRY }, missing: { path: '/v1/billing/clients/cl_unknown/time-entries', body: SAMPLE_TOOL_ENTRY },
+    answer: (call) => {
+      const body = call.body as z.infer<typeof TimeEntryCreateBody>
+      const problem = toolTimeEntryProblem(body)
+      if (problem || !body.tracking) return refuse(422, 'VALIDATION_TOOL_ENTRY_REFUSED', problem?.message ?? 'Tracking is missing.', { field: problem?.field ?? 'tracking' })
+      const client = billingClient(call)
+      if (!client) return NO_BILLING_CLIENT()
+      if (findMatter(body.matterId)?.clientId !== client.id) return refuse(422, 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'That matter is not one of this client\'s matters in the sandbox.')
+      if (!STAFF.some((row) => row.userId === body.staffId)) return refuse(422, 'VALIDATION_STAFF_NOT_FOUND', 'No such staff member in the sandbox.', { field: 'staffId' })
+      // So a developer can try failures: an entry whose description holds this text is always refused as unavailable.
+      if (body.description.includes(SANDBOX_FAIL_TEXT)) return refuse(503, 'BILLING_UNAVAILABLE', 'Refused on purpose: the description asks the sandbox to fail.')
+      const { batchKey, entryKey } = body.tracking
+      return ok({ id: `time_t${sampleHex(`${batchKey}/${entryKey}`)}`, bcid: sampleHex(entryKey + batchKey).slice(0, 7).toUpperCase(), created: true, batchId: `ibt_${sampleHex(batchKey)}` } satisfies TimeEntryCreateData, 201)
+    },
+  },
+  {
+    method: 'DELETE', path: '/v1/billing/clients/{clientId}/time-entries/{entryId}', access: 'billing:write', channels: FRAME, params: TimeEntryParams,
+    sample: { path: `/v1/billing/clients/cl_sbx_901/time-entries/${SAMPLE_BATCH.entries[1]!.id}` }, missing: { path: '/v1/billing/clients/cl_sbx_901/time-entries/te_unknown' },
+    answer: (call) => {
+      if (!billingClient(call)) return NO_BILLING_CLIENT()
+      const id = call.params.entryId ?? ''
+      // The sample record's own entries are a person's: a tool may not delete them.
+      if (id === 'te_sbx_1' || id === 'te_sbx_2') return refuse(403, 'VALIDATION_TOOL_ENTRY_NOT_OWN', 'A tool may delete only entries it saved itself.')
+      if (id === SAMPLE_BATCH.entries[0]!.id) return refuse(409, 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'A billed entry cannot be deleted.')
+      return /^time_t[a-f0-9]{32}$/.test(id) ? ok({ id }) : refuse(404, 'VALIDATION_TIME_ENTRY_NOT_FOUND', 'No such time entry in the sandbox.')
+    },
+  },
+  {
+    method: 'GET', path: '/v1/billing/time-entry-batches', access: 'billing:write', channels: FRAME, sample: { path: '/v1/billing/time-entry-batches' },
+    answer: (call) => {
+      const clientId = call.query.get('clientId')
+      const sha = call.query.get('fileSha256')
+      const { batch } = SAMPLE_BATCH
+      return ok({ batches: (!clientId || clientId === batch.clientId) && (!sha || sha === batch.fileSha256) ? [batch] : [], hasMore: false } satisfies ToolEntryBatchListData)
+    },
+  },
+  {
+    method: 'GET', path: '/v1/billing/time-entry-batches/{batchId}', access: 'billing:write', channels: FRAME, params: ToolEntryBatchParams,
+    sample: { path: `/v1/billing/time-entry-batches/${SAMPLE_BATCH_ID}` }, missing: { path: `/v1/billing/time-entry-batches/ibt_${'0'.repeat(32)}` },
+    answer: (call) => (call.params.batchId === SAMPLE_BATCH_ID ? ok(SAMPLE_BATCH satisfies ToolEntryBatchData) : refuse(404, 'VALIDATION_TOOL_BATCH_NOT_FOUND', 'No such batch in the sandbox.')),
   },
 
   // Billing (read only)
@@ -633,6 +709,16 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       const activity = findActivity(call.params.wsid ?? '')
       return activity ? ok({ activity } satisfies WorkstreamSavedData) : refuse(404, 'WORKSTREAM_NOT_FOUND', 'No such WorkStream entry in the sandbox.')
     },
+  },
+  {
+    method: 'GET', path: '/v1/workstream/{wsid}/comments', access: 'workstream:read', params: WorkstreamParams, sample: { path: '/v1/workstream/WSBX902/comments' }, missing: { path: '/v1/workstream/WSBX000/comments' },
+    answer: (call) =>
+      findActivity(call.params.wsid ?? '')
+        ? ok({
+            wsid: call.params.wsid!,
+            comments: [{ id: 'wsc_sbx-1', userId: JORDAN.userId, authorLabel: JORDAN.label, body: 'Sample comment: the client will call back on Monday.', createdAt: SAMPLE_NOW, updatedAt: null, byViewer: false }],
+          } satisfies WorkstreamCommentsData)
+        : refuse(404, 'WORKSTREAM_NOT_FOUND', 'No such WorkStream entry in the sandbox.'),
   },
   {
     method: 'PATCH', path: '/v1/workstream/{wsid}', access: 'workstream:write', channels: FRAME, params: WorkstreamParams, body: WorkstreamUpdateBody,

@@ -92,6 +92,8 @@ const OPEN_TOOL_SCOPES = new Set<ToolScope>([
   'workstream:read',
   'workstream:write',
   'billing:read',
+  // Dec 3, 2026: save Time & Fees entries one at a time, and delete the tool's own ones. Nothing else in Billing.
+  'billing:write',
   'timekeeping:read',
   'timekeeping:write',
   'homebase-feedback:read',

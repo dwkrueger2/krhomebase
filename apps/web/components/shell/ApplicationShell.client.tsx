@@ -356,7 +356,7 @@ export default function ApplicationShell({
   }, [activeSectionId, addressRead])
 
   // Stage 2a: after the page loads, bring back this person's open items, then open the section named in the
-  // address, if it names a real one (an open item counts only when it is still in the saved list).
+  // address, if it names a real one (an open item counts only when it is still in the saved list, or is a client's billing).
   // The first screen's address replaces the entry the page loaded in (numbered 0, or its old number after a refresh),
   // so Back from the first screen leaves the app as it would from any page.
   useEffect(() => {
@@ -368,8 +368,15 @@ export default function ApplicationShell({
     let firstSectionId: ShellSectionId = activeSectionId
     if (requestedItem) {
       const stillOpen = saved.openItems.some((item) => item.parentId === requestedItem.parentId && item.itemId === requestedItem.itemId)
-      firstSectionId = stillOpen ? openItemSectionId(requestedItem.parentId, requestedItem.itemId) : requestedItem.parentId
-      dispatch({ type: 'restoreSection', sectionId: firstSectionId })
+      // Dec 3, 2026 (web patch 639): an address that names a client's billing opens it even when it is not in the saved
+      // list, so a link from outside the frame works in a new tab (an outside tool's "Open in Billing"). Its label is the
+      // id until the record loads its real name. Other items still count only when they are in the saved list.
+      const opensByAddress = !stillOpen && requestedItem.parentId === 'billing'
+      firstSectionId = stillOpen || opensByAddress ? openItemSectionId(requestedItem.parentId, requestedItem.itemId) : requestedItem.parentId
+      if (opensByAddress) {
+        const label = saved.recentItems.find((item) => item.parentId === requestedItem.parentId && item.itemId === requestedItem.itemId)?.label ?? requestedItem.itemId
+        dispatch({ type: 'openItem', item: { parentId: requestedItem.parentId, itemId: requestedItem.itemId, label } })
+      } else dispatch({ type: 'restoreSection', sectionId: firstSectionId })
     } else if (isShellSectionId(requested, navItems)) {
       firstSectionId = requested
       dispatch({ type: 'restoreSection', sectionId: requested })

@@ -27,6 +27,7 @@
  * statement or receipt email. A client the API does not know (`VALIDATION_CLIENT_NOT_FOUND`) shows the old "No billing
  * records are available for <name>." (old `BillingPanel:389-393`) instead of an error; the name comes from the data
  * store's billing client list.
+ * Dec 3, 2026 (web patch 639): an address may open this client at one tab (`billingAddress.ts`).
  * Tax line (the requester, Nov 16, 2026): an invoice save sends the editor's `taxAmount` when the editor gives one;
  * left out, the API keeps the saved tax.
  */
@@ -34,6 +35,7 @@
 import type { PaymentVoidData } from '@krhomebase/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOpenItem, useShellNavigation } from '@/components/shell/shellNavigation'
+import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
 import MenuStyleOne, { type MenuStyleOneProps } from '@/components/ui/MenuStyleOne.client'
@@ -59,6 +61,7 @@ import {
   voidPayment as voidPaymentCall,
   type InvoiceRecordAction,
 } from '../api.client'
+import { BILLING_TAB_PARAM, billingTabFromAddress } from '../billingAddress'
 import { billingMenuLabel } from '../openBillingClient'
 import type { BillingInvoice, BillingPayment, BillingRecord, BillingTimeEntry, ClientAccountingLedgerEntry } from '../types'
 import BillingHelp from './BillingHelp.client'
@@ -111,7 +114,14 @@ export default function BillingClientPanel() {
   const [status, setStatus] = useState('')
   const liveBilling = useBillingProjection(clientId)
   /** Controlled tab so a link in another tab can switch here. */
-  const [activeTab, setActiveTab] = useState('billing-overview')
+  const [activeTab, setActiveTab] = useState(() => (typeof window === 'undefined' ? null : billingTabFromAddress(window.location.search, clientId)) ?? 'billing-overview')
+  // A tab named in the address (billingAddress.ts) is used once, then taken out, so it never applies to another client.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has(BILLING_TAB_PARAM)) return
+    url.searchParams.delete(BILLING_TAB_PARAM)
+    writeShellHistory('replace', url)
+  }, [])
   /** Invoice the Invoices tab should open in its editor once it renders (cleared by the tab). */
   const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null)
   /** Payment to show after the Overview row switches to Payments. */

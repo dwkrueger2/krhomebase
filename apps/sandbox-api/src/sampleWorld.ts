@@ -18,6 +18,7 @@ import type {
   AttendanceEmployeesData,
   BillingPayLinksData,
   BillingRecord,
+  ToolEntryBatchData,
   ClientMattersData,
   ContactDetailData,
   ContactListData,
@@ -425,6 +426,25 @@ export const findActivity = (wsid: string): WorkstreamActivity | null => ACTIVIT
 /* ------------------------------------------------------------------------------------------------------------------
  * Billing (client 901 only; client 902 has an empty record)
  * ---------------------------------------------------------------------------------------------------------------- */
+
+/** The made-up batch the sandbox answers as an outside tool's history (contracts `toolBilling.ts`). */
+export const SAMPLE_BATCH_ID = `ibt_${'5b'.repeat(16)}`
+export const SAMPLE_BATCH: ToolEntryBatchData = {
+  batch: {
+    id: SAMPLE_BATCH_ID, batchKey: 'sandbox-sample-batch-01', clientId: 'cl_sbx_901', clientNumber: '901', clientName: 'Casey Testperson', fileName: 'sample-entries.json',
+    fileSha256: '5b'.repeat(32), rowCount: 3, savedCount: 3, remainingCount: 2, deletedCount: 1, onInvoiceCount: 1, createdBy: 'Jordan Sample', createdAt: '2026-11-18T16:00:00.000Z',
+  },
+  entries: [
+    {
+      id: `time_t${'5b'.repeat(15)}01`, bcid: 'BCSBX11', entryKey: 'row-1', rowNumber: 1, matterNumber: '901.1', date: '11/10/2026', description: 'Reviewed the intake form (sample)', activityCategory: 'Review',
+      kind: 'Time', hours: 0.5, rate: 300, amount: 150, billingStatus: 'Billed', staff: 'Jordan Sample', onInvoice: true, changed: false,
+    },
+    {
+      id: `time_t${'5b'.repeat(15)}02`, bcid: 'BCSBX12', entryKey: 'row-2', rowNumber: 2, matterNumber: '901.1', date: '11/11/2026', description: 'Drafted the trust (sample)', activityCategory: 'Drafting',
+      kind: 'Time', hours: 2, rate: 300, amount: 600, billingStatus: 'Delay Bill', staff: 'Jordan Sample', onInvoice: false, changed: false,
+    },
+  ],
+}
 
 export function billingRecord(clientId: string): BillingRecord | null {
   const client = findClient(clientId)

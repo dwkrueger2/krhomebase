@@ -7,6 +7,9 @@
  * keeps the token until a minute before it ends, and sends it as `Authorization: Bearer <token>` on every
  * call. When KR Homebase says the token has ended, it gets a new one and tries the call once more.
  *
+ * Calls never throw (kit 1.3.0): a refused token, a network failure and a time-out resolve as `{ ok: false, ... }`, as
+ * they do in the frame. Only `getAccessToken` throws, because it returns the token itself (`ToolTokenError`).
+ *
  * Keep the client secret on the server, in a secret store or environment setting. Never put it in browser
  * code, a frame page or a code repository.
  *
@@ -30,6 +33,8 @@ export interface ServerClientOptions {
   scopes?: ToolScopeName[]
   /** Seconds before the token ends at which a new one is fetched. Default 60. */
   refreshMarginSeconds?: number
+  /** Milliseconds to wait for each answer, the token's included. Default 30000. */
+  requestTimeoutMs?: number
   /** A `fetch` to use instead of the global one (for tests or a custom agent). */
   fetch?: typeof fetch
 }
@@ -48,6 +53,32 @@ export interface ServerClient {
   /** Forget the cached token, so the next call fetches a new one. */
   clearToken(): void
 }
+
+/** Thrown by `getAccessToken` when no token was given. Carries what KR Homebase said. */
+export class ToolTokenError extends Error {
+  constructor(
+    /** The error code, for example `TOOL_TOKEN_INVALID`, `NETWORK_FAILED` or `REQUEST_TIMEOUT`. */
+    readonly code: string,
+    /** `details.reason`, for example `secret_invalid`; empty when there is none. */
+    readonly reason: string,
+    /** Matches the KR Homebase logs; empty when the call never reached KR Homebase. */
+    readonly requestId: string,
+    message: string,
+  ) {
+    super(`TOKEN_REFUSED: ${code} ${message} (requestId ${requestId})`)
+    this.name = 'ToolTokenError'
+  }
+}
+
+/** Reasons a new token cannot help with: asking again would be refused the same way. */
+const SECRET_REASONS = new Set(['secret_invalid', 'secret_expired', 'sandbox_secret_outdated'])
+const reasonOf = (details: unknown): string => {
+  const reason = (details as { reason?: unknown } | null | undefined)?.reason
+  return typeof reason === 'string' ? reason : ''
+}
+
+type Refusal = Extract<ApiReply<never>, { ok: false }>
+const localFailure = (code: string, message: string): Refusal => ({ ok: false, error: { code, message }, requestId: '', status: 0 })
 
 /** Reads a fetch `Response` as an `ApiReply`. */
 async function readReply<T>(response: Response): Promise<ApiReply<T>> {
@@ -71,22 +102,35 @@ export function createServerClient(options: ServerClientOptions): ServerClient {
   const doFetch = options.fetch ?? fetch
   const margin = (options.refreshMarginSeconds ?? 60) * 1000
   let cached: { token: string; until: number } | null = null
-  let inFlight: Promise<string> | null = null
+  const timeoutMs = options.requestTimeoutMs ?? 30_000
+  let inFlight: Promise<ApiReply<string>> | null = null
 
-  async function fetchToken(): Promise<string> {
-    const response = await doFetch(`${base}/v1/tools/token`, {
+  /** One call with a time limit. A failed or late call resolves as a local failure; it never throws. */
+  async function ask<T>(url: string, init: RequestInit): Promise<ApiReply<T>> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      return await readReply<T>(await doFetch(url, { ...init, signal: controller.signal }))
+    } catch {
+      return controller.signal.aborted ? localFailure('REQUEST_TIMEOUT', 'KR Homebase did not answer in time.') : localFailure('NETWORK_FAILED', 'KR Homebase could not be reached.')
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async function fetchToken(): Promise<ApiReply<string>> {
+    const reply = await ask<TokenReply>(`${base}/v1/tools/token`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ grantType: 'client_credentials', clientId: options.clientId, clientSecret: options.clientSecret, ...(options.scopes ? { scopes: options.scopes } : {}) }),
     })
-    const reply = await readReply<TokenReply>(response)
-    if (!reply.ok) throw new Error(`TOKEN_REFUSED: ${reply.error.code} ${reply.error.message} (requestId ${reply.requestId})`)
+    if (!reply.ok) return reply
     cached = { token: reply.data.accessToken, until: Date.now() + reply.data.expiresIn * 1000 - margin }
-    return reply.data.accessToken
+    return { ok: true, data: reply.data.accessToken, requestId: reply.requestId, status: reply.status }
   }
 
-  async function getAccessToken(): Promise<string> {
-    if (cached && cached.until > Date.now()) return cached.token
+  async function currentToken(): Promise<ApiReply<string>> {
+    if (cached && cached.until > Date.now()) return { ok: true, data: cached.token, requestId: '', status: 200 }
     // One token request at a time, however many calls are waiting.
     inFlight ??= fetchToken().finally(() => {
       inFlight = null
@@ -94,22 +138,29 @@ export function createServerClient(options: ServerClientOptions): ServerClient {
     return inFlight
   }
 
-  async function send<T>(method: HttpMethod, path: string, body: unknown, token: string): Promise<ApiReply<T>> {
-    const response = await doFetch(`${base}${path}`, {
+  async function getAccessToken(): Promise<string> {
+    const token = await currentToken()
+    if (!token.ok) throw new ToolTokenError(token.error.code, reasonOf(token.error.details), token.requestId, token.error.message)
+    return token.data
+  }
+
+  async function send<T>(method: HttpMethod, path: string, body: unknown): Promise<ApiReply<T>> {
+    const token = await currentToken()
+    if (!token.ok) return token
+    return ask<T>(`${base}${path}`, {
       method,
-      headers: { authorization: `Bearer ${token}`, accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { authorization: `Bearer ${token.data}`, accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-    return readReply<T>(response)
   }
 
   async function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<ApiReply<T>> {
     if (!isAllowedApiPath(path)) return { ok: false, error: { code: 'BAD_PATH', message: 'API paths start with /v1/ and may not contain .., // or \\.' }, requestId: '', status: 0 }
-    const first = await send<T>(method, path, body, await getAccessToken())
-    // A token can end between the check above and the call; get a new one and try once more.
-    if (!first.ok && first.error.code === 'TOOL_TOKEN_INVALID') {
+    const first = await send<T>(method, path, body)
+    // A token can end between the check above and the call; get a new one and try once more. Not for a bad secret.
+    if (!first.ok && first.error.code === 'TOOL_TOKEN_INVALID' && !SECRET_REASONS.has(reasonOf(first.error.details))) {
       cached = null
-      return send<T>(method, path, body, await getAccessToken())
+      return send<T>(method, path, body)
     }
     return first
   }

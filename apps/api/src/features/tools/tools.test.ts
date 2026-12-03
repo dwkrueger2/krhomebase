@@ -79,7 +79,7 @@ describe('tool rules', () => {
       ['/v1/clients', 'matters:read'], ['/v1/clients/{clientId}/matters', 'matters:read'],
       ['/v1/leads', 'leads:read'], ['/v1/leads/{leadId}', 'leads:read'],
       ['/v1/tasks', 'tasks:read'], ['/v1/tasks/{taskId}', 'tasks:read'], ['/v1/tasks/{taskId}/notes', 'tasks:read'],
-      ['/v1/workstream', 'workstream:read'], ['/v1/workstream/feed', 'workstream:read'], ['/v1/workstream/{wsid}', 'workstream:read'],
+      ['/v1/workstream', 'workstream:read'], ['/v1/workstream/feed', 'workstream:read'], ['/v1/workstream/{wsid}', 'workstream:read'], ['/v1/workstream/{wsid}/comments', 'workstream:read'],
       ['/v1/billing/clients/{clientId}', 'billing:read'],
       ['/v1/billing/clients/{clientId}/invoices/{invoiceId}/email', 'billing:read'],
       ['/v1/billing/clients/{clientId}/statement/email', 'billing:read'],
@@ -115,6 +115,8 @@ describe('tool rules', () => {
       ['post /v1/timekeeping/punches', 'timekeeping:write'], ['delete /v1/timekeeping/punches/{punchId}', 'timekeeping:write'],
       ['put /v1/timekeeping/events', 'timekeeping:write'], ['post /v1/timekeeping/time-cards/{cardId}/approve', 'timekeeping:write'],
       ['post /v1/timekeeping/time-cards/{cardId}/reopen', 'timekeeping:write'],
+      ['post /v1/billing/clients/{clientId}/time-entries', 'billing:write'], ['delete /v1/billing/clients/{clientId}/time-entries/{entryId}', 'billing:write'],
+      ['get /v1/billing/time-entry-batches', 'billing:write'], ['get /v1/billing/time-entry-batches/{batchId}', 'billing:write'],
     ])
     const actualWrites = new Map(routeRegistry
       .filter(({ meta }) => meta.toolAccess?.endsWith(':write') && meta.toolAccess !== 'homebase-feedback:write')
@@ -522,6 +524,7 @@ describe('outside tools through the API', () => {
       expect(res.body.data).toEqual({
         tool: { clientId: tool.clientId, label: 'Intake Helper', scopes: ['contacts:read'] },
         channel: 'frame',
+        environment: 'live',
         user: { displayName: 'Test Person', role: 'staff', firmName: 'Test Firm' },
       })
       expect(auditRows().at(-1)).toEqual({ channel: 'frame', method: 'GET', path: '/v1/tools/context', status: 200 })

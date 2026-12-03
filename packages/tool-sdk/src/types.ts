@@ -65,11 +65,21 @@ export interface ApiError {
 /** Every KR Homebase API reply has this outer shape. `requestId` matches the API's logs. */
 export type ApiReply<T> = { ok: true; data: T; requestId: string; status: number } | { ok: false; error: ApiError; requestId: string; status: number }
 
+/** Where a KR Homebase answer comes from. */
+export const TOOL_ENVIRONMENTS = ['live', 'development', 'sandbox'] as const
+export type ToolEnvironmentName = (typeof TOOL_ENVIRONMENTS)[number]
+
 /** Reply data of `GET /v1/tools/context`: who is calling. */
 export interface ToolContext {
   tool: { clientId: string; label: string; scopes: ToolScopeName[] }
   /** `frame`: called from the browser through KR Homebase. `server`: called from the tool's own server. */
   channel: 'frame' | 'server'
+  /**
+   * Where the answer came from (KR Homebase since Dec 3, 2026): `live` is the deployed KR Homebase; `development` is KR
+   * Homebase on a development computer, **which uses the live database**; `sandbox` is the tool sandbox (made-up data,
+   * nothing is saved). Say so on your page when it is not `live`.
+   */
+  environment: ToolEnvironmentName
   /** The person using the tool (frame calls only); null on the server path. */
   user: { displayName: string; role: string; firmName: string } | null
 }

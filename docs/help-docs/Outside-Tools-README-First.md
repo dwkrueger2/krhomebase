@@ -1,7 +1,7 @@
 # Outside Tools: README First
 
-<small>Version 1.1.5</small><br>
-<small>Updated Nov 23, 2026 3:03pm</small>
+<small>Version 1.1.6</small><br>
+<small>Updated Dec 3, 2026 12:49am</small>
 
 **For:** super admins, before registering an outside tool or changing one (Settings → Outside Tools).
 
@@ -36,7 +36,7 @@ Register only tools you trust, from developers you know, and give each tool the 
 | `matters:write` | Create, change and delete matters. Frame only. | Deleting needs a super admin as the signed-in person. |
 | `tasks:read` | Every task, its assignees and its follow-up notes. | Notes can hold client details. |
 | `tasks:write` | Create and change tasks and notes. Frame only. | |
-| `workstream:read` | The WorkStream log of every client and lead: subjects, notes, next steps, recorded emails. With Server access, the **whole firm's feed**. | **Client communications.** Treat as confidential and possibly privileged. |
+| `workstream:read` | The WorkStream log of every client and lead: subjects, notes, next steps, recorded emails, and the comments on them. With Server access, the **whole firm's feed**. | **Client communications.** Treat as confidential and possibly privileged. |
 | `workstream:write` | Record, change, move and delete WorkStream entries, and **send email to clients from the firm's mailbox**. Frame only. | The tool can write to clients in the firm's name, as the signed-in person. |
 | `timekeeping:read` | Time cards, punches, hours and team status. With Server access, **every employee's time card**. | Employee information. |
 | `timekeeping:write` | Clock in and out, change punches, approve and reopen time cards. Frame only. | |
@@ -44,7 +44,8 @@ Register only tools you trust, from developers you know, and give each tool the 
 | `homebase-feedback:read` | Feedback requests about KR Homebase, with their screenshots and developer notes. | Screenshots can show client data. |
 | `homebase-feedback:write` | Change a request's status or priority and add notes. **Also allowed with Server access.** | |
 | `tool-registration:read` | Server only: the permitted users' emails of **this tool's own** registration. | Lets the tool's server check who may sign in to it. |
-| `billing:write`, `documents:read`, `documents:write`, `reports:read` | Marked **TBD**: no route uses them yet, so they cannot be ticked. | |
+| `billing:write` | Save Time & Fees entries marked **Delay Bill**, **Bill Next Invoice** or **Not Billable**, see the entries the tool saved, and delete those that are not on an invoice. Frame only. It **cannot** mark an entry Billed, change an entry, or touch invoices, payments or trust. | Adds entries to a client's billing as the signed-in person. There is no undo: unwanted entries are deleted one by one. |
+| `documents:read`, `documents:write`, `reports:read` | Marked **TBD**: no route uses them yet, so they cannot be ticked. | |
 
 **A tool keeps its permissions as KR Homebase grows.** When a new release opens another route under a permission a tool already holds, the tool can use that route at once, without asking you again. After a release that opens routes to tools, review each tool's permissions.
 
@@ -53,6 +54,7 @@ Register only tools you trust, from developers you know, and give each tool the 
 - **Permitted users.** The exact login emails that may open the tool. **An empty list lets nobody in.** Add only the people who need it.
 - **Roles.** Which roles see the tool in their menu. A person must match both the roles and the permitted users.
 - **Developers only.** Shows the tool only to Internal Developers, whatever their role.
+- **Sandbox only.** The tool may use the tool sandbox only. KR Homebase treats it as not there for everyone.
 - **Local development only.** The tool works only in a KR Homebase run on a developer's computer (`pnpm dev`). The deployed app refuses it.
 - **A `localhost` tool address in the deployed app.** If you register a tool whose address is `http://localhost:...` in the deployed KR Homebase, any program a permitted person runs on that port of their own computer receives the tool's permissions **against live client data**. Keep such a registration to the developer's own email and the fewest permissions, and turn it off when testing ends.
 - **Server access.** See section 2. Leave it off unless the tool needs it.
@@ -61,7 +63,7 @@ Register only tools you trust, from developers you know, and give each tool the 
 - **New secret.** "Current secret keeps working for" sets how long the old secret still works. Choose **0 hours (ends now, with its tokens)** when a secret may have leaked.
 - **Status.** **disabled** hides the tool and refuses every call at once, frame and server, including tokens already handed out. It is the off switch.
 - **Check health.** Confirms the tool answers at its address. It says nothing about whether the tool is safe.
-- **Sandbox secret.** Lets the developer test the tool in the **tool sandbox**, a separate service with a made-up sample firm and **no KR Homebase data**. It carries the tool's permissions and permitted users as they are when you make it, works for 30 days, is shown once and is recorded in the tool's Activity. It cannot open anything in KR Homebase, so prefer it to registering a `localhost` address while a tool is being built.
+- **Sandbox secret.** Lets the developer test the tool in the **tool sandbox**, a separate service with a made-up sample firm and **no KR Homebase data**. It carries the tool's permissions as they are when you make it, and whether anyone is permitted (never an email), works for 30 days, is shown once and is recorded in the tool's Activity. It cannot open anything in KR Homebase, so prefer it to registering a `localhost` address while a tool is being built.
 
 ## 5. Before you approve: checklist
 

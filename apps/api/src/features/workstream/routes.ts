@@ -263,6 +263,8 @@ export const listWorkstreamCommentsRoute = defineRoute({
   feature: 'workstream',
   summary: "An entry's comments (the replies to it), oldest first, with each writer's name.",
   access: STAFF,
+  // Open to tools for reading (the requester, Dec 3, 2026); adding, changing and deleting a comment stay closed.
+  toolAccess: 'workstream:read',
   errors: ['WORKSTREAM_NOT_FOUND', 'WORKSTREAM_UNAVAILABLE'],
   sideEffects: ['None'],
   request: { params: WorkstreamParams },

@@ -1,6 +1,6 @@
 // file: packages/tool-sdk/src/defineTool.test.ts
 import { describe, expect, it } from 'vitest'
-import { defineTool, healthDocument, registrationSheet, type ToolManifest } from './defineTool.ts'
+import { defineTool, frameAncestors, healthDocument, registrationSheet, type ToolManifest } from './defineTool.ts'
 
 const good: ToolManifest = {
   name: 'intake-helper',
@@ -39,6 +39,12 @@ describe('defineTool', () => {
     expect(registrationSheet(defineTool({ ...good, icon: undefined }))).toContain('Built-in fallback icon: tool (KR Homebase default)')
     expect(() => defineTool({ ...good, version: '' })).toThrow('version')
     expect(() => defineTool({ ...good, roles: ['owner' as 'staff'] })).toThrow('unknown role')
+  })
+
+  it('prints the addresses the tool trusts, and the frame header for them', () => {
+    const tool = defineTool({ ...good, hostOrigins: ['https://krhomebase.com', 'https://krhomebase.com/', 'http://localhost:3011'] })
+    expect(registrationSheet(tool)).toContain('Trusts (hostOrigins): https://krhomebase.com, http://localhost:3011')
+    expect(frameAncestors(tool)).toBe('frame-ancestors https://krhomebase.com http://localhost:3011')
   })
 
   it('prints the Shown options the tool asks for', () => {

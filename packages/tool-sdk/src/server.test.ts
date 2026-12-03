@@ -1,6 +1,6 @@
 // file: packages/tool-sdk/src/server.test.ts
 import { describe, expect, it } from 'vitest'
-import { createServerClient } from './server.ts'
+import { createServerClient, ToolTokenError } from './server.ts'
 
 /** A stand-in for the external API: issues numbered tokens and accepts only the newest one. */
 function fakeApi() {
@@ -11,7 +11,7 @@ function fakeApi() {
     calls.push({ url, authorization: headers.get('authorization') })
     if (url.endsWith('/v1/tools/token')) {
       const body = JSON.parse(String(init.body))
-      if (body.clientSecret !== 'krts_good') return Response.json({ ok: false, error: { code: 'TOOL_TOKEN_INVALID', message: 'no' }, requestId: 't' }, { status: 401 })
+      if (body.clientSecret !== 'krts_good') return Response.json({ ok: false, error: { code: 'TOOL_TOKEN_INVALID', message: 'no', details: { reason: 'secret_invalid' } }, requestId: 't' }, { status: 401 })
       issued += 1
       return Response.json({ ok: true, data: { accessToken: `krtt_token_${issued}_padding_padding`, tokenType: 'Bearer', expiresIn: 900, scopes: [] }, requestId: 't' })
     }
@@ -51,9 +51,34 @@ describe('createServerClient', () => {
     expect(api.calls.filter((c) => c.url.endsWith('/token'))).toHaveLength(2)
   })
 
-  it('reports a refused secret as an error', async () => {
+  it('answers a refused secret instead of throwing, with its reason, and asks only once', async () => {
     const api = fakeApi()
     const client = createServerClient({ baseUrl: 'https://tools-api.example', clientId: 'krt_x', clientSecret: 'krts_bad', fetch: api.fetchFn })
-    await expect(client.get('/v1/tools/context')).rejects.toThrow('TOKEN_REFUSED: TOOL_TOKEN_INVALID')
+    expect(await client.get('/v1/tools/context')).toEqual({ ok: false, error: { code: 'TOOL_TOKEN_INVALID', message: 'no', details: { reason: 'secret_invalid' } }, requestId: 't', status: 401 })
+    expect(api.calls).toHaveLength(1)
+    expect(await client.getPermittedUsers()).toMatchObject({ ok: false, error: { code: 'TOOL_TOKEN_INVALID' } })
+  })
+
+  it('throws from getAccessToken only, carrying the code, the reason and the request id', async () => {
+    const api = fakeApi()
+    const client = createServerClient({ baseUrl: 'https://tools-api.example', clientId: 'krt_x', clientSecret: 'krts_bad', fetch: api.fetchFn })
+    const error = await client.getAccessToken().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ToolTokenError)
+    expect(error).toMatchObject({ code: 'TOOL_TOKEN_INVALID', reason: 'secret_invalid', requestId: 't' })
+  })
+
+  it('answers a network failure as NETWORK_FAILED', async () => {
+    const fetchFn = (async () => {
+      throw new TypeError('fetch failed')
+    }) as typeof fetch
+    const client = createServerClient({ baseUrl: 'https://tools-api.example', clientId: 'krt_x', clientSecret: 'krts_good', fetch: fetchFn })
+    expect(await client.get('/v1/tools/context')).toMatchObject({ ok: false, error: { code: 'NETWORK_FAILED' }, status: 0 })
+  })
+
+  it('answers a call that takes too long as REQUEST_TIMEOUT', async () => {
+    const fetchFn = ((_url: string, init: RequestInit) =>
+      new Promise((_done, fail) => init.signal!.addEventListener('abort', () => fail(new DOMException('aborted', 'AbortError'))))) as typeof fetch
+    const client = createServerClient({ baseUrl: 'https://tools-api.example', clientId: 'krt_x', clientSecret: 'krts_good', fetch: fetchFn, requestTimeoutMs: 5 })
+    expect(await client.get('/v1/tools/context')).toMatchObject({ ok: false, error: { code: 'REQUEST_TIMEOUT' }, status: 0 })
   })
 })
