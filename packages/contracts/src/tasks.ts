@@ -75,6 +75,8 @@ function findReferences(text: string, pattern: RegExp): string[] {
 
 /** The most assignees one task may have. */
 export const TASK_MAX_ASSIGNEES = 25
+/** The longest description as HTML. */
+export const TASK_MAX_DESCRIPTION_HTML = 40000
 
 const text = (max: number) => z.string().trim().max(max)
 const id = (what: string) => z.string().trim().min(1).max(200).describe(what)
@@ -102,7 +104,8 @@ export type TaskEntry = z.infer<typeof TaskEntry>
 export const Task = z.object({
   id: z.string().describe("The task's public id: seven capital letters and digits, written `Task #ABC1234` in text (D21)."),
   title: z.string().describe('What is to be done.'),
-  description: z.string().nullable().describe('More detail.'),
+  description: z.string().nullable().describe('More detail, as plain words.'),
+  descriptionHtml: z.string().nullable().optional().describe('The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers.'),
   typeLabel: z.string().nullable().describe('A free-text kind of task.'),
   status: TaskStatus,
   priority: TaskPriority,
@@ -154,7 +157,8 @@ export type TaskParams = z.infer<typeof TaskParams>
 
 export const TaskCreateBody = z.object({
   title: text(300).min(1, 'A title is required.').describe('What is to be done.'),
-  description: text(10000).optional().describe('More detail.'),
+  description: text(10000).optional().describe('More detail, as plain words.'),
+  descriptionHtml: text(TASK_MAX_DESCRIPTION_HTML).optional().describe('More detail as HTML (bold, italic, underline, lists, links, tags), used instead of `description`; the API cleans it.'),
   typeLabel: text(200).optional().describe('A free-text kind of task.'),
   status: TaskStatus.optional().describe('Status; Open when left out.'),
   priority: TaskPriority.optional().describe('Priority; Normal when left out.'),
@@ -179,7 +183,8 @@ export type TaskCreateBody = z.infer<typeof TaskCreateBody>
 export const TaskUpdateBody = z
   .object({
     title: text(300).min(1, 'A title is required.').optional().describe('What is to be done (cannot be cleared).'),
-    description: text(10000).nullable().optional().describe('More detail; null or blank clears it.'),
+    description: text(10000).nullable().optional().describe('More detail, as plain words; null or blank clears it.'),
+    descriptionHtml: text(TASK_MAX_DESCRIPTION_HTML).nullable().optional().describe('More detail as HTML, used instead of `description`; null or blank clears it. Sending only `description` makes it plain again.'),
     typeLabel: text(200).nullable().optional().describe('Kind of task; null or blank clears it.'),
     status: TaskStatus.optional().describe('Status; Completed sets `completedAt`, any other status clears it.'),
     priority: TaskPriority.optional(),

@@ -15,6 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TASK_ERROR_SENTENCES } from '@/features/tasks/api.client'
 import TaskDetailCard from '@/features/tasks/components/TaskDetailCard.client'
+import { TaskDescriptionText } from '@/features/tasks/components/TaskDescription.client'
 import TaskCreateCard from '@/features/tasks/components/TaskCreateCard.client'
 import TaskLedger, { type TaskLedgerProps } from '@/features/tasks/components/TaskLedger.client'
 import TasksPanel from '@/features/tasks/components/TasksPanel.client'
@@ -249,6 +250,29 @@ describe('the draft and its request bodies', () => {
     const body = taskUpdateBody(saved, changed)
     expect(body).toEqual({ status: 'waiting', description: null, billingValue: null })
     expect(() => TaskUpdateBody.parse(body)).not.toThrow()
+  })
+
+  it('sends the description as HTML only when it has more than plain words (web patch 638)', () => {
+    const saved = TASKS[0]!
+    const html = 'File <b>the</b> deed'
+    expect(taskUpdateBody(saved, { ...draftFromTask(saved), description: 'File the deed', descriptionHtml: html })).toEqual({ descriptionHtml: html })
+    const rich = { ...saved, descriptionHtml: html }
+    expect(taskUpdateBody(rich, draftFromTask(rich))).toEqual({})
+    expect(taskUpdateBody(rich, { ...draftFromTask(rich), descriptionHtml: '' })).toEqual({ description: saved.description })
+    expect(taskUpdateBody(rich, { ...draftFromTask(rich), description: '', descriptionHtml: '' })).toEqual({ description: null })
+    expect(taskCreateBody({ ...emptyTaskDraft(), title: 'X', description: 'File the deed', descriptionHtml: html }, false)).toMatchObject({ descriptionHtml: html })
+    expect(taskCreateBody({ ...emptyTaskDraft(), title: 'X', description: 'File the deed', descriptionHtml: html }, false)).not.toHaveProperty('description')
+    expect(taskDraftProblem({ ...emptyTaskDraft(), title: 'X', descriptionHtml: 'x'.repeat(40001) })).toBe('The description is too long.')
+  })
+
+  it('draws a description with its links, tags and codes, and nothing that could run (web patch 638)', () => {
+    const plain = renderToStaticMarkup(<TaskDescriptionText task={{ description: 'See https://x.test/a and <b>', descriptionHtml: null }} />)
+    expect(plain).toContain('href="https://x.test/a"')
+    expect(plain).toContain('&lt;b&gt;')
+    const rich = renderToStaticMarkup(<TaskDescriptionText task={{ description: 'x', descriptionHtml: '<b>Bold</b> <a href="https://x.test">Link</a> Task #T4K9QWS<script>bad()</script>' }} />)
+    expect(rich).toContain('<b>Bold</b>')
+    expect(rich).toContain('data-ws-tag="task"')
+    expect(rich).not.toContain('script')
   })
 
   it('sends a changed client with its matter, and clears both for a firm task', () => {

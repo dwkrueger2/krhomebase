@@ -79624,7 +79624,14 @@
                                         "string",
                                         "null"
                                       ],
-                                      "description": "More detail."
+                                      "description": "More detail, as plain words."
+                                    },
+                                    "descriptionHtml": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                                     },
                                     "typeLabel": {
                                       "type": [
@@ -82002,7 +82009,14 @@
                                         "string",
                                         "null"
                                       ],
-                                      "description": "More detail."
+                                      "description": "More detail, as plain words."
+                                    },
+                                    "descriptionHtml": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                                     },
                                     "typeLabel": {
                                       "type": [
@@ -83002,7 +83016,14 @@
                                       "string",
                                       "null"
                                     ],
-                                    "description": "More detail."
+                                    "description": "More detail, as plain words."
+                                  },
+                                  "descriptionHtml": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                                   },
                                   "typeLabel": {
                                     "type": [
@@ -83875,7 +83896,14 @@
                                       "string",
                                       "null"
                                     ],
-                                    "description": "More detail."
+                                    "description": "More detail, as plain words."
+                                  },
+                                  "descriptionHtml": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                                   },
                                   "typeLabel": {
                                     "type": [
@@ -84849,7 +84877,14 @@
                                       "string",
                                       "null"
                                     ],
-                                    "description": "More detail."
+                                    "description": "More detail, as plain words."
+                                  },
+                                  "descriptionHtml": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                                   },
                                   "typeLabel": {
                                     "type": [
@@ -86069,7 +86104,14 @@
                                       "string",
                                       "null"
                                     ],
-                                    "description": "More detail."
+                                    "description": "More detail, as plain words."
+                                  },
+                                  "descriptionHtml": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                                   },
                                   "typeLabel": {
                                     "type": [
@@ -94703,7 +94745,14 @@
                                   "string",
                                   "null"
                                 ],
-                                "description": "More detail."
+                                "description": "More detail, as plain words."
+                              },
+                              "descriptionHtml": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                               },
                               "typeLabel": {
                                 "type": [
@@ -95230,7 +95279,12 @@
                   "description": {
                     "type": "string",
                     "maxLength": 10000,
-                    "description": "More detail."
+                    "description": "More detail, as plain words."
+                  },
+                  "descriptionHtml": {
+                    "type": "string",
+                    "maxLength": 40000,
+                    "description": "More detail as HTML (bold, italic, underline, lists, links, tags), used instead of `description`; the API cleans it."
                   },
                   "typeLabel": {
                     "type": "string",
@@ -95359,7 +95413,14 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "More detail."
+                              "description": "More detail, as plain words."
+                            },
+                            "descriptionHtml": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                             },
                             "typeLabel": {
                               "type": [
@@ -95979,7 +96040,14 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "More detail."
+                              "description": "More detail, as plain words."
+                            },
+                            "descriptionHtml": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                             },
                             "typeLabel": {
                               "type": [
@@ -96541,7 +96609,15 @@
                       "null"
                     ],
                     "maxLength": 10000,
-                    "description": "More detail; null or blank clears it."
+                    "description": "More detail, as plain words; null or blank clears it."
+                  },
+                  "descriptionHtml": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40000,
+                    "description": "More detail as HTML, used instead of `description`; null or blank clears it. Sending only `description` makes it plain again."
                   },
                   "typeLabel": {
                     "type": [
@@ -96672,7 +96748,14 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "More detail."
+                              "description": "More detail, as plain words."
+                            },
+                            "descriptionHtml": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                             },
                             "typeLabel": {
                               "type": [
@@ -97318,7 +97401,14 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "More detail."
+                              "description": "More detail, as plain words."
+                            },
+                            "descriptionHtml": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The same description as cleaned HTML (bold, links, tags), or null when it is plain words only (API patch 89). Left out by older servers."
                             },
                             "typeLabel": {
                               "type": [

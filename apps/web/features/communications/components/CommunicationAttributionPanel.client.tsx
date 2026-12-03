@@ -34,18 +34,22 @@
  * Dec 2, 2026 (web patch 635, the requester): the composer's **New contact** box (`++`) is drawn under the header, into the
  * element `newContactRef` receives (`WorkstreamNewContact`).
  *
+ * Dec 2, 2026 (web patch 638, the requester): each contact is one line that opens when rested on (`EntryContextPerson`). A
+ * contact's or client's chip in an entry opens its line here (`shown`) instead of the record panel.
+ *
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
 import { workstreamTagsOf } from '@krhomebase/contracts'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { KRCodeTarget } from '@/components/ui/codeLinks'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
-import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
-import { workstreamEntryContext, type EntryContextField, type EntryContextGroup, type WorkstreamInsertion } from '../workstreamEntryContext'
+import { entryContextPlace, workstreamEntryContext, type EntryContextGroup, type WorkstreamInsertion } from '../workstreamEntryContext'
 import { insertIntoWorkstreamEditor } from '../workstreamInsert.client'
+import EntryContextPerson, { RowActions } from './EntryContextPerson.client'
 
 interface CommunicationAttributionPanelProps {
   /** The browser's contact list. */
@@ -64,6 +68,8 @@ interface CommunicationAttributionPanelProps {
   billingNote?: ReactNode
   /** Receives the element the New contact box is drawn into (web patch 635). */
   newContactRef?: (element: HTMLElement | null) => void
+  /** The contact or client whose chip was pressed in an entry: its line opens; `count` grows with each press (web patch 638). */
+  shown?: { target: KRCodeTarget; count: number } | null
 }
 
 /** Reusable color, typography, border, and control treatments owned by this component. */
@@ -76,14 +82,6 @@ const STYLES = {
   group: 'border-b border-l-[3px] border-b-(--kr-theme-communication-line) border-l-(--kr-theme-communication-accent-strong) last:border-b-0',
   groupName: 'min-w-0 truncate text-[12px] font-bold text-(color:--kr-theme-communication-text)',
   matterTitle: 'min-w-0 truncate text-[11px] text-(color:--kr-theme-communication-text-muted)',
-  person: 'border-t border-(--kr-theme-communication-line)',
-  personName: 'min-w-0 truncate text-[11px] font-bold text-(color:--kr-theme-communication-text)',
-  personMeta: 'shrink-0 text-[10px] text-(color:--kr-theme-communication-text-subtle)',
-  fieldLabel: 'text-[10px] font-bold text-(color:--kr-theme-communication-text-subtle)',
-  fieldValue: 'min-w-0 truncate text-[11px] text-(color:--kr-theme-communication-text)',
-  action:
-    'size-[18px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
-  actionIcon: 'size-[11px]',
   status: 'text-[10px] text-(color:--kr-theme-communication-text-muted)',
   newEntry: 'h-[20px] shrink-0 cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent px-[6px] text-[10px] font-bold text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -107,32 +105,47 @@ const LAYOUT_STYLES = {
   group: 'pr-[8px] pl-[5px] py-[4px] gap-[2px] grid',
   line: 'gap-[4px] flex min-w-0 items-center',
   grow: 'min-w-0 flex-1',
-  person: 'pt-[2px] gap-[1px] grid',
-  field: 'gap-[4px] grid grid-cols-[42px_minmax(0,1fr)_auto_auto] items-center',
   status: 'm-0 px-[8px] py-[3px]',
-  action: 'flex shrink-0 items-center justify-center',
 } as const
 
-/** Copy and Insert for one row. */
-function RowActions({ label, onCopy, onInsert }: { label: string; onCopy: () => void; onInsert: () => void }) {
-  return (
-    <>
-      {/* The mouse-down is kept from the panel, so the note keeps its caret */}
-      <button aria-label={`Copy ${label}`} className={`${LAYOUT_STYLES.action} ${STYLES.action}`} data-kr-action="entry-context-copy" onClick={onCopy} onMouseDown={(event) => event.preventDefault()} title={`Copy ${label}`} type="button">
-        <KRHomebaseIcon className={STYLES.actionIcon} name="copy" />
-      </button>
-      <button aria-label={`Insert ${label} into the note`} className={`${LAYOUT_STYLES.action} ${STYLES.action}`} data-kr-action="entry-context-insert" onClick={onInsert} onMouseDown={(event) => event.preventDefault()} title={`Insert ${label} into the note at the cursor (also copies it)`} type="button">
-        <KRHomebaseIcon className={STYLES.actionIcon} name="insert" />
-      </button>
-    </>
-  )
-}
+/** Resting this long on a line opens it; what opened closes this long after the pointer left the list. */
+const REST_MS = 120
+const LEAVE_MS = 250
+
+const NONE: readonly string[] = []
 
 /** Entry Context: see the file comment. */
-export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, newContactRef, noteHtml = null, onNewEntry }: CommunicationAttributionPanelProps) {
+export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, newContactRef, noteHtml = null, onNewEntry, shown = null }: CommunicationAttributionPanelProps) {
   const prefixes = workstreamTagsOf(usePreferences().data.preferences)
   const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
   const [status, setStatus] = useState('')
+  // The lines opened by resting on them, open until the pointer leaves the list, and the one kept open.
+  const [opened, setOpened] = useState<readonly string[]>(NONE)
+  const [kept, setKept] = useState<string | null>(null)
+  const restTimer = useRef(0)
+  const leaveTimer = useRef(0)
+  useEffect(() => () => {
+    window.clearTimeout(restTimer.current)
+    window.clearTimeout(leaveTimer.current)
+  }, [])
+
+  // A chip was pressed: its line opens and stays open.
+  const shownKey = shown ? entryContextPlace(groups, shown.target) : null
+  useEffect(() => {
+    if (shownKey) setKept(shownKey)
+    // Each press, also of the same chip again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown?.count])
+
+  function open(key: string): void {
+    setOpened((current) => (current.includes(key) ? current : [...current, key]))
+  }
+
+  function leaveList(): void {
+    window.clearTimeout(restTimer.current)
+    window.clearTimeout(leaveTimer.current)
+    leaveTimer.current = window.setTimeout(() => setOpened(NONE), LEAVE_MS)
+  }
 
   function copy(text: string, label: string): void {
     void navigator.clipboard?.writeText(text).then(
@@ -148,14 +161,6 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
     setStatus(done ? `Inserted ${label}.` : `Copied ${label}. Click in the note, then Insert again.`)
     L(`[ENTRY_CONTEXT:104] insert kind=${insertion.kind} done=${done}`)
   }
-
-  const field = (person: string, row: EntryContextField) => (
-    <div className={LAYOUT_STYLES.field} data-kr-element="entry-context-field" key={row.kind + row.label}>
-      <span className={STYLES.fieldLabel}>{row.label}</span>
-      <span className={STYLES.fieldValue} title={row.text}>{row.text}</span>
-      <RowActions label={`${person} ${row.label.toLowerCase()}`} onCopy={() => copy(row.text, row.label.toLowerCase())} onInsert={() => insert(row.text, row.insert, row.label.toLowerCase())} />
-    </div>
-  )
 
   return (
     <aside className={`${LAYOUT_STYLES.panel} ${STYLES.panel}`} data-kr-id="communication-attribution-panel">
@@ -181,14 +186,24 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
           {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business{prefixes.contact ? `, ${prefixes.contact} any contact` : ''}{prefixes.newContact ? `, ${prefixes.newContact} new contact` : ''}). Its contacts show here to copy or insert.
         </p>
       ) : null}
+      {/* The clients and contacts: an opened line closes once the pointer, or the keyboard, has left them all */}
+      <div
+        data-kr-element="entry-context-groups"
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) leaveList()
+        }}
+        onPointerEnter={() => window.clearTimeout(leaveTimer.current)}
+        onPointerLeave={leaveList}
+      >
       {groups.map((group) => (
         // One client (or one tagged contact) and the people around it
         <section className={`${LAYOUT_STYLES.group} ${STYLES.group}`} data-kr-element="entry-context-group" key={group.key}>
-          <div className={LAYOUT_STYLES.line}>
+          {/* The client; a contact with no client account is named by its own line alone (web patch 638) */}
+          {group.code || group.insert ? <div className={LAYOUT_STYLES.line}>
             {group.code && group.codeLabel ? <KRCodeLink {...group.code} title={`Open ${group.codeLabel} ${group.heading}`} tone="dark">{group.codeLabel}</KRCodeLink> : null}
             <span className={`${LAYOUT_STYLES.grow} ${STYLES.groupName}`} title={group.heading}>{group.heading}</span>
             {group.insert ? <RowActions label={group.codeLabel ?? group.heading} onCopy={() => copy(`${group.codeLabel ?? ''} ${group.heading}`.trim(), 'the client')} onInsert={() => insert(`${group.codeLabel ?? ''} ${group.heading}`.trim(), group.insert!, 'the client')} /> : null}
-          </div>
+          </div> : null}
           {group.matters.map((matter) => (
             <div className={LAYOUT_STYLES.line} data-kr-element="entry-context-matter" key={matter.key}>
               <KRCodeLink {...matter.code} title={`Open Matter ${matter.number} · ${matter.title}`} tone="dark">{matter.number}</KRCodeLink>
@@ -197,17 +212,30 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
             </div>
           ))}
           {group.people.map((person) => (
-            <div className={`${LAYOUT_STYLES.person} ${STYLES.person}`} data-kr-element="entry-context-person" key={person.key}>
-              <div className={LAYOUT_STYLES.line}>
-                <span className={`${LAYOUT_STYLES.grow} ${STYLES.personName}`} title={person.name.text}>{person.name.text}</span>
-                <span className={STYLES.personMeta}>{person.meta}</span>
-                <RowActions label={person.name.text} onCopy={() => copy(person.name.text, 'the name')} onInsert={() => insert(person.name.text, person.name.insert, 'the name')} />
-              </div>
-              {person.fields.map((row) => field(person.name.text, row))}
-            </div>
+            <EntryContextPerson
+              key={person.key}
+              kept={kept === person.key}
+              open={kept === person.key || opened.includes(person.key)}
+              person={person}
+              shownCount={shownKey === person.key ? shown!.count : 0}
+              onCopy={(field, words) => copy(field.text, words)}
+              onInsert={(field, words) => insert(field.text, field.insert, words)}
+              onKeep={() => {
+                // Letting go of it does not close it under the pointer.
+                open(person.key)
+                setKept((current) => (current === person.key ? null : person.key))
+              }}
+              onLeave={() => window.clearTimeout(restTimer.current)}
+              onReach={() => open(person.key)}
+              onRest={() => {
+                window.clearTimeout(restTimer.current)
+                restTimer.current = window.setTimeout(() => open(person.key), REST_MS)
+              }}
+            />
           ))}
         </section>
       ))}
+      </div>
       {status ? <p className={`${LAYOUT_STYLES.status} ${STYLES.status}`} role="status">{status}</p> : null}
     </aside>
   )

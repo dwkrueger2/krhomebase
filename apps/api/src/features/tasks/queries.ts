@@ -44,6 +44,8 @@ export interface TaskRow {
   id: string
   title: string
   description: string | null
+  /** The description as cleaned HTML (migration 100), or null for plain words. */
+  description_html: string | null
   type_label: string | null
   status: string
   priority: string
@@ -132,6 +134,7 @@ export interface TaskWrite {
   id: string
   title: string
   description: string | null
+  descriptionHtml: string | null
   typeLabel: string | null
   status: string
   priority: string
@@ -162,6 +165,8 @@ export interface NewEntry {
   clientId: string
   matterId: string
   note: string | null
+  /** The task's description is HTML, and so is the note. */
+  noteIsHtml: boolean
   assigneeUserId: string | null
   byUserId: string
   audit: AuditEntry
@@ -219,7 +224,7 @@ export interface TaskQueries {
   insertNote(row: { id: string; taskId: string; body: string; authorUserId: string; now: string }, audit: AuditEntry): Promise<void>
 }
 
-const TASK_SELECT = `SELECT t.id, t.title, t.description, t.type_label, t.status, t.priority, t.client_id, t.matter_id,
+const TASK_SELECT = `SELECT t.id, t.title, t.description, t.description_html, t.type_label, t.status, t.priority, t.client_id, t.matter_id,
        t.assigned_to_user_id, t.assigned_by_user_id, t.lead_user_id, t.billing_value, t.billing_status,
        t.billing_description, t.due_date, t.completed_at, t.created_by_user_id, t.created_at, t.updated_at,
        t.workstream_activity_id, w.wsid AS entry_wsid, w.lead_id AS entry_lead_id,
@@ -252,7 +257,7 @@ const TASK_SELECT = `SELECT t.id, t.title, t.description, t.type_label, t.status
   LEFT JOIN user cu ON cu.id = t.created_by_user_id
   LEFT JOIN individual ci ON ci.id = cu.individual_id`
 
-/** The columns `update` writes, in bind order ?2 to ?15 (?1 is the id). */
+/** The columns `update` writes, in bind order ?2 to ?16 (?1 is the id). */
 function writeValues(row: TaskWrite): Array<string | number | null> {
   return [
     row.title,
@@ -269,6 +274,7 @@ function writeValues(row: TaskWrite): Array<string | number | null> {
     row.dueDate,
     row.completedAt,
     row.now,
+    row.descriptionHtml,
   ]
 }
 
@@ -336,12 +342,12 @@ export function createTaskQueries(db: D1Database): TaskQueries {
         .prepare(
           `INSERT INTO workstream_activity (id, wsid, client_id, lead_id, matter_id, subgroup, activity_at, subject, note_body, note_format,
              next_steps_json, task_id, assignee_user_id, assignee_label, visibility, performed_by_user_id, created_at, updated_at)
-           VALUES (?1, ?2, ?3, NULL, ?4, 'Tasks', ?5, ?6, ?7, 'plain', '[]', NULL, ?8,
+           VALUES (?1, ?2, ?3, NULL, ?4, 'Tasks', ?5, ?6, ?7, ?10, '[]', NULL, ?8,
              (SELECT COALESCE(NULLIF(TRIM(i.preferred_name), ''), NULLIF(TRIM(COALESCE(i.first_name, '') || ' ' || COALESCE(i.last_name, '')), ''), u.email)
                 FROM user u LEFT JOIN individual i ON i.id = u.individual_id WHERE u.id = ?8),
              'internal', ?9, ?5, ?5)`,
         )
-        .bind(entry.id, entry.wsid, entry.clientId, entry.matterId, now, title, entry.note, entry.assigneeUserId, entry.byUserId),
+        .bind(entry.id, entry.wsid, entry.clientId, entry.matterId, now, title, entry.note, entry.assigneeUserId, entry.byUserId, entry.noteIsHtml ? 'html' : 'plain'),
       auditStatement(db, entry.audit),
     ]
   }
@@ -485,8 +491,8 @@ export function createTaskQueries(db: D1Database): TaskQueries {
             .prepare(
               `INSERT INTO task (id, title, description, type_label, status, priority, client_id, matter_id, lead_user_id,
                  billing_value, billing_status, billing_description, due_date, completed_at, created_at, updated_at,
-                 assigned_to_user_id, assigned_by_user_id, created_by_user_id, workstream_activity_wsid, project_identifier, workstream_activity_id)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, NULL, ?16, ?16, NULL, NULL, ?17)`,
+                 assigned_to_user_id, assigned_by_user_id, created_by_user_id, workstream_activity_wsid, project_identifier, workstream_activity_id, description_html)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, NULL, ?17, ?17, NULL, NULL, ?18, ?16)`,
             )
             .bind(row.id, ...writeValues(row), row.createdByUserId, row.entryId),
           ...(row.entryId ? joinStatements(row.entryId, row.id, row.now) : []),
@@ -510,7 +516,7 @@ export function createTaskQueries(db: D1Database): TaskQueries {
             .prepare(
               `UPDATE task SET title = ?2, description = ?3, type_label = ?4, status = ?5, priority = ?6, client_id = ?7, matter_id = ?8,
                  lead_user_id = ?9, billing_value = ?10, billing_status = ?11, billing_description = ?12,
-                 due_date = ?13, completed_at = ?14, updated_at = ?15
+                 due_date = ?13, completed_at = ?14, updated_at = ?15, description_html = ?16
                WHERE id = ?1`,
             )
             .bind(row.id, ...writeValues(row)),

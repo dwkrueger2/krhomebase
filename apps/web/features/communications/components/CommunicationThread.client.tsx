@@ -5,7 +5,7 @@
  *
  * Ported from the old `hb-components/KR-Communications/CommunicationThread.client.tsx`. Unchanged: avatars and the
  * author line outside the bubble, the type badge, the WSID at the end of the line, URLs and @mentions turned into links
- * and pills, stored HTML sanitized again before it is drawn (`sanitizeWorkstreamNoteHtml`), the collapsed view where a
+ * and pills, stored HTML sanitized again before it is drawn (`cleanNoteHtml`), the collapsed view where a
  * row expands on click, and a click selecting the entry for the attribution panel.
  *
  * Changed:
@@ -36,10 +36,12 @@
  * - Dec 2, 2026 (web patch 631, the requester): the writer's picture is a cached small copy with a hover card
  *   (`WriterIcon`); the selected entry has a yellow bar on its left, the one pointed at a muted dark yellow one.
  * - Dec 2, 2026 (web patch 633, the requester): the writer's picture and name open the person card (`onOpenPerson`).
+ * - Dec 2, 2026 (web patch 638, the requester): a contact's or client's chip opens its line in Entry Context.
  * - Dec 2, 2026 (web patch 632, the requester): a double-click on the text edits the note, as Edit does; elsewhere on the
  *   row it opens the entry.
  */
 
+import { cleanNoteHtml } from '@krhomebase/contracts'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRCodeText from '@/components/ui/KRCodeText.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -50,8 +52,9 @@ import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.clie
 import type { KRContactRecord } from '@/features/contacts/types'
 import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import { taskCountLabel } from '@/features/tasks/entryTasks'
-import { followWorkstreamTag, linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
-import { sanitizeWorkstreamNoteHtml, subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
+import { linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
+import { subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
+import { useFollowNoteTag } from '../workstreamFollow.client'
 import type { WriterPhoto } from '../writerPhotos'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import WriterIcon from './WriterIcon.client'
@@ -163,9 +166,10 @@ export function isOwnPress(target: EventTarget): boolean {
 }
 
 /** Converts safe URL and @mention tokens into accessible inline links/pills. */
-function renderBody(body: string, bodyHtml: string | undefined, contacts: readonly KRContactRecord[]) {
-  // FB-0027: a tag chip in the note opens its record (`followWorkstreamTag`), not the row; web patch 597: its tip names it.
-  if (bodyHtml) return <span className={WORKSTREAM_TAG_CHIP_STYLES} dangerouslySetInnerHTML={{ __html: linkCodesInNoteHtml(retitleWorkstreamTagChips(sanitizeWorkstreamNoteHtml(bodyHtml), contacts)) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
+function NoteText({ body, bodyHtml, contacts }: { body: string; bodyHtml: string | undefined; contacts: readonly KRContactRecord[] }) {
+  const follow = useFollowNoteTag()
+  // FB-0027: a tag chip in the note is followed (`useFollowNoteTag`), not the row; web patch 597: its tip names it.
+  if (bodyHtml) return <span className={WORKSTREAM_TAG_CHIP_STYLES} dangerouslySetInnerHTML={{ __html: linkCodesInNoteHtml(retitleWorkstreamTagChips(cleanNoteHtml(bodyHtml), contacts)) }} onClick={follow} onKeyDown={follow} />
   return body.split(/(https?:\/\/[^\s]+|@[\w-]+)/g).map((part, index) => {
     if (/^https?:\/\//.test(part)) return <a className={STYLES.link} key={`${part}-${index}`} href={part} target="_blank" rel="noreferrer">{part}</a>
     if (/^@[\w-]+$/.test(part)) return <span key={`${part}-${index}`} className={STYLES.mention}>{part}</span>
@@ -242,7 +246,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
           // Web patch 598: the comment signifier, which opens the entry where its comments are listed.
           const commentBadge = <WorkstreamCommentBadge count={message.activity?.commentCount ?? 0} onOpen={canOpen ? () => onOpenInPlace?.(message.wsid, false) : undefined} />
           return (
-            <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${selected ? STYLES.rowSelected : STYLES.row}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} aria-current={selected ? 'true' : undefined} data-kr-element="communication-entry" data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
+            <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${selected ? STYLES.rowSelected : STYLES.row}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} aria-current={selected ? 'true' : undefined} data-kr-element="communication-entry" data-kr-wsid={message.wsid} data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
               {/* The writer's small picture, else the initials */}
               <WriterIcon user={message.author} writer={photoOf?.(message.author.id) ?? null} onOpen={onOpenPerson && message.author.id ? () => onOpenPerson(message.author.id, message.author.name) : undefined} />
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
@@ -254,7 +258,7 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
                     {renderInPlace?.(message)}
                   </div>
                 ) : <>
-                <div className={STYLES.bubble} title={canOpen ? 'Double-click to edit' : undefined} onDoubleClick={(event) => { if (!canOpen || isOwnPress(event.target)) return; event.stopPropagation(); onOpenInPlace?.(message.wsid, true) }}>{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}{renderBody(message.body, message.bodyHtml, contacts)}</div>
+                <div className={STYLES.bubble} title={canOpen ? 'Double-click to edit' : undefined} onDoubleClick={(event) => { if (!canOpen || isOwnPress(event.target)) return; event.stopPropagation(); onOpenInPlace?.(message.wsid, true) }}>{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}<NoteText body={message.body} bodyHtml={message.bodyHtml} contacts={contacts} /></div>
                 {message.attachments.length ? <div className={LAYOUT_STYLES.attachments}>{message.attachments.map((attachment) => <a className={`${LAYOUT_STYLES.attachment} ${STYLES.attachment}`} href={attachment.url} key={attachment.url} rel="noopener noreferrer" target="_blank" onClick={(event) => event.stopPropagation()}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> {attachment.label}</a>)}</div> : null}
                 {/* The entry's tasks, on their line (web patch 630) */}
                 <EntryTasks adding={addingTaskTo === message.wsid} canWrite={canOpen} tasks={message.activity?.tasks} wsid={message.wsid} onAddingEnd={() => setAddingTaskTo(null)} />

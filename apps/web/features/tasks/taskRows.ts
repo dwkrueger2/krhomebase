@@ -14,6 +14,7 @@
 
 import {
   TASK_BILLING_STATUS_LABELS,
+  TASK_MAX_DESCRIPTION_HTML,
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   type Matter,
@@ -228,6 +229,8 @@ export function matterChoices(matters: readonly Matter[]): Array<{ id: string; l
 export interface TaskDraft {
   title: string
   description: string
+  /** The description with bold words, links or tags, as HTML; "" when it is plain words. */
+  descriptionHtml: string
   status: TaskStatus
   priority: TaskPriority
   /** `YYYY-MM-DD` or "". */
@@ -247,7 +250,7 @@ export interface TaskDraft {
 
 /** A new task's fields: Open, Normal, Not ready, nobody ticked (the API then applies the Task Settings, D20). */
 export function emptyTaskDraft(): TaskDraft {
-  return { title: '', description: '', status: 'open', priority: 'normal', dueDate: '', clientId: null, clientLabel: '', matterId: null, assigneeUserIds: [], supervisorUserId: '', billingValue: '', billingStatus: 'not_ready', billingDescription: '' }
+  return { title: '', description: '', descriptionHtml: '', status: 'open', priority: 'normal', dueDate: '', clientId: null, clientLabel: '', matterId: null, assigneeUserIds: [], supervisorUserId: '', billingValue: '', billingStatus: 'not_ready', billingDescription: '' }
 }
 
 /** A saved task's fields, for editing. */
@@ -255,6 +258,7 @@ export function draftFromTask(task: Task): TaskDraft {
   return {
     title: task.title,
     description: task.description ?? '',
+    descriptionHtml: task.descriptionHtml ?? '',
     status: task.status,
     priority: task.priority,
     dueDate: task.dueDate ?? '',
@@ -281,6 +285,7 @@ export function parseBillingValue(text: string): number | null {
 export function taskDraftProblem(draft: TaskDraft): string {
   if (!draft.title.trim()) return 'A title is required.'
   if (draft.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(draft.dueDate)) return 'The due date is not a date.'
+  if (draft.descriptionHtml.length > TASK_MAX_DESCRIPTION_HTML || (!draft.descriptionHtml && draft.description.trim().length > 10000)) return 'The description is too long.'
   if (Number.isNaN(parseBillingValue(draft.billingValue))) return 'The billing value must be a number, 0 or more.'
   return ''
 }
@@ -293,7 +298,8 @@ export function taskDraftProblem(draft: TaskDraft): string {
 export function taskCreateBody(draft: TaskDraft, assigneesTouched: boolean): TaskCreateBody {
   const billingValue = parseBillingValue(draft.billingValue)
   const body: TaskCreateBody = { title: draft.title.trim(), status: draft.status, priority: draft.priority, billingStatus: draft.billingStatus }
-  if (draft.description.trim()) body.description = draft.description.trim()
+  if (draft.descriptionHtml) body.descriptionHtml = draft.descriptionHtml
+  else if (draft.description.trim()) body.description = draft.description.trim()
   if (draft.dueDate) body.dueDate = draft.dueDate
   if (draft.clientId) body.clientId = draft.clientId
   if (draft.matterId) body.matterId = draft.matterId
@@ -315,7 +321,11 @@ export function taskUpdateBody(task: Task, draft: TaskDraft): Partial<TaskUpdate
   const body: Partial<TaskUpdateBody> = {}
   const text = (value: string): string | null => value.trim() || null
   if (draft.title.trim() !== task.title) body.title = draft.title.trim()
-  if (text(draft.description) !== (task.description ?? null)) body.description = text(draft.description)
+  // The HTML carries its own words; plain words alone make the description plain again.
+  if (draft.descriptionHtml !== (task.descriptionHtml ?? '')) {
+    if (draft.descriptionHtml) body.descriptionHtml = draft.descriptionHtml
+    else body.description = text(draft.description)
+  } else if (!draft.descriptionHtml && text(draft.description) !== (task.description ?? null)) body.description = text(draft.description)
   if (draft.status !== task.status) body.status = draft.status
   if (draft.priority !== task.priority) body.priority = draft.priority
   if ((draft.dueDate || null) !== task.dueDate) body.dueDate = draft.dueDate || null

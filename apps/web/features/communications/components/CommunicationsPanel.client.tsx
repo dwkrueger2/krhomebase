@@ -47,7 +47,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useSectionPlace } from '@/components/shell/shellNavigation'
-import { openKRCode } from '@/components/ui/codeLinks'
+import { openKRCode, type KRCodeTarget } from '@/components/ui/codeLinks'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -61,7 +61,8 @@ import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
 import { matchesMoreFilters, moreFilterCount, moreFilterQuery, NO_MORE_FILTERS, readFilterAddress, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import { useWorkstreamDraft } from '../useWorkstreamDraft.client'
 import { draftPlaceId, type WorkstreamDraft } from '../workstreamDrafts.client'
-import { workstreamNoteChipKey } from '../workstreamEntryContext'
+import { entryContextPlace, workstreamEntryContext, workstreamNoteChipKey } from '../workstreamEntryContext'
+import { NoteTagFollowContext } from '../workstreamFollow.client'
 import { writerPhotosOf } from '../writerPhotos'
 import CommunicationActivityFilters from './CommunicationActivityFilters.client'
 import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
@@ -155,6 +156,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => (ownsAddress && !context && typeof window !== 'undefined' ? readFilterAddress(new URLSearchParams(window.location.search).get('workstream')) : NO_MORE_FILTERS))
   // The person whose card is open beside the entries.
   const [person, setPerson] = useState<{ userId: string; name: string } | null>(null)
+  // The contact or client whose chip was pressed; its line opens in Entry Context (web patch 638).
+  const [shownContact, setShownContact] = useState<{ target: KRCodeTarget; count: number } | null>(null)
   const [reassignWsid, setReassignWsid] = useState<string | null>(null)
   // Web patch 597: the entry open in place in the thread (one at a time), whether it holds an unsaved change, and what
   // waits for "Leave without saving?". `count` starts the form again when the same entry is asked for once more.
@@ -338,10 +341,31 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     writeShellHistory('replace', url)
   }
 
+  /** Entry Context and the person card have their column. */
+  function asideShows(): boolean {
+    return Boolean(panelRef.current?.ownerDocument.defaultView?.matchMedia('(min-width: 1024px)').matches)
+  }
+
+  /** A chip was pressed: a contact or client opens its line in Entry Context when it is listed there, else its record opens. */
+  function followNoteTag(target: KRCodeTarget, chip: Element): void {
+    const wsid = chip.closest('[data-kr-wsid]')?.getAttribute('data-kr-wsid') ?? null
+    const activity = wsid ? (feed.entries.find((entry) => entry.wsid === wsid)?.activity ?? null) : null
+    const groups = !asideShows() || (wsid && !activity)
+      ? []
+      : activity
+        ? workstreamEntryContext({ contacts, clientId: activity.clientId, matterId: activity.matterId, html: activity.noteHtml })
+        : workstreamEntryContext({ contacts, clientId: ownerClientId, matterId: composerMatter?.id ?? context?.matterId ?? null, html: composerHtml })
+    if (!entryContextPlace(groups, target)) {
+      openKRCode(target)
+      return
+    }
+    if (wsid) selectEntry(wsid)
+    setShownContact((current) => ({ target, count: (current?.count ?? 0) + 1 }))
+  }
+
   /** The person card: beside the entries where that column shows, else in the record panel. */
   function openPerson(userId: string, name: string): void {
-    const wide = panelRef.current?.ownerDocument.defaultView?.matchMedia('(min-width: 1024px)').matches
-    if (wide) setPerson({ userId, name })
+    if (asideShows()) setPerson({ userId, name })
     else openKRCode({ kind: 'user', code: userId })
   }
 
@@ -464,6 +488,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
       <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
       <div className={LAYOUT_STYLES.columns}>
+        {/* A chip pressed in the composer or an entry: see `followNoteTag` */}
+        <NoteTagFollowContext.Provider value={followNoteTag}>
         <div className={LAYOUT_STYLES.main}>
           {/* Composer: above the newest entries (newest first, D10). Working in it makes Entry Context its own again. */}
           <div onFocusCapture={() => setSelectedWsid(null)} onPointerDownCapture={() => setSelectedWsid(null)}>
@@ -564,6 +590,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             }
           />
         </div>
+        </NoteTagFollowContext.Provider>
         {/* Entry Context (web patch 601): the chosen client and what the note tags, to copy or insert */}
         <div className={LAYOUT_STYLES.aside}>
           <div className={LAYOUT_STYLES.asideStack}>
@@ -574,6 +601,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             </div>
           ) : null}
           <CommunicationAttributionPanel
+            shown={shownContact}
             newContactRef={setNewContactSlot}
             entryLabel={selectedActivity?.wsid ?? null}
             onNewEntry={() => setSelectedWsid(null)}

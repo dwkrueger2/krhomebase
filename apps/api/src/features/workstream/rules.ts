@@ -54,6 +54,7 @@
  */
 
 import {
+  cleanNoteHtml,
   tagEmailSubject,
   WORKSTREAM_SUBGROUPS,
   workstreamDateLocked,
@@ -150,17 +151,6 @@ export interface WorkstreamActor {
   requestId: string
 }
 
-/** Conservative cleanup before HTML is stored; the screens clean it again before showing it (old rule, unchanged). */
-export function sanitizeNoteHtml(value: string): string {
-  return value
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<\/?(?:iframe|object|embed|form|input|button)\b[^>]*>/gi, '')
-    .replace(/\s+(?:on[a-z]+|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s+(?:href|src)\s*=\s*("|')\s*(?:javascript|vbscript|data):[\s\S]*?\1/gi, '')
-    .replace(/(?:javascript|vbscript|data)\s*:/gi, '')
-}
-
 /** Plain text of an HTML note: block ends become line breaks, tags go, common entities are decoded. */
 export function plainTextFromHtml(html: string): string {
   return html
@@ -203,7 +193,8 @@ export function personName(person: Pick<PersonRow, 'preferred_name' | 'first_nam
 /** One row as the wire shape. */
 export function serializeActivity(row: ActivityRow, tasks?: Task[]): WorkstreamActivity {
   const isHtml = row.note_format === 'html'
-  const body = row.note_body ?? ''
+  // Cleaned again: a note saved before API patch 89 went through a weaker cleaner.
+  const body = isHtml ? cleanNoteHtml(row.note_body ?? '') : (row.note_body ?? '')
   const main: WorkstreamSubgroup = (WORKSTREAM_SUBGROUPS as readonly string[]).includes(row.subgroup) ? (row.subgroup as WorkstreamSubgroup) : 'Notes'
   const extras = jsonStrings(row.extra_subgroups_json).filter((type): type is WorkstreamSubgroup => (WORKSTREAM_SUBGROUPS as readonly string[]).includes(type))
   // The task's assignees when the entry has a task (FB-0017), else the entry's own assignee.
@@ -451,7 +442,7 @@ export async function createActivity(q: WorkstreamQueries, actor: WorkstreamActo
   const assigneeLabel = (listed ? null : body.assigneeLabel?.trim()) || (assigneeUserId ? await assigneeName(q, actor, assigneeUserId) : null)
   const taskAssignees = listed ?? (wantsTask ? await checkedTaskAssignees(q, assigneeUserId ? [assigneeUserId] : []) : [])
   const newTasks = body.tasks?.length ? await newTaskRows(q, body.tasks, taskAssignees) : wantsTask ? [{ assigneeUserIds: taskAssignees }] : []
-  const html = body.noteHtml?.trim() ? sanitizeNoteHtml(body.noteHtml.trim()) : null
+  const html = body.noteHtml?.trim() ? cleanNoteHtml(body.noteHtml.trim()) : null
   const id = `wsa_${crypto.randomUUID()}`
   for (let attempt = 0; attempt < WSID_ATTEMPTS; attempt += 1) {
     const wsid = generatePublicCode()
@@ -530,7 +521,7 @@ export async function updateActivity(q: WorkstreamQueries, actor: WorkstreamActo
   let noteBody = current.note_body
   let noteFormat: 'plain' | 'html' = current.note_format === 'html' ? 'html' : 'plain'
   if (typeof body.noteHtml === 'string' && body.noteHtml.trim()) {
-    noteBody = sanitizeNoteHtml(body.noteHtml.trim())
+    noteBody = cleanNoteHtml(body.noteHtml.trim())
     noteFormat = 'html'
   } else if (body.noteHtml !== undefined || body.note !== undefined) {
     noteBody = body.note?.trim() || null

@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { KRContactRecord } from '@/features/contacts/types'
 import CommunicationAttributionPanel from './components/CommunicationAttributionPanel.client'
-import { entryContextPhone, workstreamEntryContext, workstreamNoteChipKey, workstreamNoteChips } from './workstreamEntryContext'
+import { entryContextPhone, entryContextPlace, workstreamEntryContext, workstreamNoteChipKey, workstreamNoteChips } from './workstreamEntryContext'
 
 const contact = (extra: Partial<KRContactRecord> & Pick<KRContactRecord, 'id' | 'displayName'>): KRContactRecord => ({
   kind: 'individual', typeLabel: 'Individual', titlePrefix: null, firstName: null, middleName: null, lastName: null, suffix: null,
@@ -64,6 +64,16 @@ describe('Entry Context groups (web patch 601)', () => {
     expect(entryContextPhone('ext 12')).toBe('ext 12')
   })
 
+  it('finds the line a pressed contact or client chip opens (web patch 638)', () => {
+    const groups = workstreamEntryContext({ contacts: CONTACTS, html: `${chip('client', '090')} ${chip('contact', 'I0008')}` })
+    const business = groups[0]!.people[0]!.key
+    expect(entryContextPlace(groups, { kind: 'client', code: '090' })).toBe(business)
+    expect(entryContextPlace(groups, { kind: 'contact', code: 'E0090' })).toBe(business)
+    expect(entryContextPlace(groups, { kind: 'contact', code: 'I0007' })).toBe(groups[0]!.people[1]!.key)
+    expect(entryContextPlace(groups, { kind: 'contact', code: 'I9999' })).toBeNull()
+    expect(entryContextPlace(groups, { kind: 'matter', code: 'm-90-1', clientId: 'cl-90' })).toBeNull()
+  })
+
   it('lists nothing with no client chosen and nothing tagged', () => {
     expect(workstreamEntryContext({ contacts: CONTACTS, html: 'Just words' })).toEqual([])
   })
@@ -81,7 +91,10 @@ describe('Entry Context panel', () => {
     expect(html).toContain('data-kr-element="code-link"')
     expect(html).toContain('Client 090')
     expect(html).toContain('090.1')
-    expect(html).toContain('(972) 555-0100')
+    // One line for each contact; its details are drawn when it opens (web patch 638).
+    expect(html).toContain('Best Example LLC')
+    expect(html.match(/data-kr-element="entry-context-person"/g)).toHaveLength(2)
+    expect(html).not.toContain('(972) 555-0100')
     expect(html).toContain('data-kr-action="entry-context-insert"')
     expect(html).toContain('data-kr-action="entry-context-copy"')
   })

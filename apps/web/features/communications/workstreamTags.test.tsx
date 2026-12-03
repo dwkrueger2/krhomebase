@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { onKRCodeOpen, type KRCodeTarget } from '@/components/ui/codeLinks'
 import type { KRContactRecord } from '@/features/contacts/types'
-import { sanitizeWorkstreamNoteHtml } from './communicationTypes'
+import { cleanNoteHtml } from '@krhomebase/contracts'
 import CommunicationComposer from './components/CommunicationComposer.client'
 import WorkstreamTagList from './components/WorkstreamTagList.client'
 import { findWorkstreamTagTrigger, followWorkstreamTag, workstreamComposerPrompt, workstreamTagCandidates, retitleWorkstreamTagChips, workstreamTagChipAttributes, workstreamTagTarget, workstreamTagTitle } from './workstreamTags'
@@ -106,7 +106,7 @@ describe('WorkStream tags (FB-0027)', () => {
     const [matter] = workstreamTagCandidates({ kind: 'matter', query: '077.1' }, SOURCES)
     const attributes = Object.entries(workstreamTagChipAttributes(matter!)).map(([name, value]) => `${name}="${value}"`).join(' ')
     const html = `Filed the <span ${attributes} contenteditable="false">077.1</span> today<script>bad()</script>`
-    const cleaned = sanitizeWorkstreamNoteHtml(html)
+    const cleaned = cleanNoteHtml(html)
     expect(cleaned).toContain('data-ws-tag="matter" data-ws-code="m-1" data-ws-client="cl-077" role="link" tabindex="0"')
     expect(cleaned).not.toContain('script')
 
@@ -119,6 +119,10 @@ describe('WorkStream tags (FB-0027)', () => {
     let stopped = false
     expect(followWorkstreamTag({ target: chip, type: 'click', preventDefault: () => {}, stopPropagation: () => { stopped = true } })).toBe(true)
     expect(followWorkstreamTag({ target: chip, type: 'keydown', key: 'a', preventDefault: () => {}, stopPropagation: () => {} })).toBe(false)
+    // A screen with Entry Context answers in its own way (web patch 638).
+    const followed: KRCodeTarget[] = []
+    expect(followWorkstreamTag({ target: chip, type: 'click', preventDefault: () => {}, stopPropagation: () => {} }, (target) => void followed.push(target))).toBe(true)
+    expect(followed).toHaveLength(1)
     stop()
     expect(opened).toEqual([{ kind: 'matter', code: 'm-1', clientId: 'cl-077' }])
     expect(stopped).toBe(true)

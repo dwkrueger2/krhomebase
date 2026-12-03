@@ -4,7 +4,7 @@
  *
  * Ported from the old `hb-components/KR-Communications/CommunicationTypes.ts`, plus the small helpers that sat at the
  * top of the old `CommunicationsPanel.client.tsx` (the user from the session, initials, the date label, the subject
- * from the first line). Unchanged: `sanitizeWorkstreamNoteHtml`, `parseWorkstreamSlashCommands`, the option labels
+ * from the first line). Unchanged: `parseWorkstreamSlashCommands`, the option labels
  * and their order, the Client / Lead / Internal states.
  *
  * Changed:
@@ -20,6 +20,7 @@
  *   the task's assignee shows when Task is any of them.
  * - Nov 18, 2026 (web patch 571): an entry carries what its source label follows (`sourceTarget`: the client's detail,
  *   else the lead, with a hover naming the client: "Open Client 090 Best In Class"), so the thread draws a code link.
+ * - Dec 3, 2026 (web patch 638): the note cleaner kept here is gone; contracts `cleanNoteHtml` is the one the API uses.
  */
 
 import type { WorkstreamActivity, WorkstreamSubgroup } from '@krhomebase/contracts'
@@ -35,17 +36,6 @@ export interface ParsedWorkstreamSlashCommands {
   activityType: WorkstreamCommunicationActivityType
   activityCommand: string | null
   subject: string | null
-}
-
-/** Keeps persisted rich notes safe when the communication feed renders them. */
-export function sanitizeWorkstreamNoteHtml(value: string): string {
-  return value
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<\/?(?:iframe|object|embed|form|input|button)\b[^>]*>/gi, '')
-    .replace(/\s+(?:on[a-z]+|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s+(?:href|src)\s*=\s*("|')\s*(?:javascript|vbscript|data):[\s\S]*?\1/gi, '')
-    .replace(/(?:javascript|vbscript|data)\s*:/gi, '')
 }
 
 /** Interprets the compact commands supported by the WorkStream composer. */

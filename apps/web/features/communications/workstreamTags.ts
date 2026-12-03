@@ -25,7 +25,7 @@
  *
  * **The chip in the saved note** is a `span` with `data-ws-tag` (the code kind), `data-ws-code`, and for a matter
  * `data-ws-client`, plus `role="link"`, `tabindex="0"` and a `title`. The API's note cleanup keeps these attributes
- * (it removes scripts, event handlers and `style`), and so does `sanitizeWorkstreamNoteHtml`. The screens that draw a
+ * (contracts `cleanNoteHtml`, the same one the screens use). The screens that draw a
  * saved note style the chip by its attribute and follow it with `followWorkstreamTag`, which hands the code to
  * `openKRCode` (apps/web/AGENTS.md, "Following a code"). The attributes are `data-ws-*`, not `data-kr-*`, because
  * they are part of the stored note and are styled (AGENTS_05 keeps `data-kr-*` for inspection only).
@@ -36,6 +36,7 @@
 import type { WorkstreamTagPrefixesPreference, WorkstreamTags } from '@krhomebase/contracts'
 import { codeLinkTitle, codeTextParts, openKRCode, type KRCodeKind, type KRCodeTarget } from '@/components/ui/codeLinks'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { noteTextParts } from './noteLinks'
 import { contactSearchText } from './workStreamContacts'
 
 /** The four kinds of tag. */
@@ -356,20 +357,30 @@ export function retitleWorkstreamTagChips(html: string, contacts: readonly KRCon
   })
 }
 
+/** The codes in escaped words, as chips. */
+function codeChips(words: string): string {
+  return codeTextParts(words)
+    .map((part) => (typeof part === 'string' ? part : `<span data-ws-tag="${part.target.kind}" data-ws-code="${part.target.code}" role="link" tabindex="0" title="${codeLinkTitle(part.target)}">${part.label}</span>`))
+    .join('')
+}
+
 /**
  * Makes the task and WorkStream codes written in a note's (cleaned) HTML into links while it is drawn (web patch 625):
  * `Task #ABC1234` and `WS #XYZ7890` (`codeTextParts`) become chips like the tags. The saved note does not change. Words
- * inside a link or a tag chip are left alone.
+ * inside a link or a tag chip are left alone. A web address written as plain words is a link too (web patch 638).
  */
 export function linkCodesInNoteHtml(html: string): string {
-  if (!html.includes('#')) return html
+  if (!html.includes('#') && !/https?:|www\./i.test(html)) return html
   let insideLink = 0
   const spans: boolean[] = []
   return html.replace(/<[^>]*>|[^<]+/g, (piece) => {
     if (!piece.startsWith('<')) {
       if (insideLink || spans.includes(true)) return piece
-      return codeTextParts(piece)
-        .map((part) => (typeof part === 'string' ? part : `<span data-ws-tag="${part.target.kind}" data-ws-code="${part.target.code}" role="link" tabindex="0" title="${codeLinkTitle(part.target)}">${part.label}</span>`))
+      // An escaped quote, bracket or space ends an address.
+      return piece
+        .split(/(&(?:quot|lt|gt|nbsp|#39);)/)
+        .flatMap((words) => noteTextParts(words))
+        .map((part) => (part.href ? `<a href="${part.href.replace(/"/g, '%22')}" target="_blank" rel="noopener noreferrer">${part.text}</a>` : codeChips(part.text)))
         .join('')
     }
     if (/^<a\b/i.test(piece)) insideLink += 1
@@ -408,9 +419,10 @@ export function workstreamTagTarget(element: Element | null): KRCodeTarget | nul
  * Follows a chip in a drawn note: a click, or Enter or Space on a focused chip. Pass the note's `onClick` and
  * `onKeyDown` events; anything else is left alone. The event stops here, so the row underneath does not also open.
  *
+ * @param follow - What pressing it does; the record panel unless the screen says otherwise (`useFollowNoteTag`).
  * @returns True when a chip was followed.
  */
-export function followWorkstreamTag(event: { target: EventTarget | null; type: string; key?: string; preventDefault: () => void; stopPropagation: () => void }): boolean {
+export function followWorkstreamTag(event: { target: EventTarget | null; type: string; key?: string; preventDefault: () => void; stopPropagation: () => void }, follow: (target: KRCodeTarget, chip: Element) => void = (target) => void openKRCode(target)): boolean {
   if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return false
   // Read as an element only when it is one (a text node or the window has no `closest`).
   const node = event.target as Element | null
@@ -418,7 +430,7 @@ export function followWorkstreamTag(event: { target: EventTarget | null; type: s
   if (!target) return false
   event.preventDefault()
   event.stopPropagation()
-  openKRCode(target)
+  follow(target, node!)
   return true
 }
 
@@ -427,3 +439,6 @@ export function followWorkstreamTag(event: { target: EventTarget | null; type: s
  * class of the element that holds the note's HTML (the thread, the entry dialog, the editor).
  */
 export const WORKSTREAM_TAG_CHIP_STYLES = '[&_[data-ws-tag]]:px-[3px] [&_[data-ws-tag]]:cursor-pointer [&_[data-ws-tag]]:rounded-[3px] [&_[data-ws-tag]]:border [&_[data-ws-tag]]:border-(--kr-theme-communication-accent-strong) [&_[data-ws-tag]]:bg-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_14%,transparent)] [&_[data-ws-tag]]:font-semibold [&_[data-ws-tag]]:text-(color:--kr-theme-communication-accent) [&_[data-ws-tag]]:whitespace-nowrap [&_[data-ws-tag]:hover]:underline'
+
+/** The same chips on a page or a card in the theme's own colors (the task description, web patch 638). */
+export const WORKSTREAM_TAG_CHIP_PAGE_STYLES = '[&_[data-ws-tag]]:px-[3px] [&_[data-ws-tag]]:cursor-pointer [&_[data-ws-tag]]:rounded-[3px] [&_[data-ws-tag]]:border [&_[data-ws-tag]]:border-(--kr-theme-accent) [&_[data-ws-tag]]:bg-[color-mix(in_srgb,var(--kr-theme-accent)_14%,transparent)] [&_[data-ws-tag]]:font-semibold [&_[data-ws-tag]]:text-(color:--kr-theme-accent) [&_[data-ws-tag]]:whitespace-nowrap [&_[data-ws-tag]:hover]:underline'

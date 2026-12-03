@@ -18,6 +18,8 @@
  * matter or contact it names), a phone number formatted `(555) 010-0000`, an email as a `mailto:` link in lower case,
  * an address on one line. **Copy** puts the row's text on the clipboard.
  *
+ * **Where a chip is** (`entryContextPlace`, web patch 638): the person whose line a contact's or client's chip opens.
+ *
  * Pure functions only; the panel is the client half.
  */
 
@@ -86,6 +88,20 @@ export interface WorkstreamNoteChip {
 /** At most this many groups and people per group, so the panel stays short. */
 const MAX_GROUPS = 4
 const MAX_PEOPLE = 10
+
+/**
+ * The key of the person a pressed chip stands for: the contact, or the client's first person. Null when they are not
+ * listed (a lead, a matter, a contact left out), so the caller opens the record instead.
+ */
+export function entryContextPlace(groups: readonly EntryContextGroup[], target: KRCodeTarget): string | null {
+  const people = groups.flatMap((group) => group.people)
+  if (target.kind === 'contact') {
+    const isThem = (person: EntryContextPerson) => person.key === target.code || (person.name.insert.kind === 'chip' && person.name.insert.candidate.target.code === target.code)
+    return people.find(isThem)?.key ?? null
+  }
+  if (target.kind !== 'client') return null
+  return groups.find((group) => group.key === `client:${target.code}` || group.code?.code === target.code)?.people[0]?.key ?? null
+}
 
 /** The chips in a note's HTML, in order (see `workstreamTagChipAttributes` for their shape). */
 export function workstreamNoteChips(html: string | null | undefined): WorkstreamNoteChip[] {

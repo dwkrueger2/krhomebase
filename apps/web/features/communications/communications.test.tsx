@@ -8,14 +8,14 @@
  * Run: pnpm --dir apps/web exec vitest run features/communications/communications.test.tsx
  */
 
-import type { ClientMattersData, Matter, WorkstreamActivity } from '@krhomebase/contracts'
+import { cleanNoteHtml, type ClientMattersData, type Matter, type WorkstreamActivity } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { detectCommunicationActivityTypeTrigger } from './communicationActivityTypeTriggers'
 import { detectCommunicationContextCue } from './communicationContextTriggers'
 import { resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationSaveTargetInput } from './communicationSaveTarget'
-import { communicationEntryFromActivity, communicationInitials, communicationUserFromViewer, parseWorkstreamSlashCommands, sanitizeWorkstreamNoteHtml, subjectFromBody, subjectIsDistinct } from './communicationTypes'
+import { communicationEntryFromActivity, communicationInitials, communicationUserFromViewer, parseWorkstreamSlashCommands, subjectFromBody, subjectIsDistinct } from './communicationTypes'
 import CommunicationComposer from './components/CommunicationComposer.client'
 import CommunicationsPanel from './components/CommunicationsPanel.client'
 import CommunicationThread, { threadPagingSentence } from './components/CommunicationThread.client'
@@ -192,11 +192,11 @@ describe('cue detectors', () => {
 describe('HTML sanitizer', () => {
   it('removes scripts, styles, frames, form controls, event handlers and unsafe links, and keeps formatting', () => {
     const dirty = '<p onclick="x()" style="color:red">Hi <b>there</b><script>alert(1)</script><style>p{}</style><iframe src="x"></iframe><input value="a"><a href="javascript:alert(1)">bad</a> <a href="https://example.com">ok</a></p>'
-    const clean = sanitizeWorkstreamNoteHtml(dirty)
+    const clean = cleanNoteHtml(dirty)
     expect(clean).not.toMatch(/script|style=|onclick|<iframe|<input|javascript:/i)
     expect(clean).toContain('<b>there</b>')
     expect(clean).toContain('href="https://example.com"')
-    expect(sanitizeWorkstreamNoteHtml('<img src="data:text/html,x">')).not.toMatch(/data:/i)
+    expect(cleanNoteHtml('<img src="data:text/html,x"><img/src="x"/onerror=alert(1)>')).toBe('')
   })
 })
 

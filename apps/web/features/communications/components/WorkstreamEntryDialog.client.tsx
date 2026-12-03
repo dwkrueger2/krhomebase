@@ -70,7 +70,7 @@
  *   "Leave without saving?" as an edit does.
  */
 
-import { workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup, type WorkstreamTaskInput } from '@krhomebase/contracts'
+import { cleanNoteHtml, workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup, type WorkstreamTaskInput } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
@@ -83,8 +83,9 @@ import BillingNotePopOut from '@/features/billing-note/components/BillingNotePop
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import EntryTasks from '@/features/tasks/components/EntryTasks.client'
-import { followWorkstreamTag, linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
-import { communicationDateLabel, parseWorkstreamSlashCommands, sanitizeWorkstreamNoteHtml } from '../communicationTypes'
+import { useFollowNoteTag } from '../workstreamFollow.client'
+import { linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
+import { communicationDateLabel, parseWorkstreamSlashCommands } from '../communicationTypes'
 import { activityTypesOf, ledgerRowFromActivity, titleFromNote } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
@@ -234,9 +235,10 @@ const NO_CONTACTS: readonly KRContactRecord[] = []
 /** A saved HTML note is drawn as cleaned HTML; a plain note as text. */
 export function NoteBody({ activity, className }: { activity: WorkstreamActivity; className: string }) {
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
+  const follow = useFollowNoteTag()
   const html = activity.noteHtml?.trim()
-  // FB-0027: a tag chip in the note opens its record (`followWorkstreamTag`); web patch 597: its tip names the client.
-  if (html) return <div className={`${className} ${WORKSTREAM_TAG_CHIP_STYLES}`} dangerouslySetInnerHTML={{ __html: linkCodesInNoteHtml(retitleWorkstreamTagChips(sanitizeWorkstreamNoteHtml(html), contacts)) }} onClick={(event) => followWorkstreamTag(event)} onKeyDown={(event) => followWorkstreamTag(event)} />
+  // FB-0027: a tag chip in the note is followed (`useFollowNoteTag`); web patch 597: its tip names the client.
+  if (html) return <div className={`${className} ${WORKSTREAM_TAG_CHIP_STYLES}`} dangerouslySetInnerHTML={{ __html: linkCodesInNoteHtml(retitleWorkstreamTagChips(cleanNoteHtml(html), contacts)) }} onClick={follow} onKeyDown={follow} />
   return <p className={className}>{activity.note.trim() || 'No note entered.'}</p>
 }
 

@@ -780,10 +780,11 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       const assignees = (body.assigneeUserIds ?? [JORDAN.userId]).map((id) => STAFF.find((row) => row.userId === id))
       if (assignees.some((row) => !row)) return refuse(422, 'TASK_ASSIGNEE_NOT_FOUND', 'No such staff user in the sandbox.')
       const base = TASKS[0]!
+      const text = sampleDescription(body) ?? { description: null, descriptionHtml: null }
       const ownerClient = client ?? (matter ? findClient(matter.clientId) : null)
       return ok({
         task: {
-          ...base, id: 'TSBXNEW', title: body.title, description: body.description ?? null, typeLabel: body.typeLabel ?? null, status: body.status ?? 'open', priority: body.priority ?? 'normal',
+          ...base, id: 'TSBXNEW', title: body.title, ...text, typeLabel: body.typeLabel ?? null, status: body.status ?? 'open', priority: body.priority ?? 'normal',
           clientId: ownerClient?.id ?? null, clientNumber: ownerClient?.clientNumber ?? null, clientDisplayName: ownerClient?.displayName ?? null,
           matterId: matter?.matter.id ?? null, matterNumber: matter?.matter.matterNumber ?? null, matterTitle: matter?.matter.title ?? null,
           assignees: assignees.map((row) => ({ userId: row!.userId, label: row!.label, staffCode: row!.staffCode })),
@@ -813,7 +814,7 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
         task: {
           ...task,
           title: body.title ?? task.title,
-          description: body.description === undefined ? task.description : body.description,
+          ...sampleDescription(body),
           status,
           priority: body.priority ?? task.priority,
           dueDate: body.dueDate === undefined ? task.dueDate : body.dueDate,
@@ -889,6 +890,13 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
 /** `FB-0012`, `fb12` or `12` as the number 12. */
 function feedbackNumber(text: string | undefined): number {
   return Number((text ?? '').replace(/^[Ff][Bb]-?/, ''))
+}
+
+/** A task's description as sent, its HTML with its words; null when none was sent. The real API also cleans the HTML. */
+function sampleDescription(body: { description?: string | null | undefined; descriptionHtml?: string | null | undefined }): { description: string | null; descriptionHtml: string | null } | null {
+  if (body.descriptionHtml) return { description: body.descriptionHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() || null, descriptionHtml: body.descriptionHtml }
+  if (body.description === undefined && body.descriptionHtml === undefined) return null
+  return { description: body.description ?? null, descriptionHtml: null }
 }
 
 /** A client's matters (the `.0` first). Named so it does not shadow the imported table. */

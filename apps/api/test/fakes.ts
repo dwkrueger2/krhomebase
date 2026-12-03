@@ -52,6 +52,8 @@ export const CONTACT_PHOTO_MIGRATION = join(here, '..', '..', '..', 'docs', 'Sch
 export const BILL_TO_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch096_12_02_bill_to.sql')
 /** Migration 098: the entry a task belongs to, and the task a comment was written on. Built with fullSchema. */
 export const TASK_ENTRY_LINK_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch098_12_02_task_entry_link.sql')
+/** Migration 100: a task's description as HTML. Built with fullSchema. */
+export const TASK_DESCRIPTION_HTML_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch100_12_02_task_description_html.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -165,6 +167,7 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
   if (options.fullSchema && !options.withoutContactPhotoMigration) sqlite.exec(withoutLogRow(readFileSync(CONTACT_PHOTO_MIGRATION, 'utf8')))
   if (options.fullSchema) sqlite.exec(withoutOpeningLogRow(readFileSync(BILL_TO_MIGRATION, 'utf8')))
   if (options.fullSchema) sqlite.exec(withoutOpeningLogRow(readFileSync(TASK_ENTRY_LINK_MIGRATION, 'utf8')))
+  if (options.fullSchema) sqlite.exec(withoutOpeningLogRow(readFileSync(TASK_DESCRIPTION_HTML_MIGRATION, 'utf8')))
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))
   sqlite.exec(withoutLogRow(readFileSync(TOOL_PERMITTED_USERS_MIGRATION, 'utf8')))

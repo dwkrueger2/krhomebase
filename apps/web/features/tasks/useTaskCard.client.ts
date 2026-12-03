@@ -18,7 +18,7 @@ import { replaceTaskAssignees, updateTask } from './api.client'
 import { draftFromTask, formatBillingValue, parseBillingValue, taskDraftProblem, taskUpdateBody, type TaskDraft } from './taskRows'
 
 /** The fields kept until Save Changes. */
-export type TaskTyped = Pick<TaskDraft, 'title' | 'description' | 'billingValue' | 'billingDescription' | 'clientId' | 'clientLabel' | 'matterId'>
+export type TaskTyped = Pick<TaskDraft, 'title' | 'description' | 'descriptionHtml' | 'billingValue' | 'billingDescription' | 'clientId' | 'clientLabel' | 'matterId'>
 
 /** The client and its matter change together. */
 export const CLIENT_FIELDS = ['clientId', 'clientLabel', 'matterId'] as const

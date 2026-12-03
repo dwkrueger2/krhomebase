@@ -1,6 +1,6 @@
 # Schema 8.0 - KR Homebase operational database
-<small>Version 1.4</small><br>
-<small>Updated Dec 2, 2026 6:23pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 3, 2026 12:07am</small>
 
 Definitive starting schema for the `krhomebase` repository. Rebuilt on 2026-10-24 from the live D1 schema of **krhomebase_dev** (read with `wrangler d1 execute ... --command "SELECT ... FROM sqlite_schema"`), using the Schema 7.0 documentation as the style and wording reference. It supersedes Schema 7.0.
 
@@ -60,7 +60,9 @@ Migration 080 (`Migration_Patch080_11_23_tool_sandbox_only.sql`) adds `workspace
 
 Migration 096 (`Migration_Patch096_12_02_bill_to.sql`) adds Bill to: `matter.bill_to_json`, `invoice.bill_to_json`, `payment.payer_name` and `payment_request.link_scope`, and splits the one-open-email-link index in two. Apply it before API patch 81 and before `kr-pay-worker-live` of repository patch 96. Applied Dec 2, 2026 5:11pm; its `kr_schema_migration` row, columns and indexes were checked read-only at 5:17pm.
 
-Migration 098 (`Migration_Patch098_12_02_task_entry_link.sql`) joins tasks and WorkStream entries: `task.workstream_activity_id` (the entry a task belongs to; one entry may have several tasks; ON DELETE SET NULL) and `workstream_activity_comment.task_id` (the task a comment was written on; used from stage 3 step 4 on). It links the tasks whose entry already names them. Apply it before API patch 82. Not applied yet.
+Migration 098 (`Migration_Patch098_12_02_task_entry_link.sql`) joins tasks and WorkStream entries: `task.workstream_activity_id` (the entry a task belongs to; one entry may have several tasks; ON DELETE SET NULL) and `workstream_activity_comment.task_id` (the task a comment was written on; used from stage 3 step 4 on). It links the tasks whose entry already names them. Apply it before API patch 82. Applied Dec 2, 2026 6:44pm.
+
+Migration 100 (`Migration_Patch100_12_02_task_description_html.sql`) adds `task.description_html`: a task's description as cleaned HTML, or NULL when it is plain words (`task.description` keeps the words). Apply it before API patch 89. Not applied yet.
 
 - Each file is named `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql`. It says at the top what it changes, what it expects first, and the commands to check, apply and verify it.
 - Since migration 044, the live database records every applied migration in `kr_schema_migration`, and each new file ends by writing its own row there. To see what is applied (read-only, from `apps\api`):

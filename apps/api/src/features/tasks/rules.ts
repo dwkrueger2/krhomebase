@@ -38,13 +38,16 @@
  *   or a firm task given a client, gets a WorkStream entry of its own in the same batch (type Tasks, the task's title and
  *   description, the matter chosen or the client's `.0`). For an outside tool without `workstream:write` the task is saved
  *   without one. A task on a lead's entry answers the lead (`entry.leadId`, `lcid`, `leadName`).
+ * - Dec 2, 2026 (API patch 89, migration 100, the requester): the description may be HTML (`descriptionHtml`: bold words,
+ *   links, tags), cleaned by `cleanNoteHtml`; `description` is then always its words. Sending only `description` makes it
+ *   plain again. An entry made for the task gets the same note.
  * - The reply is the camelCase `Task` with names (client, matter, assignees, supervisor, creator), not raw rows.
  */
 
-import { TASK_OPEN_STATUSES, TASK_STATUSES, type Task, type TaskAssigneesBody, type TaskCreateBody, type TaskNoteBody, type TaskNotesData, type TasksData, type TaskSavedData, type TasksQuery, type TaskUpdateBody } from '@krhomebase/contracts'
+import { cleanNoteHtml, TASK_OPEN_STATUSES, TASK_STATUSES, type Task, type TaskAssigneesBody, type TaskCreateBody, type TaskNoteBody, type TaskNotesData, type TasksData, type TaskSavedData, type TasksQuery, type TaskUpdateBody } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
-import { WORKSTREAM_ROLES } from '../workstream/rules.ts'
+import { plainTextFromHtml, WORKSTREAM_ROLES } from '../workstream/rules.ts'
 import type { AssigneeRow, EntryChange, NewEntry, TaskCursor, TaskNoteRow, TaskQueries, TaskRow, TaskWrite } from './queries.ts'
 
 /** Staff roles that may read and write tasks (D9: every staff user, the same as WorkStream; no client or outside accountant accounts). */
@@ -98,6 +101,7 @@ export function serializeTask(row: TaskRow, assigneeRows: AssigneeRow[]): Task {
     id: row.id,
     title: row.title,
     description: row.description,
+    descriptionHtml: row.description_html,
     typeLabel: row.type_label,
     status: row.status as Task['status'],
     priority: row.priority as Task['priority'],
@@ -257,15 +261,33 @@ async function entryMatter(q: TaskQueries, owner: { clientId: string | null; mat
   return { clientId: owner.clientId!, matterId }
 }
 
+interface Description {
+  description: string | null
+  descriptionHtml: string | null
+}
+
+/** The description to save: the HTML with its words when it was sent, else the plain words; `kept` when neither was. */
+function descriptionFrom(body: { description?: string | null | undefined; descriptionHtml?: string | null | undefined }, kept: Description): Description {
+  if (body.descriptionHtml?.trim()) {
+    const html = cleanNoteHtml(body.descriptionHtml.trim())
+    const words = plainTextFromHtml(html)
+    return words ? { description: words, descriptionHtml: html } : { description: null, descriptionHtml: null }
+  }
+  if (body.description === undefined && body.descriptionHtml === undefined) return kept
+  // Blank HTML with no plain words sent clears the description.
+  return { description: body.description?.trim() || null, descriptionHtml: null }
+}
+
 /** A new entry for a client's task, with a new public id (API patch 85). */
-function newEntryFor(actor: TaskActor, owner: { clientId: string; matterId: string }, title: string, note: string | null, assigneeUserId: string | null): NewEntry {
+function newEntryFor(actor: TaskActor, owner: { clientId: string; matterId: string }, title: string, text: Description, assigneeUserId: string | null): NewEntry {
   const id = `wsa_${crypto.randomUUID()}`
   const wsid = generatePublicCode()
   return {
     id,
     wsid,
     ...owner,
-    note,
+    note: text.descriptionHtml ?? text.description,
+    noteIsHtml: Boolean(text.descriptionHtml),
     assigneeUserId,
     byUserId: actor.userId,
     audit: { requestId: actor.requestId, actorUserId: actor.userId, actorEmail: actor.email, actorRole: actor.role, resource: 'workstream', action: 'CREATE', targetTable: 'workstream_activity', targetId: id, clientId: owner.clientId, newJson: { wsid, subgroup: 'Tasks', subgroups: ['Tasks'], subject: title, matterId: owner.matterId, from: 'task' } },
@@ -308,10 +330,11 @@ export async function createTask(q: TaskQueries, actor: TaskActor, body: TaskCre
   const requested = body.assigneeUserIds ?? ((await assignCreatorByDefault()) ? [actor.userId] : [])
   const assignees = await assigneeEntries(q, requested)
   const status = body.status ?? 'open'
+  const text = descriptionFrom(body, { description: null, descriptionHtml: null })
   for (let attempt = 0; attempt < TASK_ID_ATTEMPTS; attempt += 1) {
     const id = generatePublicCode()
-    const newEntry = ownEntry ? newEntryFor(actor, { clientId: owner.clientId!, matterId: owner.matterId! }, body.title.trim(), body.description?.trim() || null, assignees[0]?.userId ?? null) : undefined
-    const saved = await insertTask(q, actor, body, { ...owner, entryId: newEntry?.id ?? entryId, newEntry }, assignees, status, id, now)
+    const newEntry = ownEntry ? newEntryFor(actor, { clientId: owner.clientId!, matterId: owner.matterId! }, body.title.trim(), text, assignees[0]?.userId ?? null) : undefined
+    const saved = await insertTask(q, actor, body, text, { ...owner, entryId: newEntry?.id ?? entryId, newEntry }, assignees, status, id, now)
     if (saved) return savedTask(q, id)
   }
   throw new TaskError('TASK_ID_EXHAUSTED', 409, 'A task id could not be assigned. Try again.')
@@ -322,6 +345,7 @@ function insertTask(
   q: TaskQueries,
   actor: TaskActor,
   body: TaskCreateBody,
+  text: Description,
   owner: { clientId: string | null; matterId: string | null; entryId: string | null; newEntry?: NewEntry },
   assignees: Array<{ id: string; userId: string }>,
   status: string,
@@ -332,7 +356,7 @@ function insertTask(
     {
       id,
       title: body.title.trim(),
-      description: body.description?.trim() || null,
+      ...text,
       typeLabel: body.typeLabel?.trim() || null,
       status,
       priority: body.priority ?? 'normal',
@@ -396,7 +420,7 @@ export async function updateTask(q: TaskQueries, actor: TaskActor, taskId: strin
   const row: TaskWrite = {
     id: current.id,
     title,
-    description: clearable(body.description, current.description),
+    ...descriptionFrom(body, { description: current.description, descriptionHtml: current.description_html }),
     typeLabel: clearable(body.typeLabel, current.type_label),
     status,
     priority: body.priority ?? current.priority,
@@ -411,7 +435,7 @@ export async function updateTask(q: TaskQueries, actor: TaskActor, taskId: strin
     now,
   }
   for (let attempt = 0; attempt < TASK_ID_ATTEMPTS; attempt += 1) {
-    const create = ownEntry ? newEntryFor(actor, { clientId: owner.clientId!, matterId: owner.matterId! }, title, row.description, current.assigned_to_user_id) : undefined
+    const create = ownEntry ? newEntryFor(actor, { clientId: owner.clientId!, matterId: owner.matterId! }, title, row, current.assigned_to_user_id) : undefined
     if (create) entryChange = { entryId: create.id, create }
     const entryAudit = create ? { wsid: create.wsid, entry: 'made' } : entryChange?.leave || entryChange?.moveTo ? { wsid: current.entry_wsid, entry: entryChange.leave ? 'left' : 'moved' } : {}
     const saved = await q.update(row, auditFor(actor, 'UPDATE', current.id, row.clientId, { fields: Object.keys(body), status: row.status, ...entryAudit }), entryChange)

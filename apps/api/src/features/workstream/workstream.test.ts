@@ -17,14 +17,14 @@
 
 import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
-import { ErrorEnvelope, WorkstreamAssigneesData, WorkstreamCommentSavedData, WorkstreamCommentsData, WorkstreamEmailPreviewData, WorkstreamEmailRecipientsData, WorkstreamListData, WorkstreamSavedData } from '@krhomebase/contracts'
+import { cleanNoteHtml, ErrorEnvelope, WorkstreamAssigneesData, WorkstreamCommentSavedData, WorkstreamCommentsData, WorkstreamEmailPreviewData, WorkstreamEmailRecipientsData, WorkstreamListData, WorkstreamSavedData } from '@krhomebase/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../app.ts'
 import type { EmailInput, Mailer } from '../../platform/googleWorkspaceMailer.ts'
 import { clearSessionCache } from '../../platform/sessionClient.ts'
 import { createTestD1, SIGNED_IN_HEADERS, signedInEnv, WORKSTREAM_TYPES_MIGRATION } from '../../../test/fakes.ts'
 import { createWorkstreamQueries } from './queries.ts'
-import { activityTypes, changedTypes, createActivity, decodeCursor, plainTextFromHtml, sanitizeNoteHtml, sendEmail, type WorkstreamActor } from './rules.ts'
+import { activityTypes, changedTypes, createActivity, decodeCursor, plainTextFromHtml, sendEmail, type WorkstreamActor } from './rules.ts'
 
 const app = createApp()
 let env: { db: D1Database; sqlite: DatabaseSync }
@@ -78,13 +78,12 @@ async function errorCode(res: Response, status: number) {
 const create = async (body: Record<string, unknown>, role = 'super_admin') => (await data(await call('POST', '/v1/workstream', body, role), WorkstreamSavedData)).activity
 
 describe('note helpers', () => {
-  it('cleans scripts, handlers and javascript links, and reads HTML as text', () => {
-    expect(sanitizeNoteHtml('<p onclick="x()">Hi<script>alert(1)</script> <a href="javascript:bad()">x</a></p>')).toBe('<p>Hi <a>x</a></p>')
+  it('reads HTML as text', () => {
     expect(plainTextFromHtml('<p>One &amp; two</p><p>Three<br>four</p>')).toBe('One & two\nThree\nfour')
   })
   it('keeps a WorkStream tag chip (FB-0027): its data-ws attributes, role and tab stop', () => {
     const chip = '<span data-ws-tag="client" data-ws-code="077" role="link" tabindex="0" title="Open client 077 Ann Example" contenteditable="false">077 Ann Example</span>'
-    expect(sanitizeNoteHtml(`Called ${chip} <span data-ws-tag="client" onclick="x()">x</span>`)).toBe(`Called ${chip} <span data-ws-tag="client">x</span>`)
+    expect(cleanNoteHtml(`Called ${chip} <span data-ws-tag="client" onclick="x()">x</span>`)).toBe(`Called ${chip} x`)
     expect(plainTextFromHtml(`Called ${chip}`)).toBe('Called 077 Ann Example')
   })
   it('refuses a cursor that is not ours', () => {
@@ -103,8 +102,11 @@ describe('POST /v1/workstream', () => {
   })
 
   it('takes a chosen matter and cleans HTML; refuses another client\'s matter, a missing .0, a lead matter and two assignees', async () => {
-    const activity = await create({ subgroup: 'Notes', clientId: 'cl-55', matterId: 'm55-1', title: 'Note', noteHtml: '<p>Plan <b>ok</b><script>x</script></p>' })
+    const activity = await create({ subgroup: 'Notes', clientId: 'cl-55', matterId: 'm55-1', title: 'Note', noteHtml: '<p>Plan <b>ok</b><script>x</script><img/src="x"/onerror=alert(1)></p>' })
     expect(activity).toMatchObject({ matterNumber: '055.1', noteHtml: '<p>Plan <b>ok</b></p>', note: 'Plan ok' })
+    // A note saved before the stronger cleaner is cleaned when it is read.
+    run(`UPDATE workstream_activity SET note_body = '<p>Old</p><img/src="x"/onerror=alert(1)>' WHERE wsid = ?`, activity.wsid)
+    expect((await data(await call('GET', `/v1/workstream/${activity.wsid}`), WorkstreamSavedData)).activity).toMatchObject({ noteHtml: '<p>Old</p>', note: 'Old' })
     expect(await errorCode(await call('POST', '/v1/workstream', { subgroup: 'Notes', clientId: 'cl-55', matterId: 'm66-0', title: 'X' }), 422)).toBe('WORKSTREAM_MATTER_NOT_FOR_CLIENT')
     expect(await errorCode(await call('POST', '/v1/workstream', { subgroup: 'Notes', clientId: 'cl-77', title: 'X' }), 422)).toBe('WORKSTREAM_GENERAL_MATTER_MISSING')
     expect(await errorCode(await call('POST', '/v1/workstream', { subgroup: 'Notes', leadId: 'lead-1', matterId: 'm55-0', title: 'X' }), 422)).toBe('WORKSTREAM_LEAD_HAS_NO_MATTER')

@@ -15,6 +15,8 @@ import { TASK_BILLING_STATUSES, TASK_PRIORITIES, TASK_STATUSES, type Task, type 
 import { useEffect, useRef, useState } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import RichNoteEditor, { type RichNoteEditorHandle } from '@/features/communications/components/RichNoteEditor.client'
+import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { L } from '@/lib/KRUtilities'
 import { createTask } from '../api.client'
 import { dueChoices } from '../taskGroups'
@@ -27,8 +29,6 @@ const STYLES = {
   label: 'text-[11px] font-[700] text-(color:--kr-theme-text-muted)',
   input:
     'px-[6px] py-[2px] min-h-[24px] w-full min-w-0 rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] leading-tight text-(color:--kr-theme-text) outline-none placeholder:text-(color:--kr-theme-text-muted) focus:border-(--kr-theme-accent) disabled:opacity-60',
-  textarea:
-    'px-[6px] py-[2px] min-h-[44px] w-full min-w-0 resize-y rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] leading-[1.3] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-accent) disabled:opacity-60',
   quick: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-transparent text-[11px] font-[700] text-(color:--kr-theme-text) hover:border-(--kr-theme-accent)',
   quickOn: 'border-(--kr-theme-accent) text-(color:--kr-theme-accent)',
   box: 'rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
@@ -87,9 +87,13 @@ export default function TaskCreateCard({ client = null, initialStaff, onCreated,
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState('')
   const { failed, staff, want } = useTaskStaff(initialStaff)
+  const contacts = useOptionalDataStore()?.contacts
+  // New contact, opened from the description, holds work.
+  const [contactDirty, setContactDirty] = useState(false)
+  const descriptionRef = useRef<RichNoteEditorHandle>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const today = localToday()
-  const dirty = peopleTouched || JSON.stringify(draft) !== JSON.stringify(empty)
+  const dirty = peopleTouched || contactDirty || JSON.stringify(draft) !== JSON.stringify(empty)
   useReportUnsavedChanges('task-new', dirty)
   useEffect(() => {
     onDirtyChange?.(dirty)
@@ -108,7 +112,7 @@ export default function TaskCreateCard({ client = null, initialStaff, onCreated,
   const change = (fields: Partial<TaskDraft>): void => setDraft((current) => ({ ...current, ...fields }))
 
   async function create(): Promise<void> {
-    if (saving) return
+    if (saving || (descriptionRef.current && !descriptionRef.current.readyToSave())) return
     const wrong = taskDraftProblem(draft)
     if (wrong) {
       setProblem(wrong)
@@ -223,10 +227,24 @@ export default function TaskCreateCard({ client = null, initialStaff, onCreated,
         </div>
       </div>
 
-      <label className={LAYOUT_STYLES.rowTop}>
+      {/* Description, in the shared note editor (web patch 638) */}
+      <div className={LAYOUT_STYLES.rowTop}>
         <span className={`${LAYOUT_STYLES.labelTop} ${STYLES.label}`}>Description</span>
-        <textarea className={STYLES.textarea} disabled={saving} maxLength={10000} rows={3} value={draft.description} onChange={(event) => change({ description: event.target.value })} />
-      </label>
+        <RichNoteEditor
+          ariaLabel="Description"
+          contacts={contacts}
+          dataKrElement="task-create-description"
+          disabled={saving}
+          guardNewContact={false}
+          handle={descriptionRef}
+          low
+          tagClientId={draft.clientId}
+          tone="page"
+          onChange={(value) => change({ description: value.changed ? value.body : '', descriptionHtml: value.changed && value.rich ? value.html : '' })}
+          onNewContactDirtyChange={setContactDirty}
+          onSubmit={() => void create()}
+        />
+      </div>
       <label className={LAYOUT_STYLES.row}>
         <span className={STYLES.label}>Status</span>
         <select className={STYLES.input} disabled={saving} value={draft.status} onChange={(event) => change({ status: event.target.value as TaskDraft['status'] })}>

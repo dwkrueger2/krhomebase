@@ -1,0 +1,395 @@
+'use client'
+// file: apps/web/features/communications/components/RichNoteEditor.client.tsx
+/**
+ * The one note editor of KR Homebase (web patch 638, the requester, Dec 2, 2026: no separate component for the composer
+ * input): the formatting row, the contentEditable note, the tag list, New contact, and links. `WorkStreamRTE` puts the
+ * entry's own parts around it (types, client, date, Send); the task card and New task use it for the description. Moved
+ * out of `WorkStreamRTE` with its behavior unchanged, links apart (`useNoteLinks`).
+ *
+ *  - Bold, Italic and Underline use `document.execCommand` (deprecated in browsers but still supported).
+ *  - A tag chip pressed in the note is followed (`useFollowNoteTag`): its line in Entry Context where there is one, else
+ *    the record panel.
+ *  - It keeps no copy of the text: `onChange` hands over the words and the HTML after every change, and `handle` reaches
+ *    the note itself.
+ *  - `tone="page"` is for a card in the theme's own colors.
+ */
+
+import { cleanNoteHtml } from '@krhomebase/contracts'
+import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import type { KRContactRecord } from '@/features/contacts/types'
+import { useContactCapabilities } from '@/features/contacts/useContactCapabilities.client'
+import { noteIsRich } from '../noteLinks'
+import { useNoteLinks } from '../useNoteLinks.client'
+import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
+import { chipPlace, replaceWithChip, type NewContactRequest } from '../workstreamChipInsert.client'
+import { useFollowNoteTag } from '../workstreamFollow.client'
+import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
+import { WORKSTREAM_TAG_CHIP_PAGE_STYLES, WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
+import NoteLinkBox from './NoteLinkBox.client'
+import type { WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
+import WorkstreamNewContact from './WorkstreamNewContact.client'
+import WorkstreamTagList from './WorkstreamTagList.client'
+
+/** The note as it is now. */
+export interface NoteValue {
+  body: string
+  html: string
+  /** Differs from where the editor started. */
+  changed: boolean
+  /** Has something plain text cannot hold (bold, a link, a tag). */
+  rich: boolean
+}
+
+/** Reaches the note from around it. */
+export interface RichNoteEditorHandle {
+  html: () => string
+  /** Empties the note without reporting it, and closes everything open under it. */
+  clear: () => void
+  /** Replaces the note with plain words. */
+  setText: (text: string) => void
+  /** Closes New contact before a save. False, with the reason shown, while its form holds work. */
+  readyToSave: () => boolean
+}
+
+export interface RichNoteEditorProps {
+  ariaLabel: string
+  /** Takes the keyboard when it is drawn. */
+  autoFocus?: boolean
+  /** Lines under the note (suggestions). */
+  children?: ReactNode
+  /** Pass a stable list (the data store's), never a fresh `[]`. */
+  contacts?: readonly KRContactRecord[]
+  dataKrElement: string
+  disabled?: boolean
+  /** New contact asks before leaving on its own; false where the form around the note asks. */
+  guardNewContact?: boolean
+  handle?: RefObject<RichNoteEditorHandle | null>
+  initialBody?: string
+  initialHtml?: string
+  /** A low box (a form with other fields). */
+  low?: boolean
+  matters?: readonly WorkStreamRTEMatterOption[]
+  newContactSlot?: HTMLElement | null
+  placeholder?: string
+  /** The client the note is about, so its matters list first. */
+  tagClientId?: string | null
+  tone?: 'dark' | 'page'
+  /** After the formatting buttons. */
+  toolbarEnd?: ReactNode
+  /** `typed` is false when a chip, a link or an insert changed it. */
+  onChange?: (value: NoteValue, typed: boolean) => void
+  /** Keys the form around the note takes first; true when it used one. */
+  onKey?: (event: ReactKeyboardEvent<HTMLDivElement>) => boolean
+  onNewContactDirtyChange?: (dirty: boolean) => void
+  /** Ctrl+Enter. */
+  onSubmit?: () => void
+  /** A chip went in. */
+  onTagged?: (candidate: WorkstreamTagCandidate) => void
+}
+
+/** Color, type, border, and general-esthetic utilities, on the dark Communication Colors and on a page. */
+const STYLES = {
+  dark: {
+    // Web patch 595: the formatting buttons are symbols in 22px squares; the letters carry their own look.
+    symbol: 'w-[22px] h-[22px] p-0 inline-flex items-center justify-center cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[12px] leading-none text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-40',
+    input: `${WORKSTREAM_TAG_CHIP_STYLES} px-[6px] py-[4px] box-border w-full rounded-[4px] border bg-(--kr-theme-communication-composer-surface) text-[12px] leading-[1.3] text-(color:--kr-theme-communication-text) outline-none whitespace-pre-wrap [overflow-wrap:anywhere] [&_a]:cursor-pointer [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline empty:before:content-[attr(data-placeholder)] empty:before:text-(color:--kr-theme-communication-text-subtle)`,
+    idle: 'border-(--kr-theme-communication-line)',
+    active: 'border-(--kr-theme-communication-accent-strong) ring-2 ring-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_28%,transparent)]',
+    said: 'text-[11px] text-(color:--kr-theme-communication-text-muted)',
+  },
+  page: {
+    symbol: 'w-[22px] h-[22px] p-0 inline-flex items-center justify-center cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-transparent text-[12px] leading-none text-(color:--kr-theme-text) hover:border-(--kr-theme-accent) hover:text-(color:--kr-theme-accent) disabled:cursor-not-allowed disabled:opacity-40',
+    input: `${WORKSTREAM_TAG_CHIP_PAGE_STYLES} px-[6px] py-[3px] box-border w-full rounded-[3px] border bg-(--kr-theme-card-surface) text-[12px] leading-[1.3] text-(color:--kr-theme-text) outline-none whitespace-pre-wrap [overflow-wrap:anywhere] [&_a]:cursor-pointer [&_a]:text-(color:--kr-theme-accent) [&_a]:underline empty:before:content-[attr(data-placeholder)] empty:before:text-(color:--kr-theme-text-muted)`,
+    idle: 'border-(--kr-theme-line)',
+    active: 'border-(--kr-theme-accent)',
+    said: 'text-[11px] text-(color:--kr-theme-text-muted)',
+  },
+  symbolBold: 'font-extrabold',
+  symbolItalic: 'font-serif italic font-bold',
+  symbolUnderline: 'font-bold underline',
+  symbolIcon: 'size-[13px]',
+  notice: 'text-[11px] font-bold text-(color:--kr-theme-warning)',
+// b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+// b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+// b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+// b4: ' border-purple-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+} as const
+
+// const b1 = STYLES.b1
+// const b2 = STYLES.b2
+// const b3 = STYLES.b3
+// const b4 = STYLES.b4
+
+const LAYOUT_STYLES = {
+  root: 'min-w-0',
+  toolbar: 'mb-[3px] gap-[3px] flex flex-wrap items-center',
+  input: 'min-h-[72px]',
+  inputLow: 'min-h-[44px]',
+  line: 'm-0 mt-[3px]',
+} as const
+
+/** What one editor belongs to: pressing anywhere in it keeps the blue box. */
+const EDITOR_AREA = '[data-kr-id^="workstream-entry-inline"], [data-kr-id="workstream-summary-edit-dialog"], [data-kr-id="communication-composer-card"]'
+
+// Fixed empty lists for the defaults: a fresh `[]` on every draw would make new tag lists on every draw.
+const NO_CONTACTS: readonly KRContactRecord[] = []
+const NO_MATTERS: readonly WorkStreamRTEMatterOption[] = []
+
+/** See the file comment. */
+export default function RichNoteEditor({
+  ariaLabel,
+  autoFocus = false,
+  children,
+  contacts = NO_CONTACTS,
+  dataKrElement,
+  disabled = false,
+  guardNewContact = true,
+  handle,
+  initialBody = '',
+  initialHtml,
+  low = false,
+  matters = NO_MATTERS,
+  newContactSlot = null,
+  onChange,
+  onKey,
+  onNewContactDirtyChange,
+  onSubmit,
+  onTagged,
+  placeholder,
+  tagClientId = null,
+  tone = 'dark',
+  toolbarEnd,
+}: RichNoteEditorProps) {
+  const editorRef = useRef<HTMLDivElement>(null)
+  // Where the note started, as the browser drew it.
+  const startRef = useRef({ html: '', body: '' })
+  const follow = useFollowNoteTag()
+  // New contact (web patch 635): what it was asked for, whether its form holds work, and why the save is waiting.
+  const { canCreate } = useContactCapabilities()
+  const [newContact, setNewContact] = useState<(NewContactRequest & { key: number }) | null>(null)
+  const [newContactDirty, setNewContactDirty] = useState(false)
+  const [newContactNotice, setNewContactNotice] = useState('')
+  // The blue box (web patch 631, the requester): on when the note takes the keyboard, off when the person goes somewhere
+  // else in KR Homebase. Another program's window taking over is not going somewhere else.
+  const [active, setActive] = useState(false)
+  useEffect(() => {
+    const editor = editorRef.current
+    const doc = editor?.ownerDocument
+    if (!active || !editor || !doc) return undefined
+    const area = editor.closest(EDITOR_AREA) ?? editor.closest('[data-kr-element="workstream-rte"]') ?? editor.closest('[data-kr-element="rich-note-editor"]') ?? editor
+    const onElsewhere = (event: Event): void => {
+      const target = event.target as Element | null
+      // Its own dialogs, lists and calendar, and Entry Context (Insert), belong to it.
+      if (!target?.closest || area.contains(target) || target.closest('[role="dialog"], [role="alertdialog"], [role="listbox"], [data-kr-id="communication-attribution-panel"]')) return
+      setActive(false)
+    }
+    doc.addEventListener('pointerdown', onElsewhere, { capture: true })
+    doc.addEventListener('focusin', onElsewhere)
+    return () => {
+      doc.removeEventListener('pointerdown', onElsewhere, { capture: true })
+      doc.removeEventListener('focusin', onElsewhere)
+    }
+  }, [active])
+
+  // Edit note: the cursor goes to the end of the text (after the click that asked for it is over).
+  useEffect(() => {
+    if (!autoFocus) return undefined
+    const timer = window.setTimeout(() => {
+      const editor = editorRef.current
+      if (!editor) return
+      editor.focus()
+      const selection = editor.ownerDocument.getSelection()
+      selection?.selectAllChildren(editor)
+      selection?.collapseToEnd()
+      setActive(true)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [autoFocus])
+
+  // FB-0027: tags.
+  const tagging = useWorkstreamTagging({
+    editorRef,
+    contacts,
+    matters,
+    clientId: tagClientId,
+    canCreate,
+    // A form that holds work stays open, and its contact goes to the newest place.
+    onNewContact: (request) => {
+      setNewContact((current) => ({ ...request, key: current && newContactDirty ? current.key : (current?.key ?? 0) + 1 }))
+      // Symbols after a name were taken out of the note.
+      report()
+    },
+    onTagged: tagged,
+  })
+
+  /** A chip went in: the form around the note hears of it, and the note is read again. */
+  function tagged(candidate: WorkstreamTagCandidate): void {
+    onTagged?.(candidate)
+    report()
+  }
+
+  /** Reads the note and hands it over. */
+  function report(typed = false): void {
+    const element = editorRef.current
+    if (!element) return
+    const body = element.innerText || element.textContent || ''
+    const html = element.innerHTML
+    const rich = noteIsRich(html)
+    const start = startRef.current
+    // Plain words are compared as words: the browser wraps typed lines in its own way.
+    const changed = rich || noteIsRich(start.html) ? html !== start.html : body.trim() !== start.body.trim()
+    onChange?.({ body, html, changed, rich }, typed)
+  }
+
+  const links = useNoteLinks({ editorRef, disabled, onChanged: () => report() })
+  // Entry Context's Insert (web patch 601): what went in is read back as if typed.
+  useWorkstreamInsertTarget(editorRef, () => report(), disabled)
+
+  useEffect(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    if (initialHtml?.trim()) editor.innerHTML = cleanNoteHtml(initialHtml)
+    // Plain words go in as words, so a "<" in them cannot become markup.
+    else editor.textContent = initialBody
+    links.normalize()
+    startRef.current = { html: editor.innerHTML, body: editor.innerText || editor.textContent || '' }
+    // The link normalizer only touches the editor DOM and is intentionally not a reactive dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBody, initialHtml])
+
+  useImperativeHandle(handle, () => ({
+    html: () => editorRef.current?.innerHTML ?? '',
+    clear: () => {
+      tagging.close()
+      links.forget()
+      if (editorRef.current) editorRef.current.innerHTML = ''
+    },
+    setText: (text) => {
+      if (!editorRef.current) return
+      editorRef.current.textContent = text
+      report()
+    },
+    readyToSave: () => {
+      if (newContactDirty) {
+        setNewContactNotice('Finish or cancel the new contact first.')
+        return false
+      }
+      setNewContact(null)
+      return true
+    },
+  }))
+
+  /** The page the editor is on: the main window's, or a pop-out's (web patch 627). */
+  function page(): Document {
+    return editorRef.current?.ownerDocument ?? document
+  }
+
+  /** New contact was closed without one: a tag with no name after it goes, and the cursor is back in the note. */
+  function closeNewContact(): void {
+    const editor = editorRef.current
+    const range = newContact?.range
+    const bare = newContact && !newContact.query ? newContact.typed : null
+    setNewContact(null)
+    if (!editor || !range || !editor.contains(range.commonAncestorContainer)) return
+    if (range.toString() === bare) range.deleteContents()
+    editor.focus()
+    range.collapse(false)
+    const selection = editor.ownerDocument.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    report()
+  }
+
+  function changeNewContactDirty(dirty: boolean): void {
+    setNewContactDirty(dirty)
+    onNewContactDirtyChange?.(dirty)
+    if (!dirty) setNewContactNotice('')
+  }
+
+  /** The New contact box is done: its chip takes the place of the typed `++name`. */
+  function finishNewContact(candidate: WorkstreamTagCandidate, created: boolean): void {
+    const editor = editorRef.current
+    const request = newContact
+    setNewContact(null)
+    if (created) tagging.forgetLeads()
+    if (!editor || !request) return
+    editor.focus()
+    replaceWithChip(editor, chipPlace(editor, request), candidate)
+    tagged(candidate)
+  }
+
+  function applyCommand(command: 'bold' | 'italic' | 'underline'): void {
+    editorRef.current?.focus()
+    page().execCommand(command)
+  }
+
+  function handleInput(element: HTMLDivElement): void {
+    // FB-0017: a cleared editor keeps a stray line break, so `:empty` (the prompt) never matched again; empty it.
+    if (!(element.textContent ?? '').trim() && !element.querySelector('a, img')) element.innerHTML = ''
+    report(true)
+    tagging.detect()
+  }
+
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    // An open tag list takes the arrow keys, Tab, Enter and Escape first (FB-0027).
+    if (tagging.handleKeyDown(event) || links.onKeyDown(event) || onKey?.(event)) return
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && onSubmit) {
+      event.preventDefault()
+      onSubmit()
+    }
+  }
+
+  const look = STYLES[tone]
+  const symbol = (name: string, key: string, command: 'bold' | 'italic' | 'underline', letterStyle: string) => (
+    <button aria-label={`${name} (Ctrl+${key})`} className={look.symbol} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => applyCommand(command)} title={`${name} (Ctrl+${key})`} type="button">
+      <span className={letterStyle}>{key}</span>
+    </button>
+  )
+
+  return (
+    <div className={LAYOUT_STYLES.root} data-kr-element="rich-note-editor">
+      {/* Formatting toolbar: symbols (web patch 595); the name and the key are the tip */}
+      <div className={LAYOUT_STYLES.toolbar} aria-label="Rich text formatting toolbar" role="toolbar">
+        {symbol('Bold', 'B', 'bold', STYLES.symbolBold)}
+        {symbol('Italic', 'I', 'italic', STYLES.symbolItalic)}
+        {symbol('Underline', 'U', 'underline', STYLES.symbolUnderline)}
+        <button aria-label="Link (Ctrl+K)" className={look.symbol} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => void links.link()} title="Link (Ctrl+K): copy a web address, select words, press Ctrl+K. Right-click a link to change it." type="button">
+          <KRHomebaseIcon className={STYLES.symbolIcon} name="link" />
+        </button>
+        {toolbarEnd}
+      </div>
+      {/* Note: the contentEditable surface */}
+      <div
+        aria-label={ariaLabel}
+        aria-multiline="true"
+        className={`${low ? LAYOUT_STYLES.inputLow : LAYOUT_STYLES.input} ${look.input} ${active ? look.active : look.idle}`}
+        contentEditable={!disabled}
+        data-kr-element={dataKrElement}
+        data-placeholder={placeholder}
+        onBlur={tagging.close}
+        onClick={(event) => {
+          if (!follow(event)) links.onClick(event)
+        }}
+        onContextMenu={links.onContextMenu}
+        onFocus={() => setActive(true)}
+        onInput={(event) => handleInput(event.currentTarget)}
+        onKeyDown={handleKeyDown}
+        onPaste={links.onPaste}
+        ref={editorRef}
+        role="textbox"
+        suppressContentEditableWarning
+      />
+      {/* Tag list (FB-0027): the records for the tag being typed */}
+      {tagging.trigger && tagging.trigger.kind !== 'newContact' ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onNewContact={tagging.offersNew ? tagging.startNewContact : undefined} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
+      {/* Why the save is waiting (web patch 635) */}
+      {newContactNotice ? <p className={`${LAYOUT_STYLES.line} ${STYLES.notice}`} role="alert">{newContactNotice}</p> : null}
+      {/* New contact: in Entry Context, or a pop-out */}
+      {newContact && editorRef.current ? <WorkstreamNewContact guardLeave={guardNewContact} key={newContact.key} leads={tagging.leads} page={page()} request={newContact} slot={newContactSlot} onClose={closeNewContact} onDirtyChange={changeNewContactDirty} onDone={finishNewContact} /> : null}
+      {children}
+      {/* Link box: Ctrl+K without a copied address, or a right-click on a link */}
+      <NoteLinkBox links={links} tone={tone} />
+      {links.said ? <p className={`${LAYOUT_STYLES.line} ${look.said}`} role="status">{links.said}</p> : null}
+    </div>
+  )
+}

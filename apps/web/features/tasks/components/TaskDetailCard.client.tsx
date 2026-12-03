@@ -17,7 +17,8 @@
  * Nov 18, 2026 (web patch 571, the requester): the WorkStream entry the task came from shows as a brief box
  * (`TaskWorkstreamBox`), and the follow-up notes sit at the end with their note box (`TaskNotes`). The entry's code is
  * linked once, in the description: "From WorkStream entry WS #SHZ7GWE." shows as "From WorkStream" and a small
- * "(#SHZ7GWE.)" link (`taskDescriptionParts`); the stored words do not change.
+ * "(#SHZ7GWE.)" link (`taskDescriptionParts`); the stored words do not change. The description is written in the shared
+ * note editor (`TaskDescription.client.tsx`, web patch 638): bold, links, tags.
  */
 
 import type { Task, WorkstreamAssignee } from '@krhomebase/contracts'
@@ -25,14 +26,15 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode 
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
-import KRCodeText from '@/components/ui/KRCodeText.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
-import { assigneesFullLabel, formatBillingValue, formatShortDateTime, isTaskClosed, localToday, taskBillingStatusLabel, taskClientLabel, taskDescriptionParts, taskDisplayId, taskMatterLabel, taskOwnerKind } from '../taskRows'
+import { assigneesFullLabel, formatBillingValue, formatShortDateTime, isTaskClosed, localToday, taskBillingStatusLabel, taskClientLabel, taskDisplayId, taskMatterLabel, taskOwnerKind } from '../taskRows'
 import { CLIENT_FIELDS, useTaskCard } from '../useTaskCard.client'
 import { useTaskStaff } from '../useTaskStaff.client'
 import { BillingStatusList, PencilButton, PencilList, SupervisorChoices, TypedText } from './TaskCardFields.client'
+import type { RichNoteEditorHandle } from '@/features/communications/components/RichNoteEditor.client'
 import TaskClientPicker from './TaskClientPicker.client'
+import { TaskDescriptionEditor, TaskDescriptionText } from './TaskDescription.client'
 import TaskNotes from './TaskNotes.client'
 import { TaskDueCell, TaskPeopleChoices, TaskPriorityCell, TaskStatusCell } from './TaskRowEditors.client'
 import TaskWorkstreamBox from './TaskWorkstreamBox.client'
@@ -44,11 +46,7 @@ const STYLES = {
   title: 'text-[13px] font-[800] leading-tight [overflow-wrap:anywhere] text-(color:--kr-theme-text)',
   titleText: 'text-[13px] font-[800]',
   check: 'size-[14px] shrink-0 cursor-pointer',
-  description: 'text-[12px] leading-[1.3] whitespace-pre-wrap [overflow-wrap:anywhere] text-(color:--kr-theme-text)',
   editable: 'rounded-[2px] border border-transparent cursor-text hover:border-(--kr-theme-text-muted)',
-  descriptionEmpty: 'text-[12px] leading-tight text-(color:--kr-theme-text-muted)',
-  // The WorkStream link inside the description: smaller than the words around it.
-  descriptionLink: 'text-[10.5px]',
   bodyText: 'text-[12px]',
   muted: 'text-[10.5px] text-(color:--kr-theme-text-muted)',
   problem: 'text-[11px] font-[700] text-(color:--kr-theme-danger)',
@@ -126,8 +124,11 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
   const [choosingClient, setChoosingClient] = useState(false)
   const [noteDirty, setNoteDirty] = useState(false)
   const [entryDirty, setEntryDirty] = useState(false)
-  const dirty = card.dirty || noteDirty || entryDirty
-  useReportUnsavedChanges(`task-card-${saved.id}`, card.dirty)
+  // New contact, opened from the description, holds work (web patch 638).
+  const [contactDirty, setContactDirty] = useState(false)
+  const descriptionRef = useRef<RichNoteEditorHandle>(null)
+  const dirty = card.dirty || noteDirty || entryDirty || contactDirty
+  useReportUnsavedChanges(`task-card-${saved.id}`, card.dirty || contactDirty)
   useEffect(() => {
     onDirtyChange?.(dirty)
     // Told about the work, not about the parent's new function.
@@ -144,9 +145,11 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
 
   function closeEditors(): void {
     setDescribing(false)
+    setContactDirty(false)
     setChoosingClient(false)
   }
   async function save(agreed = false): Promise<void> {
+    if (descriptionRef.current && !descriptionRef.current.readyToSave()) return
     if (mustAsk && !agreed) {
       setAskMove(true)
       return
@@ -159,7 +162,7 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
   }
   /** A click in the description starts typing, but not on a link, and not at the end of selecting words to copy. */
   function describe(event: MouseEvent<HTMLElement>): void {
-    if ((event.target as Element).closest('a, button')) return
+    if ((event.target as Element).closest('a, button, [data-ws-tag]')) return
     if (event.currentTarget.ownerDocument.getSelection()?.isCollapsed === false) return
     setDescribing(true)
   }
@@ -223,41 +226,27 @@ export default function TaskDetailCard({ canWrite, initialStaff, onDirtyChange, 
           </div>
         </div>
 
-        {/* Description: a click types in it; a WorkStream entry named in it is a small link ("From WorkStream (#SHZ7GWE.)") */}
+        {/* Description: a click types in it, in the shared note editor (web patch 638) */}
         {describing && canWrite ? (
-          <TypedText
-            {...typing}
-            focused
-            label="Description"
-            look={STYLES.bodyText}
-            marker="task-card-description"
-            maxLength={10000}
-            value={card.draft.description}
-            onChange={(description) => card.type({ description })}
-            onLeave={() => (card.draft.description === (saved.description ?? '') ? setDescribing(false) : undefined)}
+          <TaskDescriptionEditor
+            disabled={card.saving}
+            handle={descriptionRef}
+            saved={saved}
+            onChange={(value) => (value.changed ? card.type({ description: value.body, descriptionHtml: value.rich ? value.html : '' }) : card.putBack('description', 'descriptionHtml'))}
+            onNewContactDirtyChange={setContactDirty}
+            onSave={() => void save()}
+            onLeave={() => setDescribing(false)}
             onPutBack={() => {
-              card.putBack('description')
+              card.putBack('description', 'descriptionHtml')
               setDescribing(false)
             }}
           />
         ) : (
           <div className={LAYOUT_STYLES.descriptionRow}>
             {/* The pencil beside it does the same from the keyboard */}
-            <p className={`${LAYOUT_STYLES.description} ${canWrite ? STYLES.editable : ''} ${task.description ? STYLES.description : STYLES.descriptionEmpty}`} data-kr-element="task-detail-description" title={canWrite ? 'Click to edit' : undefined} onClick={canWrite ? describe : undefined}>
-              {task.description
-                ? taskDescriptionParts(task.description).map((part, index) =>
-                    'wsid' in part ? (
-                      <span className={STYLES.descriptionLink} key={index}>
-                        <KRCodeLink code={part.wsid} kind="workstream">
-                          {part.label}
-                        </KRCodeLink>
-                      </span>
-                    ) : (
-                      <KRCodeText key={index} text={part.text} />
-                    ),
-                  )
-                : 'No task description.'}
-            </p>
+            <div className={`${LAYOUT_STYLES.description} ${canWrite ? STYLES.editable : ''}`} data-kr-element="task-detail-description" title={canWrite ? 'Click to edit' : undefined} onClick={canWrite ? describe : undefined}>
+              <TaskDescriptionText task={task} />
+            </div>
             {canWrite ? <PencilButton label="Edit the description" marker="edit-task-description" onPress={() => setDescribing(true)} /> : null}
           </div>
         )}

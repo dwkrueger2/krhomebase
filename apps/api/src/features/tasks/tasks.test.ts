@@ -210,7 +210,7 @@ describe('POST /v1/tasks', () => {
     const { task: saved } = await data(await call('POST', '/v1/tasks', { title: 'Linked in text: WS #AB12CD3' }), TaskSavedData)
     expect(one(`SELECT workstream_activity_wsid FROM task WHERE id = ?`, saved.id)).toEqual({ workstream_activity_wsid: null })
     expect(saved.entry).toBeNull()
-    const row = { title: 'Clash', description: null, typeLabel: null, status: 'open', priority: 'normal', clientId: null, matterId: null, supervisorUserId: null, billingValue: null, billingStatus: 'not_ready', billingDescription: null, dueDate: null, completedAt: null, now: 'now', createdByUserId: 'u-staff', entryId: null, assignees: [] }
+    const row = { title: 'Clash', description: null, descriptionHtml: null, typeLabel: null, status: 'open', priority: 'normal', clientId: null, matterId: null, supervisorUserId: null, billingValue: null, billingStatus: 'not_ready', billingDescription: null, dueDate: null, completedAt: null, now: 'now', createdByUserId: 'u-staff', entryId: null, assignees: [] }
     const audit = { requestId: 'r', actorUserId: 'u-staff', actorEmail: null, actorRole: 'staff', resource: 'tasks', action: 'CREATE', targetTable: 'task', targetId: saved.id }
     expect(await createTaskQueries(env.db).insert({ ...row, id: saved.id }, audit)).toBe(false)
     expect(one(`SELECT COUNT(*) AS n FROM task`)).toEqual({ n: 1 })
@@ -422,6 +422,25 @@ describe("a client's task has an entry of its own (API patch 85)", () => {
     expect((await createTask(clashing, actor, { title: 'x', clientId: 'cl-100' }, 'now', async () => false)).task.entry).not.toBeNull()
     expect(tries).toBe(2)
     expect(one('SELECT COUNT(*) AS n FROM task')).toEqual({ n: 1 })
+  })
+})
+
+describe('a description with bold words, links and tags (API patch 89, migration 100)', () => {
+  it('cleans and keeps the HTML with its words, and gives the entry the same note', async () => {
+    const { task: saved } = await data(await call('POST', '/v1/tasks', { title: 'Deed', clientId: 'cl-100', description: 'ignored', descriptionHtml: ' File <b onclick="x">the</b> <a href="https://x.test">deed</a><img/src="x"/onerror=alert(1)> ' }), TaskSavedData)
+    expect(saved.description).toBe('File the deed')
+    expect(saved.descriptionHtml).toBe('File <b>the</b> <a href="https://x.test" target="_blank" rel="noopener noreferrer">deed</a>')
+    expect(one(`SELECT note_body, note_format FROM workstream_activity WHERE wsid = ?`, saved.entry!.wsid)).toEqual({ note_body: saved.descriptionHtml, note_format: 'html' })
+    const kept = (await data(await call('PATCH', `/v1/tasks/${saved.id}`, { priority: 'high' }), TaskSavedData)).task
+    expect(kept.descriptionHtml).toBe(saved.descriptionHtml)
+    const plain = (await data(await call('PATCH', `/v1/tasks/${saved.id}`, { description: 'Plain < words' }), TaskSavedData)).task
+    expect(plain).toMatchObject({ description: 'Plain < words', descriptionHtml: null })
+    const again = (await data(await call('PATCH', `/v1/tasks/${saved.id}`, { descriptionHtml: '<i>More</i>' }), TaskSavedData)).task
+    expect(again).toMatchObject({ description: 'More', descriptionHtml: '<i>More</i>' })
+    const cleared = (await data(await call('PATCH', `/v1/tasks/${saved.id}`, { descriptionHtml: '<div><br></div>' }), TaskSavedData)).task
+    expect(cleared).toMatchObject({ description: null, descriptionHtml: null })
+    const { task: words } = await data(await call('POST', '/v1/tasks', { title: 'Plain', clientId: 'cl-100', description: 'a < b' }), TaskSavedData)
+    expect(one(`SELECT note_body, note_format FROM workstream_activity WHERE wsid = ?`, words.entry!.wsid)).toEqual({ note_body: 'a < b', note_format: 'plain' })
   })
 })
 
