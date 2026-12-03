@@ -216,6 +216,16 @@ describe('tokens, permissions and channels', () => {
   })
 })
 
+describe('time entries from a tool', () => {
+  it('takes 0 hours only as Not Billable, as the API does', async () => {
+    const route = SANDBOX_ROUTES.find((entry) => entry.method === 'POST' && entry.path.endsWith('/time-entries'))!
+    const body = { ...(route.sample.body as Json), hours: 0, amount: 0 }
+    const token = await tokenFor('frame')
+    expect((await call('POST', route.sample.path, { token, body: { ...body, billingStatus: 'Not Billable' } })).status).toBe(201)
+    expect((await call('POST', route.sample.path, { token, body })).status).toBe(422)
+  })
+})
+
 describe('the health route and the host page', () => {
   it('reports the API track it was built from, in the shape the IT Overview reads', async () => {
     const body = (await (await call('GET', '/health-check')).json()) as Json
@@ -231,5 +241,30 @@ describe('the health route and the host page', () => {
     const hash = Buffer.from(digest).toString('base64')
     expect(response.headers.get('content-security-policy')).toContain(`script-src 'sha256-${hash}'`)
     expect(html).toContain('sample data only')
+  })
+
+  it('fills in the values of a link from KR Homebase, clears them from the address, and never opens the tool by itself', async () => {
+    const html = await (await call('GET', '/')).text()
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!
+    /** Runs the page's script with stand-ins for the few page parts it touches. */
+    const run = (hash: string) => {
+      const parts: Record<string, Json> = {}
+      const part = (id: string) => (parts[id] ??= { value: '', textContent: '', className: '', clicks: 0, focused: false, addEventListener() {}, focus() { this.focused = true }, click() { this.clicks += 1 } })
+      const replaced: string[] = []
+      const fetched: string[] = []
+      new Function('document', 'window', 'location', 'history', 'localStorage', 'fetch', script)(
+        { getElementById: part }, { addEventListener() {} }, { hash, pathname: '/' }, { replaceState: (_a: unknown, _b: string, url: string) => replaced.push(url) },
+        { getItem: () => null, setItem() {} }, (url: string) => { fetched.push(url); return new Promise(() => {}) },
+      )
+      return { address: part('address').value, clientId: part('clientId').value, secret: part('secret').value, status: part('status'), open: part('open'), replaced, fetched }
+    }
+    const values = { address: 'https://tool.example.com/', clientId: 'krt_SampleSampleSample01', secret: 'krsbx1_41.1.abc.def.Nonce123.signature' }
+    const good = run('#' + new URLSearchParams(values))
+    expect(good).toMatchObject({ ...values, replaced: ['/'], fetched: [], open: { clicks: 0, focused: true } })
+    // A link with a wrong part fills in nothing, and is cleared all the same.
+    for (const wrong of [{ address: 'nonsense' }, { clientId: 'x' }, { secret: 'krts_a-real-client-secret-000000' }]) {
+      expect(run('#' + new URLSearchParams({ ...values, ...wrong }))).toMatchObject({ address: '', clientId: '', secret: '', replaced: ['/'], status: { className: 'bad' } })
+    }
+    expect(run('')).toMatchObject({ address: '', secret: '', replaced: [] })
   })
 })

@@ -1,10 +1,10 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 2.4</small><br>
-<small>Updated Dec 3, 2026 12:54am</small>
+<small>Version 2.5</small><br>
+<small>Updated Dec 3, 2026 1:26am</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
-**Kit version:** 1.3.0 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
+**Kit version:** 1.3.1 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
 
 **What you build:** a web page you host yourself. A KR Homebase super admin adds it to the left menu. When someone opens it, KR Homebase shows your page in its workspace inside a sealed frame, and in its own window when the person pops it out. Your page reads and writes KR Homebase data only through this kit and only within the permissions the super admin granted.
 
@@ -60,13 +60,13 @@ The super admin needs from you: the label, description, version, your page's add
 
 ## 3. Install
 
-The kit is delivered as a file, `krhomebase-tool-sdk-1.3.0.tgz`, inside the release zip (section 0). Copy it into your project and install it:
+The kit is delivered as a file, `krhomebase-tool-sdk-1.3.1.tgz`, inside the release zip (section 0). Copy it into your project and install it:
 
 ```powershell
-pnpm add ./krhomebase-tool-sdk-1.3.0.tgz
+pnpm add ./krhomebase-tool-sdk-1.3.1.tgz
 ```
 
-`npm install ./krhomebase-tool-sdk-1.3.0.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
+`npm install ./krhomebase-tool-sdk-1.3.1.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
 
 | Import | Use |
 |---|---|
@@ -256,7 +256,7 @@ const reply = await host.api.post('/v1/billing/clients/' + clientId + '/time-ent
 
 - **Send it again when you are not sure.** After a time-out you cannot know whether the entry was saved. Send the same entry with the same `batchKey` and `entryKey`: if it was saved, KR Homebase answers that entry with `created: false` and saves nothing. You can also pick up an interrupted batch this way (the list gives its `batchKey`).
 - **Retry** `BRIDGE_TIMEOUT`, `BILLING_UNAVAILABLE`, `RATE_LIMITED` and any HTTP 5xx. Other refusals need a change first.
-- **Rules:** `billingStatus` is `Delay Bill`, `Bill Next Invoice` or `Not Billable`; the description, activity category and staff member are required; the date is a real day; a `Time` entry has hours above zero and an amount equal to hours times rate (to the cent); a `Flat Fee Service` has no hours unless `internalTimeTracked` is true. A broken rule is `VALIDATION_TOOL_ENTRY_REFUSED`, and `details.field` names the field. Read the client's matters, staff and rates from `GET /v1/billing/clients/{clientId}` (`billing:read`).
+- **Rules:** `billingStatus` is `Delay Bill`, `Bill Next Invoice` or `Not Billable`; the description, activity category and staff member are required; the date is a real day; a `Time` entry has hours above zero and an amount equal to hours times rate (to the cent); a no-charge call or text may have 0 hours and a 0 amount, only as `Not Billable`; a `Flat Fee Service` has no hours unless `internalTimeTracked` is true. A broken rule is `VALIDATION_TOOL_ENTRY_REFUSED`, and `details.field` names the field. Read the client's matters, staff and rates from `GET /v1/billing/clients/{clientId}` (`billing:read`).
 - **Not undoable.** Saving a batch cannot be taken back in one step; tell the person before they start. Entries on an invoice can no longer be deleted (`VALIDATION_BILLED_TIME_ENTRY_LOCKED`).
 - **In the sandbox** nothing is saved, so the history always shows the one sample batch. An entry whose description contains `[sandbox fail]` is refused, to try your failure report.
 
@@ -333,7 +333,7 @@ When the tool works in the sandbox, host it at its https address and send the re
 
 ```powershell
 $Example = "C:\path\to\hello-tool"   # copy the example folder out of the kit
-Copy-Item .\krhomebase-tool-sdk-1.3.0.tgz $Example
+Copy-Item .\krhomebase-tool-sdk-1.3.1.tgz $Example
 Set-Location $Example
 pnpm install
 pnpm dev        # serves http://localhost:5173

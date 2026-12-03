@@ -176,7 +176,10 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
   const rate = number('rate', 10_000)
   const amount = number('amount', 1_000_000)
   if (kind === 'Time') {
-    if (hours === null || hours <= 0) error('hours', 'A Time entry needs hours above zero.')
+    // A no-charge call or text is kept at 0 hours, only as Not Billable (KR Homebase refuses it otherwise).
+    if (hours === null) error('hours', 'Missing. For a no-charge call or text write 0 and "Not Billable".')
+    else if (hours === 0 && billingStatus !== 'Not Billable') error('hours', 'A Time entry needs hours above zero, unless it is "Not Billable".')
+    if (hours === 0 && (amount ?? 0) > 0) error('amount', 'With 0 hours the amount must be 0.')
     if (hours !== null && cents(hours) % 10 !== 0) warn('hours', 'Not in tenths of an hour.')
     if (hours !== null && rate !== null && amount !== null && Math.abs(cents(amount) - cents(hours * rate)) > 1) error('amount', `Must be hours times rate: ${(cents(hours * rate) / 100).toFixed(2)}.`)
     if (internalTimeTracked) error('internalTimeTracked', 'Only for a flat fee.')

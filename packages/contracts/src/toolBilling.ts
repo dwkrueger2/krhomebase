@@ -98,7 +98,8 @@ export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: Tool
   if (!twoDecimals(body.rate) || body.rate > 10_000) return { field: 'rate', message: 'The rate is 10,000 or less, with at most two decimals.' }
   if (!twoDecimals(body.amount) || body.amount > 1_000_000) return { field: 'amount', message: 'The amount is 1,000,000 or less, with at most two decimals.' }
   if (body.kind === 'Time') {
-    if (body.hours <= 0) return { field: 'hours', message: 'A time entry needs hours above zero.' }
+    // No-charge calls and texts are kept at 0.0 hours (the requester, Dec 3, 2026), but only as Not Billable.
+    if (body.hours <= 0 && body.billingStatus !== 'Not Billable') return { field: 'hours', message: 'A time entry needs hours above zero, unless it is Not Billable.' }
     if (Math.abs(cents(body.amount) - cents(body.hours * body.rate)) > 1) return { field: 'amount', message: 'The amount must be hours times rate.' }
   } else if (body.hours > 0 && !body.internalTimeTracked) {
     return { field: 'hours', message: 'A flat fee has hours only when internal time is tracked.' }

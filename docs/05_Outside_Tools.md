@@ -1,6 +1,6 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.4</small><br>
-<small>Updated Dec 3, 2026 12:49am</small>
+<small>Version 2.6</small><br>
+<small>Updated Dec 3, 2026 1:41am</small>
 
 **Headline:** other developers can add a tool to the left menu without a redeploy. A super admin registers the tool's address and grants it permissions. KR Homebase shows the tool in a sealed frame, in the workspace or popped out. The tool reaches data only through KR Homebase, and only within its grant.
 
@@ -39,6 +39,7 @@ A third Shown option, **Sandbox only** (the requester, Nov 23, 2026). Why: Hello
 
 - **Column:** `workspace_tool.sandbox_only` (0 or 1, default 0; migration 080). Contract: `sandboxOnly` on `ToolRegistration`, `ToolCreateBody` (default false) and `ToolUpdateBody`.
 - **What it does:** `toolRefusal` (`apps/api/src/features/tools/rules.ts`) refuses the tool to everyone, right after the active check, with `tool_sandbox_only`: no menu entry, its health check answers 404 as if it did not exist, and every frame call is refused (403 `TOOL_FORBIDDEN`). The token route gives it no access token, and the server gate (`platform/authGuard.ts`) refuses any token it still holds; ticking the box also ends its tokens at once.
+- **How to see it run:** it is never in the menu. **Open in sandbox** beside the tool (Outside tools; Dec 3, 2026) makes a sandbox secret and opens the sandbox's page with the values filled in. They travel after the `#` of the address, which is never sent to a server; the page clears them at once and waits for Open tool. The tool itself never sees the secret: it lets the sandbox page stand in for KR Homebase.
 - **What still works:** the **Sandbox secret** button. The sandbox (`krhomebase-sandbox-api`) has only made-up data, so the tool can be built and tested there with any permissions and can never reach live data.
 - **Form:** the box sits in the Shown row beside Local development only and Developers only (`data-kr-element="tool-sandbox-only"`, with a tooltip); the tool list tags such a tool **sandbox only**.
 - **Kit:** `sandboxOnly: true` in `defineTool` asks for it, and the registration sheet prints it on its `Shown:` line (in the next kit release; not in 1.2.0).
@@ -143,7 +144,7 @@ Each business area opens its routes when it is built, by adding `toolAccess: '<a
 The requester's choice: a tool uses the same route a person's save uses, one call per entry, with enough identification for the tool to track, retry, report and delete its own entries. Invoices and locked entries stay out of reach. Shapes and rules: `packages/contracts/src/toolBilling.ts`.
 
 - **Identification.** Each entry carries a batch key, an entry key, its row number, and the name and SHA-256 of the file it came from. The file itself is never sent or kept. The entry's id is worked out from the tool, the batch key and the entry key, so the database itself refuses a second copy: a retry after a lost reply answers the entry already saved (`created: false`). No other tool can reach the same id.
-- **Validation.** `toolTimeEntryProblem` (shared by the API and the sandbox): Delay Bill, Bill Next Invoice or Not Billable only; a real date; a description, category and staff member; a Time entry's amount equals hours times rate. The API adds: the client's own matter, an active staff account, and a batch that stays with one client and one file. 422 `VALIDATION_TOOL_ENTRY_REFUSED` names the field.
+- **Validation.** `toolTimeEntryProblem` (shared by the API and the sandbox): Delay Bill, Bill Next Invoice or Not Billable only; a real date; a description, category and staff member; a Time entry's amount equals hours times rate; 0 hours only as Not Billable (a no-charge call or text). The API adds: the client's own matter, an active staff account, and a batch that stays with one client and one file. 422 `VALIDATION_TOOL_ENTRY_REFUSED` names the field.
 - **Own deletes.** A tool deletes only entries it saved (403 `VALIDATION_TOOL_ENTRY_NOT_OWN`), and only while they are on no invoice (409 `VALIDATION_BILLED_TIME_ENTRY_LOCKED`).
 - **History.** The two batch routes answer only the calling tool's own batches. They also tell how many entries were saved, still exist, were deleted (in the tool or in Billing) and are on an invoice.
 - **Where it is kept.** Columns that already existed, so there is no migration: `import_batch` (one row a batch; `source_system` is `tool:<client id>`; `notes` holds the client, the batch key and two counts) and `time_entry.source_system`, `source_record_id`, `import_batch_id`, `source_row_number`. The audit row is the entry's usual one, plus the tool and batch. The uploaded file is in no table and no log.

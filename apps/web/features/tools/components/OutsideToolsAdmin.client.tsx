@@ -34,6 +34,11 @@
  * line of their own under its facts, so a row is no longer as tall as four stacked buttons and "Sandbox secret" no
  * longer spills out of its button. Each tool is its own `tbody` (`outside-tool`): the facts row (`outside-tool-row`)
  * and the buttons row (`outside-tool-actions-row`), with the rule under the buttons only.
+ *
+ * Dec 3, 2026 (web patch 641, the requester): **Open in sandbox** makes a sandbox secret and opens the tool sandbox's page
+ * in a new tab with the tool's address, client id and secret filled in (`sandboxLink.ts`). The tab is opened by the press
+ * itself, before the secret is made, so the browser does not block it. When it is blocked all the same, the secret is
+ * shown as the Sandbox secret button shows it.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -48,6 +53,7 @@ import ToolSecretNotice from '@/features/tools/components/ToolSecretNotice.clien
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import ToolSvgIcon from '@/components/ui/ToolSvgIcon.client'
 import ToolKitDownload from '@/features/tools/components/ToolKitDownload.client'
+import { sandboxOpenAddress } from '@/features/tools/sandboxLink'
 
 /**
  * The private GitHub repository that publishes the tool kit (the requester, Nov 20, 2026). Its front page names the
@@ -70,7 +76,7 @@ interface SecretToShow {
 }
 
 /** A change that waits for the super admin to confirm it. */
-type PendingConfirm = { kind: 'delete'; tool: ToolRegistration } | { kind: 'rotate'; tool: ToolRegistration } | { kind: 'sandbox'; tool: ToolRegistration }
+type PendingConfirm = { kind: 'delete'; tool: ToolRegistration } | { kind: 'rotate'; tool: ToolRegistration } | { kind: 'sandbox'; tool: ToolRegistration } | { kind: 'open-sandbox'; tool: ToolRegistration }
 
 /** The confirmation words for each kind of change. */
 const CONFIRM_WORDS: Record<PendingConfirm['kind'], { title: (label: string) => string; description: string; confirmLabel: string }> = {
@@ -89,6 +95,12 @@ const CONFIRM_WORDS: Record<PendingConfirm['kind'], { title: (label: string) => 
     description:
       "It opens the tool sandbox's made-up sample data only, never firm data, with this tool's permissions and permitted users as they are now. It works for 30 days, is shown once and is recorded in the tool's Activity.",
     confirmLabel: 'Make sandbox secret',
+  },
+  'open-sandbox': {
+    title: (label) => `Open ${label} in the sandbox?`,
+    description:
+      "The tool sandbox opens in a new tab with the tool's values filled in; press Open tool there. It shows made-up sample data only, never firm data. A new sandbox secret is made for this (30 days) and recorded in the tool's Activity.",
+    confirmLabel: 'Open in sandbox',
   },
 }
 
@@ -196,12 +208,23 @@ export default function OutsideToolsAdmin() {
       if (!result.ok) return setConfirmError(result.message)
       // A removed tool can no longer be changed: close its registration form if it is open.
       if (editing?.id === confirm.tool.id) setEditing(undefined)
-    } else if (confirm.kind === 'sandbox') {
+    } else if (confirm.kind === 'sandbox' || confirm.kind === 'open-sandbox') {
+      // Opened here, while the press still counts, so the browser allows it; the address follows with the secret.
+      const tab = confirm.kind === 'open-sandbox' ? window.open('about:blank', '_blank') : null
+      if (tab) tab.opener = null
       const result = await makeSandboxSecret(confirm.tool.id)
       setConfirmBusy(false)
-      if (!result.ok) return setConfirmError(result.message)
+      if (!result.ok) {
+        tab?.close()
+        return setConfirmError(result.message)
+      }
       const data = result.data
-      setSecret({ label: confirm.tool.label, clientId: data.clientId, clientSecret: data.sandboxSecret, previousValidUntil: null, sandbox: { address: data.sandboxAddress, expiresAt: data.expiresAt, secretId: data.secretId } })
+      if (tab) {
+        tab.location.replace(sandboxOpenAddress({ sandboxAddress: data.sandboxAddress, toolAddress: confirm.tool.entryUrl, clientId: data.clientId, sandboxSecret: data.sandboxSecret }))
+      } else {
+        // Shown to copy when it was asked for, or when the browser blocked the new tab.
+        setSecret({ label: confirm.tool.label, clientId: data.clientId, clientSecret: data.sandboxSecret, previousValidUntil: null, sandbox: { address: data.sandboxAddress, expiresAt: data.expiresAt, secretId: data.secretId } })
+      }
     } else {
       const result = await rotateToolSecret(confirm.tool.id, overlapHours)
       setConfirmBusy(false)
@@ -322,6 +345,15 @@ export default function OutsideToolsAdmin() {
                           {tool.hasSecret ? 'New secret' : 'Make secret'}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        className={`${STYLES.button} ${STYLES.plain}`}
+                        onClick={() => { setConfirmError(''); setConfirm({ kind: 'open-sandbox', tool }) }}
+                        title="Opens this tool in the tool sandbox (made-up sample data only) with its values filled in. The tool must trust the sandbox's address."
+                        data-kr-element="outside-tool-open-in-sandbox"
+                      >
+                        Open in sandbox
+                      </button>
                       <button
                         type="button"
                         className={`${STYLES.button} ${STYLES.plain}`}

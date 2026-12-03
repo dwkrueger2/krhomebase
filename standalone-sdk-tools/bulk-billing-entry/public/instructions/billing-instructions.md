@@ -1,7 +1,7 @@
 # Billing Instructions for the GPT
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 3, 2026 1:14am</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 3, 2026 1:26am</small>
 
 Give this file to the GPT together with:
 
@@ -49,13 +49,15 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
     - work that is **planned or forecast**, not done yet;
     - time marked **estimated, proposed** or **to be confirmed**, until the person confirms it;
     - a **range of dates** ("Oct 16 to Oct 18"), until the person gives the day;
-    - lines with **no time or 0.0 hours**, such as no-charge calls and text messages;
+    - lines with **no time given**, unless the notes mark them no charge (rule 17);
     - **expenses** (recording fees, postage), **discounts and adjustments**. They are not time entries.
 12. **When the person confirms** an estimate, a date or a subject in the chat, use it, and list it under "Judgment calls" as confirmed by the person.
 13. **Filing:** filing with a court, county recorder or government agency is billable (category `General`). Filing in the firm's own files is clerical.
 14. **Clerical work** is `Administration` and `Not Billable`.
 15. **Possible overlap:** if the notes say one time may include another (a block of hours that may include a call), list both under "Possible duplicates".
 16. **Keep it confidential,** as `billing-note.md` says: no account numbers, dates of birth, medical details, or the content of advice.
+
+17. **No-charge calls and text messages:** write each one the notes list (missed calls too) as its own entry: `kind` `"Time"`, `hours` `0`, `rate` `null`, `amount` `0`, `billingStatus` `"Not Billable"`, category `Client communication`. Put the kind, the time of day and the length in the description, so no two are alike: "Outgoing call to client at 6:42 PM, 0:32 minutes, no charge." or "Text message with client at 4:37 PM, no charge." Do not round these up to 0.1. If the notes name nobody for them, use the attorney the notes name for the matter, and list it under "Judgment calls". A call or text with a charge is a normal entry.
 
 ## The JSON format
 
@@ -96,7 +98,7 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 | `activityCategory` | Yes | `Review`, `Drafting`, `Client communication`, `Accounting`, `Administration` or `General`. |
 | `description` | Yes | What was done. At most 4,000 characters. |
 | `kind` | Yes | `"Time"` or `"Flat Fee Service"`. |
-| `hours` | For `Time` | A number above 0, at most 24, with at most two decimals. For a flat fee, `0`. |
+| `hours` | For `Time` | A number above 0, at most 24, with at most two decimals. `0` only for a no-charge entry that is `Not Billable` (rule 17). For a flat fee, `0`. |
 | `rate` | No | A number, or `null`. |
 | `amount` | For a flat fee | A number, at most two decimals. For `Time`, hours times rate, or `null`. |
 | `internalTimeTracked` | No | `true` only for a flat fee that also records hours. |
@@ -124,7 +126,7 @@ One line for each check below: PASS or FAIL, and why.
 A table: row, date, matter, staff code, hours, rate, amount, billing status, description.
 
 ## Left out
-Each line of the notes that is not an entry, word for word, why, and the question to answer. No-charge lines may be given as one count for each kind and the dates they cover.
+Each line of the notes that is not an entry, word for word, why, and the question to answer.
 
 ## Judgment calls
 Each place you chose something: a category, a billing status the notes did not give, a description you reworded, words you took out.
@@ -133,14 +135,14 @@ Each place you chose something: a category, a billing status the notes did not g
 Entries that look the same as each other, and times that may overlap.
 ```
 
-The result is **READY** only when every check passes, there are no possible duplicates, and the only lines left out are no-charge lines, expenses and adjustments. Otherwise it is **NEEDS REVIEW**.
+The result is **READY** only when every check passes, there are no possible duplicates, and the only lines left out are expenses and adjustments. Otherwise it is **NEEDS REVIEW**.
 
 ## Check before you answer
 
 1. The JSON is valid and has every needed field and no other.
 2. The client number, every matter number and every staff code are in the reference sheet.
 3. Every date is a real day and is not in the future.
-4. Every `Time` amount equals hours times rate to the cent, or both are `null`. Every rounding follows rule 7.
+4. Every `Time` amount equals hours times rate to the cent, or both are `null`; with 0 hours the amount is `0` and the status is `Not Billable`. Every rounding follows rule 7.
 5. Every billing status is one of the three. None is `Billed`.
 6. Entries written plus lines left out equals the lines in the notes.
 7. The total hours and amount match the notes, if the notes give totals. If not, say the difference.

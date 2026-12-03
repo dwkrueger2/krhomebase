@@ -1,7 +1,7 @@
 {
   "name": "bulk-billing-entry",
   "version": "1.0.0",
-  "patchNum": "2",
+  "patchNum": "3",
   "patchDate": "12-03",
   "private": true,
   "type": "module",

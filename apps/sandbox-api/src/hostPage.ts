@@ -10,6 +10,10 @@
  * is sent to this sandbox's `/v1/...` with the frame token and answered with `krh:response`; (5) it shows every
  * message in a log, and `krh:set-title`, `krh:set-dirty` and `krh:set-height` in the header.
  *
+ * Opened from KR Homebase (Outside tools, **Open in sandbox**; Dec 3, 2026) the address carries the tool's address, client
+ * id and sandbox secret after the `#`, which is never sent to a server. The page fills them in, takes them out of the
+ * address at once, and waits for Open tool: a link alone never opens a tool.
+ *
  * The tool must list this page's origin in `connectToHost({ hostOrigins })` and allow it in its own
  * `frame-ancestors`, beside `https://krhomebase.com`.
  *
@@ -61,6 +65,19 @@ const HOST_SCRIPT = `
   function say(text, bad) { $('status').textContent = text; $('status').className = bad ? 'bad' : 'ok'; }
   function remember() { try { localStorage.setItem('krh-sandbox-host', JSON.stringify({ address: $('address').value, clientId: $('clientId').value, mode: $('mode').value, theme: $('theme').value })); } catch (e) {} }
   try { var saved = JSON.parse(localStorage.getItem('krh-sandbox-host') || 'null'); if (saved) { $('address').value = saved.address || ''; $('clientId').value = saved.clientId || ''; $('mode').value = saved.mode || 'workspace'; $('theme').value = saved.theme || 'light'; } } catch (e) {}
+
+  // Opened from KR Homebase: fill in the values after the #, and take them out of the address and its history entry.
+  (function () {
+    if (location.hash.length < 2) return;
+    var link = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname);
+    var address = link.get('address') || '', id = link.get('clientId') || '', secret = link.get('secret') || '';
+    try { new URL(address); } catch (e) { address = ''; }
+    if (!address || !/^krt_[A-Za-z0-9_-]{16,64}$/.test(id) || !/^krsbx1_[A-Za-z0-9_.-]{20,300}$/.test(secret)) return say('The link is not complete. Open it again from KR Homebase, or type the values.', true);
+    $('address').value = address; $('clientId').value = id; $('secret').value = secret;
+    say('Filled in from KR Homebase. Check the tool address, then press Open tool.');
+    $('open').focus();
+  })();
 
   function allowedPath(path) {
     return typeof path === 'string' && path.indexOf('/v1/') === 0 && path.length <= 2000 && path.indexOf('..') < 0 && path.indexOf('\\\\') < 0 && path.indexOf('//') < 0 && !/[\\u0000-\\u001f\\u007f]/.test(path);

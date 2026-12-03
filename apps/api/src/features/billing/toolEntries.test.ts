@@ -121,6 +121,18 @@ describe('saving an entry', () => {
     expect(entries()).toBe(2)
   })
 
+  it('saves a no-charge call at 0 hours, only as Not Billable and only for 0', async () => {
+    const free = { hours: 0, amount: 0, description: 'Outgoing call, 0:32, no charge' }
+    const saved = await send('POST', ROUTE, entry({ ...free, billingStatus: 'Not Billable' }, { entryKey: 'free' }))
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201)
+    expect(env.sqlite.prepare('SELECT hours, amount_inc_tax, billing_status, is_billed FROM time_entry').get()).toEqual({ hours: 0, amount_inc_tax: 0, billing_status: 'not_billable', is_billed: 0 })
+    for (const billingStatus of ['Delay Bill', 'Bill Next Invoice']) {
+      expect((await send('POST', ROUTE, entry({ ...free, billingStatus }, { entryKey: 'x' }))).body.error.details.field).toBe('hours')
+    }
+    expect((await send('POST', ROUTE, entry({ ...free, amount: 5, billingStatus: 'Not Billable' }, { entryKey: 'y' }))).body.error.details.field).toBe('amount')
+    expect(entries()).toBe(1)
+  })
+
   it('saves Bill Next Invoice, Not Billable and flat fees', async () => {
     expect((await send('POST', ROUTE, entry({ billingStatus: 'Bill Next Invoice' }, { entryKey: 'a' }))).status).toBe(201)
     expect((await send('POST', ROUTE, entry({ billingStatus: 'Not Billable' }, { entryKey: 'b' }))).status).toBe(201)

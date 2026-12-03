@@ -1,9 +1,15 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 3, 2026 12:54am</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 3, 2026 1:26am</small>
 
 Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit keeps working.
+
+## 1.3.1 (Dec 3, 2026)
+
+**Changed**
+
+- KR Homebase and the sandbox accept a tool's `Time` entry with 0 hours and a 0 amount when it is `Not Billable` (a no-charge call or text). Guide section 6.1. The kit's code is the same as in 1.3.0.
 
 ## 1.3.0 (Dec 3, 2026)
 

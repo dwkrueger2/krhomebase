@@ -9,4 +9,4 @@
  *
  *   import { TOOL_SDK_VERSION } from '@krhomebase/tool-sdk/version'
  */
-export const TOOL_SDK_VERSION = '1.3.0'
+export const TOOL_SDK_VERSION = '1.3.1'

@@ -119,7 +119,10 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
   if (file.clientName && !same(file.clientName, record.client.displayName)) {
     findings.push({ level: 'warning', row: 0, field: 'client', message: `The file says "${file.clientName}". Client ${record.client.clientNumber} is "${record.client.displayName}". Check that this is the right client.` })
   }
-  const already = new Map(record.timeEntries.map((entry) => [[entry.date, entry.matterNumber, entry.staffId, cents(entry.hours), cents(entry.amount)].join('|'), entry]))
+  // No-charge entries (0 hours, 0 amount) differ only in their words, so those count too.
+  const sameKey = (date: string, matterNumber: string, staffId: string, hours: number, amount: number, description: string) =>
+    [date, matterNumber, staffId, cents(hours), cents(amount), hours === 0 && amount === 0 ? description.trim().toLowerCase() : ''].join('|')
+  const already = new Set(record.timeEntries.map((entry) => sameKey(entry.date, entry.matterNumber, entry.staffId, entry.hours, entry.amount, entry.description)))
   const ready = file.entries.map((entry): ReadyEntry | null => {
     if (!entry) return null
     let failed = false
@@ -134,6 +137,8 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
     if (!person) error('staffCode', people.length ? `More than one person has staff code ${entry.staffCode}.` : `No active person has staff code ${entry.staffCode}. Codes: ${record.staffOptions.map((item) => item.staffCode).filter(Boolean).join(', ')}.`)
 
     let rate = entry.rate
+    // A no-charge entry (0 hours) needs no rate.
+    if (rate === null && entry.kind === 'Time' && entry.hours === 0) rate = 0
     if (rate === null && entry.kind === 'Time' && person) {
       const usual = record.rateClasses?.find((item) => item.id === person.defaultRateClassId)
       if (usual) {
@@ -145,7 +150,7 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
     if (entry.kind === 'Time' && entry.amount !== null && Math.abs(cents(entry.amount) - cents(amount)) > 1) error('amount', `Must be hours times rate: ${amount.toFixed(2)}.`)
     if (failed || !matter || !person) return null
     const [year, month, day] = entry.date.split('-')
-    if (already.has([`${month}/${day}/${year}`, matter.matterNumber, person.id, cents(entry.hours), cents(amount)].join('|'))) {
+    if (already.has(sameKey(`${month}/${day}/${year}`, matter.matterNumber, person.id, entry.hours, amount, entry.description))) {
       findings.push({ level: 'warning', row: entry.row, field: 'entry', message: 'Billing already has an entry with this date, matter, person, hours and amount.' })
     }
     return { ...entry, matterId: matter.id, staffId: person.id, staffLabel: person.label, rate: rate ?? 0, amount }

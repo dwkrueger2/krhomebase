@@ -1,7 +1,7 @@
 # Outside Tools: README First
 
-<small>Version 1.1.6</small><br>
-<small>Updated Dec 3, 2026 12:49am</small>
+<small>Version 1.1.7</small><br>
+<small>Updated Dec 3, 2026 1:41am</small>
 
 **For:** super admins, before registering an outside tool or changing one (Settings → Outside Tools).
 
@@ -63,6 +63,7 @@ Register only tools you trust, from developers you know, and give each tool the 
 - **New secret.** "Current secret keeps working for" sets how long the old secret still works. Choose **0 hours (ends now, with its tokens)** when a secret may have leaked.
 - **Status.** **disabled** hides the tool and refuses every call at once, frame and server, including tokens already handed out. It is the off switch.
 - **Check health.** Confirms the tool answers at its address. It says nothing about whether the tool is safe.
+- **Open in sandbox.** Opens the tool in the tool sandbox in a new tab, with the values filled in. This is how you see a **Sandbox only** tool run, because it is never in the menu. Press **Open tool** there.
 - **Sandbox secret.** Lets the developer test the tool in the **tool sandbox**, a separate service with a made-up sample firm and **no KR Homebase data**. It carries the tool's permissions as they are when you make it, and whether anyone is permitted (never an email), works for 30 days, is shown once and is recorded in the tool's Activity. It cannot open anything in KR Homebase, so prefer it to registering a `localhost` address while a tool is being built.
 
 ## 5. Before you approve: checklist
