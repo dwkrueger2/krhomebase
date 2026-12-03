@@ -7,14 +7,17 @@
 
 import { contactPhotoPath } from '@krhomebase/contracts'
 import type { ThumbSource } from '@/components/ui/photoThumbs.client'
+import { contactAddressLines } from '@/features/contacts/contactCopyText'
 import { normalizePhoneNumber } from '@/features/contacts/contactValidators'
 import type { KRContactRecord } from '@/features/contacts/types'
 
-/** A writer: where the photo is read and its circle (null without one), and the hover card's words. */
+/** A writer: where the photo is read and its circle (null without one), and the words of the hover card and the person card. */
 export interface WriterPhoto {
   photo: ThumbSource | null
   email: string | null
   phone: string | null
+  /** The street address, a line each; empty when it is not known. */
+  addressLines: string[]
   staffCode: string | null
 }
 
@@ -32,6 +35,7 @@ export function writerPhotosOf(contacts: readonly KRContactRecord[], staffCodes:
       photo: contact.photo ? { src: contactPhotoPath(contact.id, contact.photo.assetId), crop: contact.photo } : null,
       email: contact.email,
       phone: contact.phone ? normalizePhoneNumber(contact.phone).value || contact.phone : null,
+      addressLines: contactAddressLines(contact),
       staffCode: staffCodes.get(contact.linkedUserId) ?? null,
     })
   }

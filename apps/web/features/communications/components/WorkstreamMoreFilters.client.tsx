@@ -1,0 +1,204 @@
+'use client'
+// file: apps/web/features/communications/components/WorkstreamMoreFilters.client.tsx
+/**
+ * More filters (web patch 633, the requester, Dec 2, 2026): one button beside Collapsed view. Pointing at it opens a small
+ * menu; a press on a line turns that filter on or off and the menu stays, so several can be set. Nothing spills onto the
+ * screen: while filters are on, the button is orange with their number, its tip names them, and "All activity" is not lit.
+ *
+ * The menu closes a moment after the pointer leaves it, with Escape, or with a press elsewhere; a press on the button keeps
+ * it open until it is pressed again (touch and keyboard use that). It is drawn into the page body, so the filter bar does
+ * not cut it.
+ */
+
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import { moreFilterCount, moreFilterWords, NO_MORE_FILTERS, type WorkstreamMoreFilters as Filters, type WorkstreamWhen } from '../workstreamFilters'
+import communicationColors from './Communications.module.css'
+
+const STYLES = {
+  button: 'h-[24px] cursor-pointer rounded-[3px] border text-[11px] font-bold leading-tight',
+  idle: 'border-(--kr-theme-communication-text-muted) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:bg-(--kr-theme-communication-reaction-surface)',
+  on: 'border-(--kr-theme-orange) bg-(--kr-theme-orange) text-white',
+  menu: 'rounded-[4px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) font-(family-name:--kr-theme-font-body) text-[12px] text-(color:--kr-theme-communication-text) shadow-[0_8px_24px_rgba(0,0,0,0.5)] [color-scheme:dark]',
+  heading: 'text-[10px] font-[800] uppercase tracking-[0.06em] text-(color:--kr-theme-communication-text-subtle)',
+  rule: 'border-t border-(--kr-theme-communication-line)',
+  item: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-left text-[12px] text-(color:--kr-theme-communication-text) hover:bg-(--kr-theme-communication-reaction-surface) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
+  itemOn: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-left text-[12px] font-[800] text-(color:--kr-theme-communication-accent) hover:bg-(--kr-theme-communication-reaction-surface) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
+  date: 'h-[22px] min-w-0 rounded-[2px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-composer-surface) text-[11px] text-(color:--kr-theme-communication-text)',
+  icon: 'size-[10px]',
+  // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+  // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+  // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+  // b4: ' border-purple-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
+} as const
+
+// const b1 = STYLES.b1
+// const b2 = STYLES.b2
+// const b3 = STYLES.b3
+// const b4 = STYLES.b4
+
+const LAYOUT_STYLES = {
+  button: 'px-[6px] gap-[3px] inline-flex items-center',
+  menu: 'p-[4px] gap-[1px] fixed z-[950] grid w-[210px] max-h-[calc(100dvh-16px)] overflow-y-auto',
+  heading: 'm-0 px-[4px] pt-[3px]',
+  item: 'px-[4px] py-0 gap-[4px] grid min-h-[20px] grid-cols-[12px_minmax(0,1fr)] items-center',
+  words: 'truncate',
+  // Each date beside its word, so the year is never cut off.
+  dates: 'px-[4px] py-[2px] gap-x-[4px] gap-y-[2px] grid grid-cols-[32px_minmax(0,1fr)] items-center',
+  date: 'px-[3px]',
+  rule: 'mt-[2px] pt-[2px]',
+} as const
+
+const OPEN_AFTER_MS = 120
+const CLOSE_AFTER_MS = 350
+const DAYS: ReadonlyArray<{ days: 14 | 30 | 60; label: string }> = [
+  { days: 14, label: 'Last 2 weeks' },
+  { days: 30, label: 'Last 30 days' },
+  { days: 60, label: 'Last 60 days' },
+]
+
+export interface WorkstreamMoreFiltersProps {
+  filters: Filters
+  onChange: (filters: Filters) => void
+  /** The staff ("SAM1 - Sam Staff"). */
+  staff: ReadonlyArray<{ id: string; label: string }>
+}
+
+/** One line of the menu. */
+function Item({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <button aria-checked={on} className={`${LAYOUT_STYLES.item} ${on ? STYLES.itemOn : STYLES.item}`} role="menuitemcheckbox" type="button" onClick={onPress}>
+      {on ? <KRHomebaseIcon className={STYLES.icon} name="check" /> : <span />}
+      <span className={LAYOUT_STYLES.words}>{label}</span>
+    </button>
+  )
+}
+
+/** Draws the button, and the menu while it is open. */
+export default function WorkstreamMoreFilters({ filters, onChange, staff }: WorkstreamMoreFiltersProps) {
+  const button = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const timer = useRef(0)
+  const [open, setOpen] = useState<'no' | 'hover' | 'kept'>('no')
+  const [at, setAt] = useState({ left: 0, top: 0 })
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const count = moreFilterCount(filters)
+  const nameOf = (userId: string): string => staff.find((user) => user.id === userId)?.label.split(' - ').pop() ?? 'one person'
+  const words = moreFilterWords(filters, nameOf)
+  const own = filters.when && 'from' in filters.when ? filters.when : { from: '', to: '' }
+
+  function show(how: 'hover' | 'kept'): void {
+    window.clearTimeout(timer.current)
+    const box = button.current?.getBoundingClientRect()
+    const view = button.current?.ownerDocument.defaultView
+    if (!box || !view) return
+    setAt({ left: Math.max(4, Math.min(box.left, view.innerWidth - 216)), top: box.bottom + 3 })
+    setOpen((current) => (current === 'kept' ? 'kept' : how))
+  }
+  function later(run: () => void, wait: number): void {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(run, wait)
+  }
+  function leave(): void {
+    // Typing a date keeps it; so does a press on the button.
+    later(() => setOpen((current) => (current === 'hover' && !menu.current?.contains(menu.current.ownerDocument.activeElement) ? 'no' : current)), CLOSE_AFTER_MS)
+  }
+
+  useEffect(() => {
+    const page = button.current?.ownerDocument
+    if (open === 'no' || !page) return undefined
+    const onPress = (event: Event): void => {
+      const target = event.target as Node
+      if (!menu.current?.contains(target) && !button.current?.contains(target)) setOpen('no')
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen('no')
+      button.current?.focus()
+    }
+    page.addEventListener('pointerdown', onPress, { capture: true })
+    page.addEventListener('keydown', onKey)
+    return () => {
+      page.removeEventListener('pointerdown', onPress, { capture: true })
+      page.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const set = (fields: Partial<Filters>): void => onChange({ ...filters, ...fields })
+  const setWhen = (when: WorkstreamWhen | null): void => set({ when })
+  function setOwn(dates: { from: string; to: string }): void {
+    setWhen(dates.from || dates.to ? dates : null)
+  }
+
+  return (
+    <>
+      <button
+        aria-expanded={open !== 'no'}
+        aria-haspopup="menu"
+        className={`${LAYOUT_STYLES.button} ${STYLES.button} ${count ? STYLES.on : STYLES.idle}`}
+        data-kr-action="workstream-more-filters"
+        data-kr-count={count}
+        ref={button}
+        title={count ? `Filters on: ${words.join(', ')}` : undefined}
+        type="button"
+        onClick={() => (open === 'kept' ? setOpen('no') : show('kept'))}
+        onMouseEnter={() => later(() => show('hover'), OPEN_AFTER_MS)}
+        onMouseLeave={leave}
+      >
+        {count ? `More filters · ${count}` : 'More filters'}
+      </button>
+      {open !== 'no' && button.current
+        ? createPortal(
+            <div data-kr-theme-scope="krhomebase">
+              <div
+                aria-label="More filters"
+                className={`${LAYOUT_STYLES.menu} ${STYLES.menu} ${communicationColors.panelColors}`}
+                data-kr-element="workstream-more-filters-menu"
+                ref={menu}
+                role="menu"
+                style={at}
+                onMouseEnter={() => window.clearTimeout(timer.current)}
+                onMouseLeave={leave}
+              >
+                {/* Who */}
+                <p className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>Entered by</p>
+                {staff.map((user) => (
+                  <Item key={user.id} label={user.label.split(' - ').pop()!} on={filters.enteredBy === user.id} onPress={() => set({ enteredBy: filters.enteredBy === user.id ? null : user.id })} />
+                ))}
+                <div className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`}>
+                  <Item label="Mentions me" on={filters.mentionsMe} onPress={() => set({ mentionsMe: !filters.mentionsMe })} />
+                  <Item label="Assigned to me" on={filters.assignedToMe} onPress={() => set({ assignedToMe: !filters.assignedToMe })} />
+                  <Item label="Has open tasks" on={filters.openTasks} onPress={() => set({ openTasks: !filters.openTasks })} />
+                </div>
+                {/* When: one at a time, or the person's own dates */}
+                <div className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`}>
+                  {DAYS.map(({ days, label }) => {
+                    const on = Boolean(filters.when && 'days' in filters.when && filters.when.days === days)
+                    return <Item key={days} label={label} on={on} onPress={() => setWhen(on ? null : { days })} />
+                  })}
+                  <div className={LAYOUT_STYLES.dates}>
+                    <span>From</span>
+                    <input aria-label="From" className={`${LAYOUT_STYLES.date} ${STYLES.date}`} title="From" type="date" value={own.from} onChange={(event) => setOwn({ ...own, from: event.target.value })} />
+                    <span>To</span>
+                    <input aria-label="To" className={`${LAYOUT_STYLES.date} ${STYLES.date}`} title="To" type="date" value={own.to} onChange={(event) => setOwn({ ...own, to: event.target.value })} />
+                  </div>
+                </div>
+                {count ? (
+                  <div className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`}>
+                    <button className={`${LAYOUT_STYLES.item} ${STYLES.item}`} data-kr-action="clear-more-filters" role="menuitem" type="button" onClick={() => onChange(NO_MORE_FILTERS)}>
+                      <KRHomebaseIcon className={STYLES.icon} name="close" />
+                      <span>Clear these filters</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>,
+            button.current.ownerDocument.body,
+          )
+        : null}
+    </>
+  )
+}

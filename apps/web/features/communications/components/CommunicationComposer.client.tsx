@@ -53,6 +53,8 @@ interface CommunicationComposerProps {
   currentUser: CommunicationUser
   /** The person's photo and details, for the small picture (web patch 631). */
   writer?: WriterPhoto | null
+  /** Opens the person's own card (web patch 633). */
+  onOpenPerson?: () => void
   contacts: readonly KRContactRecord[]
   /** The new tasks, while Task is one of the types (web patch 630); the panel owns and sends them. */
   taskRows?: readonly NewTaskRow[]
@@ -201,6 +203,7 @@ export default function CommunicationComposer({
   tagClientId,
   onDraftChange,
   onMatterChange,
+  onOpenPerson,
   onSubmit,
   onTaskRowsChange,
   selectedMatterNumber,
@@ -221,7 +224,7 @@ export default function CommunicationComposer({
     <section className={`${LAYOUT_STYLES.composer} ${STYLES.composer}`} data-kr-id="communication-composer-card">
       {/* Composer identity: the active user remains visible above the entry field. */}
       <div className={LAYOUT_STYLES.identity}>
-        <WriterIcon user={currentUser} writer={writer} />
+        <WriterIcon user={currentUser} writer={writer} onOpen={onOpenPerson} />
         <div className={LAYOUT_STYLES.identityCopy}>
           <strong className={STYLES.identityName}>{currentUser.name}</strong>
           <span className={STYLES.identityDescription}>Internal communication · WorkStream entry ·</span>

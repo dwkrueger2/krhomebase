@@ -138,6 +138,14 @@ export interface ActivityFilter {
   /** Several activity types (any of them). */
   subgroups?: readonly string[]
   assigneeUserId?: string
+  /** More filters (API patch 84). */
+  enteredByUserId?: string
+  /** The entry's own assignee, or a person on one of its tasks. */
+  assignedUserId?: string
+  mentionsUserId?: string
+  from?: string
+  to?: string
+  openTasks?: boolean
 }
 
 /** The position after which a page starts. */
@@ -361,6 +369,20 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
           )
         }
         if (filter.assigneeUserId) where.push(`w.assignee_user_id = ${bind(filter.assigneeUserId)}`)
+        if (filter.enteredByUserId) where.push(`w.performed_by_user_id = ${bind(filter.enteredByUserId)}`)
+        if (filter.assignedUserId) {
+          const user = bind(filter.assignedUserId)
+          where.push(
+            `(w.assignee_user_id = ${user} OR EXISTS (SELECT 1 FROM task t JOIN task_assignee ta ON ta.task_id = t.id
+                WHERE t.workstream_activity_id = w.id AND ta.user_id = ${user} AND ta.assignment_role = 'assignee' AND ta.is_current = 1))`,
+          )
+        }
+        // A tagged user is a chip in the note (`data-ws-tag="user" data-ws-code="<id>"`).
+        if (filter.mentionsUserId) where.push(`(instr(w.note_body, 'data-ws-tag="user"') > 0 AND instr(w.note_body, ${bind(`data-ws-code="${filter.mentionsUserId}"`)}) > 0)`)
+        // datetime(): older rows are "YYYY-MM-DD HH:MM:SS", newer ones ISO.
+        if (filter.from) where.push(`datetime(w.activity_at) >= datetime(${bind(filter.from)})`)
+        if (filter.to) where.push(`datetime(w.activity_at) < datetime(${bind(filter.to)})`)
+        if (filter.openTasks) where.push(`EXISTS (SELECT 1 FROM task t WHERE t.workstream_activity_id = w.id AND t.status IN ('open', 'in_progress', 'waiting'))`)
         if (cursor) {
           const at = bind(cursor.activityAt)
           const created = bind(cursor.createdAt)

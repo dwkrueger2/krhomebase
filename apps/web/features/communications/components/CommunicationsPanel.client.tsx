@@ -45,6 +45,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import { writeShellHistory } from '@/components/shell/shellHistory'
+import { useSectionPlace } from '@/components/shell/shellNavigation'
+import { openKRCode } from '@/components/ui/codeLinks'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -55,6 +58,7 @@ import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstreamAssignees,
 import { resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationComposerOwner, type CommunicationsContext } from '../communicationSaveTarget'
 import { communicationEntryFromActivity, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, communicationUserFromViewer, parseWorkstreamSlashCommands, subjectFromBody, type CommunicationClientState, type CommunicationEntry, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
+import { matchesMoreFilters, moreFilterCount, moreFilterQuery, NO_MORE_FILTERS, readFilterAddress, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import { useWorkstreamDraft } from '../useWorkstreamDraft.client'
 import { draftPlaceId, type WorkstreamDraft } from '../workstreamDrafts.client'
 import { workstreamNoteChipKey } from '../workstreamEntryContext'
@@ -65,6 +69,8 @@ import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingN
 import CommunicationComposer from './CommunicationComposer.client'
 import CommunicationThread from './CommunicationThread.client'
 import { taskProblemSentence } from './ClientWorkstreamTab.client'
+import PersonCard from './PersonCard.client'
+import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import WorkstreamEntryDialog, { type WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
 import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
 import type { WorkStreamRTEAssigneeOption, WorkStreamRTEMatterOption } from './WorkStreamRTE.client'
@@ -90,11 +96,15 @@ const LAYOUT_STYLES = {
   // Entry Context needs the note's caret beside it, so it shows only where both fit side by side. The column is as tall as
   // the entries, so the panel in it stays in view while they scroll (web patch 631); the only scroll bar is the section's.
   aside: 'min-w-0 self-stretch max-lg:hidden',
+  // Stays in view under the filter bar; as tall as what is left, then it scrolls inside itself.
+  asideStack: 'gap-[6px] grid sticky top-(--WorkstreamAsideTop) max-h-(--WorkstreamAsideHeight) overflow-y-auto',
+  personCard: 'overflow-hidden',
 } as const
 
 /** The dark chat surface and its text color. */
 const STYLES = {
   panel: 'bg-(--kr-theme-communication-surface) text-(color:--kr-theme-communication-text)',
+  personCard: 'border border-(--kr-theme-communication-line)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -140,6 +150,11 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   // The types shown: the person's WorkStream view setting at first (User Settings → Preferences), then the filter row.
   const savedTypes = usePreferences().data.preferences.workstreamTypes
   const [threadFilterTypes, setThreadFilterTypes] = useState<WorkstreamCommunicationActivityType[]>(() => [...savedTypes])
+  // More filters (web patch 633); a new tab may ask for one person's entries in its address.
+  const ownsAddress = useSectionPlace()?.place === 'workspace'
+  const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => (ownsAddress && !context && typeof window !== 'undefined' ? readFilterAddress(new URLSearchParams(window.location.search).get('workstream')) : NO_MORE_FILTERS))
+  // The person whose card is open beside the entries.
+  const [person, setPerson] = useState<{ userId: string; name: string } | null>(null)
   const [reassignWsid, setReassignWsid] = useState<string | null>(null)
   // Web patch 597: the entry open in place in the thread (one at a time), whether it holds an unsaved change, and what
   // waits for "Leave without saving?". `count` starts the form again when the same entry is asked for once more.
@@ -230,6 +245,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     leadId: context?.leadId ?? null,
     matterId: context?.matterId ?? null,
     subgroups: threadFilterTypes,
+    more: moreFilterQuery(moreFilters, viewer?.userId ?? null, new Date()),
     currentUser,
   })
 
@@ -308,6 +324,23 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       if (inPlace.edit) setInPlace(null)
       setSelectedWsid(wsid)
     })
+  }
+
+  /** Other filters; the address forgets the person a new tab was opened for. */
+  function changeMoreFilters(next: MoreFilters): void {
+    setMoreFilters(next)
+    if (!ownsAddress) return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('workstream')) return
+    url.searchParams.delete('workstream')
+    writeShellHistory('replace', url)
+  }
+
+  /** The person card: beside the entries where that column shows, else in the record panel. */
+  function openPerson(userId: string, name: string): void {
+    const wide = panelRef.current?.ownerDocument.defaultView?.matchMedia('(min-width: 1024px)').matches
+    if (wide) setPerson({ userId, name })
+    else openKRCode({ kind: 'user', code: userId })
   }
 
   /** Turns an accepted composer lookup into the owner context used for loading and saving. */
@@ -407,7 +440,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       workstreamDraft.onSent()
       setComposerTasks([])
       const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
-      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId)
+      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId) && matchesMoreFilters(activity, moreFilters, viewer?.userId ?? null, new Date())
       if (belongsToList) feed.prepend([entry])
       setStatusOverride(
         taskError
@@ -427,7 +460,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   return (
     <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={panelRef} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
-      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} />
+      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
       <div className={LAYOUT_STYLES.columns}>
         <div className={LAYOUT_STYLES.main}>
           {/* Composer: above the newest entries (newest first, D10). Working in it makes Entry Context its own again. */}
@@ -475,12 +508,15 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             statusBusy={feed.loading || saving}
             statusMessage={statusMessage}
             writer={writerPhotos.get(currentUser.id) ?? null}
+            onOpenPerson={currentUser.id ? () => openPerson(currentUser.id, currentUser.name) : undefined}
           />
           </div>
           {/* Communication log: newest activity at the top; older pages load at the bottom. */}
           <CommunicationThread
             collapsedView={collapsedView}
             contextLabel={contextLabel}
+            emptyMessage={moreFilterCount(moreFilters) || threadFilterTypes.length ? 'No entries fit these filters.' : undefined}
+            onOpenPerson={openPerson}
             hasOlder={feed.hasOlder}
             loading={feed.loading}
             loadingOlder={feed.loadingOlder}
@@ -527,6 +563,13 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         </div>
         {/* Entry Context (web patch 601): the chosen client and what the note tags, to copy or insert */}
         <div className={LAYOUT_STYLES.aside}>
+          <div className={LAYOUT_STYLES.asideStack}>
+          {/* The person card (web patch 633): over Entry Context, never over the entries; its X closes it */}
+          {person ? (
+            <div className={`${LAYOUT_STYLES.personCard} ${STYLES.personCard}`}>
+              <PersonCard name={person.name} staffCode={writerPhotos.get(person.userId)?.staffCode ?? null} userId={person.userId} viewer={viewer ?? null} onClose={() => setPerson(null)} />
+            </div>
+          ) : null}
           <CommunicationAttributionPanel
             entryLabel={selectedActivity?.wsid ?? null}
             onNewEntry={() => setSelectedWsid(null)}
@@ -536,6 +579,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             matterId={selectedActivity ? selectedActivity.matterId : composerMatter?.id ?? context?.matterId ?? null}
             noteHtml={selectedActivity ? selectedActivity.noteHtml : composerHtml}
           />
+          </div>
         </div>
       </div>
       {/* Reassign (D16): moves an entry, typically an Internal one on 050.1, to a client's matter */}

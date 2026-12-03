@@ -15,7 +15,7 @@ import type { WriterPhoto } from '../writerPhotos'
 import communicationColors from './Communications.module.css'
 
 const STYLES = {
-  icon: 'inline-flex shrink-0 cursor-default items-center justify-center overflow-hidden rounded-full border-2 border-(--kr-theme-communication-line) text-[10px] font-black text-(color:--CommunicationAvatarText) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
+  icon: 'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-(--kr-theme-communication-line) text-[10px] font-black text-(color:--CommunicationAvatarText) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
   picture: 'rounded-full object-cover',
   card: 'rounded-[4px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) font-(family-name:--kr-theme-font-body) text-(color:--kr-theme-communication-text) shadow-[0_6px_18px_rgba(0,0,0,0.5)]',
   name: 'text-[12px] font-[800] leading-tight',
@@ -54,10 +54,12 @@ export interface WriterIconProps {
   user: Pick<CommunicationUser, 'name' | 'initials' | 'avatarTone'>
   /** The person's photo and details, or null (initials and the name only). */
   writer: WriterPhoto | null
+  /** A press opens the person card (web patch 633); left out, the picture is not a button. */
+  onOpen?: () => void
 }
 
 /** Draws the picture (or initials) and its card. */
-export default function WriterIcon({ user, writer }: WriterIconProps) {
+export default function WriterIcon({ onOpen, user, writer }: WriterIconProps) {
   const thumb = useThumb(writer?.photo ?? null)
   const icon = useRef<HTMLSpanElement>(null)
   const timer = useRef(0)
@@ -83,11 +85,26 @@ export default function WriterIcon({ user, writer }: WriterIconProps) {
   return (
     <span
       aria-label={[user.name, ...lines].join(', ')}
-      className={`${LAYOUT_STYLES.icon} ${STYLES.icon} ${TONES[user.avatarTone]}`}
+      className={`${LAYOUT_STYLES.icon} ${STYLES.icon} ${onOpen ? 'cursor-pointer' : 'cursor-default'} ${TONES[user.avatarTone]}`}
       data-kr-element="communication-entry-photo"
       ref={icon}
-      role="img"
+      role={onOpen ? 'button' : 'img'}
       tabIndex={0}
+      // Its own press: the entry around it is not selected, opened or folded.
+      onClick={(event) => {
+        if (!onOpen) return
+        event.stopPropagation()
+        hide()
+        onOpen()
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (!onOpen || (event.key !== 'Enter' && event.key !== ' ')) return
+        event.preventDefault()
+        event.stopPropagation()
+        hide()
+        onOpen()
+      }}
       onBlur={hide}
       onFocus={() => show(0)}
       onMouseEnter={() => show(SHOW_AFTER_MS)}

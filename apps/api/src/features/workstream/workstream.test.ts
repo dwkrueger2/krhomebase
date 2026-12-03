@@ -333,6 +333,27 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
     expect(one(`SELECT COUNT(*) AS n FROM task WHERE workstream_activity_id IS NULL`)).toEqual({ n: 4 })
   })
 
+  it('filters by who entered it, who is assigned or mentioned, when, and open tasks (API patch 84)', async () => {
+    const byAdmin = await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'By admin', activityAt: '2026-11-01T10:00:00.000Z', assigneeUserId: 'u-sam' })
+    const bySam = await create({ subgroup: 'Notes', clientId: 'cl-66', title: 'By Sam', activityAt: '2026-11-20T10:00:00.000Z', noteHtml: '<p>Ask <span data-ws-tag="user" data-ws-code="u-admin" role="link">Ada</span></p>' }, 'staff')
+    const tasked = await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Tasked', activityAt: '2026-11-25T10:00:00.000Z', tasks: [{ title: 'Do', assigneeUserIds: ['u-sam'] }] })
+    const titles = async (query: string) => (await data(await call('GET', `/v1/workstream/feed?${query}`), WorkstreamListData)).activities.map((row) => row.title)
+    expect(await titles('enteredByUserId=u-sam')).toEqual(['By Sam'])
+    expect(await titles('assignedUserId=u-sam')).toEqual(['Tasked', 'By Sam', 'By admin'])
+    expect(await titles('mentionsUserId=u-admin')).toEqual(['By Sam'])
+    expect(await titles('mentionsUserId=u-sam')).toEqual([])
+    expect(await titles('from=2026-11-20T00:00:00.000Z&to=2026-11-25T00:00:00.000Z')).toEqual(['By Sam'])
+    expect(await titles('openTasks=true')).toEqual(['Tasked'])
+    expect(await titles('enteredByUserId=u-admin&openTasks=true')).toEqual(['Tasked'])
+    await call('PATCH', `/v1/tasks/${tasked.taskId}`, { status: 'completed' })
+    expect(await titles('openTasks=true')).toEqual([])
+    expect((await data(await call('GET', '/v1/workstream?clientId=cl-55&from=2026-11-10T00:00:00.000Z'), WorkstreamListData)).activities.map((row) => row.wsid)).toEqual([tasked.wsid])
+    // Older rows keep another time format.
+    run(`UPDATE workstream_activity SET activity_at = '2026-11-20 10:00:00' WHERE id IN (?, ?)`, byAdmin.id, bySam.id)
+    expect(await titles('from=2026-11-20T00:00:00.000Z&to=2026-11-21T00:00:00.000Z')).toHaveLength(2)
+    expect((await call('GET', '/v1/workstream/feed?from=yesterday')).status).toBe(422)
+  })
+
   it('renames its only task with the entry while both have the same title (API patch 82)', async () => {
     const one1 = await create({ subgroup: 'Tasks', clientId: 'cl-55', title: 'Same' })
     const renamed = await data(await call('PATCH', `/v1/workstream/${one1.wsid}`, { title: 'New name' }), WorkstreamSavedData)

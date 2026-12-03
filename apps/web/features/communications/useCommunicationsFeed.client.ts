@@ -16,6 +16,7 @@ import { withTaskChange } from '@/features/tasks/entryTasks'
 import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { fetchWorkstream, WorkstreamApiError } from './api.client'
+import type { WorkstreamFilterQuery } from './workstreamFilters'
 import { communicationEntryFromActivity, type CommunicationEntry, type CommunicationUser, type WorkstreamCommunicationActivityType } from './communicationTypes'
 
 /** Entries per page (D10). */
@@ -28,6 +29,8 @@ export interface CommunicationsFeedRequest {
   matterId?: string | null
   /** The types to show; empty means every type (Nov 13, 2026: several at once). */
   subgroups?: readonly WorkstreamCommunicationActivityType[]
+  /** More filters, as the API takes them (web patch 633). */
+  more?: WorkstreamFilterQuery
   currentUser: CommunicationUser
 }
 
@@ -67,7 +70,10 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loadCount, setLoadCount] = useState(0)
-  const requestKey = [clientId, leadId, matterId, subgroups].join('|')
+  const moreKey = JSON.stringify(request.more ?? {})
+  const moreRef = useRef(request.more)
+  moreRef.current = request.more
+  const requestKey = [clientId, leadId, matterId, subgroups, moreKey].join('|')
   const activeKeyRef = useRef(requestKey)
   const userRef = useRef(currentUser)
   userRef.current = currentUser
@@ -81,7 +87,7 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
     setEntries([])
     setNextCursor(null)
     L(`[COMMUNICATIONS_FEED:69] load start owner=${clientId ? 'client' : leadId ? 'lead' : 'feed'} subgroups=${subgroups ?? 'all'}`)
-    fetchWorkstream({ clientId, leadId, matterId, subgroups, limit: COMMUNICATIONS_PAGE_SIZE })
+    fetchWorkstream({ clientId, leadId, matterId, subgroups, ...moreRef.current, limit: COMMUNICATIONS_PAGE_SIZE })
       .then((data) => {
         if (cancelled) return
         setEntries(data.activities.map((activity) => communicationEntryFromActivity(activity, userRef.current)))
@@ -105,7 +111,7 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
     if (!nextCursor || loadingOlder) return
     const keyAtStart = activeKeyRef.current
     setLoadingOlder(true)
-    fetchWorkstream({ clientId, leadId, matterId, subgroups, limit: COMMUNICATIONS_PAGE_SIZE, cursor: nextCursor })
+    fetchWorkstream({ clientId, leadId, matterId, subgroups, ...moreRef.current, limit: COMMUNICATIONS_PAGE_SIZE, cursor: nextCursor })
       .then((data) => {
         if (activeKeyRef.current !== keyAtStart) return
         setEntries((current) => {

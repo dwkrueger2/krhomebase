@@ -120,6 +120,13 @@ export interface WorkstreamListRequest {
   /** Several types, comma-separated (`PhoneCalls,Notes`); null or empty means every type. */
   subgroups?: string | null
   assigneeUserId?: string | null
+  /** More filters (web patch 633; `workstreamFilters.ts`). */
+  enteredByUserId?: string | null
+  assignedUserId?: string | null
+  mentionsUserId?: string | null
+  from?: string | null
+  to?: string | null
+  openTasks?: 'true' | null
   limit?: number
   cursor?: string | null
 }

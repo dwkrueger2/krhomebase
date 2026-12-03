@@ -59,6 +59,8 @@ describe('Settings areas', () => {
       leads: 'lead',
       // Web patch 625: whose tasks (the record panel's jumps).
       tasks: 'tasks',
+      // Web patch 633: whose entries (the person card's Show more).
+      communications: 'workstream',
     })
     expect(USER_SETTINGS_PAGES.map((page) => page.id)).toEqual(['user-settings', 'dashboard-settings', 'time-card', 'employee-file'])
     for (const old of ['role-specifications', 'team-management', 'other-configuration', 'site-feedback']) {

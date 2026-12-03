@@ -35,6 +35,7 @@
  *   adds one; a folded entry says how many are done ("1/3"). The byline's "Task #..." link is gone where they show.
  * - Dec 2, 2026 (web patch 631, the requester): the writer's picture is a cached small copy with a hover card
  *   (`WriterIcon`); the selected entry has a yellow bar on its left, the one pointed at a muted dark yellow one.
+ * - Dec 2, 2026 (web patch 633, the requester): the writer's picture and name open the person card (`onOpenPerson`).
  * - Dec 2, 2026 (web patch 632, the requester): a double-click on the text edits the note, as Edit does; elsewhere on the
  *   row it opens the entry.
  */
@@ -72,6 +73,10 @@ interface CommunicationThreadProps {
   onReassign?: (wsid: string) => void
   /** The writer's photo and details by user id, or null for the initials (web patch 586). */
   photoOf?: (userId: string) => WriterPhoto | null
+  /** The writer's picture or name was pressed (web patch 633); the entry is not selected by it. */
+  onOpenPerson?: (userId: string, name: string) => void
+  /** What an empty list says. */
+  emptyMessage?: string
   /** The entry open in place (web patch 597), drawn by `renderInPlace` instead of its bubble. */
   inPlaceWsid?: string | null
   renderInPlace?: (message: CommunicationEntry) => ReactNode
@@ -99,6 +104,7 @@ const STYLES = {
   rowSelected: 'cursor-pointer rounded-[3px] border border-l-[3px] border-y-(--kr-theme-communication-line) border-r-(--kr-theme-communication-line) border-l-(--CommunicationSelectedBar) bg-(--kr-theme-communication-surface-elevated)',
   byline: 'text-[10px] text-(color:--kr-theme-communication-text-subtle)',
   bylineStrong: 'text-[11px] text-(color:--kr-theme-communication-text)',
+  bylineName: 'cursor-pointer border-0 bg-transparent text-[11px] font-bold text-(color:--kr-theme-communication-text) hover:underline focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
   bylineCode: 'font-mono text-[9px] text-(color:--kr-theme-communication-text-subtle)',
   accentBadge: 'text-[9px] capitalize text-(color:--kr-theme-communication-accent)',
   activityBadge: 'px-[4px] py-[1px] rounded-[3px] bg-(--kr-theme-communication-mention-background) text-[9px] text-(color:--kr-theme-communication-accent)',
@@ -167,6 +173,16 @@ function renderBody(body: string, bodyHtml: string | undefined, contacts: readon
   })
 }
 
+/** The writer's name: a press opens the person card, and is not a press on the entry. */
+function AuthorName({ message, onOpen }: { message: CommunicationEntry; onOpen?: (userId: string, name: string) => void }) {
+  if (!onOpen || !message.author.id) return <strong className={STYLES.bylineStrong}>{message.author.name}</strong>
+  return (
+    <button className={`p-0 ${STYLES.bylineName}`} data-kr-action="open-person" title={`Who is ${message.author.name}`} type="button" onClick={(event) => { event.stopPropagation(); onOpen(message.author.id, message.author.name) }} onDoubleClick={(event) => event.stopPropagation()}>
+      {message.author.name}
+    </button>
+  )
+}
+
 /** The footer sentence for the paging state (D10): how many are shown, and whether older ones exist. */
 export function threadPagingSentence(count: number, hasOlder: boolean): string {
   if (!count) return ''
@@ -182,7 +198,7 @@ export function threadPagingSentence(count: number, hasOlder: boolean): string {
  * The parent owns the entries (newest first), the selection, the collapsed view and paging; this component keeps only
  * which collapsed rows are expanded.
  */
-export default function CommunicationThread({ collapsedView, contextLabel = 'Firm WorkStream feed', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid }: CommunicationThreadProps) {
+export default function CommunicationThread({ collapsedView, contextLabel = 'Firm WorkStream feed', emptyMessage = 'No communications are recorded for this context yet.', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onOpenPerson, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid }: CommunicationThreadProps) {
   // The entry a task is being added to.
   const [addingTaskTo, setAddingTaskTo] = useState<string | null>(null)
   const [expandedMessageIds, setExpandedMessageIds] = useState<Set<string>>(new Set())
@@ -228,10 +244,10 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
           return (
             <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${selected ? STYLES.rowSelected : STYLES.row}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} aria-current={selected ? 'true' : undefined} data-kr-element="communication-entry" data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
               {/* The writer's small picture, else the initials */}
-              <WriterIcon user={message.author} writer={photoOf?.(message.author.id) ?? null} />
+              <WriterIcon user={message.author} writer={photoOf?.(message.author.id) ?? null} onOpen={onOpenPerson && message.author.id ? () => onOpenPerson(message.author.id, message.author.name) : undefined} />
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
                 {/* Message identity stays above the bubble to match the reference communication layout. */}
-                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
+                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><AuthorName message={message} onOpen={onOpenPerson} /><span>{message.createdLabel}</span><span className={STYLES.accentBadge}>{message.direction}</span><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
                 {inPlace ? (
                   // The entry's full view in place (web patch 597); its own clicks never fold or select the row.
                   <div className={STYLES.inPlace} data-kr-element="communication-entry-in-place" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
@@ -252,12 +268,12 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
                 </div>
                 </>}
               </div> : <div className={LAYOUT_STYLES.collapsedContent}>
-                <div className={LAYOUT_STYLES.collapsedHeader}><button aria-expanded={false} aria-label={`Expand ${message.author.name} ${activityLabel}`} className={`${LAYOUT_STYLES.collapsedToggle} ${STYLES.collapsedToggle}`} onClick={(event) => { event.stopPropagation(); toggleMessage(message) }} title="Expand communication entry" type="button"><KRHomebaseIcons.Chevron className={STYLES.icon} /></button><strong className={STYLES.bylineStrong}>{message.author.name}</strong><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}{message.activity?.tasks?.length ? <span className={STYLES.activityBadge} data-kr-element="communication-entry-task-count" title="Tasks done">{taskCountLabel(message.activity.tasks)}</span> : null}<span className={LAYOUT_STYLES.collapsedMeta}>{message.createdLabel}</span></div>
+                <div className={LAYOUT_STYLES.collapsedHeader}><button aria-expanded={false} aria-label={`Expand ${message.author.name} ${activityLabel}`} className={`${LAYOUT_STYLES.collapsedToggle} ${STYLES.collapsedToggle}`} onClick={(event) => { event.stopPropagation(); toggleMessage(message) }} title="Expand communication entry" type="button"><KRHomebaseIcons.Chevron className={STYLES.icon} /></button><AuthorName message={message} onOpen={onOpenPerson} /><span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}{message.activity?.tasks?.length ? <span className={STYLES.activityBadge} data-kr-element="communication-entry-task-count" title="Tasks done">{taskCountLabel(message.activity.tasks)}</span> : null}<span className={LAYOUT_STYLES.collapsedMeta}>{message.createdLabel}</span></div>
                 <div className={STYLES.collapsedPreview}>{message.body || message.subject}</div>
               </div>}
             </article>
           )
-        }) : loading ? null : <p className={STYLES.emptyState}>No communications are recorded for this context yet.</p>}
+        }) : loading ? null : <p className={STYLES.emptyState}>{emptyMessage}</p>}
       </div>
       {/* Paging footer (D10): how many are shown, whether older entries exist, and the button that loads them */}
       {pagingSentence || loading ? (

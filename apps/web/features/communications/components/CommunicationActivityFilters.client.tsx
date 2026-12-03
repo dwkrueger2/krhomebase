@@ -14,6 +14,7 @@
  * buttons as the client tab's SHOW row and the composer's "Log as" row.
  */
 
+import type { ReactNode } from 'react'
 import type { WorkstreamCommunicationActivityType } from '../communicationTypes'
 import WorkstreamTypeButtons, { toggledTypes } from './WorkstreamTypeButtons.client'
 
@@ -23,6 +24,12 @@ interface CommunicationActivityFiltersProps {
   onChangeActivityTypes: (activityTypes: WorkstreamCommunicationActivityType[]) => void
   collapsedView: boolean
   onToggleCollapsedView: () => void
+  /** The More filters button (web patch 633), after Collapsed view. */
+  moreFilters?: ReactNode
+  /** No More filter is on: only then is All activity lit. */
+  unfiltered?: boolean
+  /** All activity was pressed: every filter goes, the More filters too. */
+  onAll?: () => void
 }
 
 /** Reusable visual treatments for the activity filter categories and view toggle. */
@@ -60,7 +67,7 @@ const LAYOUT_STYLES = {
  * The parent owns both values: the chosen type (which reloads the thread) and the collapsed view (which the thread
  * reads). This row only reports clicks.
  */
-export default function CommunicationActivityFilters({ collapsedView, onChangeActivityTypes, onToggleCollapsedView, selectedActivityTypes }: CommunicationActivityFiltersProps) {
+export default function CommunicationActivityFilters({ collapsedView, onChangeActivityTypes, onToggleCollapsedView, moreFilters, onAll, selectedActivityTypes, unfiltered = true }: CommunicationActivityFiltersProps) {
   return (
     <div className={`${LAYOUT_STYLES.filterWrapper} ${STYLES.filterWrapper}`}>
       {/* Activity filter bar: one type at a time, then the collapsed view toggle */}
@@ -68,7 +75,7 @@ export default function CommunicationActivityFilters({ collapsedView, onChangeAc
         <span className={`${LAYOUT_STYLES.label} ${STYLES.label}`}>Filter by activity</span>
         {/* All, then a type button adds or removes that type (removing the last one goes back to All) */}
         <WorkstreamTypeButtons
-          all={{ pressed: selectedActivityTypes.length === 0, onPress: () => onChangeActivityTypes([]) }}
+          all={{ pressed: selectedActivityTypes.length === 0 && unfiltered, onPress: () => (onAll ? onAll() : onChangeActivityTypes([])) }}
           chosen={selectedActivityTypes}
           markerElement="workstream-activity-filter"
           onToggle={(type) => onChangeActivityTypes(toggledTypes(selectedActivityTypes, type))}
@@ -77,6 +84,7 @@ export default function CommunicationActivityFilters({ collapsedView, onChangeAc
         <button aria-pressed={collapsedView} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${collapsedView ? STYLES.collapsedActive : STYLES.collapsedIdle}`} data-kr-element="workstream-activity-collapsed-view" onClick={onToggleCollapsedView} title={collapsedView ? 'Show full communication entries' : 'Show condensed communication entries'} type="button">
           Collapsed view
         </button>
+        {moreFilters}
       </nav>
     </div>
   )

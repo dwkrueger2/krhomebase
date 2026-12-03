@@ -172,6 +172,16 @@ const limit = z.coerce.number().int().min(1).max(100).default(50).describe('Entr
 const cursor = z.string().max(500).optional().describe('The `nextCursor` of the previous page.')
 
 /** Exactly one of `clientId` and `leadId` (checked by the API: WORKSTREAM_OWNER_REQUIRED). */
+/** More filters (API patch 84): who, when and open tasks; each may be left out, and all that are given must fit. */
+const moreFilters = {
+  enteredByUserId: id('Only entries this user recorded.').optional(),
+  assignedUserId: id('Only entries assigned to this user, or with a task this user is on.').optional(),
+  mentionsUserId: id('Only entries whose note tags this user.').optional(),
+  from: z.string().datetime({ offset: true }).optional().describe('Only entries whose activity is at or after this time (ISO).'),
+  to: z.string().datetime({ offset: true }).optional().describe('Only entries whose activity is before this time (ISO).'),
+  openTasks: z.enum(['true']).optional().describe('`true`: only entries with a task that is not finished.'),
+}
+
 export const WorkstreamListQuery = z.object({
   clientId: id('Client account id (or give leadId).').optional(),
   leadId: id('Lead id (or give clientId).').optional(),
@@ -179,6 +189,7 @@ export const WorkstreamListQuery = z.object({
   subgroup: WorkstreamSubgroup.optional().describe('Only this activity type.'),
   subgroups: subgroupList,
   assigneeUserId: id('Only entries assigned to this user.').optional(),
+  ...moreFilters,
   limit,
   cursor,
 })
@@ -188,6 +199,7 @@ export const WorkstreamFeedQuery = z.object({
   subgroup: WorkstreamSubgroup.optional().describe('Only this activity type.'),
   subgroups: subgroupList,
   assigneeUserId: id('Only entries assigned to this user.').optional(),
+  ...moreFilters,
   limit,
   cursor,
 })

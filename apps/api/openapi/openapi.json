@@ -79130,6 +79130,77 @@
           },
           {
             "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Only entries this user recorded."
+            },
+            "required": false,
+            "description": "Only entries this user recorded.",
+            "name": "enteredByUserId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Only entries assigned to this user, or with a task this user is on."
+            },
+            "required": false,
+            "description": "Only entries assigned to this user, or with a task this user is on.",
+            "name": "assignedUserId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Only entries whose note tags this user."
+            },
+            "required": false,
+            "description": "Only entries whose note tags this user.",
+            "name": "mentionsUserId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only entries whose activity is at or after this time (ISO)."
+            },
+            "required": false,
+            "description": "Only entries whose activity is at or after this time (ISO).",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only entries whose activity is before this time (ISO)."
+            },
+            "required": false,
+            "description": "Only entries whose activity is before this time (ISO).",
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ],
+              "description": "`true`: only entries with a task that is not finished."
+            },
+            "required": false,
+            "description": "`true`: only entries with a task that is not finished.",
+            "name": "openTasks",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -81412,6 +81483,77 @@
             "required": false,
             "description": "Only entries assigned to this user.",
             "name": "assigneeUserId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Only entries this user recorded."
+            },
+            "required": false,
+            "description": "Only entries this user recorded.",
+            "name": "enteredByUserId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Only entries assigned to this user, or with a task this user is on."
+            },
+            "required": false,
+            "description": "Only entries assigned to this user, or with a task this user is on.",
+            "name": "assignedUserId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Only entries whose note tags this user."
+            },
+            "required": false,
+            "description": "Only entries whose note tags this user.",
+            "name": "mentionsUserId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only entries whose activity is at or after this time (ISO)."
+            },
+            "required": false,
+            "description": "Only entries whose activity is at or after this time (ISO).",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only entries whose activity is before this time (ISO)."
+            },
+            "required": false,
+            "description": "Only entries whose activity is before this time (ISO).",
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ],
+              "description": "`true`: only entries with a task that is not finished."
+            },
+            "required": false,
+            "description": "`true`: only entries with a task that is not finished.",
+            "name": "openTasks",
             "in": "query"
           },
           {

@@ -331,11 +331,23 @@ function auditFor(actor: WorkstreamActor, action: string, row: { id: string; cli
   return { requestId: actor.requestId, actorUserId: actor.userId, actorEmail: actor.email, actorRole: actor.role, resource: 'workstream', action, targetTable: 'workstream_activity', targetId: row.id, clientId: row.clientId, newJson }
 }
 
+/** The More filters of a list or the feed (API patch 84). */
+function moreFilters(query: Pick<WorkstreamFeedQuery, 'enteredByUserId' | 'assignedUserId' | 'mentionsUserId' | 'from' | 'to' | 'openTasks'>) {
+  return {
+    enteredByUserId: query.enteredByUserId,
+    assignedUserId: query.assignedUserId,
+    mentionsUserId: query.mentionsUserId,
+    from: query.from,
+    to: query.to,
+    openTasks: query.openTasks === 'true',
+  }
+}
+
 /** A client's or a lead's entries, newest first, one page. Writes nothing. */
 export async function listActivities(q: WorkstreamQueries, query: WorkstreamListQuery, tasks?: WorkstreamTaskPort): Promise<WorkstreamListData> {
   if (Boolean(query.clientId) === Boolean(query.leadId)) throw new WorkstreamError('WORKSTREAM_OWNER_REQUIRED', 422, 'Give a clientId or a leadId, not both.')
   const cursor = decodeCursor(query.cursor)
-  const common = { subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId }
+  const common = { subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId, ...moreFilters(query) }
   if (query.leadId) {
     if (query.matterId) throw new WorkstreamError('WORKSTREAM_LEAD_HAS_NO_MATTER', 422, 'A lead\'s entries have no matter.')
     await requireLead(q, query.leadId)
@@ -350,7 +362,7 @@ export async function listActivities(q: WorkstreamQueries, query: WorkstreamList
 
 /** Every entry, newest first, one page (the Communications section). Writes nothing. */
 export async function feedActivities(q: WorkstreamQueries, query: WorkstreamFeedQuery, tasks?: WorkstreamTaskPort): Promise<WorkstreamListData> {
-  return page(await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId }, decodeCursor(query.cursor), query.limit), query.limit, tasks)
+  return page(await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId, ...moreFilters(query) }, decodeCursor(query.cursor), query.limit), query.limit, tasks)
 }
 
 export async function getActivity(q: WorkstreamQueries, wsid: string, tasks?: WorkstreamTaskPort): Promise<WorkstreamSavedData> {

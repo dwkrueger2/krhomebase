@@ -94,8 +94,8 @@ const STYLES = {
 
 /** Structural spacing and alignment utilities kept separate from visual treatments. */
 const LAYOUT_STYLES = {
-  // The section works out both lengths (`CommunicationsPanel`): under the filter bar, as tall as what is left.
-  panel: 'lg:sticky lg:top-(--WorkstreamAsideTop) lg:max-h-(--WorkstreamAsideHeight) lg:overflow-y-auto',
+  // The column around it stays in view and scrolls (`CommunicationsPanel`).
+  panel: 'min-w-0',
   header: 'px-[8px] py-[4px] gap-[6px] flex items-start justify-between',
   empty: 'm-0 px-[8px] py-[6px]',
   // 5px after the 3px bar: the text stays 8px from the edge

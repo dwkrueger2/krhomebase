@@ -7,7 +7,7 @@
  *  - workstream: the entry's full view, drawn in place with its editor and comments (`WorkstreamEntryLoader`); jumps to the
  *    people it is assigned to (else the writer) and the client.
  *  - client, matter, contact: from the browser's contact list, with no request; their own page is a jump.
- *  - lead and user: read from the API.
+ *  - lead: read from the API. user: the person card (`PersonCard`, web patch 633).
  *  - any: an ID typed in the search. The contact list first, then a task and an entry are asked for together; one match
  *    takes the ID's place, two are both offered.
  */
@@ -18,6 +18,7 @@ import { NEW_TASK_CODE, type KRCodeTarget } from '@/components/ui/codeLinks'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { fetchWorkstreamAssignees, fetchWorkstreamEntry } from '@/features/communications/api.client'
+import PersonCard from '@/features/communications/components/PersonCard.client'
 import WorkstreamEntryLoader from '@/features/communications/components/WorkstreamEntryLoader.client'
 import { contactAddressLines } from '@/features/contacts/contactCopyText'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
@@ -230,13 +231,9 @@ function UserView({ code, viewer }: { code: string } & Pick<CodeRecordViewProps,
   if (loaded.state === 'failed') return <Notice>{loaded.message}</Notice>
   if (!loaded.value) return <Notice>This person is not on the active staff list.</Notice>
   return (
-    <>
-      <CodeJumps client={null} people={[{ userId: code, name: loaded.value.displayName }]} viewerId={viewer?.userId ?? null} />
-      <div className={LAYOUT_STYLES.body} data-kr-element="record-panel-user">
-        <h3 className={STYLES.name}>{loaded.value.displayName}</h3>
-        {loaded.value.staffCode ? <p className={STYLES.muted}>Staff code {loaded.value.staffCode}</p> : null}
-      </div>
-    </>
+    <div data-kr-element="record-panel-user">
+      <PersonCard name={loaded.value.displayName} staffCode={loaded.value.staffCode} userId={code} viewer={viewer} />
+    </div>
   )
 }
 

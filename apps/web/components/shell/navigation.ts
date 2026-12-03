@@ -134,6 +134,8 @@ export const SECTION_SUB_PAGE_PARAMS: Readonly<Partial<Record<BuiltInSectionId, 
   leads: 'lead',
   // Web patch 625 (the record panel's jumps): whose tasks, `?tasks=user:<id>` or `?tasks=client:<id>`.
   tasks: 'tasks',
+  // Web patch 633 (the person card's Show more): whose entries, `?workstream=entered:<id>`.
+  communications: 'workstream',
 }
 
 /** One step of the breadcrumb trail. A step with a `sectionId` can be chosen to open that section. */
