@@ -15,6 +15,7 @@
  * - `++` (web patch 635; the requester, Dec 2, 2026) lists clients, leads, people and businesses together
  *   (`contactTagCandidates`). Its last line is **New contact**, only for people who may add contacts (`canCreate`); picking
  *   it hands the name and its place in the note to `onNewContact`. `forgetLeads` reads the leads again after one is added.
+ * - A third `+` (`newContactShortcut`, web patch 636) opens New contact at once; that `+` is taken out of the note again.
  * - A chip cannot be typed into (`contenteditable="false"`); Backspace removes it whole.
  */
 
@@ -27,7 +28,7 @@ import { L } from '@/lib/KRUtilities'
 import { fetchWorkstreamAssignees } from './api.client'
 import { replaceWithChip, type NewContactRequest } from './workstreamChipInsert.client'
 import { contactTagCandidates } from './workstreamContactTag'
-import { findWorkstreamTagTrigger, workstreamTagCandidates, type WorkstreamTagCandidate, type WorkstreamTagLead, type WorkstreamTagMatter, type WorkstreamTagTrigger, type WorkstreamTagUser } from './workstreamTags'
+import { findWorkstreamTagTrigger, newContactShortcut, workstreamTagCandidates, type WorkstreamTagCandidate, type WorkstreamTagLead, type WorkstreamTagMatter, type WorkstreamTagTrigger, type WorkstreamTagUser } from './workstreamTags'
 
 /** The leads for the person tag, read once per page and shared by every editor. */
 let leadsRequest: Promise<WorkstreamTagLead[]> | null = null
@@ -127,9 +128,23 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
     const editor = editorRef.current
     const caret = editor ? caretText(editor) : null
     const next = caret ? findWorkstreamTagTrigger(caret.before, prefixes) : null
+    const name = canCreate ? newContactShortcut(next) : null
+    if (editor && caret && next && name !== null) {
+      // The third +: taken out again, so the note holds `++name` as when New contact is picked from the list.
+      const extra = editor.ownerDocument.createRange()
+      extra.setStart(caret.node, caret.offset - 1)
+      extra.setEnd(caret.node, caret.offset)
+      extra.deleteContents()
+      const range = editor.ownerDocument.createRange()
+      range.setStart(caret.node, next.start)
+      range.setEnd(caret.node, caret.offset - 1)
+      setTrigger(null)
+      onNewContactRef.current?.({ query: name, typed: range.toString(), range })
+      return
+    }
     setTrigger((current) => (current?.kind === next?.kind && current?.query === next?.query && current?.start === next?.start ? current : next))
     setHighlighted(0)
-  }, [editorRef, prefixes])
+  }, [canCreate, editorRef, prefixes])
 
   const close = useCallback((): void => setTrigger(null), [])
 

@@ -52,6 +52,7 @@ function fromCode(code: string, attempt: GptAttempt): Finding | null {
   if (code.startsWith('CONFIG_') || code.startsWith('AUTH_')) return finding('configuration', 'The GPT Worker is missing a setting or secret.', 'Ask a developer to check the GPT Worker\u2019s settings and deploy it again.')
   if (code === 'GPT_WORKER_TIMEOUT') return finding('provider', 'The model took too long to answer.', 'Try again, or lower the Thinking level.')
   if (code.startsWith('GPT_WORKER_UNREACHABLE') || code.startsWith('GPT_WORKER_HTTP') || code.startsWith('GPT_WORKER_NON_JSON')) return finding('configuration', 'KR Homebase could not reach its GPT Worker.', 'Ask a developer to check that the GPT Worker is deployed and its binding is on.')
+  if (code === 'VALIDATION_PURPOSE_NOT_ALLOWED') return finding('configuration', 'The deployed GPT Worker is older than this KR Homebase and does not know this use of the AI model yet.', 'Deploy krhomebase-gpt-models-worker, then try again.')
   if (code.startsWith('VALIDATION_') || code.startsWith('GENERATE_') || code === 'GPT_PROVIDER_REQUEST_FAILED') return finding('code', 'KR Homebase\u2019s own code refused or failed the request.', 'Send this result (Copy JSON response) to a developer.')
   const http = /^PROVIDER_HTTP_(\d{3})$/.exec(code)?.[1]
   if (http === '401' || http === '403') return finding('configuration', 'The provider did not accept the key.', 'Save the key again, and check its permissions with the provider.')

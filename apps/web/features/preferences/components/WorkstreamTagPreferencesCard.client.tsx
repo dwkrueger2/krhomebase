@@ -7,12 +7,15 @@
  * swapped in web patch 591, the requester, Nov 24, 2026). Doubled so a
  * single symbol in an ordinary sentence opens nothing.
  *
+ * `++` and `+++` are shown too, read only (web patch 636; the requester, Dec 2, 2026): they are the same for everyone. They
+ * are off while one of the person's own tags starts with `+`.
+ *
  * Follows the Unsaved Changes Standard: Save Changes (Signal Orange, place kept) shows only while a field differs from
  * the saved value, and leaving with a change asks first (`useReportUnsavedChanges`). The rules (one to three symbols,
  * all different, none starting another) are the contracts' `WorkstreamTagPrefixesPreference`, checked before saving.
  */
 
-import { DEFAULT_WORKSTREAM_TAG_PREFIXES, WORKSTREAM_TAG_SYMBOLS, WorkstreamTagPrefixesPreference } from '@krhomebase/contracts'
+import { DEFAULT_WORKSTREAM_TAG_PREFIXES, WORKSTREAM_CONTACT_TAG, WORKSTREAM_NEW_CONTACT_TAG, WORKSTREAM_TAG_SYMBOLS, workstreamContactTagAvailable, WorkstreamTagPrefixesPreference } from '@krhomebase/contracts'
 import { useState } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
@@ -31,10 +34,18 @@ const TAG_FIELDS: ReadonlyArray<{ kind: TagKind; label: string; hint: string }> 
   { kind: 'entity', label: 'Businesses', hint: 'Any business (entity), client or not.' },
 ]
 
+/** The two tags that are the same for everyone. */
+const FIXED_TAGS: ReadonlyArray<{ tag: string; label: string; hint: string }> = [
+  { tag: WORKSTREAM_CONTACT_TAG, label: 'Any contact', hint: 'Any client, lead, person or business. The same for everyone.' },
+  { tag: WORKSTREAM_NEW_CONTACT_TAG, label: 'New contact', hint: 'Opens the New contact box at once, also after a name (++Ann Example+). The same for everyone.' },
+]
+
 const STYLES = {
   label: 'text-[12px] font-semibold text-(color:--kr-theme-text)',
   field: 'px-[4px] py-[2px] h-[22px] w-[52px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-mono text-[12.5px] text-(color:--kr-theme-text)',
   fieldBad: 'border-(--kr-theme-danger)',
+  fixed: 'inline-flex h-[22px] w-[52px] items-center rounded-[2px] border border-dashed border-(--kr-theme-line) px-[4px] font-mono text-[12.5px] text-(color:--kr-theme-text)',
+  fixedOff: 'line-through opacity-[0.56]',
   hint: 'm-0 text-[11px] text-(color:--kr-theme-text-muted)',
   error: 'm-0 text-[12px] font-[600] text-(color:--kr-theme-danger)',
   save: 'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[2px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[12px] font-extrabold text-white disabled:cursor-wait disabled:opacity-[0.56]',
@@ -67,6 +78,7 @@ export default function WorkstreamTagPreferencesCard() {
   const [error, setError] = useState<string | null>(null)
   const dirty = TAG_FIELDS.some(({ kind }) => draft[kind] !== saved[kind])
   const problem = dirty ? tagPrefixesProblem(draft) : null
+  const fixedOn = workstreamContactTagAvailable(draft)
   useReportUnsavedChanges('preferences-workstream-tags', dirty)
 
   async function saveDraft(): Promise<void> {
@@ -114,6 +126,16 @@ export default function WorkstreamTagPreferencesCard() {
               />
             </label>
           ))}
+        </div>
+        {/* The two fixed tags: shown, not changed here */}
+        <div className={LAYOUT_STYLES.fieldsRow} data-kr-element="workstream-fixed-tags-row">
+          {FIXED_TAGS.map(({ hint, label, tag }) => (
+            <span className={LAYOUT_STYLES.field} key={tag} title={hint}>
+              <span className={STYLES.label}>{label}</span>
+              <span className={`${STYLES.fixed} ${fixedOn ? '' : STYLES.fixedOff}`} data-kr-element={`workstream-fixed-tag-${tag.length}`}>{tag}</span>
+            </span>
+          ))}
+          <span className={STYLES.hint}>{fixedOn ? 'The same for everyone.' : 'Off: one of your own tags starts with +.'}</span>
         </div>
         {error ? <p className={STYLES.error} role="alert">{error}</p> : problem ? <p className={STYLES.error} role="alert">{problem}</p> : <p className={STYLES.hint}>For example {saved.client}Ann tags a client named Ann; {saved.matter}306.2 tags matter 306.2.</p>}
       </div>

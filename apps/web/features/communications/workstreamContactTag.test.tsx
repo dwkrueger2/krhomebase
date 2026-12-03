@@ -9,7 +9,7 @@ import { newContactForm, withPaste } from '@/features/contacts/newContactForm'
 import type { KRContactRecord } from '@/features/contacts/types'
 import WorkstreamTagList from './components/WorkstreamTagList.client'
 import { contactTagCandidate, contactTagCandidates, createdContactCandidate, createdLeadCandidate } from './workstreamContactTag'
-import { contactTagAvailable, findWorkstreamTagTrigger, workstreamComposerPrompt, workstreamTagChipAttributes } from './workstreamTags'
+import { contactTagAvailable, findWorkstreamTagTrigger, newContactShortcut, workstreamComposerPrompt, workstreamTagChipAttributes } from './workstreamTags'
 
 const contact = (id: string, displayName: string, extra: Partial<KRContactRecord> = {}): KRContactRecord =>
   ({ id, kind: 'individual', typeLabel: 'Individual', displayName, firstName: null, lastName: null, preferredName: null, email: null, phone: null, isClient: false, clientId: null, clientNumber: null, clientStatus: null, relatedMatters: [], relatedContacts: [], ...extra }) as KRContactRecord
@@ -39,6 +39,16 @@ describe('the ++ trigger', () => {
     expect(findWorkstreamTagTrigger('C++ code', prefixes)).toBeNull()
     expect(findWorkstreamTagTrigger('one ++ two', prefixes)).toBeNull()
     expect(findWorkstreamTagTrigger('++Cal Sample called me today', prefixes)).toBeNull()
+  })
+
+  it('opens New contact at a third +, alone or after a name (web patch 636)', () => {
+    const name = (text: string) => newContactShortcut(findWorkstreamTagTrigger(text, prefixes))
+    expect(name('+++')).toBe('')
+    expect(name('Called ++Cal Sample+')).toBe('Cal Sample')
+    expect(name('++')).toBeNull()
+    expect(name('++Cal')).toBeNull()
+    expect(name('C+++')).toBeNull()
+    expect(findWorkstreamTagTrigger('+++ and more', prefixes)).toBeNull()
   })
 
   it("gives way to the person's own prefix", () => {
@@ -92,13 +102,17 @@ describe('New contact', () => {
   })
 
   const box = (extra: Partial<Parameters<typeof NewContactBox>[0]> = {}) =>
-    renderToStaticMarkup(<NewContactBox busy={false} dirty={false} error="" exact={[]} form={newContactForm('Fay New')} onCancel={() => {}} onChecked={() => {}} onClientKind={() => {}} onCreate={() => {}} onField={() => {}} onPasteText={() => {}} onType={() => {}} onUse={() => {}} pasteFound={null} pasteText="" similar={[]} {...extra} />)
+    renderToStaticMarkup(<NewContactBox aiOn={false} aiReading={false} aiStatus="" busy={false} dirty={false} error="" exact={[]} form={newContactForm('Fay New')} onCancel={() => {}} onChecked={() => {}} onClientKind={() => {}} onCreate={() => {}} onField={() => {}} onPasteText={() => {}} onReadWithAi={() => {}} onStopAi={() => {}} onType={() => {}} onUse={() => {}} pasteFound={null} pasteText="" similar={[]} {...extra} />)
 
   it('starts with the typed name, and marks guesses', () => {
     expect(box()).toContain('value="Fay"')
     expect(box()).not.toContain('new-contact-checked')
     expect(box({ form: withPaste(newContactForm(), 'Fay New\nfay@example.com') })).toContain('new-contact-checked')
     expect(box()).not.toContain('<form')
+  })
+
+  it('has no Read button: the text is read by itself (web patch 636)', () => {
+    expect(box({ pasteText: 'Fay' })).not.toContain('"new-contact-read"')
   })
 
   it('stops at a match: Use, or Create anyway', () => {

@@ -10,9 +10,12 @@
  *    `contactDuplicates.ts`). The form stops: use that contact, or "Create anyway".
  *  - **similar:** a name close to it (`findContactMatches`), shown as a choice only.
  * Add contact and the lead dialog use the same check (`findDuplicatesOf`).
+ *
+ * **Read with AI** (web patch 636; the requester, Dec 2, 2026): `withReading` puts an AI reading in. Every field it changes
+ * shows Check; what the person typed stays; notes go in only when Notes is empty.
  */
 
-import { contactDuplicateReasons, usStateCode, websiteAddress, type ContactCreateBody, type ContactDuplicateReason, type LeadCreateBody } from '@krhomebase/contracts'
+import { contactDuplicateReasons, usStateCode, websiteAddress, type ContactCreateBody, type ContactDuplicateReason, type ContactReading, type LeadCreateBody } from '@krhomebase/contracts'
 import { buildContactMatchQuery, findContactMatches, matchEvidenceLabel, type ContactFuzzyIndexes } from './contactSearchIndex'
 import { isBusinessName, readContactText, readPersonName, businessSubtype, type ContactPasteField, type ContactPasteFields } from './contactPaste'
 import { normalizePhoneNumber, validateEmailAddress } from './contactValidators'
@@ -41,7 +44,7 @@ export const BUSINESS_KINDS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'sole_prop', label: 'Sole proprietorship' },
 ]
 
-/** The form's fields: what a paste can fill, and the notes, which only the person writes. */
+/** The form's fields: what a paste can fill, and the notes, which only the person or Read with AI writes. */
 export interface NewContactFields extends ContactPasteFields {
   notes: string
 }
@@ -106,6 +109,58 @@ const PERSON_FIELDS: readonly ContactPasteField[] = ['firstName', 'middleName', 
 export function pasteCount(text: string, form: Pick<NewContactForm, 'type' | 'clientKind'>): number {
   const hidden = isBusinessForm(form) ? PERSON_FIELDS : BUSINESS_FIELDS
   return (Object.keys(readContactText(text).fields) as ContactPasteField[]).filter((name) => !hidden.includes(name)).length
+}
+
+/** Fields that belong together: when a reading gives one, the others of its group that were only guesses are cleared. */
+const READING_GROUPS: ReadonlyArray<readonly NewContactField[]> = [PERSON_FIELDS, BUSINESS_FIELDS, ['addressLine1', 'addressLine2', 'city', 'state', 'postalCode']]
+
+/** The same phone, whatever its punctuation; other fields by their letters. */
+function sameValue(name: NewContactField, left: string, right: string): boolean {
+  const key = (value: string) => (name === 'phone' || name === 'phoneSecondary' ? value.replace(/\D/g, '').slice(-10) : value.trim().toLowerCase())
+  return key(left) === key(right)
+}
+
+/**
+ * The form after Read with AI (see the file comment).
+ *
+ * @param form - The form now.
+ * @param reading - The API's answer.
+ * @returns The new form, and the names of the fields on screen that hold what the AI read.
+ */
+export function withReading(form: NewContactForm, reading: Pick<ContactReading, 'fields' | 'kind'>): { form: NewContactForm; filled: NewContactField[] } {
+  const given = (Object.entries(reading.fields) as Array<[NewContactField, string | undefined]>).filter(
+    (entry): entry is [NewContactField, string] => Boolean(entry[1]) && !form.typed.includes(entry[0]) && (entry[0] !== 'notes' || !form.fields.notes.trim()),
+  )
+  const names = given.map(([name]) => name)
+  const fields = { ...form.fields }
+  const guessed = new Set(form.guessed)
+  for (const group of READING_GROUPS) {
+    if (!group.some((name) => names.includes(name))) continue
+    for (const name of group) {
+      if (names.includes(name) || form.typed.includes(name) || !guessed.has(name)) continue
+      fields[name] = EMPTY_FIELDS[name]
+      guessed.delete(name)
+    }
+  }
+  for (const [name, value] of given) {
+    // What the patterns had already found stays as it was, sure or not.
+    if (sameValue(name, fields[name], value)) continue
+    fields[name] = value
+    guessed.add(name)
+  }
+  const next: NewContactForm = { ...form, fields, guessed: [...guessed] }
+  if (reading.kind && !form.typeChosen) {
+    next.type = reading.kind === 'entity' ? 'business' : 'person'
+    next.clientKind = reading.kind
+  }
+  const hidden: readonly NewContactField[] = isBusinessForm(next) ? PERSON_FIELDS : BUSINESS_FIELDS
+  return { form: next, filled: names.filter((name) => !hidden.includes(name)) }
+}
+
+/** What Read with AI did, in one line. */
+export function readingWords(filled: number, dropped: number): string {
+  if (!filled) return 'The AI found nothing to fill in.'
+  return `AI read ${filled} ${filled === 1 ? 'field. Check it' : 'fields. Check them'}.${dropped ? ` ${dropped} left out: not in the text.` : ''}`
 }
 
 /** True when the form differs from where it started. */

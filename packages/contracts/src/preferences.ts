@@ -127,6 +127,18 @@ export type WorkstreamTagPrefixesPreference = z.infer<typeof WorkstreamTagPrefix
 export const DEFAULT_WORKSTREAM_TAG_PREFIXES: WorkstreamTagPrefixesPreference = { client: '@@', entity: '$$', person: '!!', matter: '##' }
 
 /**
+ * The two tags that are the same for everyone (web patches 635 and 636; the requester, Dec 2, 2026): `++` lists every
+ * contact, and a third `+` opens the New contact box. They give way to a person's own prefix that starts with `+`.
+ */
+export const WORKSTREAM_CONTACT_TAG = '++'
+export const WORKSTREAM_NEW_CONTACT_TAG = '+++'
+
+/** False when the person's own prefix starts with `+`: theirs wins. */
+export function workstreamContactTagAvailable(prefixes: WorkstreamTagPrefixesPreference): boolean {
+  return !Object.values(prefixes).some((prefix) => prefix.startsWith('+'))
+}
+
+/**
  * Task Settings (D20, the requester, Nov 13, 2026): whether a new task is assigned to the person creating it when no
  * assignees are given (`POST /v1/tasks` without `assigneeUserIds`). Default true, the old route's rule.
  */

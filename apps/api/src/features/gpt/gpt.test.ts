@@ -392,6 +392,8 @@ describe('a failed readiness check is explained (API patch 75)', () => {
     expect(kind('CONFIG_MISSING_GPT_LLM_CREDENTIAL')).toBe('configuration')
     expect(kind('PROVIDER_HTTP_503')).toBe('provider')
     expect(kind('VALIDATION_MODEL_REQUIRED')).toBe('code')
+    // An older GPT Worker is a deploy away from working, not a code fault.
+    expect(kind('VALIDATION_PURPOSE_NOT_ALLOWED')).toBe('configuration')
     expect(diagnoseGptFailure(new GptWorkerUnavailableError('GPT_WORKER_TIMEOUT'), { provider: 'gemini', model: 'm', sent: null })!.kind).toBe('provider')
     expect(diagnoseGptFailure(new Error('x'), { provider: 'gemini', model: 'm', sent: null })).toBeNull()
   })

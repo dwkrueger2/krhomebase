@@ -2,7 +2,7 @@
 /**
  * Reads pasted text (an email signature, a message, an address block) into the fields of a new contact (New contact,
  * web patch 635; the requester, Dec 2, 2026). Patterns only: no AI, nothing is sent anywhere, and the text itself is
- * never saved or logged.
+ * never saved or logged. (Read with AI, web patch 636, is a separate press: `features/contact-reading/`.)
  *
  * How sure each field is:
  *  - email, the phones, state and ZIP follow fixed patterns and are taken as they are, and so is a website written as one

@@ -45,7 +45,7 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
 import { workstreamEntryContext, type EntryContextField, type EntryContextGroup, type WorkstreamInsertion } from '../workstreamEntryContext'
-import { CONTACT_TAG_PREFIX, contactTagAvailable } from '../workstreamTags'
+import { CONTACT_TAG_PREFIX, contactTagAvailable, NEW_CONTACT_TAG_PREFIX } from '../workstreamTags'
 import { insertIntoWorkstreamEditor } from '../workstreamInsert.client'
 
 interface CommunicationAttributionPanelProps {
@@ -179,7 +179,7 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
       {!groups.length ? (
         // Empty: no client chosen and nothing tagged
         <p className={`${LAYOUT_STYLES.empty} ${STYLES.empty}`} data-kr-element="entry-context-empty">
-          {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business{contactTagAvailable(prefixes) ? `, ${CONTACT_TAG_PREFIX} any or new contact` : ''}). Its contacts show here to copy or insert.
+          {entryLabel ? 'This entry has no client and nothing tagged. ' : ''}Choose a client, or tag one in the note ({prefixes.client} client, {prefixes.matter} matter, {prefixes.person} person, {prefixes.entity} business{contactTagAvailable(prefixes) ? `, ${CONTACT_TAG_PREFIX} any contact, ${NEW_CONTACT_TAG_PREFIX} new contact` : ''}). Its contacts show here to copy or insert.
         </p>
       ) : null}
       {groups.map((group) => (

@@ -58,7 +58,7 @@ import { contextCandidateInsertText, contextCandidateLabel, rankContacts } from 
 import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
 import { chipPlace, replaceWithChip, type NewContactRequest } from '../workstreamChipInsert.client'
 import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
-import { WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
+import { CONTACT_TAG_PREFIX, WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
 import WorkStreamEntrySelector, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 import WorkstreamNewContact from './WorkstreamNewContact.client'
 import WorkstreamTagList from './WorkstreamTagList.client'
@@ -308,7 +308,11 @@ export default function WorkStreamRTE({
     clientId: tagClientId,
     canCreate,
     // A form that holds work stays open, and its contact goes to the newest place.
-    onNewContact: (request) => setNewContact((current) => ({ ...request, key: current && newContactDirty ? current.key : (current?.key ?? 0) + 1 })),
+    onNewContact: (request) => {
+      setNewContact((current) => ({ ...request, key: current && newContactDirty ? current.key : (current?.key ?? 0) + 1 }))
+      // The third + was taken out of the note.
+      readDraft()
+    },
     onTagged: takeTagged,
   })
 
@@ -319,8 +323,28 @@ export default function WorkStreamRTE({
     // A matter is taken only for the entry's own client (or with the client it just set), never another client's.
     const matterFits = candidate.matter && (noClientYet ? Boolean(candidate.contact) : candidate.matter.clientId === tagClientId)
     if (candidate.matter && matterFits && !selectedMatterNumber) onMatterChange?.(candidate.matter)
+    readDraft()
+  }
+
+  /** Reads the note again after something other than typing changed it. */
+  function readDraft(): void {
     const element = editorRef.current
     if (element) setEditorBody(element.innerText || element.textContent || '', element.innerHTML)
+  }
+
+  /** New contact was closed without one: a `++` with no name goes, and the cursor is back in the note. */
+  function closeNewContact(): void {
+    const editor = editorRef.current
+    const range = newContact?.range
+    setNewContact(null)
+    if (!editor || !range || !editor.contains(range.commonAncestorContainer)) return
+    if (range.toString() === CONTACT_TAG_PREFIX) range.deleteContents()
+    editor.focus()
+    range.collapse(false)
+    const selection = editor.ownerDocument.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    readDraft()
   }
 
   function changeNewContactDirty(dirty: boolean): void {
@@ -607,7 +631,7 @@ export default function WorkStreamRTE({
           {/* Why Send is waiting (web patch 635) */}
           {newContactNotice ? <p className={`${LAYOUT_STYLES.status} ${STYLES.notice}`} role="alert">{newContactNotice}</p> : null}
           {/* New contact: in Entry Context, or a pop-out */}
-          {newContact && editorRef.current ? <WorkstreamNewContact guardLeave={!onNewContactDirtyChange} key={newContact.key} leads={tagging.leads} page={page()} request={newContact} slot={newContactSlot} onClose={() => setNewContact(null)} onDirtyChange={changeNewContactDirty} onDone={finishNewContact} /> : null}
+          {newContact && editorRef.current ? <WorkstreamNewContact guardLeave={!onNewContactDirtyChange} key={newContact.key} leads={tagging.leads} page={page()} request={newContact} slot={newContactSlot} onClose={closeNewContact} onDirtyChange={changeNewContactDirty} onDone={finishNewContact} /> : null}
           {/* Context cue line: what the parser recognized and whether a match is ready */}
           {contextCue ? <div className={`${LAYOUT_STYLES.contextCue} ${STYLES.contextCue}`} data-kr-element="communications-context-cue" role="status"><strong className={STYLES.contextCueStrong}>{contextCue.label} reference recognized:</strong>{' '}<code className={STYLES.contextTag}>{contextCue.prefix} {contextCue.query}</code>{' '}{contextCue.kind === 'lead' ? 'Lead lookup comes with the Leads screen.' : contextLookupLoading ? 'Looking up matching records...' : contextMatches.length ? 'Match ready. Press Tab or Enter to use it.' : 'No match found yet; keep typing to continue.'}</div> : null}
           {/* Context suggestions: up to five contacts for the cue */}

@@ -45,7 +45,7 @@
  *    Every gateway call carries `cf-aig-metadata` (purpose, module, request id; at most 10 flat entries), so the
  *    gateway's logs tell KR Homebase's requests apart.
  *  - **`GENERATE`.** The command an application feature uses to ask a model for text. Only the purposes in
- *    `GPT_GENERATE_PURPOSES` are allowed (the first: `billing-note-suggestion`). It takes chat messages, uses the
+ *    `GPT_GENERATE_PURPOSES` are allowed (`billing-note-suggestion`, `contact-text-reading`). It takes chat messages, uses the
  *    approved settings saved for that model (else the defaults), and writes a usage row whose `request_kind` is the
  *    purpose.
  *  - **Usage metadata for review.** Each usage row also stores `latency_ms` and `request_metadata` (JSON: the purpose,
@@ -87,7 +87,7 @@ const GPT_CODE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const GPT_CODE_DIGITS = '0123456789'
 const GPT_CODE_LENGTH = 7
 /** What `GENERATE` may be used for. Keep equal to `GPT_GENERATE_PURPOSES` in `packages/contracts/src/gpt.ts`. */
-const GPT_GENERATE_PURPOSES = ['billing-note-suggestion'] as const
+const GPT_GENERATE_PURPOSES = ['billing-note-suggestion', 'contact-text-reading'] as const
 /** Limits on a `GENERATE` request (the API checks them first). */
 const GENERATE_LIMITS = { messages: 20, messageChars: 60_000, totalChars: 200_000, metadataEntries: 10, metadataValueChars: 200 } as const
 const WORKER_NAME = 'krhomebase-gpt-models-worker'

@@ -1,7 +1,7 @@
 // file: apps/api/src/platform/gptGenerate.ts
 /**
  * Asking a model for text (Dec 1, 2026, API patch 67; the AI Gateway step, plan B3). The one way an application
- * feature (the billing note suggestion is the first) reaches a model: it names a saved model connection from the GPT
+ * feature (the billing note suggestion, Read with AI) reaches a model: it names a saved model connection from the GPT
  * Model Gateway, a purpose from `GPT_GENERATE_PURPOSES`, and the chat messages, and the GPT models Worker
  * (`workers/gpt-workers/gpt-models-worker.ts`, command `GENERATE`) calls the model, writes the usage row and returns
  * the text with its token counts and cost.

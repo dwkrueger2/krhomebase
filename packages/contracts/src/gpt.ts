@@ -342,7 +342,7 @@ export const GPT_GEMINI_37_FLASH_RATE_SETTINGS = { inputRatePerMillion: 0.75, ca
  * What an application feature may ask a model for (Dec 1, 2026). The GPT models Worker keeps the same list
  * (`GPT_GENERATE_PURPOSES` in `workers/gpt-workers/gpt-models-worker.ts`); a purpose is added to both together.
  */
-export const GPT_GENERATE_PURPOSES = ['billing-note-suggestion'] as const
+export const GPT_GENERATE_PURPOSES = ['billing-note-suggestion', 'contact-text-reading'] as const
 export const GptGeneratePurpose = z.enum(GPT_GENERATE_PURPOSES).describe('What the text is for; the usage row keeps it as its request kind.')
 export type GptGeneratePurpose = z.infer<typeof GptGeneratePurpose>
 

@@ -99,3 +99,14 @@ describe('WorkStream view preference (Nov 13, 2026)', () => {
     expect(nextWorkstreamTypes(['Notes', 'WIP'], 'all', true)).toEqual([])
   })
 })
+
+describe('WorkStream tags (web patch 636)', () => {
+  it('shows ++ and +++, which cannot be changed', async () => {
+    const { default: WorkstreamTagPreferencesCard } = await import('@/features/preferences/components/WorkstreamTagPreferencesCard.client')
+    const html = renderToStaticMarkup(<WorkstreamTagPreferencesCard />)
+    expect(html).toMatch(/workstream-fixed-tag-2"[^>]*>\+\+</)
+    expect(html).toMatch(/workstream-fixed-tag-3"[^>]*>\+\+\+</)
+    expect(html).toContain('The same for everyone.')
+    expect(html.match(/<input/g)).toHaveLength(4)
+  })
+})

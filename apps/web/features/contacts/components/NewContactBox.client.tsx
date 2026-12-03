@@ -2,8 +2,12 @@
 // file: apps/web/features/contacts/components/NewContactBox.client.tsx
 /**
  * The New contact box (web patch 635; the requester, Dec 2, 2026): add a person, lead, business or client without leaving
- * the WorkStream note. Text pasted into the top box fills the fields; a field that is a guess is marked **Check** until the
+ * the WorkStream note. Text pasted into the top box fills the fields at once (typed text does when the person leaves the
+ * box; there is no Read button, web patch 636); a field that is a guess is marked **Check** until the
  * person changes it or presses the mark. The pasted text is never saved or logged.
+ *
+ * **Read with AI** (web patch 636; the requester, Dec 2, 2026) sends that text to the firm's AI model, only when it is
+ * pressed. Its fields and notes are marked Check. While it reads, the text is locked and **Stop** ends the wait.
  *
  * **Notes** are the person's own words ("No email found") and are saved: a contact's notes, or a lead's inquiry words.
  *
@@ -33,6 +37,12 @@ export interface NewContactBoxProps {
   onType: (type: NewContactType) => void
   onClientKind: (kind: 'individual' | 'entity') => void
   onPasteText: (text: string, read: boolean) => void
+  /** Read with AI: shown at all, reading now, what it said last, and its two presses. */
+  aiOn: boolean
+  aiReading: boolean
+  aiStatus: string
+  onReadWithAi: () => void
+  onStopAi: () => void
   onUse: (contact: KRContactRecord) => void
   onCreate: () => void
   onCancel: () => void
@@ -84,6 +94,9 @@ const LAYOUT_STYLES = {
   fourChoices: 'gap-[2px] grid grid-cols-4',
   twoChoices: 'gap-[2px] grid grid-cols-2',
   pasteLine: 'gap-[4px] flex items-center justify-between',
+  pasteButtons: 'gap-[3px] flex shrink-0 items-center',
+  // Always as tall as the spinner, so the fields do not move while the AI reads
+  aiLine: 'gap-[4px] flex min-h-[15px] items-center',
   matches: 'p-[4px] gap-[2px] grid',
   match: 'gap-[4px] flex min-w-0 items-center',
   matchWords: 'min-w-0 flex-1 grid',
@@ -92,7 +105,7 @@ const LAYOUT_STYLES = {
 } as const
 
 /** The box (see the file comment). */
-export default function NewContactBox({ busy, dirty, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onType, onUse, pasteFound, pasteText, similar }: NewContactBoxProps) {
+export default function NewContactBox({ aiOn, aiReading, aiStatus, busy, dirty, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, similar }: NewContactBoxProps) {
   const pasteRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     pasteRef.current?.focus({ preventScroll: true })
@@ -137,13 +150,23 @@ export default function NewContactBox({ busy, dirty, error, exact, form, onCance
           {choice('Business', form.clientKind === 'entity', 'The client is a business', () => onClientKind('entity'))}
         </div>
       ) : null}
-      {/* Paste: read at once; typed text is read with the button */}
-      <textarea aria-label="Paste contact text" className={STYLES.textarea} data-kr-element="new-contact-paste" disabled={busy} maxLength={5000} placeholder="Paste an email signature or address here. The fields fill in." ref={pasteRef} rows={2} value={pasteText} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onPasteText(event.target.value, /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? ''))} />
+      {/* Paste: read at once; typed text is read when the person leaves the box */}
+      <textarea aria-label="Paste contact text" className={STYLES.textarea} data-kr-element="new-contact-paste" disabled={busy || aiReading} maxLength={5000} placeholder="Paste an email signature or address here. The fields fill in." ref={pasteRef} rows={2} value={pasteText} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onPasteText(event.target.value, /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? ''))} onBlur={() => onPasteText(pasteText, true)} />
       {/* What the paste found */}
       <div className={LAYOUT_STYLES.pasteLine} data-kr-element="new-contact-paste-row">
         <p className={STYLES.status} role="status">{pasteFound === null ? 'This text is not saved.' : pasteFound ? `Found ${pasteFound} ${pasteFound === 1 ? 'field' : 'fields'}. The text is not saved.` : 'Nothing could be read from it.'}</p>
-        <button className={STYLES.use} data-kr-action="new-contact-read" disabled={busy || !pasteText.trim()} type="button" onClick={() => onPasteText(pasteText, true)}>Read</button>
+        <span className={LAYOUT_STYLES.pasteButtons}>
+          {aiOn && !aiReading ? <button className={STYLES.use} data-kr-action="new-contact-read-ai" disabled={busy || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
+          {aiReading ? <button className={STYLES.use} data-kr-action="new-contact-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
+        </span>
       </div>
+      {aiOn ? (
+        // Read with AI: what it does, the wait, or what it did
+        <div className={LAYOUT_STYLES.aiLine} data-kr-element="new-contact-ai-row">
+          {aiReading ? <RainbowBusySpinner ariaLabel="The AI is reading" busy size={12} /> : null}
+          <p className={STYLES.status} role="status">{aiReading ? 'The AI is reading...' : aiStatus || "Read with AI sends this text to the firm's AI model."}</p>
+        </div>
+      ) : null}
       {business ? (
         <>
           {/* Business name */}
@@ -182,8 +205,8 @@ export default function NewContactBox({ busy, dirty, error, exact, form, onCance
       {/* Notes: saved with the contact */}
       <div className={`${LAYOUT_STYLES.row} ${LAYOUT_STYLES.notesRow}`} data-kr-element="new-contact-notes-row">
         <span className={STYLES.label}>Notes</span>
-        <textarea aria-label="Notes" className={STYLES.textarea} data-kr-element="new-contact-notes" disabled={busy} maxLength={4000} placeholder="Other information. Saved with the contact." rows={2} value={form.fields.notes} onChange={(event) => onField('notes', event.target.value)} />
-        <span />
+        <textarea aria-label="Notes" className={STYLES.textarea} data-kr-element="new-contact-notes" disabled={busy} maxLength={4000} placeholder="Other information. Saved with the contact." rows={form.fields.notes.includes('\n') ? 3 : 2} value={form.fields.notes} onChange={(event) => onField('notes', event.target.value)} />
+        {check('notes')}
       </div>
       {exact.length ? (
         // The same email, phone or name: use it, or create anyway

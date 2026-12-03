@@ -9,7 +9,8 @@
  *  - **Duplicates:** the box looks through the whole contact list as the person types (`findPossibleDuplicates`). The API
  *    looks again at the save; a match it finds that the browser did not know is read and shown, and nothing is saved.
  *  - **Leaving:** an unfinished form asks "Leave without saving?" (Cancel, the X, Escape, another screen, Log out).
- *  - The pasted text stays here: never sent, saved or logged.
+ *  - The pasted text is never saved or logged. It is sent to the firm's AI model only when the person presses **Read with
+ *    AI** (web patch 636); Stop, Create or closing ignores a late answer.
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from 'react'
@@ -23,8 +24,9 @@ import NewContactBox from '@/features/contacts/components/NewContactBox.client'
 import { ContactApiError, createContact, fetchContactDetail } from '@/features/contacts/contactEdits.client'
 import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
 import { joinDuplicates, refusedDuplicates, refusedDuplicateWords, withoutPrivateNumbers } from '@/features/contacts/duplicateMatches.client'
-import { findPossibleDuplicates, newContactBody, newContactDirty, newContactForm, newContactProblem, newLeadBody, pasteCount, withField, withPaste, type NewContactForm, type PossibleDuplicate } from '@/features/contacts/newContactForm'
+import { findPossibleDuplicates, newContactBody, newContactDirty, newContactForm, newContactProblem, newLeadBody, pasteCount, readingWords, withField, withPaste, withReading, type NewContactForm, type PossibleDuplicate } from '@/features/contacts/newContactForm'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { ContactReadingApiError, readTextWithAi, useContactReadingOn } from '@/features/contact-reading/api.client'
 import { createLead, LeadsApiError } from '@/features/leads/api.client'
 import { L } from '@/lib/KRUtilities'
 import type { NewContactRequest } from '../workstreamChipInsert.client'
@@ -91,6 +93,16 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [inSlot, setInSlot] = useState(() => isShown(slot))
   const savingRef = useRef(false)
+  // Read with AI: the request out now, whether one is, and what the last one said.
+  const aiOn = useContactReadingOn()
+  const readingRef = useRef<AbortController | null>(null)
+  const [aiReading, setAiReading] = useState(false)
+  const [aiStatus, setAiStatus] = useState('')
+  // The text the patterns read last, and whether the AI has read since the last paste (then typing is not read over it).
+  const patternReadRef = useRef('')
+  const aiReadRef = useRef(false)
+  const formRef = useRef(form)
+  formRef.current = form
 
   const dirty = newContactDirty(form, start) || Boolean(pasteText.trim())
   const onDirtyChangeRef = useRef(onDirtyChange)
@@ -122,6 +134,57 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
     setApiMatches(NO_MATCHES)
   }
 
+  /** Ends the wait for the AI; a late answer is ignored. */
+  const stopAi = (): void => {
+    readingRef.current?.abort()
+    readingRef.current = null
+    setAiReading(false)
+  }
+  useEffect(() => () => readingRef.current?.abort(), [])
+
+  const readWithAi = async (): Promise<void> => {
+    if (readingRef.current || savingRef.current || !pasteText.trim()) return
+    const mine = new AbortController()
+    readingRef.current = mine
+    setAiReading(true)
+    setAiStatus('')
+    L(`[WORKSTREAM_NEW_CONTACT:161] read with AI characters=${pasteText.length}`)
+    try {
+      const reading = await readTextWithAi(pasteText.trim(), mine.signal)
+      if (readingRef.current !== mine) return
+      // The form as it is now: the person may have typed while waiting.
+      const next = withReading(formRef.current, reading)
+      change(next.form)
+      aiReadRef.current = true
+      setAiStatus(readingWords(next.filled.length, reading.dropped.length))
+      L(`[WORKSTREAM_NEW_CONTACT:169] AI read fields=${next.filled.length} dropped=${reading.dropped.length} tokens=${reading.totalTokens}`)
+    } catch (failure) {
+      if (readingRef.current !== mine) return
+      L(`[WORKSTREAM_NEW_CONTACT:172] AI not read code=${failure instanceof ContactReadingApiError ? failure.code : 'unknown'}`)
+      setAiStatus(failure instanceof Error ? failure.message : 'Read with AI did not complete.')
+    } finally {
+      if (readingRef.current === mine) {
+        readingRef.current = null
+        setAiReading(false)
+      }
+    }
+  }
+
+  /** The text box changed. `read`: it was pasted, dropped, or left by the person, so the patterns read it once. */
+  const takePasteText = (text: string, read: boolean): void => {
+    const changed = text !== pasteText
+    if (changed) {
+      setPasteText(text)
+      setAiStatus('')
+      if (read) aiReadRef.current = false
+    }
+    if (!read || !text.trim() || aiReadRef.current || text === patternReadRef.current) return
+    patternReadRef.current = text
+    const next = withPaste(form, text)
+    change(next)
+    setPasteFound(pasteCount(text, next))
+  }
+
   /** Runs `then` now, or after "Leave without saving?". */
   const leave = (then: () => void): void => {
     if (busy) return
@@ -149,6 +212,7 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       setError(problem)
       return
     }
+    stopAi()
     savingRef.current = true
     setBusy(true)
     setError('')
@@ -181,6 +245,9 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
 
   const box = (
     <NewContactBox
+      aiOn={aiOn}
+      aiReading={aiReading}
+      aiStatus={aiStatus}
       busy={busy}
       dirty={dirty}
       error={error}
@@ -191,13 +258,9 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       onClientKind={(clientKind) => change({ ...form, clientKind, typeChosen: true })}
       onCreate={() => void create()}
       onField={(field, value) => change(withField(form, field, value))}
-      onPasteText={(text, read) => {
-        setPasteText(text)
-        if (!read) return
-        const next = withPaste(form, text)
-        change(next)
-        setPasteFound(pasteCount(text, next))
-      }}
+      onPasteText={takePasteText}
+      onReadWithAi={() => void readWithAi()}
+      onStopAi={stopAi}
       onType={(type) => change({ ...form, type, typeChosen: true, clientKind: type === 'business' ? 'entity' : type === 'client' ? (form.type === 'business' ? 'entity' : form.clientKind) : 'individual' })}
       onUse={(contact) => onDone(contactTagCandidate(contact, new Map(leads.map((lead) => [lead.individualId, lead]))), false)}
       pasteFound={pasteFound}
