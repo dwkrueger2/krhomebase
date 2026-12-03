@@ -10,7 +10,7 @@
  * is sent to this sandbox's `/v1/...` with the frame token and answered with `krh:response`; (5) it shows every
  * message in a log, and `krh:set-title`, `krh:set-dirty` and `krh:set-height` in the header.
  *
- * Opened from KR Homebase (Outside tools, **Open in sandbox**; Dec 3, 2026) the address carries the tool's address, client
+ * Opened from KR Homebase (Plugins, **Open in sandbox**; Dec 3, 2026) the address carries the tool's address, client
  * id and sandbox secret after the `#`, which is never sent to a server. The page fills them in, takes them out of the
  * address at once, and waits for Open tool: a link alone never opens a tool.
  *
@@ -46,6 +46,9 @@ export const SAMPLE_THEME: Record<'light' | 'dark', Record<string, string>> = ((
   const prefix = (values: Record<string, string>) => Object.fromEntries(Object.entries(values).map(([name, value]) => [`--kr-theme-${name}`, value]))
   return { light: prefix(light), dark: prefix(dark) }
 })()
+
+/** The browser tab's icon: KR Homebase's orange tool diamond, written into the page so nothing else is loaded. */
+const TAB_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="10" y="10" width="44" height="44" rx="4" transform="rotate(45 32 32)" fill="#e45e25"/><path d="M16 18h32v9H36v22h-8V27H16z" fill="#fff"/></svg>')}`
 
 /** The page's one script. Kept as plain JavaScript text: it runs in the developer's browser as it is. */
 const HOST_SCRIPT = `
@@ -179,6 +182,7 @@ export async function hostPageResponse(version: string): Promise<Response> {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KR Homebase tool sandbox</title>
+<link rel="icon" href="${TAB_ICON}">
 <style>
   :root { color-scheme: light; --bg: #f7f9fb; --card: #fff; --text: #243142; --muted: #5a6775; --line: #d7dee5; --accent: #e45e25; }
   :root[data-theme="dark"] { color-scheme: dark; --bg: #10161d; --card: #18212b; --text: #e3e9ef; --muted: #a3b0be; --line: #2f3d4c; --accent: #ec6a32; }

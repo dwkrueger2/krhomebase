@@ -1,7 +1,7 @@
 # Bulk Billing Entry
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 3, 2026 2:29am</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 3, 2026 7:46am</small>
 
 A KR Homebase outside tool. It reads a JSON file of Time & Fees entries, checks it, and saves the entries to one client, one at a time.
 
@@ -23,6 +23,7 @@ It is built as an outside developer would build it: only with the released tool 
 ## Rules it keeps
 
 - Only **Delay Bill**, **Bill Next Invoice** and **Not Billable**. Never Billed, never invoices, payments or trust. KR Homebase refuses those too.
+- A no-charge call or text (0 hours, 0.00) may be **Delay Bill**, so it waits for the client's invoice at $0.00, or **Not Billable**. Never Bill Next Invoice. The GPT is told to use Delay Bill.
 - The file stays in the browser page. KR Homebase gets each entry, the file's name and its fingerprint (SHA-256). The file is not kept anywhere.
 - Every entry has its own key, so a retry can never save it twice.
 - The same file used again for the same client is recognized, and the earlier batch can be continued.

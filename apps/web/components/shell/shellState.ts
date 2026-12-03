@@ -1,7 +1,7 @@
 // file: apps/web/components/shell/shellState.ts
 /**
  * What the frame remembers: whether the left panel is collapsed, which section is open, whether the
- * Settings group is open, which sections are shown in pop-out windows, the open items listed under the
+ * Settings group and the Tools group are open, which sections are shown in pop-out windows, the open items listed under the
  * menu rows, and the recently accessed items.
  *
  * It is a plain reducer so it can be tested without a browser. `ApplicationShell` owns the state and
@@ -10,6 +10,7 @@
  */
 
 import {
+  isToolSectionId,
   MAX_OPEN_ITEMS_PER_PARENT,
   openItemSectionId,
   parseOpenItemSectionId,
@@ -31,6 +32,8 @@ export interface ShellState {
   activeSectionId: ShellSectionId
   /** True when the Settings children are listed in the menu. */
   settingsExpanded: boolean
+  /** True when the outside tools are listed under the Tools heading. */
+  toolsExpanded: boolean
   /** Sections that are popped out, one window each. Empty when no pop-out is open. */
   popoutSectionIds: readonly ShellSectionId[]
   /** Open items, newest first, at most five per parent row. Saved per person; a refresh keeps them. */
@@ -45,6 +48,7 @@ export type ShellAction =
   | { type: 'selectSection'; sectionId: ShellSectionId }
   | { type: 'restoreSection'; sectionId: ShellSectionId }
   | { type: 'toggleSettings' }
+  | { type: 'toggleTools' }
   | { type: 'openPopout'; sectionId: ShellSectionId }
   | { type: 'closePopout'; sectionId: ShellSectionId }
   | { type: 'openItem'; item: ShellOpenItem }
@@ -63,6 +67,7 @@ export function createInitialShellState(sectionId: ShellSectionId = SHELL_DEFAUL
     collapsed: false,
     activeSectionId: sectionId,
     settingsExpanded: SHELL_SETTINGS_CHILD_IDS.includes(sectionId),
+    toolsExpanded: isToolSectionId(sectionId),
     popoutSectionIds: [],
     openItems: [],
     recentItems: [],
@@ -88,7 +93,7 @@ function withoutItem(state: ShellState, parentId: OpenItemParentId, itemId: stri
  * Applies one action to the state.
  *
  * Choosing the Settings row opens that section and flips the group, as in the old app. `restoreSection` opens a section named in the address bar and never closes the group. Choosing one
- * of its children keeps the group open. Collapsing the panel does not touch the open section. Any number of sections can be popped out at once.
+ * of its children keeps the group open. Opening an outside tool opens the Tools group; its heading only folds. Collapsing the panel does not touch the open section. Any number of sections can be popped out at once.
  *
  * @param state - Current state.
  * @param action - Change to make.
@@ -105,6 +110,7 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
         ...state,
         activeSectionId: action.sectionId,
         settingsExpanded: isSettingsRow ? !state.settingsExpanded : isSettingsChild ? true : state.settingsExpanded,
+        toolsExpanded: state.toolsExpanded || isToolSectionId(action.sectionId),
       }
     }
     case 'restoreSection':
@@ -113,9 +119,12 @@ export function shellReducer(state: ShellState, action: ShellAction): ShellState
         ...state,
         activeSectionId: action.sectionId,
         settingsExpanded: state.settingsExpanded || SHELL_SETTINGS_CHILD_IDS.includes(action.sectionId) || action.sectionId === 'settings',
+        toolsExpanded: state.toolsExpanded || isToolSectionId(action.sectionId),
       }
     case 'toggleSettings':
       return { ...state, settingsExpanded: !state.settingsExpanded }
+    case 'toggleTools':
+      return { ...state, toolsExpanded: !state.toolsExpanded }
     case 'openPopout':
       // One pop-out for each section; popping out a section that is already out changes nothing.
       return state.popoutSectionIds.includes(action.sectionId)

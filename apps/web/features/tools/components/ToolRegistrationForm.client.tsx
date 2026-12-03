@@ -291,7 +291,7 @@ export default function ToolRegistrationForm({ tool, busy, error, onSave, onCanc
 
   return (
     <form className={`${LAYOUT_STYLES.form} ${STYLES.form}`} onSubmit={handleSubmit} data-kr-id="ToolRegistrationForm">
-      <h3 className={STYLES.heading}>{tool ? `Change ${tool.label}` : 'Register an outside tool'}</h3>
+      <h3 className={STYLES.heading}>{tool ? `Change ${tool.label}` : 'Register a plugin'}</h3>
 
       {/* Menu text: label, order and icon on one row */}
       <div className={LAYOUT_STYLES.row} data-kr-element="tool-label-row">
@@ -523,7 +523,7 @@ export default function ToolRegistrationForm({ tool, busy, error, onSave, onCanc
       {/* Form actions */}
       <div className={LAYOUT_STYLES.actions}>
         <button type="button" className={`${STYLES.button} ${STYLES.cancel}`} disabled={busy} onClick={onCancel}>Cancel</button>
-        <button type="submit" className={`${STYLES.button} ${STYLES.save}`} disabled={!canSave}>{busy ? 'Saving...' : tool ? 'Save changes' : 'Register tool'}</button>
+        <button type="submit" className={`${STYLES.button} ${STYLES.save}`} disabled={!canSave}>{busy ? 'Saving...' : tool ? 'Save changes' : 'Register plugin'}</button>
       </div>
 
       {/* Health check detail: the raw answer as formatted JSON, and the icon found */}

@@ -250,7 +250,7 @@ export default function OutsideToolsAdmin() {
       <div className={`${LAYOUT_STYLES.head} ${STYLES.card}`} data-kr-element="outside-tools-header">
         <div className={LAYOUT_STYLES.headTitle}>
           <h2 className={STYLES.title} title="The private GitHub repository contains the kit, developer guide and changes; access is granted to developer GitHub accounts there.">
-            Outside tools
+            Plugins
           </h2>
           {/* Private repository source and current versioned archive from R2. */}
           <a
@@ -270,7 +270,7 @@ export default function OutsideToolsAdmin() {
             README First
           </button>
           <button type="button" className={`${STYLES.headButton} ${STYLES.primary}`} onClick={() => { setFormError(''); setEditing(null) }} disabled={editing !== undefined}>
-            Register tool
+            Register plugin
           </button>
         </div>
       </div>
@@ -290,7 +290,7 @@ export default function OutsideToolsAdmin() {
         {tools === null ? (
           loadError ? null : <RainbowBusySpinner busy hideWhenIdle={false} label="Loading tools..." size={18} />
         ) : tools.length === 0 ? (
-          <p className={STYLES.text}>No outside tools are registered.</p>
+          <p className={STYLES.text}>No plugins are registered.</p>
         ) : (
           <table className={STYLES.table}>
             <thead>

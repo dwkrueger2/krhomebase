@@ -834,6 +834,14 @@ const ICONS = {
         ),
     },
 
+    /** Wrench: the Tools heading of the left menu (the requester, Dec 3, 2026). Not a tool's own icon (that is `tool`). */
+    tools: {
+        kind: 'line',
+        body: (
+            <path d="M14.5 6.5a4.5 4.5 0 0 1 5.6-1.9l-2.9 2.9 2.3 2.3 2.4-2.4a4.5 4.5 0 0 1-6 5.4L8.6 20.1a2 2 0 0 1-2.8 0l-1.1-1.1a2 2 0 0 1 0-2.8l7.3-7.3a4.5 4.5 0 0 1 2.5-2.4z"/>
+        ),
+    },
+
     /** Wastebasket: delete / void a record. */
     trash: {
         kind: 'line',

@@ -33,9 +33,9 @@ const ERROR_SENTENCES: Record<string, string> = {
   TOOL_NOT_FOUND: 'That tool no longer exists. Reload the list.',
   TOOL_SERVER_ACCESS_OFF: 'Turn server access on before making a client secret.',
   TOOLS_SANDBOX_NOT_CONFIGURED: 'The tool sandbox is not set up yet: its signing secret (KR_TOOL_SANDBOX_SECRET) is missing on the API.',
-  TOOLS_UNAVAILABLE: 'The outside-tool tables are not available. Has the migration been applied?',
+  TOOLS_UNAVAILABLE: 'The plugin tables are not available. Has the migration been applied?',
   TOOL_SDK_NOT_FOUND: 'No tool kit stored yet.',
-  FORBIDDEN: 'Only a super admin may manage outside tools.',
+  FORBIDDEN: 'Only a super admin may manage plugins.',
   UNAUTHENTICATED: 'Your session has ended. Sign in again.',
   VALIDATION_FAILED: 'Some values are not valid. Check the fields and try again.',
 }

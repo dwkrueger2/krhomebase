@@ -44,7 +44,7 @@ interface Place {
 /** Every Worker of the catalog by name. */
 export const PLACES: Readonly<Record<string, Place>> = {
   'krhomebase-web': { row: 'entry', column: 0, caller: 'A browser' },
-  'krhomebase-external-api': { row: 'entry', column: 1, caller: 'Outside tool servers' },
+  'krhomebase-external-api': { row: 'entry', column: 1, caller: 'Plugin servers' },
   'kr-pay-worker-live': { row: 'entry', column: 2, caller: 'A client paying an invoice' },
   'krhomebase-feedback-viewer': { row: 'entry', column: 3, caller: 'The KR Homebase page (a frame)' },
   'krhomebase-public-article-worker': { row: 'entry', column: 4, caller: 'The public website' },

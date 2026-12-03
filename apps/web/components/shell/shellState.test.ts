@@ -11,6 +11,7 @@ describe('createInitialShellState', () => {
       collapsed: false,
       activeSectionId: 'dashboard',
       settingsExpanded: false,
+      toolsExpanded: false,
       popoutSectionIds: [],
       openItems: [],
       recentItems: [],
@@ -48,6 +49,17 @@ describe('shellReducer', () => {
   it('leaves the Settings group alone when another section is chosen', () => {
     const open = shellReducer(createInitialShellState(), { type: 'toggleSettings' })
     expect(shellReducer(open, { type: 'selectSection', sectionId: 'tasks' }).settingsExpanded).toBe(true)
+  })
+
+  it('opens the Tools group with a tool, folds it with its heading, and leaves the open section alone', () => {
+    const tool = 'tool:krt_TestToolTestToolTest' as const
+    expect(createInitialShellState(tool).toolsExpanded).toBe(true)
+    const open = shellReducer(createInitialShellState(), { type: 'selectSection', sectionId: tool })
+    expect(open.toolsExpanded).toBe(true)
+    expect(shellReducer(createInitialShellState(), { type: 'restoreSection', sectionId: tool }).toolsExpanded).toBe(true)
+    const folded = shellReducer(open, { type: 'toggleTools' })
+    expect(folded).toMatchObject({ toolsExpanded: false, activeSectionId: tool })
+    expect(shellReducer(open, { type: 'selectSection', sectionId: 'tasks' }).toolsExpanded).toBe(true)
   })
 
   it('restores a section from the address bar the same way each time', () => {

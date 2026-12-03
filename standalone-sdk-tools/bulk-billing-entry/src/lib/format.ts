@@ -8,14 +8,16 @@
 
 export const FORMAT_NAME = 'krhomebase-bulk-billing'
 export const FORMAT_VERSION = 1
-/** KR Homebase accepts at most this many entries in one batch. */
 /** The made-up client of the example file; outside the sandbox a file for it is refused. */
 export const EXAMPLE_CLIENT_NAME = 'Casey Testperson'
 
+/** KR Homebase accepts at most this many entries in one batch. */
 export const MAX_ENTRIES = 500
 export const MAX_FILE_BYTES = 2_000_000
 
 export const ALLOWED_STATUSES = ['Delay Bill', 'Bill Next Invoice', 'Not Billable'] as const
+/** The statuses a Time entry of 0 hours may have. */
+export const ZERO_HOUR_STATUSES: readonly (typeof ALLOWED_STATUSES)[number][] = ['Delay Bill', 'Not Billable']
 export type AllowedStatus = (typeof ALLOWED_STATUSES)[number]
 export const KINDS = ['Time', 'Flat Fee Service'] as const
 export type EntryKind = (typeof KINDS)[number]
@@ -179,9 +181,10 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
   const rate = number('rate', 10_000)
   const amount = number('amount', 1_000_000)
   if (kind === 'Time') {
-    // A no-charge call or text is kept at 0 hours, only as Not Billable (KR Homebase refuses it otherwise).
-    if (hours === null) error('hours', 'Missing. For a no-charge call or text write 0 and "Not Billable".')
-    else if (hours === 0 && billingStatus !== 'Not Billable') error('hours', 'A Time entry needs hours above zero, unless it is "Not Billable".')
+    // A no-charge call or text is kept at 0 hours and 0.00: "Delay Bill" to show it on an invoice at $0.00, "Not Billable"
+    // for a record only (KR Homebase refuses it otherwise).
+    if (hours === null) error('hours', 'Missing. For a no-charge call or text write 0 and "Delay Bill".')
+    else if (hours === 0 && !(ZERO_HOUR_STATUSES as readonly unknown[]).includes(billingStatus)) error('hours', 'A no-charge entry (0 hours) must be "Delay Bill" to show on the invoice at $0.00, or "Not Billable".')
     if (hours === 0 && (amount ?? 0) > 0) error('amount', 'With 0 hours the amount must be 0.')
     if (hours !== null && cents(hours) % 10 !== 0) warn('hours', 'Not in tenths of an hour.')
     if (hours !== null && rate !== null && amount !== null && Math.abs(cents(amount) - cents(hours * rate)) > 1) error('amount', `Must be hours times rate: ${(cents(hours * rate) / 100).toFixed(2)}.`)

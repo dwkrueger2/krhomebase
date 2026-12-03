@@ -1,7 +1,7 @@
 // file: apps/web/features/tools/helpDocument.test.ts
 /**
- * The help document reader (`helpDocument.ts`) and the super admin's "Outside Tools: README First", which the Outside
- * tools screen shows in a dialog. The second test keeps the document's permission table in step with `ToolScopes`.
+ * The help document reader (`helpDocument.ts`) and the super admin's "Plugins: README First", which the
+ * Plugins screen shows in a dialog. The second test keeps the document's permission table in step with `ToolScopes`.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -42,10 +42,10 @@ describe('parseHelpDocument', () => {
   })
 })
 
-describe('Outside Tools: README First', () => {
+describe('Plugins: README First', () => {
   it('opens with its title and names every tool permission in its permission table', () => {
     const blocks = parseHelpDocument(README_FIRST)
-    expect(blocks[0]).toMatchObject({ kind: 'heading', level: 1, inline: [{ text: 'Outside Tools: README First' }] })
+    expect(blocks[0]).toMatchObject({ kind: 'heading', level: 1, inline: [{ text: 'Plugins: README First' }] })
     const table = blocks.find((block) => block.kind === 'table' && block.header[0]?.[0]?.text === 'Permission')
     expect(table, 'the permission table').toBeDefined()
     const named = new Set((table as Extract<typeof table, { kind: 'table' }>)!.rows.flatMap((row) => row[0]!.filter((run) => run.code).map((run) => run.text)))

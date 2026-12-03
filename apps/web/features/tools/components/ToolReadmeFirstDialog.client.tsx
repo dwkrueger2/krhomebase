@@ -145,7 +145,7 @@ export default function ToolReadmeFirstDialog({ open, onClose }: ToolReadmeFirst
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} role="dialog" aria-modal="true" aria-label="Outside Tools: README First" data-kr-id="ToolReadmeFirstDialog">
+      <div className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} role="dialog" aria-modal="true" aria-label="Plugins: README First" data-kr-id="ToolReadmeFirstDialog">
         {/* The document: loading, failed, or its blocks */}
         <div className={LAYOUT_STYLES.body} data-kr-element="tool-readme-first-body">
           {error ? <p className={STYLES.error} role="alert">{error}</p> : blocks ? blocks.map((block, index) => <Block key={index} block={block} />) : <RainbowBusySpinner busy hideWhenIdle={false} label="Loading..." size={18} />}

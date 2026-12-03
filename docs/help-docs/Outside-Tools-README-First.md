@@ -1,11 +1,11 @@
-# Outside Tools: README First
+# Plugins: README First
 
-<small>Version 1.1.8</small><br>
-<small>Updated Dec 3, 2026 1:45am</small>
+<small>Version 1.1.9</small><br>
+<small>Updated Dec 3, 2026 7:43am</small>
 
-**For:** super admins, before registering an outside tool or changing one (Settings → Outside Tools).
+**For:** super admins, before registering a plugin or changing one (Settings → Application Settings → Plugins).
 
-An outside tool is a program KR Homebase did not build. Registering one lets it reach firm data through the KR Homebase API. Once data leaves KR Homebase, KR Homebase cannot see or control what the tool does with it. **Every permission you tick is a decision to hand that data to someone else.** This page tells you what each choice hands over.
+A plugin (called an outside tool until Dec 3, 2026, and still in the technical documents) is a program KR Homebase did not build. People find it in the left menu under **Tools**. Registering one lets it reach firm data through the KR Homebase API. Once data leaves KR Homebase, KR Homebase cannot see or control what the tool does with it. **Every permission you tick is a decision to hand that data to someone else.** This page tells you what each choice hands over.
 
 ## 1. The one rule
 

@@ -25,6 +25,8 @@ export const TOOL_BATCH_MAX_ENTRIES = 500
 
 /** The billing statuses a tool may give an entry. `Billed` is set only by putting an entry on an invoice. */
 export const TOOL_ENTRY_STATUSES = ['Delay Bill', 'Bill Next Invoice', 'Not Billable'] as const
+/** The billing statuses a tool may give a Time entry of 0 hours and 0.00 (a no-charge call or text). */
+export const TOOL_ZERO_HOUR_STATUSES = ['Delay Bill', 'Not Billable'] as const
 
 export const ToolTimeEntryTracking = z
   .object({
@@ -98,8 +100,9 @@ export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: Tool
   if (!twoDecimals(body.rate) || body.rate > 10_000) return { field: 'rate', message: 'The rate is 10,000 or less, with at most two decimals.' }
   if (!twoDecimals(body.amount) || body.amount > 1_000_000) return { field: 'amount', message: 'The amount is 1,000,000 or less, with at most two decimals.' }
   if (body.kind === 'Time') {
-    // No-charge calls and texts are kept at 0.0 hours (the requester, Dec 3, 2026), but only as Not Billable.
-    if (body.hours <= 0 && body.billingStatus !== 'Not Billable') return { field: 'hours', message: 'A time entry needs hours above zero, unless it is Not Billable.' }
+    // No-charge calls and texts are kept at 0.0 hours and 0.00 (the requester, Dec 3, 2026): as Delay Bill, which waits
+    // for the client's invoice at $0.00, or as Not Billable, a record only.
+    if (body.hours <= 0 && !(TOOL_ZERO_HOUR_STATUSES as readonly string[]).includes(body.billingStatus)) return { field: 'hours', message: `A time entry needs hours above zero, unless it is ${TOOL_ZERO_HOUR_STATUSES.join(' or ')}.` }
     if (Math.abs(cents(body.amount) - cents(body.hours * body.rate)) > 1) return { field: 'amount', message: 'The amount must be hours times rate.' }
   } else if (body.hours > 0 && !body.internalTimeTracked) {
     return { field: 'hours', message: 'A flat fee has hours only when internal time is tracked.' }

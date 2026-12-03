@@ -1,6 +1,6 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 2.5</small><br>
-<small>Updated Dec 3, 2026 1:26am</small>
+<small>Version 2.6</small><br>
+<small>Updated Dec 3, 2026 7:46am</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
@@ -256,7 +256,7 @@ const reply = await host.api.post('/v1/billing/clients/' + clientId + '/time-ent
 
 - **Send it again when you are not sure.** After a time-out you cannot know whether the entry was saved. Send the same entry with the same `batchKey` and `entryKey`: if it was saved, KR Homebase answers that entry with `created: false` and saves nothing. You can also pick up an interrupted batch this way (the list gives its `batchKey`).
 - **Retry** `BRIDGE_TIMEOUT`, `BILLING_UNAVAILABLE`, `RATE_LIMITED` and any HTTP 5xx. Other refusals need a change first.
-- **Rules:** `billingStatus` is `Delay Bill`, `Bill Next Invoice` or `Not Billable`; the description, activity category and staff member are required; the date is a real day; a `Time` entry has hours above zero and an amount equal to hours times rate (to the cent); a no-charge call or text may have 0 hours and a 0 amount, only as `Not Billable`; a `Flat Fee Service` has no hours unless `internalTimeTracked` is true. A broken rule is `VALIDATION_TOOL_ENTRY_REFUSED`, and `details.field` names the field. Read the client's matters, staff and rates from `GET /v1/billing/clients/{clientId}` (`billing:read`).
+- **Rules:** `billingStatus` is `Delay Bill`, `Bill Next Invoice` or `Not Billable`; the description, activity category and staff member are required; the date is a real day; a `Time` entry has hours above zero and an amount equal to hours times rate (to the cent); a no-charge call or text may have 0 hours and a 0 amount, as `Delay Bill` (it waits for an invoice, at $0.00) or as `Not Billable` (a record only), never as `Bill Next Invoice`; a `Flat Fee Service` has no hours unless `internalTimeTracked` is true. A broken rule is `VALIDATION_TOOL_ENTRY_REFUSED`, and `details.field` names the field. Read the client's matters, staff and rates from `GET /v1/billing/clients/{clientId}` (`billing:read`).
 - **Not undoable.** Saving a batch cannot be taken back in one step; tell the person before they start. Entries on an invoice can no longer be deleted (`VALIDATION_BILLED_TIME_ENTRY_LOCKED`).
 - **In the sandbox** nothing is saved, so the history always shows the one sample batch. An entry whose description contains `[sandbox fail]` is refused, to try your failure report.
 

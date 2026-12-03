@@ -1,6 +1,8 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.7</small><br>
-<small>Updated Dec 3, 2026 1:45am</small>
+<small>Version 2.8</small><br>
+<small>Updated Dec 3, 2026 7:46am</small>
+
+**Names** (the requester, Dec 3, 2026): KR Homebase's screens call these **Plugins**, and the left menu lists them under **Tools**, a heading that folds and opens no screen. The code, the routes, the addresses and the technical documents keep "outside tool".
 
 **Headline:** other developers can add a tool to the left menu without a redeploy. A super admin registers the tool's address and grants it permissions. KR Homebase shows the tool in a sealed frame, in the workspace or popped out. The tool reaches data only through KR Homebase, and only within its grant.
 
@@ -154,7 +156,7 @@ Each business area opens its routes when it is built, by adding `toolAccess: '<a
 The requester's choice: a tool uses the same route a person's save uses, one call per entry, with enough identification for the tool to track, retry, report and delete its own entries. Invoices and locked entries stay out of reach. Shapes and rules: `packages/contracts/src/toolBilling.ts`.
 
 - **Identification.** Each entry carries a batch key, an entry key, its row number, and the name and SHA-256 of the file it came from. The file itself is never sent or kept. The entry's id is worked out from the tool, the batch key and the entry key, so the database itself refuses a second copy: a retry after a lost reply answers the entry already saved (`created: false`). No other tool can reach the same id.
-- **Validation.** `toolTimeEntryProblem` (shared by the API and the sandbox): Delay Bill, Bill Next Invoice or Not Billable only; a real date; a description, category and staff member; a Time entry's amount equals hours times rate; 0 hours only as Not Billable (a no-charge call or text). The API adds: the client's own matter, an active staff account, and a batch that stays with one client and one file. 422 `VALIDATION_TOOL_ENTRY_REFUSED` names the field.
+- **Validation.** `toolTimeEntryProblem` (shared by the API and the sandbox): Delay Bill, Bill Next Invoice or Not Billable only; a real date; a description, category and staff member; a Time entry's amount equals hours times rate; 0 hours (a no-charge call or text) only as Delay Bill, which waits for an invoice at $0.00, or as Not Billable, a record only. The API adds: the client's own matter, an active staff account, and a batch that stays with one client and one file. 422 `VALIDATION_TOOL_ENTRY_REFUSED` names the field.
 - **Own deletes.** A tool deletes only entries it saved (403 `VALIDATION_TOOL_ENTRY_NOT_OWN`), and only while they are on no invoice (409 `VALIDATION_BILLED_TIME_ENTRY_LOCKED`).
 - **History.** The two batch routes answer only the calling tool's own batches. They also tell how many entries were saved, still exist, were deleted (in the tool or in Billing) and are on an invoice.
 - **Where it is kept.** Columns that already existed, so there is no migration: `import_batch` (one row a batch; `source_system` is `tool:<client id>`; `notes` holds the client, the batch key and two counts) and `time_entry.source_system`, `source_record_id`, `import_batch_id`, `source_row_number`. The audit row is the entry's usual one, plus the tool and batch. The uploaded file is in no table and no log.

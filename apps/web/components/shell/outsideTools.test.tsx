@@ -9,10 +9,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ToolMenuItem } from '@krhomebase/contracts'
 import ApplicationShell from '@/components/shell/ApplicationShell.client'
+import LeftPanelNavList from '@/components/shell/LeftPanelNavList.client'
 import ExternalToolFrame, { TOOL_FRAME_SANDBOX } from '@/components/shell/ExternalToolFrame.client'
 import { attachToolHost, FRAME_SENDER_NAME, makeFrameSender, MAX_IN_FLIGHT } from '@/components/shell/toolHost'
 import type { ToolRelayReply } from '@/lib/toolRelay'
-import { buildBreadcrumbs, buildNavItems, findNavItem, isShellSectionId, isToolSectionId, SHELL_NAV_ITEMS, type ShellSectionId } from '@/components/shell/navigation'
+import { buildBreadcrumbTrail, buildBreadcrumbs, buildNavItems, findNavItem, isShellSectionId, isToolSectionId, SHELL_NAV_ITEMS, type ShellSectionId } from '@/components/shell/navigation'
 
 const TOOL: ToolMenuItem = {
   iconSvg: null,
@@ -43,7 +44,8 @@ describe('menu with outside tools', () => {
     expect(isShellSectionId('tool:krt_TestToolTestToolTest')).toBe(false)
     expect(isToolSectionId('tool:x')).toBe(true)
     expect(isToolSectionId('billing')).toBe(false)
-    expect(buildBreadcrumbs('tool:krt_TestToolTestToolTest', items)).toEqual(['Intake Helper'])
+    expect(buildBreadcrumbs('tool:krt_TestToolTestToolTest', items)).toEqual(['Tools', 'Intake Helper'])
+    expect(buildBreadcrumbTrail('tool:krt_TestToolTestToolTest', items)).toEqual([{ label: 'Tools' }, { label: 'Intake Helper', sectionId: 'tool:krt_TestToolTestToolTest' }])
     expect(findNavItem('tool:krt_TestToolTestToolTest', items).outsideTool?.origin).toBe('https://intake.example.com')
   })
 })
@@ -209,9 +211,37 @@ describe('ExternalToolFrame', () => {
 describe('ApplicationShell with outside tools', () => {
   const panels = Object.fromEntries(SHELL_NAV_ITEMS.map((item) => [item.id, <p key={item.id}>panel-{item.id}</p>])) as Record<ShellSectionId, ReactNode>
 
-  it('shows each outside tool as a menu row', () => {
+  const menu = { items: buildNavItems([TOOL, SECOND]), onSelectSection: () => undefined, settingsExpanded: false }
+  const toolRows = (html: string) => (html.match(/data-kr-element="left-nav-subitem"/g) ?? []).length
+
+  it('lists the outside tools under a Tools heading that folds, one heading for all of them', () => {
+    const folded = renderToStaticMarkup(<LeftPanelNavList {...menu} activeSectionId="dashboard" collapsed={false} toolsExpanded={false} />)
+    expect((folded.match(/data-kr-element="left-nav-tools"/g) ?? []).length).toBe(1)
+    expect(toolRows(folded)).toBe(0)
+    const open = renderToStaticMarkup(<LeftPanelNavList {...menu} activeSectionId="dashboard" collapsed={false} toolsExpanded />)
+    expect((open.match(/data-kr-element="left-nav-tools"/g) ?? []).length).toBe(1)
+    expect(toolRows(open)).toBe(2)
+  })
+
+  it('shows the folded heading as the open row while a tool is open, and no heading without tools', () => {
+    const id = 'tool:krt_TestToolTestToolTest' as const
+    const heading = (html: string) => html.match(/<button[^>]*class="([^"]*)"[^>]*data-kr-element="left-nav-tools"/)?.[1] ?? ''
+    expect(heading(renderToStaticMarkup(<LeftPanelNavList {...menu} activeSectionId={id} collapsed={false} toolsExpanded={false} />))).not.toContain('md:bg-transparent')
+    expect(heading(renderToStaticMarkup(<LeftPanelNavList {...menu} activeSectionId={id} collapsed={false} toolsExpanded />))).toContain('md:bg-transparent')
+    expect(renderToStaticMarkup(<LeftPanelNavList {...menu} items={SHELL_NAV_ITEMS} activeSectionId="dashboard" collapsed={false} toolsExpanded />)).not.toContain('left-nav-tools')
+  })
+
+  it('keeps the tools reachable in the narrow strip', () => {
+    const html = renderToStaticMarkup(<LeftPanelNavList {...menu} activeSectionId="dashboard" collapsed toolsExpanded />)
+    const wrappers = html.match(/<li[^>]*data-kr-element="left-nav-subitem-wrapper"[^>]*>/g) ?? []
+    expect(wrappers).toHaveLength(2)
+    for (const wrapper of wrappers) expect(wrapper).not.toContain('md:hidden')
+  })
+
+  it('puts the Tools heading in the frame when the person may use a tool', () => {
     const html = renderToStaticMarkup(<ApplicationShell user={{ displayName: 'T P', firmName: 'F', avatarInitials: 'TP' }} panels={panels} outsideTools={[TOOL]} versionLabel="v1" />)
-    expect(html).toContain('data-kr-section-id="tool:krt_TestToolTestToolTest"')
-    expect(html).toContain('Intake Helper')
+    expect(html).toContain('data-kr-element="left-nav-tools"')
+    // Folded at first: the Dashboard is open.
+    expect(html).not.toContain('data-kr-section-id="tool:krt_TestToolTestToolTest"')
   })
 })

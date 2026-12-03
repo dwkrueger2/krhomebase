@@ -270,7 +270,7 @@ export default function ApplicationShell({
   // Browser windows used by the pop-outs, by section. A popped-out section with no window here is
   // shown in the in-page fallback window, because the browser blocked the real one.
   const [popoutWindows, setPopoutWindows] = useState<Partial<Record<ShellSectionId, Window>>>({})
-  const { collapsed, activeSectionId, settingsExpanded, popoutSectionIds, openItems, recentItems } = state
+  const { collapsed, activeSectionId, settingsExpanded, toolsExpanded, popoutSectionIds, openItems, recentItems } = state
   const activeItem = findNavItem(activeSectionId, navItems)
   // True once the saved open items are read, so the first save cannot overwrite them with empty lists.
   const itemsRestoredRef = useRef(false)
@@ -690,6 +690,8 @@ export default function ApplicationShell({
             activeSectionId={activeSectionId}
             collapsed={collapsed}
             settingsExpanded={settingsExpanded}
+            toolsExpanded={toolsExpanded}
+            onToggleTools={() => dispatch({ type: 'toggleTools' })}
             onSelectSection={(sectionId) => handleSelectSection(sectionId)}
             openItems={openItems}
             onSelectItem={(item) => openItemWithCheck(item)}

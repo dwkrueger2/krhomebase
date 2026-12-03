@@ -9,7 +9,9 @@
  * worker types come back with sign-in).
  *
  * Outside tools (docs/05_Outside_Tools.md) are added to the menu at run time from `GET /v1/tools/menu`.
- * Their section id is `tool:<clientId>`, and `buildNavItems` places them after Reports and before Settings.
+ * Their section id is `tool:<clientId>`, and `buildNavItems` places them after Reports and before Settings, as rows of
+ * the Tools group (the requester, Dec 3, 2026). The group is only a heading that folds: it is not a section, so it has no
+ * screen and no address. With no tools there is no heading.
  * The shell draws them itself, in a sealed frame (`ExternalToolFrame`), so no feature is imported for them.
  *
  * Open items (plan decision 6) are listed under their parent row: the contacts open in Clients & Contacts
@@ -83,6 +85,8 @@ export interface ShellNavItem {
   isSubItem?: boolean
   /** One-line purpose shown on the placeholder and used as the tooltip text. */
   description: string
+  /** Words of the folding heading this row is listed under, when that heading is not a section (`TOOLS_GROUP_LABEL`). */
+  groupLabel?: string
   /** Set for an outside tool: what the frame needs to load it. */
   outsideTool?: Pick<ToolMenuItem, 'clientId' | 'origin' | 'entryUrl' | 'scopes'>
 }
@@ -94,6 +98,9 @@ export interface ShellUser {
   /** Two letters drawn in the avatar circle. */
   avatarInitials: string
 }
+
+/** The menu heading over the outside tools. */
+export const TOOLS_GROUP_LABEL = 'Tools'
 
 /** The three children of Settings, in menu order. */
 export const SHELL_SETTINGS_CHILD_IDS: readonly ShellSectionId[] = ['user-settings', 'application-settings', 'firm-settings']
@@ -173,10 +180,11 @@ export function isShellSectionId(value: string | null | undefined, items: readon
  *
  * @param id - Section that is open.
  * @param items - The menu; defaults to the built-in rows.
- * @returns For a settings child: ['Settings', 'User Settings']. Otherwise one label.
+ * @returns For a settings child: ['Settings', 'User Settings']; for an outside tool: ['Tools', its label]. Otherwise one label.
  */
 export function buildBreadcrumbs(id: ShellSectionId, items: readonly ShellNavItem[] = SHELL_NAV_ITEMS): string[] {
   const item = findNavItem(id, items)
+  if (item.groupLabel) return [item.groupLabel, item.label]
   return item.parentId ? [findNavItem(item.parentId, items).label, item.label] : [item.label]
 }
 
@@ -192,6 +200,8 @@ export function buildBreadcrumbs(id: ShellSectionId, items: readonly ShellNavIte
 export function buildBreadcrumbTrail(id: ShellSectionId, items: readonly ShellNavItem[] = SHELL_NAV_ITEMS, subPageLabel: string | null = null): ShellBreadcrumb[] {
   const item = findNavItem(id, items)
   const trail: ShellBreadcrumb[] = item.parentId ? [{ label: findNavItem(item.parentId, items).label, sectionId: item.parentId }] : []
+  // The Tools heading has no screen, so its step opens nothing.
+  if (item.groupLabel) trail.push({ label: item.groupLabel })
   trail.push({ label: item.label, sectionId: item.id })
   if (subPageLabel) trail.push({ label: subPageLabel })
   return trail
@@ -233,8 +243,8 @@ export function isToolSectionId(id: ShellSectionId): id is ToolSectionId {
 }
 
 /**
- * The whole menu: the built-in rows with the outside tools placed after Reports and before Settings, in
- * their menu order.
+ * The whole menu: the built-in rows with the outside tools placed after Reports and before Settings, under the Tools
+ * heading, in their menu order.
  *
  * @param tools - The tools from `GET /v1/tools/menu` (only those the signed-in person may use).
  * @returns A new list of rows.
@@ -248,7 +258,9 @@ export function buildNavItems(tools: readonly ToolMenuItem[]): ShellNavItem[] {
       // Every tool icon is a menu icon; the typecheck fails here if the two lists drift apart.
       icon: tool.icon,
       ...(tool.iconSvg ? { iconSvg: tool.iconSvg } : {}),
-      description: tool.description || `${tool.label} (outside tool)`,
+      isSubItem: true,
+      groupLabel: TOOLS_GROUP_LABEL,
+      description: tool.description || `${tool.label} (plugin)`,
       outsideTool: { clientId: tool.clientId, origin: tool.origin, entryUrl: tool.entryUrl, scopes: tool.scopes },
     }))
   const settingsAt = SHELL_NAV_ITEMS.findIndex((item) => item.id === 'settings')

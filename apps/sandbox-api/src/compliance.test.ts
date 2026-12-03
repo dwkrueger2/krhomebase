@@ -217,12 +217,12 @@ describe('tokens, permissions and channels', () => {
 })
 
 describe('time entries from a tool', () => {
-  it('takes 0 hours only as Not Billable, as the API does', async () => {
+  it('takes 0 hours only as Delay Bill or Not Billable, as the API does', async () => {
     const route = SANDBOX_ROUTES.find((entry) => entry.method === 'POST' && entry.path.endsWith('/time-entries'))!
     const body = { ...(route.sample.body as Json), hours: 0, amount: 0 }
     const token = await tokenFor('frame')
-    expect((await call('POST', route.sample.path, { token, body: { ...body, billingStatus: 'Not Billable' } })).status).toBe(201)
-    expect((await call('POST', route.sample.path, { token, body })).status).toBe(422)
+    for (const billingStatus of ['Delay Bill', 'Not Billable']) expect((await call('POST', route.sample.path, { token, body: { ...body, billingStatus } })).status, billingStatus).toBe(201)
+    expect((await call('POST', route.sample.path, { token, body: { ...body, billingStatus: 'Bill Next Invoice' } })).status).toBe(422)
   })
 })
 

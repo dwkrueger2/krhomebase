@@ -11,6 +11,10 @@
  * in view (the requester, Nov 13, 2026). Child rows and open items are compact: about 24px a row, 2px vertical
  * padding. Main rows are 30px with 4px vertical padding and 2px between rows (also Nov 13, 2026).
  *
+ * Tools (the requester, Dec 3, 2026, web patch 643): the outside tools are listed under a Tools heading that folds. The
+ * heading opens no screen. Folded while one of its tools is open, it shows as the open row. In the narrow icon strip its
+ * wrench shows or hides the tools' icons, because there is no other way to reach them there.
+ *
  * Open items (plan decision 6): under Clients & Contacts ("Open contacts") and Billing ("Open Billing") it lists
  * the items open there, newest first, at most five, each with a close button (×), as the old LeftPanel did.
  * Choosing one shows it and moves it to the top. The lists are hidden while the panel is collapsed.
@@ -34,6 +38,7 @@ import {
   openItemSectionId,
   parseOpenItemSectionId,
   SHELL_SETTINGS_CHILD_IDS,
+  TOOLS_GROUP_LABEL,
   type OpenItemParentId,
   type ShellNavItem,
   type ShellOpenItem,
@@ -52,6 +57,10 @@ export interface LeftPanelNavListProps {
   collapsed: boolean
   /** True when the Settings children are listed. */
   settingsExpanded: boolean
+  /** True when the outside tools are listed under the Tools heading. */
+  toolsExpanded?: boolean
+  /** Called when the person presses the Tools heading. */
+  onToggleTools?: () => void
   /** Called with the id of the row the person chose. */
   onSelectSection: (sectionId: ShellSectionId) => void
   /** Open items, newest first. Listed under their parent row. */
@@ -66,6 +75,7 @@ const LAYOUT_STYLES = {
   list: 'min-h-0 flex-1 gap-[2px] px-[8px] py-[6px] md:px-[10px] md:py-[12px] flex overflow-x-auto md:flex-col md:overflow-x-hidden md:overflow-y-auto',
   item: 'shrink-0 md:shrink',
   subItem: 'shrink-0 md:ml-[18px] md:shrink',
+  subItemCollapsed: 'shrink-0 md:shrink',
   button: 'w-auto md:w-full flex shrink-0 items-center whitespace-nowrap',
   mainButton: 'min-h-[30px] gap-[10px] px-[10px] py-[4px]',
   buttonCollapsed: 'md:justify-center md:px-0',
@@ -145,6 +155,8 @@ export default function LeftPanelNavList({
   activeSectionId,
   collapsed,
   settingsExpanded,
+  toolsExpanded = false,
+  onToggleTools,
   onSelectSection,
   openItems = [],
   onSelectItem,
@@ -153,6 +165,8 @@ export default function LeftPanelNavList({
   const settingsChildActive = SHELL_SETTINGS_CHILD_IDS.includes(activeSectionId)
   // The parent row of an open item that is showing stays highlighted, as Settings does for its children.
   const activeItemParentId = parseOpenItemSectionId(activeSectionId)?.parentId
+  const firstToolId = items.find((item) => item.groupLabel === TOOLS_GROUP_LABEL)?.id
+  const toolActive = items.some((item) => item.groupLabel === TOOLS_GROUP_LABEL && item.id === activeSectionId)
   const listRef = useRef<HTMLUListElement>(null)
   const wasExpanded = useRef(settingsExpanded)
 
@@ -175,11 +189,46 @@ export default function LeftPanelNavList({
         // Children of Settings are drawn only while the group is open.
         if (item.parentId === 'settings' && !settingsExpanded) return null
 
+        // The Tools heading stands before the first outside tool; the tools are drawn only while it is open.
+        const isTool = item.groupLabel === TOOLS_GROUP_LABEL
+        const toolsHeading =
+          item.id === firstToolId ? (
+            <li className={LAYOUT_STYLES.item} data-kr-element="left-nav-group-wrapper">
+              <button
+                type="button"
+                aria-expanded={toolsExpanded}
+                className={[
+                  LAYOUT_STYLES.button,
+                  LAYOUT_STYLES.mainButton,
+                  collapsed ? LAYOUT_STYLES.buttonCollapsed : '',
+                  STYLES.button,
+                  !toolActive ? STYLES.buttonPlain : toolsExpanded ? STYLES.buttonActiveParent : STYLES.buttonActive,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                data-kr-action="toggle-left-nav-tools"
+                data-kr-element="left-nav-tools"
+                onClick={() => onToggleTools?.()}
+                title={collapsed ? TOOLS_GROUP_LABEL : toolsExpanded ? 'Hide the tools' : 'Show the tools'}
+              >
+                <KRHomebaseIcon name="tools" className={LAYOUT_STYLES.icon} />
+                <span className={collapsed ? 'md:hidden' : ''} data-kr-element="left-nav-label-tools">
+                  {TOOLS_GROUP_LABEL}
+                </span>
+                <span className={`${STYLES.chevron} ${toolsExpanded ? '' : '-rotate-90'} ${collapsed ? 'md:hidden' : ''}`} aria-hidden="true">
+                  ⌄
+                </span>
+              </button>
+            </li>
+          ) : null
+        if (isTool && !toolsExpanded) return toolsHeading ? <Fragment key={item.id}>{toolsHeading}</Fragment> : null
+
         const active = item.id === activeSectionId
         const activeParent = (item.id === 'settings' && settingsChildActive) || item.id === activeItemParentId
         const childItems = openItems.filter((open) => open.parentId === item.id)
         const isSettingsRow = item.id === 'settings'
-        const hideWhenCollapsed = item.isSubItem && collapsed
+        const hideWhenCollapsed = item.isSubItem && collapsed && !isTool
+        const iconSize = item.isSubItem && !(isTool && collapsed) ? LAYOUT_STYLES.subIcon : LAYOUT_STYLES.icon
         // The open child is listed under its parent: the Settings group only while it is open, open items always.
         const openChildListed = activeParent && !collapsed && (item.id !== 'settings' || settingsExpanded)
         const rowLook = openChildListed
@@ -192,9 +241,11 @@ export default function LeftPanelNavList({
 
         return (
           <Fragment key={item.id}>
+            {/* The folding Tools heading, before the first outside tool */}
+            {toolsHeading}
             {/* Menu row: icon, label, and for Settings a chevron that shows whether the group is open */}
             <li
-              className={`${item.isSubItem ? LAYOUT_STYLES.subItem : LAYOUT_STYLES.item} ${hideWhenCollapsed ? 'md:hidden' : ''}`}
+              className={`${!item.isSubItem ? LAYOUT_STYLES.item : collapsed ? LAYOUT_STYLES.subItemCollapsed : LAYOUT_STYLES.subItem} ${hideWhenCollapsed ? 'md:hidden' : ''}`}
               data-kr-element={item.isSubItem ? 'left-nav-subitem-wrapper' : 'left-nav-item-wrapper'}
               data-kr-section-id={item.id}
             >
@@ -221,11 +272,11 @@ export default function LeftPanelNavList({
                 {item.iconSvg ? (
                   <ToolSvgIcon
                     svg={item.iconSvg}
-                    className={item.isSubItem ? LAYOUT_STYLES.subIcon : LAYOUT_STYLES.icon}
-                    fallback={<KRHomebaseIcon name={item.icon} className={item.isSubItem ? LAYOUT_STYLES.subIcon : LAYOUT_STYLES.icon} />}
+                    className={iconSize}
+                    fallback={<KRHomebaseIcon name={item.icon} className={iconSize} />}
                   />
                 ) : (
-                  <KRHomebaseIcon name={item.icon} className={item.isSubItem ? LAYOUT_STYLES.subIcon : LAYOUT_STYLES.icon} />
+                  <KRHomebaseIcon name={item.icon} className={iconSize} />
                 )}
                 <span className={`${item.isSubItem ? STYLES.subLabel : ''} ${collapsed ? 'md:hidden' : ''}`} data-kr-element={`left-nav-label-${navLabelMarker(item.id)}`}>
                   {item.label}

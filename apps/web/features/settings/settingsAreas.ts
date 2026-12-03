@@ -72,7 +72,8 @@ export const USER_SETTINGS_PAGES: readonly SettingsPageDefinition<UserSettingsPa
 export const APPLICATION_SETTINGS_PAGES: readonly SettingsPageDefinition<ApplicationSettingsPageId>[] = [
   { id: 'role-specifications', label: 'Role Sets', description: 'Role sets and the permissions each one grants.', stage: null },
   { id: 'team-management', label: 'Teams and Scope', description: 'Team leads and members; team-scoped permissions follow them.', stage: null },
-  { id: 'outside-tools', label: 'Outside Tools', description: 'Outside tool servers registered with KR Homebase.', stage: null },
+  // Shown as Plugins (the requester, Dec 3, 2026); the id and the address keep the old name, so old links work.
+  { id: 'outside-tools', label: 'Plugins', description: 'Tools built outside KR Homebase and added to its menu.', stage: null },
   { id: 'other-configuration', label: 'Other Configuration', description: 'Firm themes and the Upload Article GPT helper prompt.', stage: null },
   { id: 'site-feedback', label: 'Web Site Feedback', description: 'Review feedback sent from the public site and from KR Homebase.', stage: null },
 ]

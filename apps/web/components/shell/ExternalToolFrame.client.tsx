@@ -180,7 +180,7 @@ export default function ExternalToolFrame({ clientId, label, origin, entryUrl, m
     >
       {/* Caption: names where the tool comes from, so the person knows it is outside content */}
       <div className={`${LAYOUT_STYLES.caption} ${STYLES.caption}`} data-kr-element="external-tool-caption">
-        <span>Outside tool from</span>
+        <span>Plugin from</span>
         <span className={STYLES.captionOrigin}>{origin}</span>
         {dirty && <span data-kr-element="external-tool-unsaved">(unsaved changes)</span>}
         {checking && <span className={STYLES.checking} data-kr-element="external-tool-health-checking">checking...</span>}

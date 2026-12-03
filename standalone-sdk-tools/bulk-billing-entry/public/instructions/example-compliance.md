@@ -34,7 +34,7 @@ Lines in the notes: 6. Entries written: 4. Lines left out: 2.
 | 1 | 2026-11-03 | 901.1 | JS | 0.50 | 300 | 150.00 | Bill Next Invoice | Reviewed the signed intake form and the list of assets. |
 | 2 | 2026-11-04 | 901.1 | RE | 0.30 | 125 | 37.50 | Delay Bill | Telephone call with the client about the choice of trustee. |
 | 3 | 2026-11-05 | 901.1 | JS | 0.00 | none | 2,500.00 | Bill Next Invoice | Drafted the revocable trust (flat fee). |
-| 4 | 2026-11-05 | 901.1 | JS | 0.00 | none | 0.00 | Not Billable | Outgoing call to the client at 6:42 PM, 0:32 minutes, no charge. |
+| 4 | 2026-11-05 | 901.1 | JS | 0.00 | none | 0.00 | Delay Bill | Outgoing call to the client at 6:42 PM, 0:32 minutes, no charge. |
 
 ## Left out
 
@@ -43,7 +43,7 @@ Lines in the notes: 6. Entries written: 4. Lines left out: 2.
 
 ## Judgment calls
 
-- Row 2 is Delay Bill, because the notes do not say when to bill it.
+- Row 2 is Delay Bill, because the notes do not say when to bill it. Row 4 is Delay Bill at 0.00, as rule 17 says for a no-charge call.
 - Categories: row 1 Review, row 2 Client communication, row 3 Drafting, row 4 Client communication.
 - All six lines are for matter 901.1, from the heading of the notes.
 

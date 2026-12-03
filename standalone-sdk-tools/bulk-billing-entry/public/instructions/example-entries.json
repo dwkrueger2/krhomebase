@@ -56,7 +56,7 @@
       "hours": 0,
       "rate": null,
       "amount": 0,
-      "billingStatus": "Not Billable",
+      "billingStatus": "Delay Bill",
       "source": "Nov 5: Outgoing call from Jordan to the client at 6:42 PM, 0:32 minutes, no charge."
     }
   ]
