@@ -35,22 +35,22 @@ export function clearToolHealthCache(): void {
   remembered.clear()
 }
 
-type Fetcher = (input: Request) => Promise<Response>
+export type Fetcher = (input: Request) => Promise<Response>
 
 /** One read of a fixed route: the status, the type, the text (at most 4096 bytes), or the problem in words. */
 type Read = { ok: true; status: number; contentType: string | null; text: string } | { ok: false; status: number | null; problem: string }
 
-/** Reads `url` with the limits above. */
-async function readLimited(url: string, accept: string, fetcher: Fetcher | undefined, what: string): Promise<Read> {
+/** Reads `url` with the limits above. `maxBytes` is 4096 except for a tool's list of calls (`toolCallList.ts`). */
+export async function readLimited(url: string, accept: string, fetcher: Fetcher | undefined, what: string, maxBytes: number = MAX_BYTES): Promise<Read> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
     const response = await (fetcher ?? fetch)(new Request(url, { method: 'GET', redirect: 'manual', headers: { accept }, signal: controller.signal }))
     if (response.status >= 300 && response.status < 400) return { ok: false, status: response.status, problem: `The ${what} redirects (HTTP ${response.status}); it must answer itself.` }
     if (!response.ok) return { ok: false, status: response.status, problem: `The ${what} answered HTTP ${response.status}.` }
-    if (Number(response.headers.get('content-length') ?? '0') > MAX_BYTES) return { ok: false, status: response.status, problem: `The ${what} answered more than 4096 bytes.` }
+    if (Number(response.headers.get('content-length') ?? '0') > maxBytes) return { ok: false, status: response.status, problem: `The ${what} answered more than ${maxBytes} bytes.` }
     const body = await response.arrayBuffer()
-    if (body.byteLength > MAX_BYTES) return { ok: false, status: response.status, problem: `The ${what} answered more than 4096 bytes.` }
+    if (body.byteLength > maxBytes) return { ok: false, status: response.status, problem: `The ${what} answered more than ${maxBytes} bytes.` }
     return { ok: true, status: response.status, contentType: response.headers.get('content-type'), text: new TextDecoder().decode(body) }
   } catch {
     return { ok: false, status: null, problem: controller.signal.aborted ? `The ${what} did not answer within 5 seconds.` : `The ${what} could not be reached.` }
@@ -60,7 +60,7 @@ async function readLimited(url: string, accept: string, fetcher: Fetcher | undef
 }
 
 /** The address of a fixed route on the origin, or the reason it is not read. */
-function placeOf(origin: string, path: string): { ok: true; url: URL } | { ok: false; address: string; state: 'failed' | 'not_checked'; problem: string } {
+export function placeOf(origin: string, path: string): { ok: true; url: URL } | { ok: false; address: string; state: 'failed' | 'not_checked'; problem: string } {
   let url: URL
   try {
     url = new URL(path, origin)

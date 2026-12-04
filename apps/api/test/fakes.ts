@@ -46,6 +46,8 @@ export const TOOL_PERMITTED_USERS_MIGRATION = join(here, '..', '..', '..', 'docs
 export const TOOL_SANDBOX_ONLY_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch080_11_23_tool_sandbox_only.sql')
 /** Migration 105: the Outside Tools' `show_in_menu` column (Show Tool). Added with the visibility columns (left out with them). */
 export const TOOL_SHOW_IN_MENU_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch105_12_03_tool_show_in_menu.sql')
+/** Migration 114: what watching found about a tool's list of calls. Left out with `withoutToolWatchMigration`. */
+export const TOOL_WATCH_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch114_12_03_tool_watch.sql')
 /** Migration 077: the `lookup` row `lk_relationship_side_removed`, a related contact removed from one list only (FB-0023). Built with fullSchema. */
 export const RELATIONSHIP_SIDE_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch077_11_23_relationship_side.sql')
 /** Migration 078: `contact_photo`, a contact's photo and its circle (FB-0019). Built with fullSchema unless `withoutContactPhotoMigration`. */
@@ -153,7 +155,7 @@ class TestStatement {
  *
  * @returns `db` (pass it as the `krhomebase` binding) and `sqlite` (to look at rows directly in a test).
  */
-export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigration?: boolean; withoutFeedbackMigration?: boolean; withoutToolVisibilityMigration?: boolean; withoutContactPhotoMigration?: boolean } = {}) {
+export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigration?: boolean; withoutFeedbackMigration?: boolean; withoutToolVisibilityMigration?: boolean; withoutContactPhotoMigration?: boolean; withoutToolWatchMigration?: boolean } = {}) {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON;')
   // fullSchema: every table of Schema 8.0, for areas that read the firm's records (contacts, permissions).
@@ -173,6 +175,7 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))
   sqlite.exec(withoutLogRow(readFileSync(TOOL_PERMITTED_USERS_MIGRATION, 'utf8')))
+  if (!options.withoutToolWatchMigration) sqlite.exec(withoutOpeningLogRow(readFileSync(TOOL_WATCH_MIGRATION, 'utf8')))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_SANDBOX_ONLY_MIGRATION, 'utf8')))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutOpeningLogRow(readFileSync(TOOL_SHOW_IN_MENU_MIGRATION, 'utf8')))
   const db = {

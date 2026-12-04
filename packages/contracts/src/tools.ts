@@ -184,6 +184,9 @@ export const ToolIconSvg = z
 /** The route every tool must answer on its own origin (the kit's `TOOL_HEALTH_PATH`): `{ status, version }`. */
 export const TOOL_HEALTH_PATH = '/health-check'
 
+/** The route where a tool serves the list of KR Homebase calls it uses (the kit's `TOOL_CALLS_PATH`, kit 1.4.0). */
+export const TOOL_CALLS_PATH = '/tool-calls.json'
+
 /** The route where every tool serves its own menu icon (the kit's `TOOL_ICON_PATH`), a "tool icon" SVG. */
 export const TOOL_ICON_PATH = '/tool-icon.svg'
 
@@ -470,6 +473,65 @@ export const ToolHealthData = z.object({
     .describe('The tool icon as read with the super admin check; null on the menu route.'),
 })
 export type ToolHealthData = z.infer<typeof ToolHealthData>
+
+/**
+ * What can be wrong with a tool's list of calls (API patch 99). Every one but `list_not_read` would stop the tool once
+ * KR Homebase checks tools (stage 6, docs/05_Outside_Tools.md, section 4a).
+ */
+export const ToolCallProblemKinds = ['no_list', 'list_not_read', 'number_changed', 'call_closed', 'call_unknown', 'call_not_listed'] as const
+export const ToolCallProblemKind = z
+  .enum(ToolCallProblemKinds)
+  .describe(
+    'no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list.',
+  )
+export type ToolCallProblemKind = z.infer<typeof ToolCallProblemKind>
+
+export const ToolCallProblem = z.object({
+  problem: ToolCallProblemKind,
+  call: z.string().nullable().describe('The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list.'),
+  listed: z.number().int().nullable().describe('The number on the list of the tool, or null.'),
+  current: z.number().int().nullable().describe('The number of the call now, or null when it is not open to tools.'),
+  what: z.array(z.string()).describe('What changed, or why the list was not read, in plain words.'),
+})
+export type ToolCallProblem = z.infer<typeof ToolCallProblem>
+
+/** One thing KR Homebase recorded while a tool was used. */
+export const ToolCallWatchRecord = z.object({
+  problem: z.enum([...ToolCallProblemKinds, 'ok']).describe('What was found; ok: the tool was used and nothing was wrong.'),
+  call: z.string().nullable().describe('The call, or null when it is about the whole tool.'),
+  listed: z.number().int().nullable().describe('The number on the list of the tool then, or null.'),
+  current: z.number().int().nullable().describe('The number of the call then, or null.'),
+  firstSeenAt: z.string().describe('When it was first seen (ISO time).'),
+  lastSeenAt: z.string().describe('When it was last seen (ISO time).'),
+})
+export type ToolCallWatchRecord = z.infer<typeof ToolCallWatchRecord>
+
+export const ToolCallWatchItem = z.object({
+  toolId: z.string().describe('Id of the registration.'),
+  state: z
+    .enum(['ok', 'would_stop', 'not_read', 'not_checked'])
+    .describe('ok: the tool would keep running. would_stop: KR Homebase would stop it. not_read: its list did not answer now, and its last good list (if any) is fine. not_checked: it runs on a computer KR Homebase cannot reach.'),
+  kit: z.string().nullable().describe('The kit version on its list, or null.'),
+  listedCalls: z.number().int().nullable().describe('How many calls its list has, or null when there is no list.'),
+  savedList: z
+    .object({
+      kit: z.string().describe('The kit version on that list.'),
+      calls: z.number().int().describe('How many calls that list has.'),
+      readAt: z.string().describe('When that list was last read (ISO time).'),
+    })
+    .nullable()
+    .describe('The last good list KR Homebase kept for its address; used when the list cannot be read. Null when none was kept.'),
+  problems: z.array(ToolCallProblem).describe('What is wrong now: its list (or, when it cannot be read, the last good one) compared with the calls open now, and calls it made that are still not on its list.'),
+  recorded: z.array(ToolCallWatchRecord).describe('What was recorded while it was used, newest first.'),
+})
+export type ToolCallWatchItem = z.infer<typeof ToolCallWatchItem>
+
+export const ToolCallWatchData = z.object({
+  tools: z.array(ToolCallWatchItem).describe('Every registered tool, in menu order.'),
+  recording: z.boolean().describe('False while migration 114 is not applied: nothing is recorded or kept yet.'),
+  checkedAt: z.string().describe('When the lists were read (ISO time).'),
+})
+export type ToolCallWatchData = z.infer<typeof ToolCallWatchData>
 
 /** A health check before or after saving a registration: the tool address to check. */
 export const ToolHealthCheckBody = z.object({

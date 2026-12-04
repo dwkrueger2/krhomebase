@@ -29,7 +29,8 @@
  *    the caller's address must be on the tool's list (when it has one), and the token must carry the route's
  *    permission. A route without `toolAccess` refuses every server call, public or not.
  *
- * Every tool call is written to `workspace_tool_audit` after the route answers (method, path, status, no bodies).
+ * Every tool call is written to `workspace_tool_audit` after the route answers (method, path, status, no bodies). The
+ * deployed API then also judges the tool's list of calls and records what it finds (`toolCallWatch.ts`); nothing is refused.
  * When the database binding is missing, tool calls get 503 `TOOLS_UNAVAILABLE`.
  */
 
@@ -50,12 +51,13 @@ import {
   type ToolCaller,
   type ToolViewer,
 } from '../features/tools/rules.ts'
-import { routeRegistry, type RouteMeta } from './defineRoute.ts'
+import { routeRegistry, type RegisteredRoute, type RouteMeta } from './defineRoute.ts'
 import { failure } from './envelope.ts'
 import { logLine } from './log.ts'
 import { isDevelopmentServer } from './runtime.ts'
 import { readAuthSettings } from './settings.ts'
 import { validateSession, type SessionCheck } from './sessionClient.ts'
+import { watchToolCall } from './toolCallWatch.ts'
 import type { AppEnv } from './types.ts'
 
 /** The visitor's address, from the headers Cloudflare sets. Used only as a hash. */
@@ -68,15 +70,37 @@ export function matchedPathsOf(c: Context<AppEnv>): string[] {
   return c.req.matchedRoutes.filter((r) => r.method !== 'ALL').map((r) => r.path)
 }
 
-/** Finds the declared facts (`access`, `toolAccess`, `permission`) for the route that matched this request, or null when none matched. */
-export function declaredRoute(method: string, matchedPaths: string[]): RouteMeta | null {
+/** Finds the declared route that matched this request, or null when none matched. */
+function registeredRoute(method: string, matchedPaths: string[]): RegisteredRoute | null {
   const wanted = method.toLowerCase() === 'head' ? 'get' : method.toLowerCase()
   for (const path of matchedPaths) {
     const normalized = path.replace(/:([A-Za-z]+)/g, '{$1}')
     const found = routeRegistry.find((r) => r.config.method === wanted && r.config.path.replace(/:([A-Za-z]+)/g, '{$1}') === normalized)
-    if (found) return found.meta
+    if (found) return found
   }
   return null
+}
+
+/** Finds the declared facts (`access`, `toolAccess`, `permission`) for the route that matched this request, or null when none matched. */
+export function declaredRoute(method: string, matchedPaths: string[]): RouteMeta | null {
+  return registeredRoute(method, matchedPaths)?.meta ?? null
+}
+
+/**
+ * Judges the tool after its call, on the deployed API only. Runs after the reply was sent (`waitUntil`), so the person
+ * never waits for the tool's list. Without an execution context (most tests) it does nothing.
+ */
+function watchTool(c: Context<AppEnv>, queries: ToolQueries, tool: { id: string; origin: string }): void {
+  if (isDevelopmentServer(c.env)) return
+  let context: Context<AppEnv>['executionCtx']
+  try {
+    context = c.executionCtx
+  } catch {
+    return
+  }
+  const route = registeredRoute(c.req.method, matchedPathsOf(c))
+  const called = route?.meta.toolAccess ? `${route.config.method.toUpperCase()} ${route.config.path}` : null
+  context.waitUntil(watchToolCall(queries, tool, called, c.get('requestId')))
 }
 
 /** Records one tool call after the route answered. Never throws: a failed audit write is logged, not shown. */
@@ -146,6 +170,7 @@ async function serverToolGate(c: Context<AppEnv>, next: Next, route: RouteMeta |
   logLine('TOOL_GATE:server_allowed', requestId, { clientId: tool.clientId, path: c.req.path })
   await next()
   await auditToolCall(c, queries, caller, null)
+  watchTool(c, queries, tool)
 }
 
 /** The sentence for each reason a person may not use a tool (`toolRefusal`). */
@@ -201,6 +226,7 @@ async function frameToolGate(c: Context<AppEnv>, next: Next, route: RouteMeta, s
   c.set('tool', caller)
   await next()
   await auditToolCall(c, queries, caller, session.userId)
+  watchTool(c, queries, tool)
 }
 
 /**

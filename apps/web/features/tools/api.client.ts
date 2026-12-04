@@ -9,6 +9,7 @@
 import {
   ErrorEnvelope,
   ToolAuditData,
+  ToolCallWatchData,
   ToolCreatedData,
   ToolDeletedData,
   ToolHealthData,
@@ -82,6 +83,9 @@ export const rotateToolSecret = (toolId: string, keepPreviousForHours: number) =
   callTools(`/v1/tools/registrations/${encodeURIComponent(toolId)}/secret`, ToolSecretData, { method: 'POST', body: { keepPreviousForHours } })
 
 export const fetchToolAudit = (toolId: string) => callTools(`/v1/tools/registrations/${encodeURIComponent(toolId)}/audit`, ToolAuditData)
+
+/** Which plugins KR Homebase would stop because of the calls they use, and what was recorded (nothing is stopped). */
+export const fetchToolCallWatch = () => callTools('/v1/tools/call-watch', ToolCallWatchData)
 
 /** Reads a tool address's health route (`GET <origin>/health-check`) and icon route (`/tool-icon.svg`) through the API, with the raw answer. */
 export const checkToolAddressHealth = (entryUrl: string, name?: string) =>

@@ -1,6 +1,6 @@
 # Schema 8.0 - KR Homebase operational database
-<small>Version 1.6</small><br>
-<small>Updated Dec 3, 2026 1:45am</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 3, 2026 9:20pm</small>
 
 Definitive starting schema for the `krhomebase` repository. Rebuilt on 2026-10-24 from the live D1 schema of **krhomebase_dev** (read with `wrangler d1 execute ... --command "SELECT ... FROM sqlite_schema"`), using the Schema 7.0 documentation as the style and wording reference. It supersedes Schema 7.0.
 
@@ -64,7 +64,9 @@ Migration 098 (`Migration_Patch098_12_02_task_entry_link.sql`) joins tasks and W
 
 Migration 100 (`Migration_Patch100_12_02_task_description_html.sql`) adds `task.description_html`: a task's description as cleaned HTML, or NULL when it is plain words (`task.description` keeps the words). Apply it before API patch 89. Not applied yet.
 
-Migration 105 (`Migration_Patch105_12_03_tool_show_in_menu.sql`) adds `workspace_tool.show_in_menu` (0 or 1, default 1): the Outside Tools checkbox **Show Tool**. Apply it before API patch 93. Not applied yet.
+Migration 105 (`Migration_Patch105_12_03_tool_show_in_menu.sql`) adds `workspace_tool.show_in_menu` (0 or 1, default 1): the Outside Tools checkbox **Show Tool**. Apply it before API patch 93. Applied Dec 3, 2026.
+
+Migration 114 (`Migration_Patch114_12_03_tool_watch.sql`) adds the tables `workspace_tool_watch` (which outside tools KR Homebase would stop because of the calls they use; watching only) and `workspace_tool_call_list` (the last list of calls read from each tool). Before or after API patch 99, in either order. Not applied yet.
 
 - Each file is named `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql`. It says at the top what it changes, what it expects first, and the commands to check, apply and verify it.
 - Since migration 044, the live database records every applied migration in `kr_schema_migration`, and each new file ends by writing its own row there. To see what is applied (read-only, from `apps\api`):

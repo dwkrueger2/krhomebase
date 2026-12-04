@@ -5546,6 +5546,416 @@
         }
       }
     },
+    "/v1/tools/call-watch": {
+      "get": {
+        "summary": "Say for every outside tool whether KR Homebase would stop it because of the calls it uses, and what was recorded while it was used, for the super admin. Nothing is stopped.",
+        "description": "Roles: super_admin.\n\nSide effects: Calls the list route of every tool (<origin>/tool-calls.json; https, no redirects, 5 seconds).\n\nOutside tools: not allowed.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, TOOLS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "tools"
+        ],
+        "responses": {
+          "200": {
+            "description": "Every tool.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "tools": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "toolId": {
+                                "type": "string",
+                                "description": "Id of the registration."
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "ok",
+                                  "would_stop",
+                                  "not_read",
+                                  "not_checked"
+                                ],
+                                "description": "ok: the tool would keep running. would_stop: KR Homebase would stop it. not_read: its list did not answer now, and its last good list (if any) is fine. not_checked: it runs on a computer KR Homebase cannot reach."
+                              },
+                              "kit": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The kit version on its list, or null."
+                              },
+                              "listedCalls": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "description": "How many calls its list has, or null when there is no list."
+                              },
+                              "savedList": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "kit": {
+                                    "type": "string",
+                                    "description": "The kit version on that list."
+                                  },
+                                  "calls": {
+                                    "type": "integer",
+                                    "description": "How many calls that list has."
+                                  },
+                                  "readAt": {
+                                    "type": "string",
+                                    "description": "When that list was last read (ISO time)."
+                                  }
+                                },
+                                "required": [
+                                  "kit",
+                                  "calls",
+                                  "readAt"
+                                ],
+                                "description": "The last good list KR Homebase kept for its address; used when the list cannot be read. Null when none was kept."
+                              },
+                              "problems": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "problem": {
+                                      "type": "string",
+                                      "enum": [
+                                        "no_list",
+                                        "list_not_read",
+                                        "number_changed",
+                                        "call_closed",
+                                        "call_unknown",
+                                        "call_not_listed"
+                                      ],
+                                      "description": "no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list."
+                                    },
+                                    "call": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list."
+                                    },
+                                    "listed": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "description": "The number on the list of the tool, or null."
+                                    },
+                                    "current": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "description": "The number of the call now, or null when it is not open to tools."
+                                    },
+                                    "what": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "description": "What changed, or why the list was not read, in plain words."
+                                    }
+                                  },
+                                  "required": [
+                                    "problem",
+                                    "call",
+                                    "listed",
+                                    "current",
+                                    "what"
+                                  ]
+                                },
+                                "description": "What is wrong now: its list (or, when it cannot be read, the last good one) compared with the calls open now, and calls it made that are still not on its list."
+                              },
+                              "recorded": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "problem": {
+                                      "type": "string",
+                                      "enum": [
+                                        "no_list",
+                                        "list_not_read",
+                                        "number_changed",
+                                        "call_closed",
+                                        "call_unknown",
+                                        "call_not_listed",
+                                        "ok"
+                                      ],
+                                      "description": "What was found; ok: the tool was used and nothing was wrong."
+                                    },
+                                    "call": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "The call, or null when it is about the whole tool."
+                                    },
+                                    "listed": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "description": "The number on the list of the tool then, or null."
+                                    },
+                                    "current": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "description": "The number of the call then, or null."
+                                    },
+                                    "firstSeenAt": {
+                                      "type": "string",
+                                      "description": "When it was first seen (ISO time)."
+                                    },
+                                    "lastSeenAt": {
+                                      "type": "string",
+                                      "description": "When it was last seen (ISO time)."
+                                    }
+                                  },
+                                  "required": [
+                                    "problem",
+                                    "call",
+                                    "listed",
+                                    "current",
+                                    "firstSeenAt",
+                                    "lastSeenAt"
+                                  ]
+                                },
+                                "description": "What was recorded while it was used, newest first."
+                              }
+                            },
+                            "required": [
+                              "toolId",
+                              "state",
+                              "kit",
+                              "listedCalls",
+                              "savedList",
+                              "problems",
+                              "recorded"
+                            ]
+                          },
+                          "description": "Every registered tool, in menu order."
+                        },
+                        "recording": {
+                          "type": "boolean",
+                          "description": "False while migration 114 is not applied: nothing is recorded or kept yet."
+                        },
+                        "checkedAt": {
+                          "type": "string",
+                          "description": "When the lists were read (ISO time)."
+                        }
+                      },
+                      "required": [
+                        "tools",
+                        "recording",
+                        "checkedAt"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The tools tables cannot be reached (TOOLS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tools/registrations/health-check": {
       "post": {
         "summary": "Read the health route (GET <origin>/health-check) and the icon route (GET <origin>/tool-icon.svg) of a tool address and say whether they answer as the tool kit asks, with the raw answer, for the super admin.",

@@ -12,7 +12,10 @@
  */
 
 import { DatabaseSync } from 'node:sqlite'
+import { parseToolCallList, plainText } from '../src/platform/toolCallList.ts'
 import type { ToolCalls } from './toolCallShapes.ts'
+
+export { plainText }
 
 /* ---------------------------------------------------------------------------------------------------------------- *
  * What is live
@@ -59,22 +62,10 @@ export interface RegisteredTool {
   used: string[]
 }
 
-/** Text another website sent, made safe to print in a terminal. */
-export const plainText = (text: string) => text.replace(/[^\x20-\x7e]/g, ' ').slice(0, 120)
-
-/** Reads a tool's answer. Anything that is not a list counts as no list. */
+/** Reads a tool's answer, as the API does. Anything that is not a list counts as no list. */
 export function readToolList(text: string): ToolList {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return { state: 'none' }
-  }
-  const { kit, calls } = (value ?? {}) as { kit?: unknown; calls?: unknown }
-  if (typeof calls !== 'object' || calls === null || Array.isArray(calls)) return { state: 'none' }
-  const entries = Object.entries(calls)
-  if (entries.length > 500 || !entries.every(([, number]) => Number.isInteger(number) && number >= 1)) return { state: 'none' }
-  return { state: 'listed', kit: plainText(typeof kit === 'string' ? kit : 'not given'), calls: Object.fromEntries(entries) as Record<string, number> }
+  const read = parseToolCallList(text)
+  return read.state === 'listed' ? read : { state: 'none' }
 }
 
 /**

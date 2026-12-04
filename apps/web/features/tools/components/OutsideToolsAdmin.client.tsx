@@ -41,14 +41,19 @@
  * in a new tab with the tool's address, client id and secret filled in (`sandboxLink.ts`). The tab is opened by the press
  * itself, before the secret is made, so the browser does not block it. When it is blocked all the same, the secret is
  * shown as the Sandbox secret button shows it.
+ *
+ * Dec 3, 2026 (web patch 646, the requester): the Status cell also says whether KR Homebase would stop the tool because
+ * of the calls it uses, and **Calls** shows why (`ToolCallWatchList`). It is read after the list, so the screen does not
+ * wait for the tools to answer. Nothing is stopped (stage 5 of docs/05_Outside_Tools.md, section 4a).
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import type { ToolAuditEntry, ToolCreateBody, ToolRegistration, ToolUpdateBody } from '@krhomebase/contracts'
+import type { ToolAuditEntry, ToolCallWatchData, ToolCreateBody, ToolRegistration, ToolUpdateBody } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
-import { createTool, deleteTool, fetchToolAudit, listTools, makeSandboxSecret, rotateToolSecret, updateTool } from '@/features/tools/api.client'
+import { createTool, deleteTool, fetchToolAudit, fetchToolCallWatch, listTools, makeSandboxSecret, rotateToolSecret, updateTool } from '@/features/tools/api.client'
 import ToolAuditList from '@/features/tools/components/ToolAuditList.client'
+import ToolCallWatchList from '@/features/tools/components/ToolCallWatchList.client'
 import ToolReadmeFirstDialog from '@/features/tools/components/ToolReadmeFirstDialog.client'
 import ToolRegistrationForm from '@/features/tools/components/ToolRegistrationForm.client'
 import ToolSecretNotice from '@/features/tools/components/ToolSecretNotice.client'
@@ -56,6 +61,7 @@ import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import ToolSvgIcon from '@/components/ui/ToolSvgIcon.client'
 import ToolKitDownload from '@/features/tools/components/ToolKitDownload.client'
 import { sandboxOpenAddress } from '@/features/tools/sandboxLink'
+import { CALL_STATE_WORDS } from '@/features/tools/toolCallWords'
 
 /**
  * The private GitHub repository that publishes the tool kit (the requester, Nov 20, 2026). Its front page names the
@@ -134,6 +140,7 @@ const STYLES = {
   toolIcon: 'size-[18px] shrink-0 text-(color:--kr-theme-text)',
   mono: 'font-mono text-[11px]',
   badgeOn: 'px-[5px] rounded-[2px] bg-(--kr-theme-success)/15 text-[11px] text-(color:--kr-theme-success) font-semibold',
+  badgeStop: 'px-[5px] rounded-[2px] bg-(--kr-theme-danger)/15 text-[11px] text-(color:--kr-theme-danger) font-semibold',
   badgeOff: 'px-[5px] rounded-[2px] bg-(--kr-theme-muted-surface) text-[11px] text-(color:--kr-theme-text-muted) font-semibold',
   headButton: 'h-[24px] px-[8px] rounded-[2px] border cursor-pointer text-[12px] font-semibold leading-tight disabled:cursor-wait disabled:opacity-65',
   button: 'h-[20px] px-[6px] rounded-[2px] border cursor-pointer whitespace-nowrap text-[11px] font-semibold leading-tight disabled:cursor-wait disabled:opacity-65',
@@ -143,6 +150,9 @@ const STYLES = {
   field: 'px-[6px] py-[4px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
   kitLink: 'text-[12px] leading-tight text-(color:--kr-theme-text-muted) underline hover:text-(color:--kr-theme-orange)',
 } as const
+
+/** The badge colors for what was found about a tool's calls. */
+const callBadge = (state: ToolCallWatchData['tools'][number]['state']) => (state === 'ok' ? STYLES.badgeOn : state === 'would_stop' ? STYLES.badgeStop : STYLES.badgeOff)
 
 /**
  * Renders the outside-tools screen.
@@ -163,6 +173,9 @@ export default function OutsideToolsAdmin() {
   const [overlapHours, setOverlapHours] = useState(24)
   const [audit, setAudit] = useState<{ label: string; entries: ToolAuditEntry[] } | null>(null)
   const [readmeOpen, setReadmeOpen] = useState(false)
+  // Whether KR Homebase would stop each tool, and the tool whose panel is open.
+  const [watch, setWatch] = useState<ToolCallWatchData | null>(null)
+  const [watchToolId, setWatchToolId] = useState('')
 
   // Stage 1: load the list.
   const reload = useCallback(async () => {
@@ -173,6 +186,9 @@ export default function OutsideToolsAdmin() {
     } else {
       setLoadError(result.message)
     }
+    // The tools are asked for their lists here, which can take seconds; a failure only leaves the badges out.
+    const calls = await fetchToolCallWatch()
+    setWatch(calls.ok ? calls.data : null)
   }, [])
 
   useEffect(() => {
@@ -244,6 +260,10 @@ export default function OutsideToolsAdmin() {
     else setLoadError(result.message)
   }
 
+  const watchOf = (toolId: string) => watch?.tools.find((item) => item.toolId === toolId)
+  const watchedTool = tools?.find((tool) => tool.id === watchToolId)
+  const watchedItem = watchOf(watchToolId)
+
   return (
     <section className={LAYOUT_STYLES.screen} data-kr-id="OutsideToolsAdmin">
       {/* Screen heading: what this is, where developers get the kit, and the registration action */}
@@ -281,6 +301,7 @@ export default function OutsideToolsAdmin() {
         <ToolRegistrationForm key={editing?.id ?? 'new'} tool={editing} busy={saving} error={formError} onSave={(body) => void handleSave(body)} onCancel={() => setEditing(undefined)} onShowReadme={() => setReadmeOpen(true)} />
       )}
       {audit && <ToolAuditList label={audit.label} entries={audit.entries} onClose={() => setAudit(null)} />}
+      {watch && watchedTool && watchedItem && <ToolCallWatchList label={watchedTool.label} item={watchedItem} recording={watch.recording} onClose={() => setWatchToolId('')} />}
       <ToolReadmeFirstDialog open={readmeOpen} onClose={() => setReadmeOpen(false)} />
 
       {/* Registered tools: hidden while the registration form is open, so a tool cannot be removed or changed from the
@@ -334,6 +355,12 @@ export default function OutsideToolsAdmin() {
                   </td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>
                     <span className={tool.status === 'active' ? STYLES.badgeOn : STYLES.badgeOff}>{tool.status}</span>
+                    {/* Calls: whether KR Homebase would stop the tool (it stops none) */}
+                    {watchOf(tool.id) && (
+                      <span className={`${LAYOUT_STYLES.tag} ${STYLES.nowrap} ${callBadge(watchOf(tool.id)!.state)}`} title={CALL_STATE_WORDS[watchOf(tool.id)!.state].title} data-kr-element="tool-tag-calls">
+                        {CALL_STATE_WORDS[watchOf(tool.id)!.state].badge}
+                      </span>
+                    )}
                   </td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>{tool.serverAccessEnabled ? (tool.hasSecret ? 'on' : 'on, no secret') : 'off'}</td>
                 </tr>
@@ -343,6 +370,7 @@ export default function OutsideToolsAdmin() {
                     <div className={LAYOUT_STYLES.actions}>
                       <button type="button" className={`${STYLES.button} ${STYLES.plain}`} onClick={() => { setFormError(''); setEditing(tool) }}>Change</button>
                       <button type="button" className={`${STYLES.button} ${STYLES.plain}`} onClick={() => void showAudit(tool)}>Activity</button>
+                      {watchOf(tool.id) && <button type="button" className={`${STYLES.button} ${STYLES.plain}`} onClick={() => setWatchToolId(tool.id)} title="The KR Homebase calls this plugin uses: would KR Homebase stop it, and why?" data-kr-element="outside-tool-calls">Calls</button>}
                       {tool.serverAccessEnabled && (
                         <button type="button" className={`${STYLES.button} ${STYLES.plain}`} onClick={() => { setConfirmError(''); setOverlapHours(24); setConfirm({ kind: 'rotate', tool }) }}>
                           {tool.hasSecret ? 'New secret' : 'Make secret'}

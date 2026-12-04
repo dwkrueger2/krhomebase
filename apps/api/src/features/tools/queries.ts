@@ -7,6 +7,8 @@
  *  - `workspace_tool`        one row per registered tool
  *  - `workspace_tool_token`  short-lived server-path access tokens (hashes only)
  *  - `workspace_tool_audit`  every tool call and every super-admin change (no bodies)
+ *  - `workspace_tool_watch`  what watching found about a tool's list of calls (migration 114; `platform/toolCallWatch.ts`)
+ *  - `workspace_tool_call_list`  the last list of calls read from each tool (migration 114)
  *
  * The tables are created by `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`,
  * which the requester applies. Columns are snake_case; this file maps them to the camelCase records the
@@ -17,7 +19,7 @@
  * check and the registration form's choices (`listPermittedUserChoices`, repository patch 80): read only, no write.
  */
 
-import type { ToolAuditEntry, ToolPermittedUserChoice, ToolScope } from '@krhomebase/contracts'
+import type { ToolAuditEntry, ToolCallProblemKind, ToolCallWatchRecord, ToolPermittedUserChoice, ToolScope } from '@krhomebase/contracts'
 import { ToolScopes } from '@krhomebase/contracts'
 import type { ToolRecord } from './rules.ts'
 
@@ -80,6 +82,24 @@ export interface TokenRecord {
   expiresAt: string
 }
 
+/** One finding about a tool's list of calls, to record. `call` is '' when it is about the whole tool. */
+export interface ToolWatchEntry {
+  toolId: string
+  problem: ToolCallProblemKind | 'ok'
+  call: string
+  listed: number | null
+  current: number | null
+  seen: string
+}
+
+/** The last list of calls read from a tool, and where it was read. */
+export interface SavedToolCallList {
+  origin: string
+  kit: string
+  calls: Record<string, number>
+  readAt: string
+}
+
 /** Everything the tools area reads or writes. Tests supply the same interface over an in-memory database. */
 export interface ToolQueries {
   listTools(): Promise<ToolRecord[]>
@@ -95,6 +115,14 @@ export interface ToolQueries {
   deleteExpiredTokens(now: string): Promise<void>
   insertAudit(entry: ToolAuditEntry & { toolId: string }): Promise<void>
   listAudit(toolId: string, limit: number): Promise<ToolAuditEntry[]>
+  /** Records findings: a new row, or the last-seen time of the row already there. */
+  recordWatch(entries: readonly ToolWatchEntry[]): Promise<void>
+  /** Every recorded finding, newest first, by tool id. Throws `ToolsUnavailableError` before migration 114. */
+  listWatch(): Promise<Map<string, ToolCallWatchRecord[]>>
+  /** Keeps a list that was read, unless a newer one is already kept. */
+  saveCallList(toolId: string, list: SavedToolCallList): Promise<void>
+  /** The last list read from each tool, by tool id: every tool, or only `toolId`. Throws `ToolsUnavailableError` before migration 114. */
+  listSavedCallLists(toolId?: string): Promise<Map<string, SavedToolCallList>>
   /** The active KR Homebase accounts (`user.is_active = 1`, `account_status = 'active'`), by name. */
   listPermittedUserChoices(): Promise<ToolPermittedUserChoice[]>
 }
@@ -365,6 +393,50 @@ export function createToolQueries(db: D1Database): ToolQueries {
         requestId: row.request_id,
         createdAt: row.created_at,
       }))
+    },
+
+    async recordWatch(entries) {
+      await db.batch(
+        entries.map((entry) =>
+          db
+            .prepare(
+              `INSERT INTO workspace_tool_watch (tool_id, problem, call_name, listed_number, current_number, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (tool_id, problem, call_name) DO UPDATE SET listed_number = excluded.listed_number, current_number = excluded.current_number, last_seen_at = excluded.last_seen_at`,
+            )
+            .bind(entry.toolId, entry.problem, entry.call, entry.listed, entry.current, entry.seen, entry.seen),
+        ),
+      )
+    },
+
+    async listWatch() {
+      const { results } = await db
+        .prepare('SELECT tool_id, problem, call_name, listed_number, current_number, first_seen_at, last_seen_at FROM workspace_tool_watch ORDER BY last_seen_at DESC')
+        .all<{ tool_id: string; problem: ToolCallWatchRecord['problem']; call_name: string; listed_number: number | null; current_number: number | null; first_seen_at: string; last_seen_at: string }>()
+      const byTool = new Map<string, ToolCallWatchRecord[]>()
+      for (const row of results) {
+        const record: ToolCallWatchRecord = { problem: row.problem, call: row.call_name || null, listed: row.listed_number, current: row.current_number, firstSeenAt: row.first_seen_at, lastSeenAt: row.last_seen_at }
+        byTool.set(row.tool_id, [...(byTool.get(row.tool_id) ?? []), record])
+      }
+      return byTool
+    },
+
+    async saveCallList(toolId, list) {
+      await db
+        .prepare(
+          `INSERT INTO workspace_tool_call_list (tool_id, origin, kit, calls_json, read_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (tool_id) DO UPDATE SET origin = excluded.origin, kit = excluded.kit, calls_json = excluded.calls_json, read_at = excluded.read_at
+           WHERE excluded.read_at >= workspace_tool_call_list.read_at`,
+        )
+        .bind(toolId, list.origin, list.kit, JSON.stringify(list.calls), list.readAt)
+        .run()
+    },
+
+    async listSavedCallLists(toolId) {
+      const { results } = await db
+        .prepare('SELECT tool_id, origin, kit, calls_json, read_at FROM workspace_tool_call_list WHERE ?1 IS NULL OR tool_id = ?1')
+        .bind(toolId ?? null)
+        .all<{ tool_id: string; origin: string; kit: string; calls_json: string; read_at: string }>()
+      return new Map(results.map((row) => [row.tool_id, { origin: row.origin, kit: row.kit, calls: JSON.parse(row.calls_json) as Record<string, number>, readAt: row.read_at }]))
     },
 
     async listPermittedUserChoices() {

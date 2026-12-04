@@ -12,6 +12,7 @@
  *   POST   /v1/tools/registrations/{toolId}/secret     make a new client secret (shown once)
  *   POST   /v1/tools/registrations/{toolId}/sandbox-secret  make a sandbox secret: sample data only (shown once)
  *   GET    /v1/tools/registrations/{toolId}/audit      the most recent calls and changes
+ *   GET    /v1/tools/call-watch                        which tools KR Homebase would stop (stage 5: none is stopped)
  *   POST   /v1/tools/registrations/health-check        read a tool address's health route and icon route (before or after saving)
  *   GET    /v1/tools/permitted-user-choices            the active accounts a registration may permit, and the default ones
  *
@@ -55,6 +56,7 @@
 
 import {
   ToolAuditData,
+  ToolCallWatchData,
   ToolContextData,
   ToolPermittedUsersData,
   ToolPermittedUserChoicesData,
@@ -84,6 +86,7 @@ import {
   ToolHealthData,
   ToolHealthParams,
   checkToolIcon,
+  type ToolCallWatchRecord,
   type ToolRegistration,
 } from '@krhomebase/contracts'
 import type { OpenAPIHono } from '@hono/zod-openapi'
@@ -95,10 +98,12 @@ import { failure } from '../../platform/envelope.ts'
 import { logLine } from '../../platform/log.ts'
 import { randomBase64Url } from '../../platform/crypto.ts'
 import { isDevelopmentServer } from '../../platform/runtime.ts'
+import { readToolCallList } from '../../platform/toolCallList.ts'
+import { judgeNowOrSaved, openToolCalls, savedListOf, wouldStop } from '../../platform/toolCallWatch.ts'
 import { checkToolHealth, fetchToolIcon } from '../../platform/toolHealth.ts'
 import { signSandboxSecret } from '../../platform/toolSandbox.ts'
 import type { AppEnv } from '../../platform/types.ts'
-import { toolQueriesFor, type ToolChanges, type ToolQueries } from './queries.ts'
+import { ToolsUnavailableError, toolQueriesFor, type SavedToolCallList, type ToolChanges, type ToolQueries } from './queries.ts'
 import {
   TOOL_TOKEN_TTL_SECONDS,
   hashToolSecret,
@@ -275,6 +280,24 @@ export const toolAuditRoute = defineRoute({
   request: { params: ToolIdParams },
   responses: {
     200: { description: 'Up to 200 entries.', content: json(successEnvelope(ToolAuditData)) },
+    503: errorBody('The tools tables cannot be reached (TOOLS_UNAVAILABLE).'),
+  },
+})
+
+/**
+ * Which tools KR Homebase would stop (API patch 99, stage 5 of docs/05_Outside_Tools.md, section 4a). Reads every tool's
+ * list now and what was recorded while the tools were used. Nothing is stopped.
+ */
+export const toolCallWatchRoute = defineRoute({
+  method: 'get',
+  path: '/v1/tools/call-watch',
+  feature: 'tools',
+  summary: 'Say for every outside tool whether KR Homebase would stop it because of the calls it uses, and what was recorded while it was used, for the super admin. Nothing is stopped.',
+  access: SUPER_ADMIN,
+  errors: ['TOOLS_UNAVAILABLE'],
+  sideEffects: ['Calls the list route of every tool (<origin>/tool-calls.json; https, no redirects, 5 seconds)'],
+  responses: {
+    200: { description: 'Every tool.', content: json(successEnvelope(ToolCallWatchData)) },
     503: errorBody('The tools tables cannot be reached (TOOLS_UNAVAILABLE).'),
   },
 })
@@ -734,6 +757,46 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
     if (!queries) return unavailable(c)
     const entries = await queries.listAudit(c.req.valid('param').toolId, AUDIT_LIMIT)
     return c.json({ ok: true as const, data: { entries }, requestId: c.get('requestId') }, 200)
+  })
+
+  app.openapi(toolCallWatchRoute, async (c) => {
+    const queries = toolQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    const tools = await queries.listTools()
+    let recording = true
+    let recorded = new Map<string, ToolCallWatchRecord[]>()
+    let savedLists = new Map<string, SavedToolCallList>()
+    try {
+      recorded = await queries.listWatch()
+      savedLists = await queries.listSavedCallLists()
+    } catch (error) {
+      // Migration 114 is not applied yet: the lists are still compared.
+      if (!(error instanceof ToolsUnavailableError)) throw error
+      recording = false
+    }
+    const open = openToolCalls()
+    const items = await Promise.all(
+      tools.map(async (tool) => {
+        const list = await readToolCallList(tool.origin, { fresh: true })
+        const records = recorded.get(tool.id) ?? []
+        const saved = savedListOf(savedLists.get(tool.id), tool.origin)
+        const problems = judgeNowOrSaved(list, saved, open)
+        const judged = list.state === 'listed' ? list : list.state === 'not_read' ? saved : null
+        // A call it made that is still not on its list: only use can show this.
+        if (judged) {
+          for (const record of records) {
+            if (record.problem === 'call_not_listed' && record.call && open.has(record.call) && !Object.hasOwn(judged.calls, record.call)) {
+              problems.push({ problem: 'call_not_listed', call: record.call, listed: null, current: open.get(record.call) ?? null, what: [] })
+            }
+          }
+        }
+        const state = list.state === 'local' ? ('not_checked' as const) : wouldStop(problems) ? ('would_stop' as const) : list.state === 'not_read' ? ('not_read' as const) : ('ok' as const)
+        const savedList = saved ? { kit: saved.kit, calls: Object.keys(saved.calls).length, readAt: savedLists.get(tool.id)!.readAt } : null
+        return { toolId: tool.id, state, savedList, kit: list.state === 'listed' ? list.kit : null, listedCalls: list.state === 'listed' ? Object.keys(list.calls).length : null, problems, recorded: records }
+      }),
+    )
+    c.header('Cache-Control', 'no-store')
+    return c.json({ ok: true as const, data: { tools: items, recording, checkedAt: new Date().toISOString() }, requestId: c.get('requestId') }, 200)
   })
 
   app.openapi(toolHealthCheckRoute, async (c) => {
