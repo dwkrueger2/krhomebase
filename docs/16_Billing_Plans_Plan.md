@@ -1,9 +1,9 @@
 # Billing Plans: Progress Billing of Flat Fees
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 4, 2026 1:07pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 4, 2026 3:00pm</small>
 
-**Status:** built Dec 4, 2026 (repository patch 116, API patch 101, web patch 651, migration 116). Not deployed. Migration 116 goes first, then the API, then the web app. Trust is not part of plans yet.
+**Status:** built and deployed Dec 4, 2026 (repository patch 116, API patch 101, web patch 651, migration 116 applied). Web patch 652 made the tab easier to follow (the four steps, each plan's next step), added the three help tours and the Billing Plans part of the billing Help tab. Trust is not part of plans yet.
 
 ## 1. The need (the requester, Dec 4, 2026)
 
@@ -29,7 +29,7 @@ What must hold: the register, the Statement of Account and the WorkStream report
 4. **No "paid" figure per line.** Paid is per invoice and per plan (the invoices that bill it).
 5. **Ordinary entries are allowed on a plan invoice** (an invoice may bill a part and some hourly work).
 6. **Entries lock when the first part is billed**, a draft invoice included. Voiding every invoice that bills the plan unlocks it.
-7. **Help tour:** recommended; a new screen needs the requester's answer (root `AGENTS.md`, web guide "Help tours"). Not built yet.
+7. **Help tour:** yes (the requester, Dec 4, 2026). Built in web patch 652: the tab, the plan form and Bill from plan, each with its tour flag.
 
 **Note on discounts.** An invoice holds **one** Write Off amount (`invoice.discount_amount`), not several discount lines. A plan invoice uses it as its discount like any invoice. Several discount lines per invoice would be a separate change.
 
@@ -64,5 +64,4 @@ The invoice lists each part as a flat-fee line of the part's amount and, under t
 
 - Trust deposits against a plan.
 - Several discount lines on one invoice.
-- A help tour for the Billing Plans tab (decision 7).
 - Outside tools cannot read or write plans (the routes are closed to tools; the record's `billingPlans` is an optional field of a call open to tools, see the API task list).

@@ -5,13 +5,17 @@
  * made-up names: Phase I $4,500, Phase II $1,500, Phase III $1,850 (fee $7,850); half the fee as a deposit fills
  * Phase I first; later invoices bill by line.
  *
+ * Web patch 652 (the requester, Dec 4, 2026: make the tab easier to follow): each plan's next step, the four steps at
+ * the top of the tab, and the Billing Plans part of the billing Help tab.
+ *
  * Run: pnpm --dir apps/web exec vitest run features/billing/billingPlans.test.tsx
  */
 
 import type { BillingPlan, BillingRecord } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { billFromPlanParts, billFromPlanProblem, emptyPlanDraft, moveDraftLine, planDraftChanged, planDraftProblem, planEntryChoices } from './billingPlanDraft'
+import { billFromPlanParts, billFromPlanProblem, emptyPlanDraft, moveDraftLine, planDraftChanged, planDraftProblem, planEntryChoices, planNextStep } from './billingPlanDraft'
+import BillingHelp from './components/BillingHelp.client'
 import BillingPlansTab from './components/BillingPlansTab.client'
 import InvoiceEditDialog from './components/InvoiceEditDialog.client'
 import { planPartProblem } from './components/InvoicePlanPartRows.client'
@@ -108,6 +112,7 @@ describe('bill from plan', () => {
     expect(billFromPlanProblem(later, 'byLine', 0, { a: 825, b: 1000 }, parts)).toBeNull()
     expect(billFromPlanProblem(later, 'byLine', 0, { a: 900 }, billFromPlanParts(later, 'byLine', 0, { a: 900 }))).toMatch(/Phase I/)
     expect(billFromPlanProblem(PLAN, 'percent', 0, {}, [])).toMatch(/percent/)
+    expect(billFromPlanProblem(later, 'byLine', 0, {}, [])).toBe('Type the amount to bill on at least one line.')
   })
 })
 
@@ -173,5 +178,41 @@ describe('invoice editor with plan parts', () => {
     expect(planPartProblem({ fee: 4500, billedBefore: 3675, amount: 900 })).toBe(true)
     expect(planPartProblem({ fee: 4500, billedBefore: 3675, amount: 825 })).toBe(false)
     expect(planPartProblem({ fee: 4500, billedBefore: 0, amount: 0 })).toBe(true)
+  })
+})
+
+describe('easier to follow (web patch 652)', () => {
+  const part = (invoiceNumber: string, amount: number, locked: boolean) => ({ invoiceId: `inv-${invoiceNumber}`, invoiceNumber, dateInvoiced: '01/10/2026', amount, locked })
+
+  it('names the next step of a plan', () => {
+    expect(planNextStep(PLAN)).toMatchObject({ kind: 'bill' })
+    const draft = { ...PLAN, lines: [line('a', 'Phase I', 4500, 3925, [part('41', 3925, false)]), ...PLAN.lines.slice(1)], totals: { ...PLAN.totals, billed: 3925, remaining: 3925, balanceDue: 3925 } }
+    expect(planNextStep(draft)).toMatchObject({ kind: 'draft', invoiceId: 'inv-41', invoiceNumber: '41' })
+    expect(planNextStep(draft).text).toMatch(/locked invoice/)
+    const owed = { ...draft, lines: [line('a', 'Phase I', 4500, 3925, [part('41', 3925, true)]), ...PLAN.lines.slice(1)] }
+    expect(planNextStep(owed)).toMatchObject({ kind: 'payment' })
+    expect(planNextStep(owed).text).toContain('$3,925.00')
+    expect(planNextStep({ ...owed, totals: { ...owed.totals, balanceDue: 0 } })).toMatchObject({ kind: 'bill' })
+    expect(planNextStep({ ...owed, totals: { ...owed.totals, remaining: 0, balanceDue: 0 } })).toMatchObject({ kind: 'done' })
+  })
+
+  it('shows the four steps and each plan’s next step with its button', () => {
+    const tabProps = { clientId: 'cl-1', clientNumber: '501', clientDisplayName: 'Pat Sample', matters: [] as unknown as BillingRecord['matters'], entries: [], onOpenInvoice: () => undefined, onStatus: () => undefined }
+    const html = renderToStaticMarkup(<BillingPlansTab {...tabProps} canWrite plans={[PLAN]} />)
+    expect(html).toContain('data-kr-element="billing-plans-guide"')
+    expect(html).toContain('How a billing plan works')
+    expect(html).toContain('Lock and collect')
+    expect(html).toMatch(/data-kr-element="billing-plan-next" data-kr-next="bill"/)
+    expect(html).toContain('data-kr-action="billing-plan-next-bill"')
+    expect(html).toContain('data-kr-element="billing-plan-actions"')
+  })
+
+  it('adds Billing Plans to the billing Help tab, in the same cards', () => {
+    const html = renderToStaticMarkup(<BillingHelp />)
+    expect(html).toContain('Billing a Flat Fee in Parts: Billing Plans')
+    for (const step of [1, 2, 3, 4]) expect(html).toContain(`data-kr-element="billing-plan-help-step-${step}"`)
+    expect(html).toContain('data-kr-element="billing-workflow-step-5"')
+    expect(html).toContain('Plan line:')
+    expect(html).toContain('A payment can be posted only to a locked invoice')
   })
 })

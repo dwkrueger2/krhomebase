@@ -410,6 +410,7 @@ export default function BillingClientPanel() {
                   setOpenInvoiceId(invoiceId)
                   setActiveTab('invoices')
                 }}
+                onOpenPayments={() => setActiveTab('payments')}
                 onStatus={setStatus}
               />
             ),

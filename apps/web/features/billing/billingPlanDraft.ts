@@ -16,6 +16,7 @@
  */
 
 import { allotPlanAmount, planPercentAmount, type BillingPlan, type InvoicePlanPart } from '@krhomebase/contracts'
+import { formatAccountingAmount } from './formatAccountingAmount'
 import type { BillingTimeEntry } from './types'
 
 /** One line of a plan being written: the entry and its label. */
@@ -116,6 +117,50 @@ export function billFromPlanProblem(plan: Pick<BillingPlan, 'lines'>, mode: Bill
     const over = plan.lines.find((line) => cents(byLine[line.id] ?? 0) > cents(line.remaining))
     if (over) return `${over.label} has only ${(over.remaining).toFixed(2)} left to bill.`
   }
+  // By line with nothing typed yet (web patch 652): say what to do, not that nothing is left.
+  if (!parts.length && mode === 'byLine' && plan.lines.some((line) => cents(line.remaining) > 0)) return 'Type the amount to bill on at least one line.'
   if (!parts.length) return 'Nothing is left to bill on this plan, or the amount is zero.'
   return null
+}
+
+/**
+ * What to do next on a plan (the requester, Dec 4, 2026, web patch 652: "make the Billing Plans tab easier to follow").
+ * `kind` says which button the tab offers beside the sentence:
+ *  - `draft`: a draft invoice bills part of the plan; it must be checked and locked before a payment can be posted to it
+ *    (payments go only to locked invoices, the requester's rule of Nov 16, 2026). `invoiceId` is the first draft.
+ *  - `bill`: nothing is billed yet, or the invoices are paid and work is left: Bill from plan.
+ *  - `payment`: locked invoices of the plan still have money owed: post it in Payments.
+ *  - `done`: every line is billed and paid.
+ */
+export interface PlanNextStep {
+  kind: 'draft' | 'bill' | 'payment' | 'done'
+  /** One sentence; `**bold**` names a button. */
+  text: string
+  invoiceId?: string
+  invoiceNumber?: string
+}
+
+/** @returns The next step on the plan, worked out from the API's figures only. */
+export function planNextStep(plan: Pick<BillingPlan, 'lines' | 'totals'>): PlanNextStep {
+  const draft = plan.lines.flatMap((line) => line.parts).find((part) => !part.locked)
+  if (draft) {
+    return {
+      kind: 'draft',
+      text: `Next: open draft invoice #${draft.invoiceNumber}, check it, then **Lock** it in Invoices. A payment can be posted only to a locked invoice.`,
+      invoiceId: draft.invoiceId,
+      invoiceNumber: draft.invoiceNumber,
+    }
+  }
+  const owed = cents(plan.totals.balanceDue) > 0
+  const left = cents(plan.totals.remaining) > 0
+  if (cents(plan.totals.billed) === 0) return { kind: 'bill', text: 'Next: press **Bill from plan** to make the first invoice, for example a 50% deposit.' }
+  if (owed) {
+    const amount = formatAccountingAmount(plan.totals.balanceDue)
+    return {
+      kind: 'payment',
+      text: left ? `Next: post the client’s payment in **Payments** (${amount} owed). Bill the rest with **Bill from plan** as the work is done.` : `Every line is billed. Next: post the client’s payment in **Payments** (${amount} owed).`,
+    }
+  }
+  if (left) return { kind: 'bill', text: 'Its invoices are paid. When more work is done, press **Bill from plan** and bill it **By line**.' }
+  return { kind: 'done', text: 'Done: every line is billed and paid.' }
 }

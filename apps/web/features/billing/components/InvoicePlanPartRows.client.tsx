@@ -79,7 +79,7 @@ export default function InvoicePlanPartRows({ parts, editable, showActions, onCh
               </span>
             </span>
             <span className={LAYOUT_STYLES.right}>
-              <span className={STYLES.chip} title="Part of a billing plan">
+              <span className={STYLES.chip} title={`Part of the billing plan "${part.planTitle}"; see the Billing Plans tab.`}>
                 Plan
               </span>
             </span>

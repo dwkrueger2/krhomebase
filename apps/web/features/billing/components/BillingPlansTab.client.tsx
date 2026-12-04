@@ -16,17 +16,26 @@
  *  - A billing reader sees the plans only.
  *
  * Every figure comes from the API (`BillingRecord.billingPlans`); the tab works nothing out but the matter filter.
+ *
+ * Easier to follow (the requester, Dec 4, 2026, web patch 652: "It's not intuitive to me"):
+ *  - **How a billing plan works**: the four steps of the whole process at the top of the tab, with the tab's tour flag.
+ *  - **Next step** on each plan (`planNextStep`): one sentence and the button that does it: open the draft invoice
+ *    (a payment can be posted only to a locked invoice), Bill from plan, or go to Payments.
+ *  - The help tour `billing-plans` (`features/billing/trainer/billingPlansTour.tsx`) greys only this tab.
  */
 
 import type { BillingPlan } from '@krhomebase/contracts'
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { deleteBillingPlan } from '../api.client'
+import { planNextStep, type PlanNextStep } from '../billingPlanDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingMatter, BillingTimeEntry } from '../types'
 import BillFromPlanDialog from './BillFromPlanDialog.client'
 import BillingPlanDialog from './BillingPlanDialog.client'
 import BillingTabHeader from './BillingTabHeader.client'
+import { BILLING_PLANS_TOUR_ID } from '../trainer/billingPlansTour'
+import { useBillingTour } from '../useBillingTour.client'
 
 const STYLES = {
   card: 'rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
@@ -48,6 +57,18 @@ const STYLES = {
   primaryButton: 'px-2 py-[2px] rounded-[3px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-[9pt] font-semibold text-(color:--kr-theme-text-inverse) disabled:opacity-40',
   empty: 'p-2 text-[10pt] text-(color:--kr-theme-text-muted)',
   notes: 'text-[9pt] italic text-(color:--kr-theme-text-muted)',
+  // How a billing plan works (web patch 652): four numbered steps on the muted surface.
+  guide: 'rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-muted-surface)',
+  guideTitle: 'text-[10pt] font-semibold text-(color:--kr-theme-text)',
+  guideNumber: 'size-[18px] shrink-0 inline-flex items-center justify-center rounded-full bg-(--kr-theme-button-primary-background) text-[8.5pt] font-bold text-(color:--kr-theme-text-inverse)',
+  guideStepTitle: 'text-[9pt] font-semibold leading-tight text-(color:--kr-theme-text)',
+  guideStepText: 'text-[9pt] leading-tight text-(color:--kr-theme-text-muted)',
+  // Next step on a plan: a left accent by what is waiting.
+  next: 'border-b border-l-[3px] border-(--kr-theme-line) text-[9pt] leading-tight text-(color:--kr-theme-text)',
+  nextDraft: 'border-l-(--kr-theme-orange)',
+  nextBill: 'border-l-(--kr-theme-button-primary-background)',
+  nextPayment: 'border-l-(--kr-theme-orange)',
+  nextDone: 'border-l-emerald-700',
 } as const
 
 const LAYOUT_STYLES = {
@@ -62,7 +83,33 @@ const LAYOUT_STYLES = {
   table: 'grid grid-cols-[minmax(0,1fr)_max-content_max-content_max-content_minmax(0,max-content)]',
   row: 'contents',
   notes: 'px-2 pb-[4px]',
+  guide: 'mx-2 px-2 py-[4px] gap-[4px] grid',
+  guideTop: 'gap-[6px] flex items-center justify-between',
+  guideSteps: 'gap-x-[12px] gap-y-[4px] grid sm:grid-cols-2 xl:grid-cols-4',
+  guideStep: 'gap-[6px] flex items-start',
+  guideStepWords: 'gap-[1px] grid',
+  next: 'px-2 py-[3px] gap-x-[8px] gap-y-[3px] flex flex-wrap items-center justify-between',
 } as const
+
+/** The four steps of the whole process, in the order they are done. */
+const GUIDE_STEPS = [
+  { title: 'Enter the work', text: 'Each piece whole in Time & Fees, as a Flat Fee Service.' },
+  { title: 'Make the plan', text: 'New plan: choose the matter and add those entries as lines.' },
+  { title: 'Bill a part', text: 'Bill from plan: a deposit by percent or amount, later by line.' },
+  { title: 'Lock and collect', text: 'Lock the draft invoice in Invoices, then post the payment.' },
+] as const
+
+const NEXT_STYLE: Record<PlanNextStep['kind'], string> = {
+  draft: STYLES.nextDraft,
+  bill: STYLES.nextBill,
+  payment: STYLES.nextPayment,
+  done: STYLES.nextDone,
+}
+
+/** `**bold**` in a next-step sentence drawn bold; the rest as text. */
+function boldText(text: string): ReactNode {
+  return text.split('**').map((piece, index) => (index % 2 ? <strong key={index}>{piece}</strong> : <Fragment key={index}>{piece}</Fragment>))
+}
 
 const STATUS_STYLE: Record<BillingPlan['status'], string> = {
   Draft: STYLES.statusDraft,
@@ -82,10 +129,12 @@ export interface BillingPlansTabProps {
   onOpenInvoice: (invoiceId: string) => void
   /** A line for the panel's status message. */
   onStatus: (message: string) => void
+  /** Opens the Payments tab (a plan's next step). */
+  onOpenPayments?: () => void
 }
 
 /** The client's billing plans. */
-export default function BillingPlansTab({ clientId, clientNumber, clientDisplayName, plans, matters, entries, canWrite, onOpenInvoice, onStatus }: BillingPlansTabProps) {
+export default function BillingPlansTab({ clientId, clientNumber, clientDisplayName, plans, matters, entries, canWrite, onOpenInvoice, onStatus, onOpenPayments }: BillingPlansTabProps) {
   const [matter, setMatter] = useState('ALL')
   const [editing, setEditing] = useState<BillingPlan | 'new' | null>(null)
   const [billing, setBilling] = useState<BillingPlan | null>(null)
@@ -94,6 +143,36 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
   const [removeError, setRemoveError] = useState('')
   const shown = plans.filter((plan) => matter === 'ALL' || plan.matterNumber === matter)
   const chosenMatterId = matters.find((item) => item.matterNumber === matter)?.id
+  // The tab's help tour greys only this tab; it waits while one of the tab's windows is open.
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
+  const tour = useBillingTour(BILLING_PLANS_TOUR_ID, tourHost, true, !editing && !billing)
+
+  /** The button beside a plan's next step, or null. */
+  function nextButton(plan: BillingPlan, next: PlanNextStep): ReactNode {
+    if (next.kind === 'draft' && next.invoiceId) {
+      const invoiceId = next.invoiceId
+      return (
+        <button className={STYLES.button} data-kr-action="billing-plan-open-draft" type="button" onClick={() => onOpenInvoice(invoiceId)}>
+          Open draft #{next.invoiceNumber}
+        </button>
+      )
+    }
+    if (next.kind === 'bill' && canWrite && plan.totals.remaining > 0) {
+      return (
+        <button className={STYLES.primaryButton} data-kr-action="billing-plan-next-bill" type="button" onClick={() => setBilling(plan)}>
+          Bill from plan
+        </button>
+      )
+    }
+    if (next.kind === 'payment' && onOpenPayments) {
+      return (
+        <button className={STYLES.button} data-kr-action="billing-plan-go-payments" type="button" onClick={onOpenPayments}>
+          Go to Payments
+        </button>
+      )
+    }
+    return null
+  }
 
   async function remove(): Promise<void> {
     if (!removing) return
@@ -111,11 +190,11 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
   }
 
   return (
-    <section className={LAYOUT_STYLES.tab} data-kr-id="billing-plans-tab">
+    <section className={LAYOUT_STYLES.tab} data-kr-id="billing-plans-tab" ref={setTourHost}>
       <BillingTabHeader
         actions={
           canWrite ? (
-            <button className={STYLES.primaryButton} data-kr-action="billing-plan-new" type="button" onClick={() => setEditing('new')}>
+            <button className={STYLES.primaryButton} data-kr-action="billing-plan-new" data-kr-element="billing-plan-new" title="Make a plan from flat-fee entries already in Time & Fees" type="button" onClick={() => setEditing('new')}>
               New plan
             </button>
           ) : null
@@ -126,9 +205,31 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
         selectedMatter={matter}
         onMatterChange={setMatter}
       />
+      {/* How a billing plan works: the whole process in four steps, with the tab's tour flag. */}
+      <section aria-labelledby="billing-plans-guide-title" className={`${LAYOUT_STYLES.guide} ${STYLES.guide}`} data-kr-element="billing-plans-guide">
+        <div className={LAYOUT_STYLES.guideTop}>
+          <h3 className={STYLES.guideTitle} id="billing-plans-guide-title">
+            How a billing plan works
+          </h3>
+          {tour.button}
+        </div>
+        <ol className={LAYOUT_STYLES.guideSteps}>
+          {GUIDE_STEPS.map((step, index) => (
+            <li className={LAYOUT_STYLES.guideStep} key={step.title}>
+              <span className={STYLES.guideNumber}>{index + 1}</span>
+              <span className={LAYOUT_STYLES.guideStepWords}>
+                <span className={STYLES.guideStepTitle}>{step.title}</span>
+                <span className={STYLES.guideStepText}>{step.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
       <div className={LAYOUT_STYLES.list}>
         {shown.length ? (
-          shown.map((plan) => (
+          shown.map((plan) => {
+            const next = planNextStep(plan)
+            return (
             <article className={STYLES.card} data-kr-element="billing-plan-card" data-kr-plan-id={plan.id} key={plan.id}>
               {/* Plan header: title, matter, status and the plan's actions. */}
               <header className={`${LAYOUT_STYLES.cardHeader} ${STYLES.cardHeader}`}>
@@ -140,11 +241,11 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
                   </span>
                 </div>
                 {canWrite ? (
-                  <div className={LAYOUT_STYLES.actions}>
+                  <div className={LAYOUT_STYLES.actions} data-kr-element="billing-plan-actions">
                     <button className={STYLES.primaryButton} data-kr-action="billing-plan-bill" disabled={plan.totals.remaining <= 0} title={plan.totals.remaining <= 0 ? 'Every line is fully billed.' : 'Make a draft invoice for part of this plan'} type="button" onClick={() => setBilling(plan)}>
                       Bill from plan
                     </button>
-                    <button className={STYLES.button} data-kr-action="billing-plan-edit" type="button" onClick={() => setEditing(plan)}>
+                    <button className={STYLES.button} data-kr-action="billing-plan-edit" title={plan.locked ? 'Change the title, notes, labels and order. Part is billed, so the matter and entries are fixed.' : 'Change the matter, title, notes and lines'} type="button" onClick={() => setEditing(plan)}>
                       Edit
                     </button>
                     <button className={STYLES.button} data-kr-action="billing-plan-remove" disabled={plan.locked} title={plan.locked ? 'Part of this plan is billed; void its invoices first to remove it.' : 'Remove this plan (its entries stay)'} type="button" onClick={() => setRemoving(plan)}>
@@ -153,6 +254,11 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
                   </div>
                 ) : null}
               </header>
+              {/* Next step: what to do now on this plan, and the button that does it. */}
+              <div className={`${LAYOUT_STYLES.next} ${STYLES.next} ${NEXT_STYLE[next.kind]}`} data-kr-element="billing-plan-next" data-kr-next={next.kind}>
+                <span>{boldText(next.text)}</span>
+                {nextButton(plan, next)}
+              </div>
               {/* Plan totals: paid and owed are those of the invoices that bill the plan. */}
               <div className={LAYOUT_STYLES.totals} data-kr-element="billing-plan-totals">
                 {(
@@ -200,7 +306,8 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
               </div>
               {plan.notes ? <p className={`${LAYOUT_STYLES.notes} ${STYLES.notes}`}>{plan.notes}</p> : null}
             </article>
-          ))
+            )
+          })
         ) : (
           <p className={STYLES.empty} data-kr-element="billing-plans-empty">
             No billing plans{matter === 'ALL' ? '' : ` on matter ${matter}`}. A plan bills flat-fee work in parts: a deposit first, the rest as each piece is done.
@@ -248,6 +355,7 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
         }}
         onConfirm={() => void remove()}
       />
+      {tour.overlay}
     </section>
   )
 }

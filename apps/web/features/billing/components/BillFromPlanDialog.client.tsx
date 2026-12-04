@@ -15,7 +15,12 @@
  * discount is its Write Off and ordinary entries can be added before it is sent. Nothing is billed until then; the
  * draft already counts against the plan (the API's rule), and voiding or changing it gives the amount back.
  *
- * Drawn at z 950, under the shared confirmation dialog.
+ * Drawn at z 890 (950 until web patch 652): above the record panel, under the help tour (900) and the shared
+ * confirmation dialog.
+ *
+ * Help tour (web patch 652; the requester, Dec 4, 2026): `bill-from-plan` (`features/billing/trainer/billFromPlanTour.tsx`)
+ * greys only this window; its tour flag sits beside the title. The note under the preview says what comes after the
+ * draft: lock it, then post the payment (payments go only to locked invoices).
  */
 
 import type { BillingPlan } from '@krhomebase/contracts'
@@ -25,6 +30,8 @@ import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
 import { createInvoice } from '../api.client'
 import { billFromPlanParts, billFromPlanProblem, type BillFromPlanMode } from '../billingPlanDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
+import { BILL_FROM_PLAN_TOUR_ID } from '../trainer/billFromPlanTour'
+import { useBillingTour } from '../useBillingTour.client'
 
 const STYLES = {
   backdrop: 'bg-(--kr-theme-brand-secondary)/40',
@@ -47,8 +54,9 @@ const STYLES = {
 } as const
 
 const LAYOUT_STYLES = {
-  backdrop: 'p-[10px] fixed inset-0 z-[950] flex items-center justify-center',
+  backdrop: 'p-[10px] fixed inset-0 z-[890] flex items-center justify-center',
   dialog: 'p-[8px] gap-[6px] w-full max-w-[640px] max-h-[calc(100vh-20px)] grid overflow-y-auto',
+  titleRow: 'gap-[6px] flex items-center justify-between',
   modes: 'gap-x-[8px] gap-y-[3px] flex flex-wrap items-center',
   inputs: 'gap-x-[6px] gap-y-[3px] flex flex-wrap items-center',
   // Line, Fee, Left, This invoice, Left after.
@@ -88,6 +96,8 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
   const [invoiceDate, setInvoiceDate] = useState(today)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
+  const tour = useBillingTour(BILL_FROM_PLAN_TOUR_ID, tourHost)
 
   const value = mode === 'percent' ? percent : amount
   const parts = useMemo(() => billFromPlanParts(plan, mode, value, byLine), [plan, mode, value, byLine])
@@ -118,10 +128,13 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
 
   return (
     <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`} data-kr-element="bill-from-plan-backdrop">
-      <section aria-labelledby="bill-from-plan-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="bill-from-plan-dialog" role="dialog">
-        <h2 className={STYLES.title} id="bill-from-plan-title">
-          Bill from plan: {plan.title}
-        </h2>
+      <section aria-labelledby="bill-from-plan-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="bill-from-plan-dialog" ref={setTourHost} role="dialog">
+        <div className={LAYOUT_STYLES.titleRow}>
+          <h2 className={STYLES.title} id="bill-from-plan-title">
+            Bill from plan: {plan.title}
+          </h2>
+          {tour.button}
+        </div>
         <p className={STYLES.muted}>
           Matter {plan.matterNumber} · fee {formatAccountingAmount(plan.totals.fee)} · billed {formatAccountingAmount(plan.totals.billed)} · left {formatAccountingAmount(plan.totals.remaining)}
         </p>
@@ -141,7 +154,7 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
             </label>
           ))}
         </div>
-        <div className={LAYOUT_STYLES.inputs}>
+        <div className={LAYOUT_STYLES.inputs} data-kr-element="bill-from-plan-inputs">
           {mode === 'percent' ? (
             <>
               <label className={STYLES.label} htmlFor="bill-from-plan-percent">Percent</label>
@@ -194,10 +207,10 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
           </span>
           <span />
         </div>
-        <p className={STYLES.muted}>A draft invoice is made with these parts. Add a discount as its Write Off, or other entries, in the Invoices tab before sending it.</p>
+        <p className={STYLES.muted}>A draft invoice is made with these parts and opens in the Invoices tab. Add a discount as its Write Off, or other entries, then lock it. A payment can be posted only to a locked invoice.</p>
 
         {error ? <p className={STYLES.error} role="alert">{error}</p> : null}
-        <footer className={LAYOUT_STYLES.footer}>
+        <footer className={LAYOUT_STYLES.footer} data-kr-element="bill-from-plan-footer">
           <span className={STYLES.problem}>{busy ? <RainbowBusySpinner busy hideWhenIdle={false} label="Making the invoice" size={16} /> : problem}</span>
           <div className={LAYOUT_STYLES.actions}>
             <button className={STYLES.cancelButton} disabled={busy} type="button" onClick={onClose}>
@@ -208,6 +221,7 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
             </button>
           </div>
         </footer>
+        {tour.overlay}
       </section>
     </div>
   )

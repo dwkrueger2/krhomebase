@@ -1,9 +1,11 @@
 # Billing Plans
 
 <small>Version 1.1.5</small><br>
-<small>Updated Dec 4, 2026 1:09pm</small>
+<small>Updated Dec 4, 2026 3:00pm</small>
 
 A billing plan bills a flat-fee engagement in parts: a deposit at signing, then the rest as each piece of work is finished. The work is entered once, whole, and each invoice bills a part of it. The design and the decisions behind it are in `docs/16_Billing_Plans_Plan.md`.
+
+Each part of the Billing Plans tab has a tour flag: at the top of the tab ("How a billing plan works"), and beside the title of the plan form and of Bill from plan. The billing **Help** tab shows the same four steps.
 
 ## 1. Before you start
 
@@ -54,3 +56,10 @@ An invoice has one Write Off amount. Several separate discount lines on one invo
 ## 7. Reading a plan
 
 Each plan shows its status (**Draft**: nothing billed; **Active**: part billed; **Completed**: every line fully billed) and its totals: Fee, Billed, Not yet billed, Paid and Owed on its invoices. Each line lists the invoices that billed it; choose an invoice number to open it.
+
+Under its title, each plan says what to do next, with the button that does it:
+
+- a draft invoice bills part of it: **Open draft**, check it and lock it (a payment can be posted only to a locked invoice);
+- nothing billed yet, or its invoices are paid and work is left: **Bill from plan**;
+- money is owed on its locked invoices: **Go to Payments**;
+- every line billed and paid: done.

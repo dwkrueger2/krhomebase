@@ -8,6 +8,9 @@
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
+import { billFromPlanTour } from '@/features/billing/trainer/billFromPlanTour'
+import { billingPlanFormTour } from '@/features/billing/trainer/billingPlanFormTour'
+import { billingPlansTour } from '@/features/billing/trainer/billingPlansTour'
 import { workstreamEditorTour } from '@/features/communications/trainer/workstreamEditorTour'
 import { workstreamEntryContextTour } from '@/features/communications/trainer/workstreamEntryContextTour'
 import { workstreamFeedTour } from '@/features/communications/trainer/workstreamFeedTour'
@@ -21,5 +24,9 @@ export const TRAINER_TOURS: readonly TrainerTour[] = [
   workstreamFeedTour,
   workstreamEntryContextTour,
   workstreamNewContactTour,
+  // Billing Plans (web patch 652): the tab, then its two windows.
+  billingPlansTour,
+  billingPlanFormTour,
+  billFromPlanTour,
   feedbackTour,
 ]

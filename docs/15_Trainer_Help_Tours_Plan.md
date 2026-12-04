@@ -1,11 +1,13 @@
 # Trainer (Help Tours) Plan
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 4, 2026 10:56am</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 4, 2026 3:00pm</small>
 
 **Status:** stages 1 to 4 are built (Dec 2, 2026): look B, the shared tool, the saved setting, the Feedback tour, the ? button, Help tours in Preferences, no markers for staff, and Pick and Report for tours. Stage 5 (fix what the requester finds, then deploy) is next. The deploy waits until the requester is happy with the tool.
 
 **Stage 6 (web patch 650, Dec 4, 2026):** the tour flag replaced the ? button; one screen may hold several tours, each with its own flag, and a summary offers **Next tour**. New tours: the Workstream editor, the Workstream feed, Entry Context, the New contact box (+++), and the main overview of the frame (section 10).
+
+**Billing Plans (web patch 652, Dec 4, 2026):** three more tours, asked for by the requester: the Billing Plans tab, the plan form and the Bill from plan window (section 10, rows 5 to 5b).
 
 **Headline:** a reusable help tour. It greys a window, lights up one part at a time, and explains it on a small card. The Feedback window is the test. Later screens add only a tour file. **No database change is needed.**
 
@@ -223,3 +225,6 @@ The three looks' pictures are in `apps/web/.impeccable/mocks/trainer/` (not kept
 | 3 | Entry Context (`workstream-entry-context`) | The panel's header | What it shows; clients and matters with Copy and Insert; people's details; the billing note; +++ and New contact |
 | 3a | New contact from a note (`workstream-new-contact`) | The box's title | The type; paste fills the fields; Read with AI; Check marks; Create puts it in the note |
 | 4 | Finding your way around (`main-overview`) | Beside "KR Homebase" in the top bar | The menu; open records; search; timers and Create new; Feedback; the sync light and recently opened; your name, Log out and Preferences |
+| 5 | Billing Plans (`billing-plans`; web patch 652) | "How a billing plan works" at the top of the tab | The four steps; New plan; the empty list; a plan's next step; its totals; its lines and invoices; Bill from plan, Edit, Remove |
+| 5a | Making a billing plan (`billing-plan-form`) | Beside the plan form's title | Matter, title and notes; Add the flat-fee entries; labels and order; Save Changes |
+| 5b | Bill from plan (`bill-from-plan`) | Beside the window's title | Percent, Amount or By line; the amount and date; the preview; Create draft invoice, then lock it and post the payment |

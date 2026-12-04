@@ -13,7 +13,12 @@
  *  - Unsaved Changes Standard: Save Changes in Signal Orange only while the draft differs (its place kept), and Cancel or
  *    Escape ask "Leave without saving?" (Leave, Stay) then. The form reports to the page so Log out asks too.
  *
- * Drawn above the Billing tab (z 950) and under the shared confirmation dialog (z 1000), so its questions show on top.
+ * Drawn above the Billing tab and the record panel (z 890; it was 950 until web patch 652) and under the help tour
+ * (z 900) and the shared confirmation dialog (z 1000), so the tour and its questions show on top.
+ *
+ * Help tour (web patch 652; the requester, Dec 4, 2026): `billing-plan-form` (`features/billing/trainer/
+ * billingPlanFormTour.tsx`) greys only this window; its tour flag sits beside the title. It does not open by itself
+ * while the form holds changes.
  */
 
 import type { BillingPlan } from '@krhomebase/contracts'
@@ -23,6 +28,8 @@ import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { createBillingPlan, updateBillingPlan } from '../api.client'
+import { BILLING_PLAN_FORM_TOUR_ID } from '../trainer/billingPlanFormTour'
+import { useBillingTour } from '../useBillingTour.client'
 import { emptyPlanDraft, moveDraftLine, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, type PlanDraft } from '../billingPlanDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingMatter, BillingTimeEntry } from '../types'
@@ -49,8 +56,9 @@ const STYLES = {
 } as const
 
 const LAYOUT_STYLES = {
-  backdrop: 'p-[10px] fixed inset-0 z-[950] flex items-center justify-center',
+  backdrop: 'p-[10px] fixed inset-0 z-[890] flex items-center justify-center',
   dialog: 'p-[8px] gap-[6px] w-full max-w-[720px] max-h-[calc(100vh-20px)] grid overflow-y-auto',
+  titleRow: 'gap-[6px] flex items-center justify-between',
   fields: 'gap-x-[6px] gap-y-[3px] grid grid-cols-[max-content_minmax(0,1fr)] items-center',
   table: 'grid grid-cols-[max-content_minmax(120px,0.8fr)_minmax(0,1.2fr)_max-content_max-content]',
   choiceTable: 'grid grid-cols-[max-content_max-content_minmax(0,1fr)_max-content]',
@@ -84,6 +92,8 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
   const dirty = planDraftChanged(draft, saved)
   const problem = planDraftProblem(draft)
   useReportUnsavedChanges('billing-plan-dialog', dirty)
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
+  const tour = useBillingTour(BILLING_PLAN_FORM_TOUR_ID, tourHost, true, !dirty)
 
   const byId = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
   const choices = useMemo(() => planEntryChoices(entries, draft.matterId, plan?.id ?? null).filter((entry) => !draft.lines.some((line) => line.timeEntryId === entry.id)), [entries, draft.matterId, draft.lines, plan?.id])
@@ -124,10 +134,13 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
 
   return (
     <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`} data-kr-element="billing-plan-dialog-backdrop">
-      <section aria-labelledby="billing-plan-dialog-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="billing-plan-dialog" role="dialog">
-        <h2 className={STYLES.title} id="billing-plan-dialog-title">
-          {plan ? `Billing plan: ${plan.title}` : 'New billing plan'}
-        </h2>
+      <section aria-labelledby="billing-plan-dialog-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="billing-plan-dialog" ref={setTourHost} role="dialog">
+        <div className={LAYOUT_STYLES.titleRow}>
+          <h2 className={STYLES.title} id="billing-plan-dialog-title">
+            {plan ? `Billing plan: ${plan.title}` : 'New billing plan'}
+          </h2>
+          {tour.button}
+        </div>
         {/* Plan facts: matter (fixed once billed), title, staff notes. */}
         <div className={LAYOUT_STYLES.fields} data-kr-element="billing-plan-fields">
           <label className={STYLES.label} htmlFor="billing-plan-matter">Matter</label>
@@ -209,13 +222,13 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
                 ))}
               </div>
             ) : (
-              <p className={STYLES.muted}>None left. Enter each piece of work whole in Time &amp; Fees as a Flat Fee Service on this matter (Phase I $4,500), then add it here.</p>
+              <p className={STYLES.muted} data-kr-element="billing-plan-no-choices">None left. Enter each piece of work whole in Time &amp; Fees as a Flat Fee Service on this matter (Phase I $4,500), then add it here.</p>
             )}
           </>
         )}
 
         {error ? <p className={STYLES.error} role="alert">{error}</p> : null}
-        <footer className={LAYOUT_STYLES.footer}>
+        <footer className={LAYOUT_STYLES.footer} data-kr-element="billing-plan-dialog-footer">
           <span className={problem && dirty ? STYLES.problem : STYLES.muted}>{busy ? <RainbowBusySpinner busy hideWhenIdle={false} label="Saving the plan" size={16} /> : dirty ? (problem ?? 'Ready to save.') : locked ? 'Part of this plan is billed: entries and matter are fixed.' : ''}</span>
           <div className={LAYOUT_STYLES.actions}>
             <button className={STYLES.cancelButton} disabled={busy} type="button" onClick={leave}>
@@ -227,6 +240,7 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
             </button>
           </div>
         </footer>
+        {tour.overlay}
       </section>
       <U6ConfirmationDialog cancelLabel="Stay" confirmLabel="Leave" description="This plan has changes that are not saved." open={askLeave} title="Leave without saving?" onCancel={() => setAskLeave(false)} onConfirm={onClose} />
     </div>
