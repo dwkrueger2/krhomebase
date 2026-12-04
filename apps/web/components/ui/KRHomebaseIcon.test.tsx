@@ -53,6 +53,14 @@ describe('KRHomebaseIcon', () => {
     expect(html).toContain('fill-(--kr-theme-success)')
   })
 
+  it('draws the help tour flag in its colors, outlined or shaded', () => {
+    expect(draw('tour-flag')).toContain('stroke="currentColor"')
+    expect(draw('tour-flag-teal')).toContain('stroke="#23949e"')
+    expect(draw('tour-flag-teal')).not.toContain('fill-opacity')
+    expect(draw('tour-flag-purple')).toContain('stroke="#9b5de5"')
+    expect(draw('tour-flag-green-shaded')).toContain('fill="#3f9a5c" fill-opacity="0.33"')
+  })
+
   it('keeps the legacy shortcuts pointing at the same drawings', () => {
     expect(renderToStaticMarkup(<KRHomebaseIcons.Trash className="c" />)).toBe(draw('trash'))
     expect(renderToStaticMarkup(<KRHomebaseIcons.Check className="c" />)).toBe(draw('check-bold'))

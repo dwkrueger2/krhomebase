@@ -7,7 +7,7 @@ related_targets: ["features/homebase-feedback/trainer/FeedbackTourPictures.tsx",
 
 # Help tour overlay surface brief
 
-Version 1.0, Dec 2, 2026. Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `components/trainer/DESIGN.md`.
+Version 1.1, Dec 4, 2026 (the tour flag added). Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `components/trainer/DESIGN.md`.
 
 ## Read this first
 
@@ -26,6 +26,13 @@ Version 1.0, Dec 2, 2026. Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `c
 - FIRST VIEWPORT: the bright part, the line, the card under it, Next at the card's lower right.
 - FORM: look B, chosen by the requester from three drawn looks. Seed: none (pinned).
 - CONSTRAINTS: never changes the screen; never hides a warning; Pick can look through the grey.
+
+## The tour button (the requester, Dec 4, 2026)
+
+- The sign that a card or window has a tour is the **tour flag**, a pennant on a pole: `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />`, teal outline, beside the title.
+- Other names: `tour-flag-purple`, `tour-flag-green`, `tour-flag-<color>-shaded`, and `tour-flag` in the words' color. Colors: `TOUR_FLAG_COLORS` in `components/ui/KRHomebaseIcon.client.tsx`.
+- Never draw a flag, a **?** or another sign of a tour in a screen or a tour file; use these names. The full rule is `components/trainer/DESIGN.md`, Components, "Tour button".
+- `components/ui/KRHomebaseIcon.client.tsx` is shared by every screen, so it is a reference here, not a target: change the flag's entry only for the tour flag.
 
 ## States
 

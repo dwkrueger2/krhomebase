@@ -220,6 +220,37 @@ function MissingIconSvg({name, className}: { name: string; className?: string })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The tour flag family: one drawing in three colors, outlined or shaded
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The help tour flag's colors (the requester, Dec 4, 2026), taken from the WorkStream type buttons and darkened so
+ * the flag reads on a light card header and on a dark one alike: teal from Received files, purple from Note, green
+ * from Phone Call. Fixed values, not theme settings, so a tour's flag looks the same for everyone. The plain
+ * `tour-flag` takes the caller's color instead.
+ */
+const TOUR_FLAG_COLORS = {
+    teal: '#23949e',
+    purple: '#9b5de5',
+    green: '#3f9a5c',
+} as const
+
+/**
+ * Draws the tour flag on the 24×24 grid: a pole and a swallow-tail pennant, the sign a tour guide holds up. With a
+ * `color` the stroke is that color; `shaded` also fills the pennant with it at one third strength. The `tour-flag`
+ * entries below only call this, so the shape is changed here once for all seven.
+ */
+function tourFlagBody(color?: string, shaded = false) {
+    return (
+        <>
+            <path d="M6 3v18" stroke={color}/>
+            <path d="M6 4.5h12l-3 3.5 3 3.5H6" fill={shaded ? color : undefined} fillOpacity={shaded ? 0.33 : undefined}
+                  stroke={color}/>
+        </>
+    )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // ICONS: every definition, alphabetical within each section
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -841,6 +872,24 @@ const ICONS = {
             <path d="M14.5 6.5a4.5 4.5 0 0 1 5.6-1.9l-2.9 2.9 2.3 2.3 2.4-2.4a4.5 4.5 0 0 1-6 5.4L8.6 20.1a2 2 0 0 1-2.8 0l-1.1-1.1a2 2 0 0 1 0-2.8l7.3-7.3a4.5 4.5 0 0 1 2.5-2.4z"/>
         ),
     },
+
+    /**
+     * The help tour flag (the requester, Dec 4, 2026): a pennant on a pole, the sign a tour guide holds up. It marks a
+     * card or window that has a help tour, and starts the tour when pressed. Drawn by `tourFlagBody` at stroke 2.
+     *   `tour-flag`                 the caller's color (`text-*`), for a header whose words set the color
+     *   `tour-flag-teal`            teal outline: the usual tour button
+     *   `tour-flag-purple`          purple outline
+     *   `tour-flag-green`           green outline
+     *   `tour-flag-<color>-shaded`  the same with the pennant filled at one third strength
+     * Colors: `TOUR_FLAG_COLORS`. Size it with `className` (`size-[20px]` beside a card title, the Density Contract).
+     */
+    'tour-flag': {kind: 'line', strokeWidth: 2, body: tourFlagBody()},
+    'tour-flag-green': {kind: 'line', strokeWidth: 2, body: tourFlagBody(TOUR_FLAG_COLORS.green)},
+    'tour-flag-green-shaded': {kind: 'line', strokeWidth: 2, body: tourFlagBody(TOUR_FLAG_COLORS.green, true)},
+    'tour-flag-purple': {kind: 'line', strokeWidth: 2, body: tourFlagBody(TOUR_FLAG_COLORS.purple)},
+    'tour-flag-purple-shaded': {kind: 'line', strokeWidth: 2, body: tourFlagBody(TOUR_FLAG_COLORS.purple, true)},
+    'tour-flag-teal': {kind: 'line', strokeWidth: 2, body: tourFlagBody(TOUR_FLAG_COLORS.teal)},
+    'tour-flag-teal-shaded': {kind: 'line', strokeWidth: 2, body: tourFlagBody(TOUR_FLAG_COLORS.teal, true)},
 
     /** Wastebasket: delete / void a record. */
     trash: {

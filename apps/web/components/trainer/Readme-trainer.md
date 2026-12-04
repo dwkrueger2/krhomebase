@@ -1,7 +1,7 @@
 # Help Tours: how to write one
 
-<small>Version 1.3</small><br>
-<small>Updated Dec 2, 2026 2:13pm</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 4, 2026 10:02am</small>
 
 A help tour greys a window, lights up one part at a time and explains it. The plan is `docs/15_Trainer_Help_Tours_Plan.md`; the design is `DESIGN.md` in this folder.
 
@@ -16,7 +16,8 @@ Every tour follows these. Changing one is the requester's decision.
 | What is grey | Only the window being taught. Clicks do nothing; Pick can still see the page |
 | End | Always a summary: every part numbered, every note at once |
 | Skip | Does not open again by itself. One message, once, says where to turn tours back on |
-| Again | The **?** on the screen, or Preferences, Help tours |
+| Again | The tour button on the screen, or Preferences, Help tours |
+| Tour button | The teal tour flag, `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />` (Dec 4, 2026); purple and green, outlined or shaded, also exist. `DESIGN.md`, Components |
 | Changed tour | Opens again only when its `version` is raised on purpose |
 | Markers and Pick | Taught to Internal Developers only. Staff rely on screenshots |
 | Promises | Say only what is true today. ("Detailed notes help us fix it sooner", not "moves you up the list") |
@@ -35,7 +36,7 @@ Every tour follows these. Changing one is the requester's decision.
 2. Write `apps/web/features/<area>/trainer/<area>Tour.tsx`: one `TrainerTour` (`trainerTypes.ts`).
 3. Add it to the list in `apps/web/app/trainerTours.ts`. The Feedback tour (`features/homebase-feedback/trainer/`) is the model.
 4. Add each new tour file to `related_targets` in `apps/web/.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`, so Impeccable uses this folder's design for it. `pnpm check` fails until you do.
-5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` for the **?**.
+5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` for the tour button (it still draws the older **?** until it is moved to the teal tour flag, `tour-flag-teal`).
 6. Run `pnpm check`. Then look at every step and the summary, as staff and as a developer, in light and dark.
 
 ## Rules
