@@ -38,8 +38,8 @@ rounded:
 
 # Design System: KR Homebase help tours
 
-<small>Version 1.3</small><br>
-<small>Updated Dec 4, 2026 10:02am</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 4, 2026 10:56am</small>
 
 This is the design of the help tours only (`apps/web/components/trainer/`). Impeccable loads one main design file for all of `apps/web`, so it reaches this file through the trainer's brief (`.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`), which it loads by itself for any file of this folder and which says to read this file first. Here this file comes before `apps/web/DESIGN.md`. Nothing here changes any other screen. The AGENTS files come first (root `AGENTS.md`, "Impeccable").
 
@@ -87,13 +87,13 @@ Sheet corners 4px. The tab's outer corner is 10px, which makes it read as a fold
 - **Card:** tab ("Step 2 of 5"), sheet with a 3px top line, title, words, drawing or pictures, then Skip tour (a quiet link), for Internal Developers Report and Pick (quiet links), Back, Next. The last Next reads **See it all**.
 - **Pictures:** every tour draws with the shared pieces in `TrainerPictureParts.tsx`. A tour file has no drawing, color or class of its own (a test checks).
 - **Cascade:** two or three overlapping pictures, each 14px lower. The front one is full strength.
-- **Summary:** a number on the corner of each part, every note, and one last line with Back and Done.
+- **Summary:** a number on the corner of each part, every note, and one last line with Back and Done. When the screen has another tour, the line ends with **Next tour:** and its name as the main button, and Done becomes the second (web patch 650).
 - **Message after Skip:** shown once. It says where to turn tours back on.
 - **Tour button: the tour flag** (the requester, Dec 4, 2026). A pennant on a pole, the sign a tour guide holds up, chosen over a plain **?** because "?" will later mean help pages. It sits beside the title of a card or window that has a tour, 20px, and starts the tour. Draw it only with `KRHomebaseIcon` (`components/ui/KRHomebaseIcon.client.tsx`), never as a drawing of its own:
   - `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />`: **the usual one**, teal outline.
   - `tour-flag-purple` and `tour-flag-green`: the other two colors; `tour-flag-<color>-shaded` fills the pennant at one third strength. `tour-flag` takes the color of the words around it.
   - The colors are `TOUR_FLAG_COLORS` in that file (teal `#23949e` from Received files, purple `#9b5de5` from Note, green `#3f9a5c` from Phone Call, each darkened to read on light and dark headers). They are the button's colors only; the cards keep the rule above (no green on a card).
-  - `TrainerHelpButton` still draws the older 20px **?** circle until it is moved to the flag.
+  - `TrainerHelpButton` draws `tour-flag-teal` (web patch 650; the **?** circle is gone). Place it at the top right of the part its tour teaches, beside that part's title: a card's header, a panel's header, a box's title line. The main overview's flag sits beside the application's name in the top bar.
 
 ## Motion
 

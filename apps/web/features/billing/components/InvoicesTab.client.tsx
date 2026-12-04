@@ -16,8 +16,10 @@
 // send context (so the print view has no Send and asks for no pay link). The old tab showed them and the API refused.
 // Bill to (the requester, Dec 2, 2026): a new invoice starts with its matter's usual payer (`matterBillTo`), and a row
 // whose bill is titled to someone else says so under the matter number (`data-kr-element="invoice-row-bill-to"`).
+// Billing plans (the requester, Dec 4, 2026; web patch 651): `billingPlans` (the record's plans) reaches the printed
+// invoice's plan progress table; an invoice made from a plan opens here like any other.
 
-import type { BillTo } from '@krhomebase/contracts'
+import type { BillingPlan, BillTo } from '@krhomebase/contracts'
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import InvoiceEditDialog from './InvoiceEditDialog.client'
@@ -149,6 +151,8 @@ export interface InvoicesTabProps {
   onOpenPayment: (paymentId: string) => void
   /** Part 7f: the person may write billing (`viewer.canWrite`). False hides New Invoice, Send and the lock button. Default true. */
   canWrite?: boolean
+  /** Billing plans: the record's plans, for the printed invoice's plan progress table. */
+  billingPlans?: readonly BillingPlan[]
 }
 
 /** Displays persisted client invoices and opens the production invoice editor. */
@@ -173,6 +177,7 @@ export default function InvoicesTab({
   onOpenInvoiceConsumed,
   onOpenPayment,
   canWrite = true,
+  billingPlans,
 }: InvoicesTabProps) {
   const [editing, setEditing] = useState<BillingInvoice | null>(null)
   const [lockPrompt, setLockPrompt] = useState<{
@@ -225,7 +230,7 @@ export default function InvoicesTab({
   /** Opens the print view for one invoice (no prompt). */
   function openPrintView(invoice: BillingInvoice): void {
     setProblem(
-      printInvoiceFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices: invoices, send: canSend && clientId ? { clientId, clientDisplayName } : undefined }),
+      printInvoiceFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices: invoices, billingPlans, send: canSend && clientId ? { clientId, clientDisplayName } : undefined }),
     )
   }
   /** Row-level Send: opens the email dialog without opening the editor. */
@@ -466,6 +471,7 @@ export default function InvoicesTab({
           onToggleLock={onToggleLock}
           onInvoiceAction={onInvoiceAction}
           accountInvoices={invoices}
+          billingPlans={billingPlans}
           clientId={clientId}
           readOnly={!canWrite}
           onCancel={() => setEditing(null)}

@@ -38,7 +38,8 @@ describe('Help tours in Preferences', () => {
     const html = draw(<TrainerPreferencesCard startOpen />, false, { tours: { 'homebase-feedback': { state: 'off', version: 1 } } })
     expect(html).toContain('Sending feedback')
     expect(html).toContain('>Off</td>')
-    expect(boxes(html)).toEqual([true, false])
+    // The switch for all tours, then one box for each tour; only Feedback is off.
+    expect(boxes(html)).toEqual([true, ...TRAINER_TOURS.map((tour) => tour.id !== 'homebase-feedback')])
     expect(html).toContain('trainer-show-all-again')
   })
 

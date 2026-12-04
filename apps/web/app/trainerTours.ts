@@ -2,9 +2,24 @@
 /**
  * Every help tour, in the order Preferences lists them (`docs/15_Trainer_Help_Tours_Plan.md`). Each feature owns its
  * tour; this list hands them to `TrainerProvider`, so no feature imports another for it. A new tour is one line here.
+ *
+ * The order also decides which tour opens by itself first when several screens with tours show at once: the earlier
+ * one, except that a tour marked `opensFirst` (a window or box the person opened) goes before the rest (web patch 650).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
+import { workstreamEditorTour } from '@/features/communications/trainer/workstreamEditorTour'
+import { workstreamEntryContextTour } from '@/features/communications/trainer/workstreamEntryContextTour'
+import { workstreamFeedTour } from '@/features/communications/trainer/workstreamFeedTour'
+import { workstreamNewContactTour } from '@/features/communications/trainer/workstreamNewContactTour'
 import { feedbackTour } from '@/features/homebase-feedback/trainer/feedbackTour'
+import { mainOverviewTour } from '@/features/overview/trainer/overviewTour'
 
-export const TRAINER_TOURS: readonly TrainerTour[] = [feedbackTour]
+export const TRAINER_TOURS: readonly TrainerTour[] = [
+  mainOverviewTour,
+  workstreamEditorTour,
+  workstreamFeedTour,
+  workstreamEntryContextTour,
+  workstreamNewContactTour,
+  feedbackTour,
+]

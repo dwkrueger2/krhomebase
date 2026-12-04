@@ -15,6 +15,8 @@
  * because it is drawn through a portal and React would send a submit up to the screen behind it.
  *
  * Fits Entry Context's 300px column and the 380px pop-out. Density Contract; Communication Colors.
+ *
+ * Web patch 650: `tourButton`, the New contact tour's flag, beside the title.
  */
 
 import { useEffect, useRef, type ChangeEvent, type ReactNode } from 'react'
@@ -46,6 +48,8 @@ export interface NewContactBoxProps {
   onUse: (contact: KRContactRecord) => void
   onCreate: () => void
   onCancel: () => void
+  /** The tour flag of the box's help tour, beside its title (web patch 650). */
+  tourButton?: ReactNode
 }
 
 /** Color, type, border, and general-esthetic utilities (Communication Colors). */
@@ -85,6 +89,7 @@ const STYLES = {
 const LAYOUT_STYLES = {
   // 5px after the 3px bar: the text stays 8px from the edge
   box: 'pr-[8px] pl-[5px] py-[4px] gap-[3px] grid',
+  titleRow: 'gap-[6px] flex items-center justify-between',
   row: 'gap-x-[3px] grid grid-cols-[50px_minmax(0,1fr)_auto] items-center',
   notesRow: 'items-start',
   fields: 'gap-[3px] flex min-w-0',
@@ -105,7 +110,7 @@ const LAYOUT_STYLES = {
 } as const
 
 /** The box (see the file comment). */
-export default function NewContactBox({ aiOn, aiReading, aiStatus, busy, dirty, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, similar }: NewContactBoxProps) {
+export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, busy, dirty, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, similar }: NewContactBoxProps) {
   const pasteRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     pasteRef.current?.focus({ preventScroll: true })
@@ -138,7 +143,11 @@ export default function NewContactBox({ aiOn, aiReading, aiStatus, busy, dirty, 
 
   return (
     <section aria-label="New contact" className={`${LAYOUT_STYLES.box} ${STYLES.box}`} data-kr-id="new-contact-box">
-      <span className={STYLES.eyebrow}>New contact</span>
+      {/* Title, and the tour flag (web patch 650) */}
+      <div className={LAYOUT_STYLES.titleRow}>
+        <span className={STYLES.eyebrow}>New contact</span>
+        {tourButton}
+      </div>
       {/* Type: what the new contact is */}
       <div aria-label="Type of contact" className={LAYOUT_STYLES.fourChoices} data-kr-element="new-contact-type-row" role="group">
         {NEW_CONTACT_TYPES.map((type) => choice(type.label, form.type === type.value, type.title, () => onType(type.value)))}

@@ -18778,6 +18778,47 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "plan": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "planId": {
+                                    "type": "string",
+                                    "description": "The plan."
+                                  },
+                                  "planLineId": {
+                                    "type": "string",
+                                    "description": "The plan line."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "The line label."
+                                  },
+                                  "billed": {
+                                    "type": "number",
+                                    "description": "Billed so far."
+                                  },
+                                  "remaining": {
+                                    "type": "number",
+                                    "description": "Left to bill."
+                                  },
+                                  "locked": {
+                                    "type": "boolean",
+                                    "description": "True once the plan is locked: the entry cannot be changed or deleted."
+                                  }
+                                },
+                                "required": [
+                                  "planId",
+                                  "planLineId",
+                                  "label",
+                                  "billed",
+                                  "remaining",
+                                  "locked"
+                                ],
+                                "description": "The billing plan this flat fee is on, with what is billed and left; null or left out when it is on none. A plan entry goes on invoices only as a plan part."
                               }
                             },
                             "required": [
@@ -18926,6 +18967,77 @@
                                 ],
                                 "additionalProperties": false,
                                 "description": "Who the bill is titled to and who pays it, when that is not the client. Null or left out: the client."
+                              },
+                              "planParts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "planId": {
+                                      "type": "string",
+                                      "description": "The plan."
+                                    },
+                                    "planTitle": {
+                                      "type": "string",
+                                      "description": "The plan title."
+                                    },
+                                    "planLineId": {
+                                      "type": "string",
+                                      "description": "The plan line."
+                                    },
+                                    "timeEntryId": {
+                                      "type": "string",
+                                      "description": "The flat-fee time entry of the line."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "The line label."
+                                    },
+                                    "description": {
+                                      "type": "string",
+                                      "description": "The time entry's description."
+                                    },
+                                    "date": {
+                                      "type": "string",
+                                      "description": "The time entry's date, MM/DD/YYYY."
+                                    },
+                                    "staffId": {
+                                      "type": "string",
+                                      "description": "The time entry's staff member."
+                                    },
+                                    "amount": {
+                                      "type": "number",
+                                      "description": "The amount this invoice bills of the line."
+                                    },
+                                    "fee": {
+                                      "type": "number",
+                                      "description": "The line's whole fee."
+                                    },
+                                    "billedBefore": {
+                                      "type": "number",
+                                      "description": "Billed of the line by earlier invoices that are not void."
+                                    },
+                                    "remainingAfter": {
+                                      "type": "number",
+                                      "description": "Left to bill after this invoice."
+                                    }
+                                  },
+                                  "required": [
+                                    "planId",
+                                    "planTitle",
+                                    "planLineId",
+                                    "timeEntryId",
+                                    "label",
+                                    "description",
+                                    "date",
+                                    "staffId",
+                                    "amount",
+                                    "fee",
+                                    "billedBefore",
+                                    "remainingAfter"
+                                  ]
+                                },
+                                "description": "The parts of billing plan lines this invoice bills (part of a flat fee), with what was billed before and what is left. Left out or empty: none."
                               }
                             },
                             "required": [
@@ -19308,6 +19420,188 @@
                               "builtIn"
                             ]
                           }
+                        },
+                        "billingPlans": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "The plan id (bpl_...)."
+                              },
+                              "matterId": {
+                                "type": "string",
+                                "description": "The matter. Every entry on the plan and every invoice that bills it belong to it."
+                              },
+                              "matterNumber": {
+                                "type": "string",
+                                "description": "The matter number."
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "The plan title."
+                              },
+                              "notes": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Staff notes, never printed."
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "Draft",
+                                  "Active",
+                                  "Completed"
+                                ],
+                                "description": "Draft: nothing billed yet. Active: part billed. Completed: every line fully billed."
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "True once any part is billed: entries and lines can no longer change."
+                              },
+                              "totals": {
+                                "type": "object",
+                                "properties": {
+                                  "fee": {
+                                    "type": "number",
+                                    "description": "The fees of every line together."
+                                  },
+                                  "billed": {
+                                    "type": "number",
+                                    "description": "Billed so far, on invoices that are not void."
+                                  },
+                                  "remaining": {
+                                    "type": "number",
+                                    "description": "Not yet billed."
+                                  },
+                                  "paid": {
+                                    "type": "number",
+                                    "description": "Paid on the invoices that bill this plan (an invoice may also carry other work)."
+                                  },
+                                  "balanceDue": {
+                                    "type": "number",
+                                    "description": "Still owed on the invoices that bill this plan."
+                                  }
+                                },
+                                "required": [
+                                  "fee",
+                                  "billed",
+                                  "remaining",
+                                  "paid",
+                                  "balanceDue"
+                                ],
+                                "description": "The plan as a whole."
+                              },
+                              "lines": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The plan line id (bpln_...)."
+                                    },
+                                    "timeEntryId": {
+                                      "type": "string",
+                                      "description": "The flat-fee time entry this line bills."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "The label shown on the screens and the invoice, such as \"Phase I - Exhibit A\"."
+                                    },
+                                    "order": {
+                                      "type": "integer",
+                                      "description": "Order on the plan, from 0. A deposit fills the lines in this order."
+                                    },
+                                    "description": {
+                                      "type": "string",
+                                      "description": "The time entry's description."
+                                    },
+                                    "fee": {
+                                      "type": "number",
+                                      "description": "The time entry's amount: the whole fee for this piece of work."
+                                    },
+                                    "billed": {
+                                      "type": "number",
+                                      "description": "What invoices that are not void have billed of it so far."
+                                    },
+                                    "remaining": {
+                                      "type": "number",
+                                      "description": "What is left to bill: fee minus billed."
+                                    },
+                                    "parts": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "invoiceId": {
+                                            "type": "string",
+                                            "description": "The invoice that billed this part."
+                                          },
+                                          "invoiceNumber": {
+                                            "type": "string",
+                                            "description": "Its number."
+                                          },
+                                          "dateInvoiced": {
+                                            "type": "string",
+                                            "description": "Its date, MM/DD/YYYY."
+                                          },
+                                          "amount": {
+                                            "type": "number",
+                                            "description": "The amount of the line this invoice billed."
+                                          },
+                                          "locked": {
+                                            "type": "boolean",
+                                            "description": "True once the invoice is finalized (sent to the client)."
+                                          }
+                                        },
+                                        "required": [
+                                          "invoiceId",
+                                          "invoiceNumber",
+                                          "dateInvoiced",
+                                          "amount",
+                                          "locked"
+                                        ]
+                                      },
+                                      "description": "The invoices that billed part of it, oldest first."
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "timeEntryId",
+                                    "label",
+                                    "order",
+                                    "description",
+                                    "fee",
+                                    "billed",
+                                    "remaining",
+                                    "parts"
+                                  ]
+                                },
+                                "description": "The lines in their order."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When the plan was made (ISO time)."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "matterId",
+                              "matterNumber",
+                              "title",
+                              "notes",
+                              "status",
+                              "locked",
+                              "totals",
+                              "lines",
+                              "createdAt"
+                            ]
+                          },
+                          "description": "The billing plans of the client (or of the chosen matter), newest first. Left out by an older API."
                         },
                         "accountTotals": {
                           "type": "object",
@@ -21014,8 +21308,8 @@
     },
     "/v1/billing/clients/{clientId}/time-entries/{entryId}": {
       "patch": {
-        "summary": "Change a time or flat-fee entry. Refused when it is on a locked invoice.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Change a time or flat-fee entry. Refused when it is on a locked invoice, or on a billing plan that has started billing.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_PLAN_ENTRY_LOCKED, VALIDATION_PLAN_ENTRY_CHANGE, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -21454,8 +21748,8 @@
         }
       },
       "delete": {
-        "summary": "Delete an unbilled time or flat-fee entry. An outside tool may delete only entries it saved itself.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Delete an unbilled time or flat-fee entry that is on no billing plan. An outside tool may delete only entries it saved itself.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, VALIDATION_PLAN_ENTRY_LOCKED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -21820,8 +22114,8 @@
     },
     "/v1/billing/clients/{clientId}/invoices": {
       "post": {
-        "summary": "Create a draft invoice from unbilled entries of one matter, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Create a draft invoice from unbilled entries of one matter and parts of its billing plan lines, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -21875,6 +22169,32 @@
                       "maxLength": 120
                     },
                     "maxItems": 500
+                  },
+                  "planParts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "planLineId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The plan line to bill."
+                        },
+                        "amount": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "How much of the line this invoice bills; at most what is left of it."
+                        }
+                      },
+                      "required": [
+                        "planLineId",
+                        "amount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 50,
+                    "description": "Parts of billing plan lines to bill on this invoice, one per line. Left out on a save: the saved parts stay; empty removes them."
                   },
                   "taxAmount": {
                     "type": "number",
@@ -22302,8 +22622,8 @@
     },
     "/v1/billing/clients/{clientId}/invoices/{invoiceId}": {
       "patch": {
-        "summary": "Save a draft invoice: dates, write-off and entries. Removed entries become billable again. Refused when locked.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Save a draft invoice: dates, write-off, entries and billing plan parts. Removed entries become billable again. Refused when locked.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -22367,6 +22687,32 @@
                       "maxLength": 120
                     },
                     "maxItems": 500
+                  },
+                  "planParts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "planLineId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The plan line to bill."
+                        },
+                        "amount": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "How much of the line this invoice bills; at most what is left of it."
+                        }
+                      },
+                      "required": [
+                        "planLineId",
+                        "amount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 50,
+                    "description": "Parts of billing plan lines to bill on this invoice, one per line. Left out on a save: the saved parts stay; empty removes them."
                   },
                   "taxAmount": {
                     "type": "number",
@@ -23970,6 +24316,1225 @@
                         "id",
                         "entriesReleased",
                         "payLinksRevoked"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client, or the record is not this client's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is locked or already in that state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A rule refused the write (VALIDATION_… code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE), or Stripe is not configured (STRIPE_<ENV>_NOT_CONFIGURED, PAYMENT_PROVIDER_…).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/clients/{clientId}/billing-plans": {
+      "post": {
+        "summary": "Create a billing plan: flat-fee entries of one matter, each on no invoice and no other plan, to be billed in parts (a deposit, then the rest).",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes billing_plan, billing_plan_line; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_PLAN_ENTRY_DUPLICATE, VALIDATION_PLAN_ENTRY_MATTER, VALIDATION_PLAN_ENTRY_NOT_FLAT_FEE, VALIDATION_PLAN_ENTRY_NO_FEE, VALIDATION_PLAN_ENTRY_ON_OTHER_PLAN, VALIDATION_PLAN_ENTRY_ON_INVOICE, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The client account id."
+            },
+            "required": true,
+            "description": "The client account id.",
+            "name": "clientId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "matterId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "The matter. It cannot change once the plan is locked."
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The plan title."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 4000,
+                    "description": "Staff notes, never printed. Empty clears them; left out keeps them on a save."
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "timeEntryId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "A flat-fee time entry of the plan's matter that is on no invoice and no other plan."
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The label shown on the screens and the invoice."
+                        }
+                      },
+                      "required": [
+                        "timeEntryId",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "description": "The lines in order. A time entry may appear once."
+                  }
+                },
+                "required": [
+                  "matterId",
+                  "title",
+                  "lines"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "The plan id."
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client, or the record is not this client's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is locked or already in that state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A rule refused the write (VALIDATION_… code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE), or Stripe is not configured (STRIPE_<ENV>_NOT_CONFIGURED, PAYMENT_PROVIDER_…).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/clients/{clientId}/billing-plans/{planId}": {
+      "patch": {
+        "summary": "Save a billing plan whole (title, notes, lines in order). Once it has billed anything its matter and entries are fixed; labels, order, title and notes may change.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes billing_plan, billing_plan_line; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_PLAN_NOT_FOUND, VALIDATION_PLAN_LOCKED, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_PLAN_ENTRY_DUPLICATE, VALIDATION_PLAN_ENTRY_MATTER, VALIDATION_PLAN_ENTRY_NOT_FLAT_FEE, VALIDATION_PLAN_ENTRY_NO_FEE, VALIDATION_PLAN_ENTRY_ON_OTHER_PLAN, VALIDATION_PLAN_ENTRY_ON_INVOICE, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The client account id."
+            },
+            "required": true,
+            "description": "The client account id.",
+            "name": "clientId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The plan id."
+            },
+            "required": true,
+            "description": "The plan id.",
+            "name": "planId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "matterId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "The matter. It cannot change once the plan is locked."
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The plan title."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 4000,
+                    "description": "Staff notes, never printed. Empty clears them; left out keeps them on a save."
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "timeEntryId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "A flat-fee time entry of the plan's matter that is on no invoice and no other plan."
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The label shown on the screens and the invoice."
+                        }
+                      },
+                      "required": [
+                        "timeEntryId",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "description": "The lines in order. A time entry may appear once."
+                  }
+                },
+                "required": [
+                  "matterId",
+                  "title",
+                  "lines"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "The plan id."
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client, or the record is not this client's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is locked or already in that state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A rule refused the write (VALIDATION_… code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE), or Stripe is not configured (STRIPE_<ENV>_NOT_CONFIGURED, PAYMENT_PROVIDER_…).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a billing plan that has billed nothing; its entries become ordinary flat fees again.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes billing_plan, billing_plan_line; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_PLAN_NOT_FOUND, VALIDATION_PLAN_LOCKED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The client account id."
+            },
+            "required": true,
+            "description": "The client account id.",
+            "name": "clientId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The plan id."
+            },
+            "required": true,
+            "description": "The plan id.",
+            "name": "planId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "The plan id."
+                        }
+                      },
+                      "required": [
+                        "id"
                       ]
                     },
                     "requestId": {

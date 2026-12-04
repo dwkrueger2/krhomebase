@@ -15,6 +15,8 @@ export const feedbackTour: TrainerTour = {
   version: 1,
   name: 'Sending feedback',
   area: 'Feedback',
+  // The Feedback window goes before the tours of the screen behind it (web patch 650).
+  opensFirst: true,
   steps: [
     {
       id: 'kind',

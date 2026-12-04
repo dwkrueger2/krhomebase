@@ -145,6 +145,7 @@ export default function WorkstreamMoreFilters({ filters, matters, onChange, staf
         aria-haspopup="menu"
         className={`${LAYOUT_STYLES.button} ${STYLES.button} ${count ? STYLES.on : STYLES.idle}`}
         data-kr-action="workstream-more-filters"
+        data-kr-element="workstream-more-filters"
         data-kr-count={count}
         ref={button}
         title={count ? `Filters on: ${words.join(', ')}` : undefined}

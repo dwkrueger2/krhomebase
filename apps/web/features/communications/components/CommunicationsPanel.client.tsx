@@ -41,6 +41,9 @@
  *   note tags, with each person's details to copy or insert into the note; it reads the composer's HTML as it is typed.
  * - Dec 1, 2026 (web patch 602, the requester): emptying the note by hand lets go of the client and matter it chose
  *   (Cnt and Matter clear, Entry Context goes blank until something is tagged again); a send does not.
+ *
+ * Web patch 650 (the requester, Dec 4, 2026): the section's three help tours (`useWorkstreamTours`): the editor, the
+ * feed and Entry Context, each with its tour flag; only in the Workstream section itself.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -74,6 +77,7 @@ import PersonCard from './PersonCard.client'
 import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import WorkstreamEntryDialog, { type WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
 import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
+import { useWorkstreamTours } from '../useWorkstreamTours.client'
 import type { WorkStreamRTEAssigneeOption, WorkStreamRTEMatterOption } from './WorkStreamRTE.client'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
@@ -186,6 +190,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   )
   // Entry Context's place: under the filter bar, as tall as what is left of the section (web patch 631).
   const panelRef = useRef<HTMLElement>(null)
+  // The help tours' host (web patch 650): the section, kept as state so the tours see it once drawn.
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
   const [asidePlace, setAsidePlace] = useState<{ top: number; height: number } | null>(null)
   useEffect(() => {
     const panel = panelRef.current
@@ -308,6 +314,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     ?? (feed.loading ? 'Loading communications...'
       : feed.error ? `Unable to load communications: ${feed.error}`
         : `${feed.entries.length} communication${feed.entries.length === 1 ? '' : 's'} loaded for ${contextLabel}.${blockReason ? ` ${blockReason}` : ''}`)
+
+  // The help tours (web patch 650): the Workstream section only, once its first page is read.
+  const tours = useWorkstreamTours({ host: tourHost, loaded: !context && feed.loadCount > 0, hasEntries: feed.entries.length > 0 })
 
   // The selected entry, for Entry Context.
   const selectedActivity = selectedWsid ? (feed.entries.find((entry) => entry.wsid === selectedWsid)?.activity ?? null) : null
@@ -484,7 +493,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   }
 
   return (
-    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={panelRef} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
+    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={(element) => { panelRef.current = element; setTourHost(element) }} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
       <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
       <div className={LAYOUT_STYLES.columns}>
@@ -531,6 +540,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             }}
             onMatterChange={setComposerMatter}
             onSubmit={handleDraftSubmit}
+            tourButton={tours.editorButton}
             onTaskRowsChange={setComposerTasks}
             taskRows={composerTasks}
             selectedMatterNumber={selectedMatterNumber}
@@ -542,6 +552,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
           </div>
           {/* Communication log: newest activity at the top; older pages load at the bottom. */}
           <CommunicationThread
+            tourButton={tours.feedButton}
             collapsedView={collapsedView}
             contextLabel={contextLabel}
             emptyMessage={moreFilterCount(moreFilters) || threadFilterTypes.length ? 'No entries fit these filters.' : undefined}
@@ -601,6 +612,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             </div>
           ) : null}
           <CommunicationAttributionPanel
+            tourButton={tours.contextButton}
             shown={shownContact}
             newContactRef={setNewContactSlot}
             entryLabel={selectedActivity?.wsid ?? null}
@@ -614,6 +626,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
           </div>
         </div>
       </div>
+      {/* The open help tour, if any (web patch 650) */}
+      {tours.overlays}
       {/* Reassign (D16): moves an entry, typically an Internal one on 050.1, to a client's matter */}
       <WorkstreamReassignDialog
         contacts={contacts}

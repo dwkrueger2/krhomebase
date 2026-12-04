@@ -74,6 +74,9 @@ import {
   TrustEntryBody,
   TrustRequestBody,
   TrustRequestParams,
+  BillingPlanBody,
+  BillingPlanParams,
+  BillingPlanWriteData,
 } from '@krhomebase/contracts'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
@@ -85,6 +88,7 @@ import type { AppEnv } from '../../platform/types.ts'
 import { CardPaymentError, paymentStripeFor, type CardPaymentContextEnv } from '../card-payments/rules.ts'
 import { payLinkContextFor, revokeInvoicePayLinks, type PayLinkEnv } from '../pay-links/rules.ts'
 import { asProviderError } from '../payment-providers/rules.ts'
+import { createBillingPlan, deleteBillingPlan, updateBillingPlan } from './billingPlans.ts'
 import { billingQueriesFor, type BillingQueries } from './queries.ts'
 import {
   applyUnappliedPayment,
@@ -197,8 +201,8 @@ export const createTimeEntryRoute = writeRoute({
 export const updateTimeEntryRoute = writeRoute({
   method: 'patch',
   path: '/v1/billing/clients/{clientId}/time-entries/{entryId}',
-  summary: 'Change a time or flat-fee entry. Refused when it is on a locked invoice.',
-  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT'],
+  summary: 'Change a time or flat-fee entry. Refused when it is on a locked invoice, or on a billing plan that has started billing.',
+  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_PLAN_ENTRY_LOCKED', 'VALIDATION_PLAN_ENTRY_CHANGE'],
   sideEffects: ['Writes time_entry'],
   params: TimeEntryParams,
   body: TimeEntryBody,
@@ -208,8 +212,8 @@ export const updateTimeEntryRoute = writeRoute({
 export const deleteTimeEntryRoute = writeRoute({
   method: 'delete',
   path: '/v1/billing/clients/{clientId}/time-entries/{entryId}',
-  summary: 'Delete an unbilled time or flat-fee entry. An outside tool may delete only entries it saved itself.',
-  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_TOOL_ENTRY_NOT_OWN'],
+  summary: 'Delete an unbilled time or flat-fee entry that is on no billing plan. An outside tool may delete only entries it saved itself.',
+  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_TOOL_ENTRY_NOT_OWN', 'VALIDATION_PLAN_ENTRY_LOCKED'],
   sideEffects: ['Deletes time_entry', 'Writes import_batch (the count, for an outside tool\'s entry)'],
   params: TimeEntryParams,
   status: 200,
@@ -259,9 +263,9 @@ export const readToolBatchRoute = defineRoute({
 export const createInvoiceRoute = writeRoute({
   method: 'post',
   path: '/v1/billing/clients/{clientId}/invoices',
-  summary: 'Create a draft invoice from unbilled entries of one matter, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.',
-  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH', 'VALIDATION_INVOICE_NUMBER_TAKEN'],
-  sideEffects: ['Writes invoice, invoice_line_item, ledger_entry', 'Marks the entries billed (time_entry)'],
+  summary: 'Create a draft invoice from unbilled entries of one matter and parts of its billing plan lines, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.',
+  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH', 'VALIDATION_INVOICE_NUMBER_TAKEN', 'VALIDATION_INVOICE_ENTRY_ON_PLAN', 'VALIDATION_INVOICE_PLAN_PART_DUPLICATE', 'VALIDATION_INVOICE_PLAN_PART_MISMATCH', 'VALIDATION_INVOICE_PLAN_PART_OVER'],
+  sideEffects: ['Writes invoice, invoice_line_item, ledger_entry', 'Marks the entries billed (time_entry; a plan entry once its line is fully billed)'],
   params: BillingClientParams,
   body: InvoiceBody,
   status: 201,
@@ -270,8 +274,8 @@ export const createInvoiceRoute = writeRoute({
 export const updateInvoiceRoute = writeRoute({
   method: 'patch',
   path: '/v1/billing/clients/{clientId}/invoices/{invoiceId}',
-  summary: 'Save a draft invoice: dates, write-off and entries. Removed entries become billable again. Refused when locked.',
-  errors: ['VALIDATION_INVOICE_NOT_FOUND', 'VALIDATION_LOCKED_INVOICE', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH'],
+  summary: 'Save a draft invoice: dates, write-off, entries and billing plan parts. Removed entries become billable again. Refused when locked.',
+  errors: ['VALIDATION_INVOICE_NOT_FOUND', 'VALIDATION_LOCKED_INVOICE', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH', 'VALIDATION_INVOICE_ENTRY_ON_PLAN', 'VALIDATION_INVOICE_PLAN_PART_DUPLICATE', 'VALIDATION_INVOICE_PLAN_PART_MISMATCH', 'VALIDATION_INVOICE_PLAN_PART_OVER'],
   sideEffects: ['Writes invoice, invoice_line_item, ledger_entry, time_entry'],
   params: InvoiceParams,
   body: InvoiceBody,
@@ -324,6 +328,40 @@ export const voidInvoiceRoute = writeRoute({
     entriesReleased: z.number().int(),
     payLinksRevoked: z.number().int().describe('Open pay links (emailed or printed) of the invoice that were revoked (Billing part 7d).'),
   }),
+})
+/** Billing plans (Dec 4, 2026; billingPlans.ts): progress billing of flat fees. Closed to outside tools. */
+const PLAN_LINE_ERRORS = ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_PLAN_ENTRY_DUPLICATE', 'VALIDATION_PLAN_ENTRY_MATTER', 'VALIDATION_PLAN_ENTRY_NOT_FLAT_FEE', 'VALIDATION_PLAN_ENTRY_NO_FEE', 'VALIDATION_PLAN_ENTRY_ON_OTHER_PLAN', 'VALIDATION_PLAN_ENTRY_ON_INVOICE'] as const
+export const createBillingPlanRoute = writeRoute({
+  method: 'post',
+  path: '/v1/billing/clients/{clientId}/billing-plans',
+  summary: 'Create a billing plan: flat-fee entries of one matter, each on no invoice and no other plan, to be billed in parts (a deposit, then the rest).',
+  errors: [...PLAN_LINE_ERRORS],
+  sideEffects: ['Writes billing_plan, billing_plan_line'],
+  params: BillingClientParams,
+  body: BillingPlanBody,
+  status: 201,
+  data: BillingPlanWriteData,
+})
+export const updateBillingPlanRoute = writeRoute({
+  method: 'patch',
+  path: '/v1/billing/clients/{clientId}/billing-plans/{planId}',
+  summary: 'Save a billing plan whole (title, notes, lines in order). Once it has billed anything its matter and entries are fixed; labels, order, title and notes may change.',
+  errors: ['VALIDATION_PLAN_NOT_FOUND', 'VALIDATION_PLAN_LOCKED', ...PLAN_LINE_ERRORS],
+  sideEffects: ['Writes billing_plan, billing_plan_line'],
+  params: BillingPlanParams,
+  body: BillingPlanBody,
+  status: 200,
+  data: BillingPlanWriteData,
+})
+export const deleteBillingPlanRoute = writeRoute({
+  method: 'delete',
+  path: '/v1/billing/clients/{clientId}/billing-plans/{planId}',
+  summary: 'Remove a billing plan that has billed nothing; its entries become ordinary flat fees again.',
+  errors: ['VALIDATION_PLAN_NOT_FOUND', 'VALIDATION_PLAN_LOCKED'],
+  sideEffects: ['Deletes billing_plan, billing_plan_line'],
+  params: BillingPlanParams,
+  status: 200,
+  data: BillingPlanWriteData,
 })
 export const createPaymentRoute = writeRoute({
   method: 'post',
@@ -600,6 +638,18 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
     const payLinks = payLinkContextFor(c.env as unknown as PayLinkEnv, { userId: a.userId, email: a.email, role: a.role, requestId: a.requestId })
     const payLinksRevoked = payLinks ? await revokeInvoicePayLinks(payLinks, p.invoiceId, 'Invoice voided').catch(() => 0) : 0
     return { id: p.invoiceId, entriesReleased, payLinksRevoked }
+  })
+  type PlanP = { clientId: string; planId: string }
+  handleWrite(app, createBillingPlanRoute, 201, 'billing_plan_created', async (q, c, a) => ({ id: await createBillingPlan(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a) }))
+  handleWrite(app, updateBillingPlanRoute, 200, 'billing_plan_updated', async (q, c, a) => {
+    const p = valid<PlanP>(c, 'param')
+    await updateBillingPlan(q, p.clientId, p.planId, valid(c, 'json'), a)
+    return { id: p.planId }
+  })
+  handleWrite(app, deleteBillingPlanRoute, 200, 'billing_plan_deleted', async (q, c, a) => {
+    const p = valid<PlanP>(c, 'param')
+    await deleteBillingPlan(q, p.clientId, p.planId, a)
+    return { id: p.planId }
   })
   handleWrite(app, createPaymentRoute, 201, 'payment_created', async (q, c, a) => ({ id: await createPayment(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a, stripeOf(c, a)) }))
   handleWrite(app, voidPaymentRoute, 200, 'payment_voided', async (q, c, a) => {

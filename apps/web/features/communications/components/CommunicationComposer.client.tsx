@@ -21,13 +21,15 @@
  * card passes every change up (`onDraftChange`), starts the editor from a restored draft (`editorKey` and the
  * `initial*` props start a fresh editor), and shows the draft line under the identity ("Draft saved 8:43pm" with
  * Discard; `draftNotice`).
+ *
+ * Web patch 650: `tourButton`, the editor tour's flag, at the right of the identity line.
  */
 
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import type { NewTaskRow } from '@/features/tasks/entryTasks'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { workstreamTagsOf } from '@krhomebase/contracts'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { workstreamComposerPrompt } from '../workstreamTags'
@@ -87,6 +89,8 @@ interface CommunicationComposerProps {
   initialAssigneeUserIds?: readonly string[]
   /** The draft line under the identity: what was kept and when, with Discard. Null: no line. */
   draftNotice?: { label: string; onDiscard: () => void } | null
+  /** The tour flag of the editor's help tour, at the top right (web patch 650). */
+  tourButton?: ReactNode
 }
 
 /** Reusable color, typography, border, and control treatments owned by this component. */
@@ -122,6 +126,7 @@ const LAYOUT_STYLES = {
   composer: 'p-[8px]',
   identity: 'mb-[4px] gap-[6px] flex items-center',
   identityCopy: 'gap-x-[6px] flex flex-wrap items-baseline',
+  tourButton: 'ml-auto self-start shrink-0',
   draftNotice: 'mb-[4px] gap-[6px] flex flex-wrap items-center',
   selectedActivity: 'm-0',
   footer: 'mt-[4px] gap-[3px] grid',
@@ -183,6 +188,7 @@ function CommunicationParserDiagnostics({ activityTypes, body, contextCue, conte
  * context, the status and persistence, and converts the submitted body into WorkStream entries.
  */
 export default function CommunicationComposer({
+  tourButton,
   activityTypes,
   assigneeOptions = [],
   canSubmit = true,
@@ -235,6 +241,8 @@ export default function CommunicationComposer({
             New <strong className={STYLES.selectedActivityStrong}>{selectedActivityLabel.toLowerCase()}</strong> entry
           </p>
         </div>
+        {/* The tour flag (web patch 650) */}
+        {tourButton ? <span className={LAYOUT_STYLES.tourButton}>{tourButton}</span> : null}
       </div>
       {/* Draft line (FB-0026): the unsent entry is kept in this browser; Discard asks first (the panel's dialog). */}
       {draftNotice ? (

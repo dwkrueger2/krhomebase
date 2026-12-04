@@ -49,6 +49,8 @@ export interface TrainerOverlayProps {
   onPick?: () => void
   /** Pick is on in this window: the tour lets go of the keyboard. */
   hold?: boolean
+  /** The tour the summary offers next (web patch 650): this tour ends as done, then `start` opens that one. */
+  next?: { name: string; start: () => void }
 }
 
 const LAYOUT_STYLES = {
@@ -91,7 +93,7 @@ interface NoteSizes {
 }
 
 /** Draws the open tour. */
-export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeSeen, onNoticeShown, onEnd, onOpenSettings, onReport, onPick, hold = false }: TrainerOverlayProps) {
+export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeSeen, onNoticeShown, onEnd, onOpenSettings, onReport, onPick, hold = false, next: nextTour }: TrainerOverlayProps) {
   const doc = host.ownerDocument
   const { theme } = useShellPreferences()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -248,6 +250,17 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
           }}
           onBack={back}
           onDone={next}
+          nextTour={
+            nextTour
+              ? {
+                  name: nextTour.name,
+                  start: () => {
+                    end('done')
+                    nextTour.start()
+                  },
+                }
+              : undefined
+          }
           onPick={pick}
           onReport={report(`trainer-summary-${tour.id}`)}
           parts={measured?.parts ?? {}}

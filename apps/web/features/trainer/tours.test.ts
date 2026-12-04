@@ -11,15 +11,24 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { TRAINER_TOURS } from '@/app/trainerTours'
 import { stepsFor } from '@/components/trainer/trainerSteps'
+import { markerOfName } from '@/components/trainer/trainerTargets'
 
-/** Every `data-kr-element="..."` written in the screens. */
+/**
+ * Every `data-kr-element` written in the screens: `data-kr-element="..."`, a marker handed to a shared part
+ * (`markerElement="..."`), and each word in quotes inside `data-kr-element={...}` (web patch 650).
+ */
 const MARKERS = new Set(
   ['components', 'features'].flatMap((folder) => {
     const root = fileURLToPath(new URL(`../../${folder}/`, import.meta.url))
     return readdirSync(root, { recursive: true })
       .map(String)
       .filter((name) => name.endsWith('.tsx') && !name.endsWith('.test.tsx') && !/[\\/]?trainer[\\/]/.test(name))
-      .flatMap((name) => [...readFileSync(root + name, 'utf8').matchAll(/data-kr-element="([^"]+)"/g)].map((match) => match[1]!))
+      .flatMap((name) => {
+        const code = readFileSync(root + name, 'utf8')
+        const plain = [...code.matchAll(/(?:data-kr-element|markerElement)="([^"]+)"/g)].map((match) => match[1]!)
+        const chosen = [...code.matchAll(/data-kr-element=\{([^}]*)\}/g)].flatMap((match) => [...match[1]!.matchAll(/'([a-z0-9-]+)'/g)].map((word) => word[1]!))
+        return [...plain, ...chosen]
+      })
   }),
 )
 /** Every tour file: `features/<area>/trainer/`, but not `features/trainer` itself, which keeps the progress. */
@@ -54,7 +63,7 @@ describe('help tours', () => {
     }
     expect(twice(tour.steps.map((step) => step.id))).toEqual([])
     for (const step of tour.steps) {
-      expect(step.target.filter((marker) => !MARKERS.has(marker))).toEqual([])
+      expect(step.target.filter((name) => !MARKERS.has(markerOfName(name)))).toEqual([])
       expect(Boolean(step.body || step.pictures?.length)).toBe(true)
       expect(words(step.title)).toBeLessThanOrEqual(8)
       expect(words(step.body ?? '')).toBeLessThanOrEqual(40)

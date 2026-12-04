@@ -13,11 +13,21 @@ export type PartRoot = Element | Document
 /** `data-kr-id` of the trainer's root. */
 export const TRAINER_ROOT_ID = 'KRTrainer'
 
-/** The visible elements a step names, in the order of the page. */
+/** A name ending in this takes only the first visible element with the marker: one row of a list (web patch 650). */
+export const FIRST_ONLY = ':first'
+
+/** The marker a step's name stands for, without `:first`. */
+export const markerOfName = (name: string): string => (name.endsWith(FIRST_ONLY) ? name.slice(0, -FIRST_ONLY.length) : name)
+
+/** The visible elements a step names, in the order of the page. `name:first` takes only the first of its marker. */
 export function findParts(root: PartRoot, names: readonly string[]): Element[] {
-  return names
-    .flatMap((name) => Array.from(root.querySelectorAll(`[data-kr-element="${name.replace(/["\\]/g, '\\$&')}"]`)))
-    .filter((element) => !element.closest(`[data-kr-id="${TRAINER_ROOT_ID}"]`) && element.getClientRects().length > 0)
+  return names.flatMap((name) => {
+    const marker = markerOfName(name)
+    const found = Array.from(root.querySelectorAll(`[data-kr-element="${marker.replace(/["\\]/g, '\\$&')}"]`)).filter(
+      (element) => !element.closest(`[data-kr-id="${TRAINER_ROOT_ID}"]`) && element.getClientRects().length > 0,
+    )
+    return marker === name ? found : found.slice(0, 1)
+  })
 }
 
 /** The box around several boxes, or null for none. */

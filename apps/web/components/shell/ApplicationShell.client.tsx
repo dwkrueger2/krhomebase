@@ -60,6 +60,9 @@
  * Narrow screens (web patch 595, the requester, Nov 25, 2026): under 768px the frame stacks (header, menu, screen) and
  * the title bar hides its search. `narrowSearch` is then drawn in a row of its own between the header and the menu,
  * so the search is never lost; from 768px up that row is hidden and the title bar's search shows.
+ *
+ * Web patch 650: `topBarTour`, the main overview's tour flag (a feature's), passed to the title bar beside the
+ * application's name.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
@@ -154,6 +157,11 @@ export interface ApplicationShellProps {
   /** The Feedback button in the top bar, before the status mark (Homebase Feedback, plan 12). When absent, none. */
   topBarFeedback?: ReactNode
   /**
+   * The tour flag of the main overview help tour, beside the application's name in the top bar, with its open tour
+   * (web patch 650; `features/trainer/MainOverviewTour`). When absent, none.
+   */
+  topBarTour?: ReactNode
+  /**
    * A notice drawn in its own row above the header bar, across the whole frame (repository patch 34: the maintenance
    * banner). It draws nothing most of the time; the row then has no height. When absent, no row content.
    */
@@ -238,6 +246,7 @@ export default function ApplicationShell({
   topBarTimers,
   topBarCreateNew,
   topBarFeedback,
+  topBarTour,
   topNotice,
   overlays,
   openItemPanels,
@@ -671,6 +680,7 @@ export default function ApplicationShell({
             timers={topBarTimers}
             createNew={topBarCreateNew}
             feedback={topBarFeedback}
+            tour={topBarTour}
             recentItems={recentItems}
             onSelectRecent={(item) => openItemWithCheck(item)}
           />

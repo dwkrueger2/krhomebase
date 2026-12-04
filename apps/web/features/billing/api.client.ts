@@ -37,6 +37,10 @@
  *
  * Decision C2 (the requester, Nov 16, 2026): `applyUnappliedPayment` applies a payment's unapplied money to open
  * invoices (`POST .../payments/{paymentId}/apply`); the record reloads after it like every other write.
+ *
+ * Billing plans (the requester, Dec 4, 2026; web patch 651): `createBillingPlan`, `updateBillingPlan` and
+ * `deleteBillingPlan` (`/billing-plans`); an invoice's create or save carries `planParts` (the parts of plan lines it
+ * bills), left out on a save to keep the saved parts.
  */
 
 import {
@@ -49,6 +53,7 @@ import {
   BillingRecord,
   BillingRefundNoticeInfoData,
   BillingSamplePdfBody,
+  BillingPlanWriteData,
   BillingWriteData,
   CardPaymentConfigData,
   CardPaymentIntentBody,
@@ -65,6 +70,7 @@ import {
   StatementEmailBody,
   successEnvelope,
   type BillingPayLink,
+  type BillingPlanBody,
   type BillingStripeEnvironment,
   type InvoiceBody,
   type LedgerEntryBody,
@@ -271,6 +277,17 @@ export function createInvoice(clientId: string, body: InvoiceBody) {
 }
 export function updateInvoice(clientId: string, invoiceId: string, body: InvoiceBody) {
   return write(clientId, 'update invoice', () => call(`${client(clientId)}/invoices/${item(invoiceId)}`, BillingWriteData, { method: 'PATCH', body }))
+}
+
+/** Billing plans (Dec 4, 2026): create, save whole, or remove a plan (removing is refused once anything is billed). */
+export function createBillingPlan(clientId: string, body: BillingPlanBody) {
+  return write(clientId, 'create billing plan', () => call(`${client(clientId)}/billing-plans`, BillingPlanWriteData, { method: 'POST', body }))
+}
+export function updateBillingPlan(clientId: string, planId: string, body: BillingPlanBody) {
+  return write(clientId, 'update billing plan', () => call(`${client(clientId)}/billing-plans/${item(planId)}`, BillingPlanWriteData, { method: 'PATCH', body }))
+}
+export function deleteBillingPlan(clientId: string, planId: string) {
+  return write(clientId, 'delete billing plan', () => call(`${client(clientId)}/billing-plans/${item(planId)}`, BillingPlanWriteData, { method: 'DELETE' }))
 }
 
 /** Invoice record actions: lock (any billing role); unlock, void and detachPayments (super admin). */

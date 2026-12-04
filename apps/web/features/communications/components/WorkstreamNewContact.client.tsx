@@ -11,12 +11,19 @@
  *  - **Leaving:** an unfinished form asks "Leave without saving?" (Cancel, the X, Escape, another screen, Log out).
  *  - The pasted text is never saved or logged. It is sent to the firm's AI model only when the person presses **Read with
  *    AI** (web patch 636); Stop, Create or closing ignores a late answer.
+ *  - **Help tour** (web patch 650; the requester, Dec 4, 2026): the box has a tour of its own
+ *    (`trainer/workstreamNewContactTour.tsx`), opened the first time the box shows and from its tour flag. It greys only
+ *    the box.
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
+import { useDevViewAccess } from '@/components/dev-view/devViewAccess'
 import PopOutWindow from '@/components/shell/PopOutWindow.client'
+import { useShellNavigation } from '@/components/shell/shellNavigation'
+import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
+import { useTrainerTour } from '@/components/trainer/useTrainerTour.client'
 import { useWorkspaceLeaveGuard } from '@/components/shell/workspaceLeave.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
@@ -30,6 +37,7 @@ import { ContactReadingApiError, readTextWithAi, useContactReadingOn } from '@/f
 import { createLead, LeadsApiError } from '@/features/leads/api.client'
 import { L } from '@/lib/KRUtilities'
 import type { NewContactRequest } from '../workstreamChipInsert.client'
+import { WORKSTREAM_NEW_CONTACT_TOUR_ID } from '../trainer/workstreamNewContactTour'
 import { contactTagCandidate, createdContactCandidate, createdLeadCandidate } from '../workstreamContactTag'
 import type { WorkstreamTagCandidate, WorkstreamTagLead } from '../workstreamTags'
 
@@ -92,6 +100,18 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
   const [apiMatches, setApiMatches] = useState<readonly PossibleDuplicate[]>(NO_MATCHES)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [inSlot, setInSlot] = useState(() => isShown(slot))
+  // The help tour (web patch 650): the box's own element is its host.
+  const [tourHost, setTourHost] = useState<HTMLDivElement | null>(null)
+  const { openSection } = useShellNavigation()
+  const tour = useTrainerTour({
+    tourId: WORKSTREAM_NEW_CONTACT_TOUR_ID,
+    host: tourHost,
+    cover: 'host',
+    isDeveloper: useDevViewAccess(),
+    loaded: true,
+    ready: true,
+    onOpenSettings: () => openSection('user-settings', 'user-settings'),
+  })
   const savingRef = useRef(false)
   // Read with AI: the request out now, whether one is, and what the last one said.
   const aiOn = useContactReadingOn()
@@ -244,6 +264,7 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
   }
 
   const box = (
+    <div ref={setTourHost}>
     <NewContactBox
       aiOn={aiOn}
       aiReading={aiReading}
@@ -266,7 +287,9 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       pasteFound={pasteFound}
       pasteText={pasteText}
       similar={found.similar}
+      tourButton={tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null}
     />
+    </div>
   )
 
   const keepInside = (event: SyntheticEvent): void => event.stopPropagation()
@@ -297,6 +320,8 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
             </div>,
             page.body,
           )}
+      {/* The open help tour (web patch 650) */}
+      {tour.overlay}
       {/* Leave without saving?: drawn into the page body, over everything */}
       {leaving
         ? createPortal(

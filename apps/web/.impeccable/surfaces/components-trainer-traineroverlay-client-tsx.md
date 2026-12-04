@@ -2,12 +2,12 @@
 version: 1
 slug: "components-trainer-traineroverlay-client-tsx"
 primary_target: "components/trainer/TrainerOverlay.client.tsx"
-related_targets: ["features/homebase-feedback/trainer/FeedbackTourPictures.tsx","features/homebase-feedback/trainer/feedbackTour.tsx","components/trainer/TrainerPictureParts.tsx","components/trainer/TrainerBackdrop.client.tsx","components/trainer/TrainerCard.client.tsx","components/trainer/TrainerCascade.client.tsx","components/trainer/TrainerHelpButton.client.tsx","components/trainer/TrainerParts.client.tsx","components/trainer/TrainerSkipNotice.client.tsx","components/trainer/TrainerSummary.client.tsx","components/trainer/trainer.css","components/trainer/trainerContext.ts","components/trainer/trainerPlacement.ts","components/trainer/trainerSteps.ts","components/trainer/trainerSummaryLayout.ts","components/trainer/trainerTargets.ts","components/trainer/trainerTypes.ts","components/trainer/useTrainerFocus.client.ts","components/trainer/useTrainerFrame.client.ts","components/trainer/useTrainerTour.client.tsx"]
+related_targets: ["features/homebase-feedback/trainer/FeedbackTourPictures.tsx","features/homebase-feedback/trainer/feedbackTour.tsx","features/communications/trainer/WorkstreamTourPictures.tsx","features/communications/trainer/workstreamEditorTour.tsx","features/communications/trainer/workstreamFeedTour.tsx","features/communications/trainer/workstreamEntryContextTour.tsx","features/communications/trainer/workstreamNewContactTour.tsx","features/overview/trainer/overviewTour.tsx","components/trainer/TrainerPictureParts.tsx","components/trainer/TrainerBackdrop.client.tsx","components/trainer/TrainerCard.client.tsx","components/trainer/TrainerCascade.client.tsx","components/trainer/TrainerHelpButton.client.tsx","components/trainer/TrainerParts.client.tsx","components/trainer/TrainerSkipNotice.client.tsx","components/trainer/TrainerSummary.client.tsx","components/trainer/trainer.css","components/trainer/trainerContext.ts","components/trainer/trainerPlacement.ts","components/trainer/trainerSteps.ts","components/trainer/trainerSummaryLayout.ts","components/trainer/trainerTargets.ts","components/trainer/trainerTypes.ts","components/trainer/useTrainerFocus.client.ts","components/trainer/useTrainerFrame.client.ts","components/trainer/useTrainerTour.client.tsx"]
 ---
 
 # Help tour overlay surface brief
 
-Version 1.1, Dec 4, 2026 (the tour flag added). Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `components/trainer/DESIGN.md`.
+Version 1.2, Dec 4, 2026 (the tour flag added; 1.2: the Workstream and main overview tours, and Next tour). Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `components/trainer/DESIGN.md`.
 
 ## Read this first
 
@@ -16,7 +16,7 @@ Version 1.1, Dec 4, 2026 (the tour flag added). Plan: `docs/15_Trainer_Help_Tour
 ## Scope and mode
 
 - Mode: **Read**, over an Operate screen. A person sees it once for each screen, and again only when they ask.
-- The overlay, card, pictures, summary, message after Skip and ? button, and every tour's own words and pictures (`features/<area>/trainer/`). The screen under it is out of scope.
+- The overlay, card, pictures, summary (with **Next tour**), message after Skip and the tour flag button, and every tour's own words and pictures (`features/<area>/trainer/`). The screen under it is out of scope.
 
 ## Direction contract
 
@@ -31,6 +31,7 @@ Version 1.1, Dec 4, 2026 (the tour flag added). Plan: `docs/15_Trainer_Help_Tour
 
 - The sign that a card or window has a tour is the **tour flag**, a pennant on a pole: `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />`, teal outline, beside the title.
 - Other names: `tour-flag-purple`, `tour-flag-green`, `tour-flag-<color>-shaded`, and `tour-flag` in the words' color. Colors: `TOUR_FLAG_COLORS` in `components/ui/KRHomebaseIcon.client.tsx`.
+- `TrainerHelpButton` draws the teal flag (web patch 650); a screen places it beside the title of the part its tour teaches, at the top right.
 - Never draw a flag, a **?** or another sign of a tour in a screen or a tour file; use these names. The full rule is `components/trainer/DESIGN.md`, Components, "Tour button".
 - `components/ui/KRHomebaseIcon.client.tsx` is shared by every screen, so it is a reference here, not a target: change the flag's entry only for the tour flag.
 

@@ -438,7 +438,7 @@ async function prepareInvoice(ctx: DocumentContext, clientId: string, invoiceId:
   if (!invoice) throw new BillingDocumentError('VALIDATION_INVOICE_NOT_FOUND', 404, 'No such invoice on this client.')
   if (invoice.status === 'Void') throw new BillingDocumentError('VALIDATION_INVOICE_VOID', 422, 'A voided invoice cannot be emailed.')
   const letterhead = await letterheadFor(ctx, body.officeId)
-  const base = invoiceReportFromRecord({ invoice, entries: record.timeEntries, clientNumber: record.client.clientNumber, staffOptions: record.staffOptions, accountInvoices: record.invoices, letterhead })
+  const base = invoiceReportFromRecord({ invoice, entries: record.timeEntries, clientNumber: record.client.clientNumber, staffOptions: record.staffOptions, accountInvoices: record.invoices, letterhead, billingPlans: record.billingPlans })
   let payOnline: { url: string; urlNote: string; qrDataUri?: string } = { url: '', urlNote: '' }
   let payLink: IssuedPayLink | null = null
   let payLinkError: string | null = null

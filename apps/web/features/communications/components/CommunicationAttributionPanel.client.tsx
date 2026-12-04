@@ -43,6 +43,8 @@
  * a person's phones, email and address are in their line, which opens when rested on.
  *
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
+ *
+ * Web patch 650: `tourButton`, the Entry Context tour's flag, at the right of the header (`entry-context-header`).
  */
 
 import { workstreamTagsOf } from '@krhomebase/contracts'
@@ -58,6 +60,8 @@ import { insertIntoWorkstreamEditor } from '../workstreamInsert.client'
 import EntryContextPerson, { RowActions } from './EntryContextPerson.client'
 
 interface CommunicationAttributionPanelProps {
+  /** The tour flag of the Entry Context help tour, at the top right (web patch 650). */
+  tourButton?: ReactNode
   /** The browser's contact list. */
   contacts: readonly KRContactRecord[]
   /** The client chosen in the composer (or the screen's own client), or null. */
@@ -106,6 +110,7 @@ const LAYOUT_STYLES = {
   // The column around it stays in view and scrolls (`CommunicationsPanel`).
   panel: 'min-w-0',
   header: 'px-[8px] py-[4px] gap-[6px] flex items-start justify-between',
+  headerEnd: 'gap-[6px] flex shrink-0 items-center',
   empty: 'm-0 px-[8px] py-[6px]',
   // 5px after the 3px bar: the text stays 8px from the edge
   group: 'pr-[8px] pl-[5px] py-[4px] gap-[2px] grid',
@@ -121,7 +126,7 @@ const LEAVE_MS = 250
 const NONE: readonly string[] = []
 
 /** Entry Context: see the file comment. */
-export default function CommunicationAttributionPanel({ billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, newContactRef, noteHtml = null, onNewEntry, shown = null }: CommunicationAttributionPanelProps) {
+export default function CommunicationAttributionPanel({ tourButton, billingNote = null, clientId = null, contacts, entryLabel = null, matterId = null, newContactRef, noteHtml = null, onNewEntry, shown = null }: CommunicationAttributionPanelProps) {
   const prefixes = workstreamTagsOf(usePreferences().data.preferences)
   const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
   const [status, setStatus] = useState('')
@@ -171,16 +176,20 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
   return (
     <aside className={`${LAYOUT_STYLES.panel} ${STYLES.panel}`} data-kr-id="communication-attribution-panel">
       {/* Header */}
-      <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
+      <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`} data-kr-element="entry-context-header">
         <div>
           <span className={STYLES.eyebrow}>Entry context</span>
           <h2 className={STYLES.heading}>{entryLabel ? `Entry ${entryLabel}` : groups.length ? 'Copy or insert into the note' : 'Nothing tagged yet'}</h2>
         </div>
-        {entryLabel && onNewEntry ? (
-          <button className={STYLES.newEntry} data-kr-action="entry-context-new" title="Show the entry you are writing" type="button" onClick={onNewEntry}>
-            New entry
-          </button>
-        ) : null}
+        <span className={LAYOUT_STYLES.headerEnd}>
+          {entryLabel && onNewEntry ? (
+            <button className={STYLES.newEntry} data-kr-action="entry-context-new" title="Show the entry you are writing" type="button" onClick={onNewEntry}>
+              New entry
+            </button>
+          ) : null}
+          {/* The tour flag (web patch 650) */}
+          {tourButton}
+        </span>
       </div>
       {/* New contact: the composer's editor draws its box here (web patch 635) */}
       <div data-kr-element="entry-context-new-contact" ref={newContactRef} />

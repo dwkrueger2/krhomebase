@@ -12,7 +12,7 @@
 export const BILLING_TAB_PARAM = 'billingTab'
 
 /** The tabs a link may open. */
-const LINKED_TABS = ['billing-overview', 'time-fees', 'invoices', 'payments', 'trust'] as const
+const LINKED_TABS = ['billing-overview', 'time-fees', 'invoices', 'billing-plans', 'payments', 'trust'] as const
 
 /**
  * The tab the address asks for, when it names this client.

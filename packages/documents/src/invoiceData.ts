@@ -19,9 +19,9 @@
  *    into the report and added to "Total amount", as the API adds it to the invoice total. The old builder had no tax.
  */
 
-import type { BillingInvoice, BillingTimeEntry } from '@krhomebase/contracts'
+import type { BillingInvoice, BillingInvoicePlanPart, BillingPlan, BillingTimeEntry } from '@krhomebase/contracts'
 import { addDaysLong, formatLongDate, formatShortDate, readCalendarDate, isoDateOf, roundMoney } from './format.ts'
-import type { InvoiceLineKind, InvoiceReportData, InvoiceReportLine, LetterheadProfile, PayOnlineInfo } from './types.ts'
+import type { InvoiceLineKind, InvoicePlanProgress, InvoiceReportData, InvoiceReportLine, LetterheadProfile, PayOnlineInfo } from './types.ts'
 
 export { formatLongDate, formatShortDate, roundMoney }
 
@@ -120,8 +120,44 @@ function toLineKind(entry: InvoiceEntrySource): InvoiceLineKind {
   return rVal
 }
 
+/** 1234.5 → "1,234.50" (no currency sign), for text inside a line's description. */
+function formatPlainMoney(value: number): string {
+  return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/**
+ * The progress table of each plan the invoice bills. With the plans, every line of the plan is listed (a line this
+ * invoice does not bill shows what earlier invoices billed of it, by date); without them, only the lines billed here.
+ */
+function planProgressOf(invoice: InvoiceSource, parts: readonly BillingInvoicePlanPart[], plans: readonly Pick<BillingPlan, 'id' | 'title' | 'lines'>[] | undefined): InvoicePlanProgress[] {
+  const invoiceDate = sortableDate(invoice.dateInvoiced)
+  const planIds = [...new Set(parts.map((part) => part.planId))]
+  return planIds.map((planId) => {
+    const own = parts.filter((part) => part.planId === planId)
+    const plan = plans?.find((candidate) => candidate.id === planId)
+    const rows = plan
+      ? plan.lines.map((line) => {
+          const part = own.find((candidate) => candidate.planLineId === line.id)
+          if (part) return { id: line.id, label: part.label, description: part.description, fee: part.fee, billedBefore: part.billedBefore, thisInvoice: part.amount, remaining: part.remainingAfter }
+          const before = roundMoney(line.parts.filter((item) => item.invoiceId !== invoice.id && sortableDate(item.dateInvoiced) <= invoiceDate).reduce((sum, item) => sum + item.amount, 0))
+          return { id: line.id, label: line.label, description: line.description, fee: line.fee, billedBefore: before, thisInvoice: 0, remaining: roundMoney(Math.max(0, line.fee - before)) }
+        })
+      : own.map((part) => ({ id: part.planLineId, label: part.label, description: part.description, fee: part.fee, billedBefore: part.billedBefore, thisInvoice: part.amount, remaining: part.remainingAfter }))
+    const fee = roundMoney(rows.reduce((sum, row) => sum + row.fee, 0))
+    const notYetBilled = roundMoney(rows.reduce((sum, row) => sum + row.remaining, 0))
+    return { planId, title: own[0]?.planTitle || plan?.title || 'Billing plan', rows, fee, billedToDate: roundMoney(fee - notYetBilled), notYetBilled }
+  })
+}
+
 export interface BuildInvoiceReportDataOptions {
   invoice: InvoiceSource
+  /**
+   * Billing plans (Dec 4, 2026): the parts of plan lines this invoice bills. Each prints as a flat-fee line with the
+   * part's amount (not the whole fee), labeled with its plan line.
+   */
+  planParts?: readonly BillingInvoicePlanPart[]
+  /** The client's plans, so the progress table lists every line of each plan billed here (not only those on it). */
+  billingPlans?: readonly Pick<BillingPlan, 'id' | 'title' | 'lines'>[]
   /** Entries attached to the invoice (already filtered by the caller). */
   entries: readonly InvoiceEntrySource[]
   clientNumber: string
@@ -240,8 +276,19 @@ export function buildInvoiceReportData({
   accountInvoices,
   trustBalanceAfter,
   payOnline = DEFAULT_INVOICE_PAY_ONLINE,
+  planParts = [],
+  billingPlans,
 }: BuildInvoiceReportDataOptions): InvoiceReportData {
-  const lines: InvoiceReportLine[] = entries.map((entry) => {
+  // Billing plans: each part is a flat-fee line of the part's amount, first, as the invoice's line items are saved.
+  const planLines: InvoiceReportLine[] = planParts.map((part) => ({
+    id: `plan-${part.planLineId}`,
+    date: formatShortDate(part.date),
+    staff: (staffInitialsFor ? staffInitialsFor(part.staffId, '') : '') || undefined,
+    description: `${part.label}: ${part.description} (part of ${formatPlainMoney(part.fee)})`,
+    kind: 'Flat Fee',
+    amount: part.amount,
+  }))
+  const entryLines: InvoiceReportLine[] = entries.map((entry) => {
     const kind = toLineKind(entry)
     // Prefer the bare code from the API; otherwise let the caller resolve it; never print the UI label.
     const staff =
@@ -259,6 +306,7 @@ export function buildInvoiceReportData({
     }
     return rLine
   })
+  const lines = [...planLines, ...entryLines]
 
   // Account amounts (prior open invoices, payments on this one) when the caller passes the account's invoices.
   const fees = roundMoney(lines.reduce((sum, line) => sum + line.amount, 0))
@@ -286,6 +334,7 @@ export function buildInvoiceReportData({
     responsibleAttorney,
     clientNumber,
     lines,
+    ...(planParts.length ? { planProgress: planProgressOf(invoice, planParts, billingPlans) } : {}),
     professionalFeesAndCosts: totals.professionalFeesAndCosts,
     taxAmount,
     otherOutstandingBalances,
@@ -302,7 +351,9 @@ export function buildInvoiceReportData({
 
 /** Inputs for {@link invoiceReportFromRecord}: one invoice and the client's Billing record pieces. */
 export interface InvoiceReportFromRecordOptions {
-  invoice: InvoiceSource & { entryIds: readonly string[] }
+  invoice: InvoiceSource & { entryIds: readonly string[]; planParts?: readonly BillingInvoicePlanPart[] }
+  /** Billing plans (Dec 4, 2026): the record's plans, for the invoice's progress table. */
+  billingPlans?: readonly Pick<BillingPlan, 'id' | 'title' | 'lines'>[]
   /** Every entry of the record; only those attached to the invoice are printed. */
   entries: readonly InvoiceEntrySource[]
   clientNumber: string
@@ -319,11 +370,13 @@ export interface InvoiceReportFromRecordOptions {
  * part 7b, where this logic began as the old `printInvoiceFromBilling`) and the API's invoice email (part 7c), so the
  * printed and the emailed invoice show the same figures.
  */
-export function invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, letterhead, billToEmail }: InvoiceReportFromRecordOptions): InvoiceReportData {
+export function invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, letterhead, billToEmail, billingPlans }: InvoiceReportFromRecordOptions): InvoiceReportData {
   const attached = entries.filter((entry) => invoice.entryIds.includes(entry.id))
   const rVal = buildInvoiceReportData({
     invoice,
     entries: attached,
+    planParts: invoice.planParts ?? [],
+    billingPlans,
     clientNumber,
     letterhead,
     accountInvoices,

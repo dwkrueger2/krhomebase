@@ -4,6 +4,9 @@
  * The end of a help tour: every part bright and numbered, every short note at once, and the last line that says how to
  * see the tour again (the plan, section 4a). `TrainerOverlay` measures the notes and gives their places; before that
  * they are drawn unseen. With no room for every note, one numbered list is drawn instead.
+ *
+ * Web patch 650 (the requester, Dec 4, 2026): when the screen has another tour, the last line offers it (**Next tour:**
+ * its name, the main button; Done becomes the second), and says to press the tour flag to see this one again.
  */
 
 import type { Ref } from 'react'
@@ -55,6 +58,8 @@ export interface TrainerSummaryProps {
   layout: SummaryLayout | null
   onBack: () => void
   onDone: () => void
+  /** The next tour on this screen, offered beside Done. */
+  nextTour?: { name: string; start: () => void }
   /** Internal Developers only. */
   onReport?: () => void
   onPick?: () => void
@@ -63,7 +68,7 @@ export interface TrainerSummaryProps {
 }
 
 /** Renders the summary (`data-kr-element="trainer-summary-<tour>"`). */
-export default function TrainerSummary({ tourId, steps, host, parts, layout, onBack, onDone, onReport, onPick, footerRef, noteRef }: TrainerSummaryProps) {
+export default function TrainerSummary({ tourId, steps, host, parts, layout, onBack, onDone, nextTour, onReport, onPick, footerRef, noteRef }: TrainerSummaryProps) {
   const notes = layout?.mode === 'notes' ? layout.notes : null
   const asList = layout?.mode === 'list'
   return (
@@ -139,15 +144,20 @@ export default function TrainerSummary({ tourId, steps, host, parts, layout, onB
         ) : null}
         <div className={LAYOUT_STYLES.footerRow}>
           <span className={LAYOUT_STYLES.footerWords}>
-            <TrainerWords text="**That is everything.** Press **?** to see this again. Turn tours off or on in **User Settings, Preferences, Help tours**." />
+            <TrainerWords text="**That is everything.** Press the **tour flag** to see this again. Turn tours off or on in **User Settings, Preferences, Help tours**." />
           </span>
           <TrainerDeveloperButtons onPick={onPick} onReport={onReport} />
           <TrainerButton action="trainer-back" look="secondary" onClick={onBack}>
             Back
           </TrainerButton>
-          <TrainerButton action="trainer-done" look="primary" onClick={onDone}>
+          <TrainerButton action="trainer-done" look={nextTour ? 'secondary' : 'primary'} onClick={onDone}>
             Done
           </TrainerButton>
+          {nextTour ? (
+            <TrainerButton action="trainer-next-tour" look="primary" onClick={nextTour.start} title={`Start the next tour: ${nextTour.name}`}>
+              Next tour: {nextTour.name}
+            </TrainerButton>
+          ) : null}
         </div>
       </div>
     </div>

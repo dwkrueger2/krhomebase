@@ -26,6 +26,10 @@
  *    a reply without it still parses), which the invoice editor and the printed and emailed invoice show.
  *  - Bill to (the requester, Dec 2, 2026): an invoice and a matter may name a payer who is not the client (billTo.ts), and
  *    a payment may name who paid (payerName). All optional; left out means the client.
+ *  - Billing plans (the requester, Dec 4, 2026; billingPlans.ts): the record may carry `billingPlans`, a time entry its
+ *    `plan`, and an invoice its `planParts` (part of a flat fee billed). An invoice body may send `planParts`. All
+ *    optional: an older reply still parses, and an invoice without plan parts works as before. A plan entry is never in
+ *    an invoice's `entryIds`; its part is in `planParts`.
  *
  * Dates go out as `MM/DD/YYYY` (as the old projection did) and come in as `MM/DD/YYYY` or `YYYY-MM-DD`.
  */
@@ -33,6 +37,7 @@
 import { z } from 'zod'
 import { BillingRateClass } from './billingRates.ts'
 import { BillTo } from './billTo.ts'
+import { BillingInvoicePlanPart, BillingPlan, BillingTimeEntryPlan, InvoicePlanPart } from './billingPlans.ts'
 
 const text = (max: number) => z.string().trim().max(max)
 const id = z.string().trim().min(1).max(120)
@@ -77,6 +82,10 @@ export const BillingTimeEntry = z.object({
   invoiceId: z.string().nullable(),
   /** Public seven-character Billing Code ID; null on a row that never got one. */
   bcid: z.string().nullable(),
+  /** Billing plans (Dec 4, 2026). */
+  plan: BillingTimeEntryPlan.nullable()
+    .optional()
+    .describe('The billing plan this flat fee is on, with what is billed and left; null or left out when it is on none. A plan entry goes on invoices only as a plan part.'),
 })
 export type BillingTimeEntry = z.infer<typeof BillingTimeEntry>
 
@@ -105,6 +114,11 @@ export const BillingInvoice = z.object({
   billTo: BillTo.nullable()
     .optional()
     .describe('Who the bill is titled to and who pays it, when that is not the client. Null or left out: the client.'),
+  /** Billing plans (Dec 4, 2026). */
+  planParts: z
+    .array(BillingInvoicePlanPart)
+    .optional()
+    .describe('The parts of billing plan lines this invoice bills (part of a flat fee), with what was billed before and what is left. Left out or empty: none.'),
 })
 export type BillingInvoice = z.infer<typeof BillingInvoice>
 
@@ -225,6 +239,8 @@ export const BillingRecord = z.object({
   ),
   /** FB-0008: the firm's active billing rate classes, for the time entry's Rate class choice. */
   rateClasses: z.array(BillingRateClass).optional(),
+  /** Billing plans (Dec 4, 2026). */
+  billingPlans: z.array(BillingPlan).optional().describe('The billing plans of the client (or of the chosen matter), newest first. Left out by an older API.'),
   accountTotals: BillingAccountTotals,
   /** What the signed-in person may do here (from the role, the same lists the routes use). */
   viewer: z.object({
@@ -275,6 +291,12 @@ export const InvoiceBody = z
     /** Zero or negative: the write-off shown on the invoice. */
     writeOff: money.max(0),
     entryIds: z.array(id).max(500),
+    /** Billing plans (Dec 4, 2026). */
+    planParts: z
+      .array(InvoicePlanPart)
+      .max(50)
+      .optional()
+      .describe('Parts of billing plan lines to bill on this invoice, one per line. Left out on a save: the saved parts stay; empty removes them.'),
     /** Billing part 7f (audit 5, item 1): the old create and save took these two again. */
     taxAmount: money
       .min(0)

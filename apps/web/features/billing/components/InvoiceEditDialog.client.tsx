@@ -27,8 +27,12 @@
 //    waits for the save and Print opens a plain view (no lock question, no send context, so no pay link), because the
 //    API sends and links the saved invoice. Cancel, Close, Back and Log out now ask "Leave without saving?" while the
 //    invoice holds changes, and Save Invoice turns Signal Orange then (Unsaved Changes Standard).
+//  - Billing plans (the requester, Dec 4, 2026; web patch 651): an invoice that bills part of a plan shows its parts
+//    after the entries (`InvoicePlanPartRows`): amounts may change and parts be removed while it is a draft, and
+//    the save sends them as `planParts`. Plan entries are never offered in Add Open Time & Fees (their invoice is
+//    made from the Billing Plans tab), and the total includes the parts.
 
-import { sameBillTo } from '@krhomebase/contracts'
+import { sameBillTo, type BillingPlan } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { addShellLeaveGuard } from '@/components/shell/shellHistory'
@@ -43,6 +47,7 @@ import { printInvoiceFromBilling } from '../printDocuments.client'
 import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import BillToField from './BillToField.client'
+import InvoicePlanPartRows, { planPartProblem } from './InvoicePlanPartRows.client'
 import type { InvoiceRecordAction } from '../api.client'
 import type { BillingInvoice, BillingPayment, BillingTimeEntry } from '../types'
 import type { BillingRatesForEntry } from './EditTimeAndFeeDialog.client'
@@ -157,6 +162,8 @@ export interface InvoiceEditDialogProps {
   accountInvoices?: readonly BillingInvoice[]
   /** Part 7f: a billing reader; the invoice is shown for review only (see the header). Default false. */
   readOnly?: boolean
+  /** Billing plans: the record's plans, for the printed invoice's plan progress table. */
+  billingPlans?: readonly BillingPlan[]
 }
 
 /** Shows whether the current invoice can be changed, with the accessible reason on its parent. */
@@ -204,11 +211,14 @@ export default function InvoiceEditDialog({
   onInvoiceAction,
   accountInvoices,
   readOnly = false,
+  billingPlans,
 }: InvoiceEditDialogProps) {
   const [draft, setDraft] = useState(invoice)
   const [entries, setEntries] = useState(() =>
     allEntries.filter((entry) => invoice.entryIds.includes(entry.id)),
   )
+  /** Billing plans: the parts of plan lines this invoice bills (amounts change while it is a draft). */
+  const [planParts, setPlanParts] = useState(() => invoice.planParts ?? [])
   const [expanded, setExpanded] = useState(false)
   const [openTimeFees, setOpenTimeFees] = useState(false)
   const [editingEntry, setEditingEntry] = useState<BillingTimeEntry | null>(null)
@@ -281,7 +291,9 @@ export default function InvoiceEditDialog({
         (entry) =>
           entry.matterNumber === draft.matterNumber &&
           !entries.some((attached) => attached.id === entry.id) &&
-          !entry.invoiceId,
+          !entry.invoiceId &&
+          // Billing plans: a plan's entry is billed in parts from the Billing Plans tab, never attached whole.
+          !entry.plan,
       ),
     [allEntries, draft.matterNumber, entries],
   )
@@ -310,7 +322,13 @@ export default function InvoiceEditDialog({
     })
     return Array.from(grouped.values())
   }, [entries, staffOptions])
-  const entriesTotal = entries.reduce((sum, entry) => sum + entry.amount, 0)
+  const planTotal = planParts.reduce((sum, part) => sum + part.amount, 0)
+  const entriesTotal = entries.reduce((sum, entry) => sum + entry.amount, 0) + planTotal
+  /** A part billing nothing, or more than is left of its line: the save waits. */
+  const planPartsInvalid = planParts.some(planPartProblem)
+  /** The parts as the print view and the save carry them (left after this invoice worked out again). */
+  const planPartsNow = planParts.map((part) => ({ ...part, remainingAfter: Math.max(0, Math.round((part.fee - part.billedBefore - part.amount) * 100) / 100) }))
+  const planPartsKey = (parts: readonly { planLineId: string; amount: number }[]) => parts.map((part) => `${part.planLineId}:${part.amount}`).join()
   const totalDue = Math.max(0, entriesTotal + Math.max(0, taxAmount || 0) - Math.abs(writeOff || 0))
   // Tax line: carried on the save, print and send copies. Left out when the record has no tax field and nothing was
   // typed, so a save never clears a tax the API kept but did not send.
@@ -332,6 +350,7 @@ export default function InvoiceEditDialog({
       draft.dateInvoiced !== invoice.dateInvoiced ||
       writeOff !== Math.abs(invoice.writeOff || 0) ||
       taxAmount !== Math.max(0, invoice.taxAmount ?? 0) ||
+      planPartsKey(planParts) !== planPartsKey(invoice.planParts ?? []) ||
       [...savedEntryIds].sort().join() !== entries.map((entry) => entry.id).sort().join())
   useReportUnsavedChanges('invoice-edit', dirty)
   /** Cancel, Close, Back or a link out: at once when nothing changed, else after "Leave without saving?". */
@@ -384,11 +403,12 @@ export default function InvoiceEditDialog({
   /** Opens the print view for the current draft (no prompt). */
   function openPrintView(): void {
     const problem = printInvoiceFromBilling({
-      invoice: { ...draft, ...taxField, writeOff: -Math.abs(writeOff || 0), amountDue: totalDue, entryIds: entries.map((entry) => entry.id) },
+      invoice: { ...draft, ...taxField, writeOff: -Math.abs(writeOff || 0), amountDue: totalDue, entryIds: entries.map((entry) => entry.id), planParts: planPartsNow },
       entries,
       clientNumber,
       staffOptions,
       accountInvoices,
+      billingPlans,
       // Bill to not saved yet: no send context, so the print view has no Send and issues no pay link.
       send: clientId && !readOnly && !billToUnsaved ? { clientId, clientDisplayName: clientDisplayName ?? draft.clientLabel } : undefined,
     })
@@ -410,7 +430,7 @@ export default function InvoiceEditDialog({
 
   async function saveInvoice(): Promise<void> {
     // An existing invoice with every entry removed has nothing to bill: offer to void it instead of saving an empty record.
-    if (!isNew && entries.length === 0) {
+    if (!isNew && entries.length === 0 && planParts.length === 0) {
       if (canUnlock && onInvoiceAction) {
         setLockPrompt('void')
       } else {
@@ -418,10 +438,15 @@ export default function InvoiceEditDialog({
       }
       return
     }
+    if (planPartsInvalid) {
+      setSaveError('A plan part bills nothing or more than is left of its line. Fix the amount marked in red.')
+      return
+    }
     setBusy(true)
     setSaveError(null)
     try {
       await onSave({
+        ...(invoice.planParts?.length || planParts.length ? { planParts: planPartsNow } : {}),
         ...draft,
         ...taxField,
         writeOff: -Math.abs(writeOff || 0),
@@ -683,6 +708,14 @@ export default function InvoiceEditDialog({
                 </span>
               </div>
             ))}
+            {/* Billing plans: the parts of plan lines this invoice bills. */}
+            <InvoicePlanPartRows
+              editable={!reviewOnly && !isVoid}
+              parts={planParts}
+              showActions={!readOnly}
+              onChange={(planLineId, amount) => setPlanParts((current) => current.map((part) => (part.planLineId === planLineId ? { ...part, amount } : part)))}
+              onRemove={(planLineId) => setPlanParts((current) => current.filter((part) => part.planLineId !== planLineId))}
+            />
             <div className="min-h-1.5"></div>
             <div className={`${LAYOUT_STYLES.entryGrid} ${STYLES.entryHeader}`}>
               <span />

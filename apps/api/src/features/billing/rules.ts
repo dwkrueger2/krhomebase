@@ -33,14 +33,18 @@
  *  - Bill to (the requester, Dec 2, 2026): an invoice may be titled to a payer who is not the client (`bill_to_json`,
  *    migration 096). It stays on the client's account (`billed_to_client_id`), its register row says who it is billed to,
  *    and a payment of it carries the payer's name (`payer_name`).
+ *  - Billing plans (the requester, Dec 4, 2026; migration 116): progress billing of flat fees. The plan rules live in
+ *    `billingPlans.ts`; here the record carries the plans, an invoice may bill part of a plan line (`planParts`), and a
+ *    plan entry is guarded against changes (see that file's header for the rules).
  */
 
-import type { BillingInvoice, BillingLedgerEntry, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
+import type { BillingInvoice, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
 import { billToJson, parseBillTo, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
 import { sha256Hex } from '../../platform/crypto.ts'
+import { guardPlanEntry, invoicePlanParts, loadPlanView, refusePlanEntries, type PlannedPart } from './billingPlans.ts'
 import type { ApplyAllocation, ApplyPlan, BillingQueries, ClientRow, EntryBatchRow, InvoiceLineRow, InvoiceRow, LedgerEntryRow, MatterRow, PaymentRow, StaffRow, TimeEntryRow, TrustRequestRow } from './queries.ts'
 
 /** A write refused for a reason the person can fix, with the old error code. */
@@ -216,7 +220,7 @@ async function loadMatters(queries: BillingQueries, client: ClientRow, requested
 // ----------------------------------------------------------------------------------------------------------
 // The record (GET)
 
-function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, staff: Map<string, StaffRow>, invoiceByEntry: Map<string, string>): BillingTimeEntry {
+function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, staff: Map<string, StaffRow>, invoiceByEntry: Map<string, string>, plan: BillingTimeEntryPlan | null = null): BillingTimeEntry {
   const flatFee = row.billing_mode === 'flat_fee_billable' || row.billing_mode === 'flat_fee_tracked'
   return {
     id: row.id,
@@ -235,12 +239,14 @@ function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, st
     staffCode: staff.get(row.user_id)?.staff_code?.trim() || null,
     internalTimeTracked: row.billing_mode === 'flat_fee_tracked',
     // The invoice's line items are the authoritative attachment; time_entry.invoice_id is a copy older saves missed.
-    invoiceId: row.invoice_id || invoiceByEntry.get(row.id) || null,
+    // A plan entry is on an invoice only once its line is fully billed (several invoices bill parts of it).
+    invoiceId: plan ? row.invoice_id || null : row.invoice_id || invoiceByEntry.get(row.id) || null,
     bcid: row.bcid || null,
+    plan,
   }
 }
 
-function projectInvoice(row: InvoiceRow, client: ClientRow, matters: Map<string, MatterRow>, lines: InvoiceLineRow[]): BillingInvoice {
+function projectInvoice(row: InvoiceRow, client: ClientRow, matters: Map<string, MatterRow>, lines: InvoiceLineRow[], planEntryIds: ReadonlySet<string> = new Set(), planParts: BillingInvoicePlanPart[] = []): BillingInvoice {
   const locked = invoiceLocked(row.status)
   return {
     id: row.id,
@@ -260,9 +266,11 @@ function projectInvoice(row: InvoiceRow, client: ClientRow, matters: Map<string,
       ? { lockedReason: row.status === 'void' ? 'Voided' : num(row.amount_paid) > 0 ? 'Locked · payments attached (detach them before unlocking)' : 'Locked · sent to client' }
       : {}),
     status: invoiceStatusForUi(row.status),
-    entryIds: lines.filter((line) => num(line.display_on_invoice, 1) !== 0 && line.time_entry_id).map((line) => line.time_entry_id!),
+    // A plan entry's part is in planParts, never in entryIds (Billing plans, Dec 4, 2026).
+    entryIds: lines.filter((line) => num(line.display_on_invoice, 1) !== 0 && line.time_entry_id && !planEntryIds.has(line.time_entry_id)).map((line) => line.time_entry_id!),
     // Bill to (Dec 2, 2026): the payer the bill is titled to; null, the client.
     billTo: parseBillTo(row.bill_to_json),
+    ...(planParts.length ? { planParts } : {}),
   }
 }
 
@@ -459,6 +467,8 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
   const matterMap = new Map(matters.map((matter) => [matter.id, matter]))
   const invoiceMap = new Map(invoices.map((invoice) => [invoice.id, invoice]))
   const staffMap = new Map(staff.map((row) => [row.id, row]))
+  // Billing plans (Dec 4, 2026): the plans of the matters in view, and what each line has billed.
+  const planView = await loadPlanView(queries, client.id, inScope, timeEntries, invoices, matterMap)
   const invoiceByEntry = new Map<string, string>()
   for (const line of lines) {
     if (!line.time_entry_id || num(line.display_on_invoice, 1) === 0) continue
@@ -469,8 +479,12 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
   return {
     client: { id: client.id, clientNumber: client.client_number, displayName: client.display_name },
     matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title, billTo: parseBillTo(matter.bill_to_json) })),
-    timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry)),
-    invoices: invoices.map((row) => projectInvoice(row, client, matterMap, lines.filter((line) => line.invoice_id === row.id))),
+    timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry, planView.entryPlans.get(row.id) ?? null)),
+    invoices: invoices.map((row) => {
+      const own = lines.filter((line) => line.invoice_id === row.id)
+      return projectInvoice(row, client, matterMap, own, planView.planEntryIds, planView.partsOf(row, own))
+    }),
+    billingPlans: planView.plans,
     payments: payments.map((payment) => projectPayment(payment, allLedger, invoiceMap, matterMap)),
     ledgerEntries: projectLedger(allLedger, matterMap, invoiceMap),
     trustEntries: projectTrust(trustRequests.filter((row) => inScope(row.matter_id)), allLedger, matterMap),
@@ -494,8 +508,8 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
 // ----------------------------------------------------------------------------------------------------------
 // Writes
 
-/** Audit helper: one entry per changed row, resource `billing`. */
-function auditor(queries: BillingQueries, actor: Actor, clientId: string) {
+/** Audit helper: one entry per changed row, resource `billing`. Shared with `billingPlans.ts`. */
+export function auditor(queries: BillingQueries, actor: Actor, clientId: string) {
   return (action: string, targetTable: string, targetId: string, matterId: string | null, newJson?: unknown) =>
     queries.audit({
       requestId: actor.requestId,
@@ -723,6 +737,7 @@ export async function updateTimeEntry(queries: BillingQueries, clientId: string,
   const current = await requireClientTimeEntry(queries, client, entryId)
   const invoice = await attachedInvoiceOf(queries, current)
   if (invoice && invoice.status !== 'void' && invoiceLocked(invoice.status)) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'This entry is on a locked invoice.')
+  await guardPlanEntry(queries, current, { matterId: body.matterId, flatFee: body.kind === 'Flat Fee Service' })
   await requireClientMatter(queries, body.matterId, client)
   const now = new Date().toISOString()
   const values = timeEntryValues(body, actor, now, current)
@@ -739,6 +754,7 @@ export async function deleteTimeEntry(queries: BillingQueries, clientId: string,
   const current = await requireClientTimeEntry(queries, client, entryId)
   if (tool && current.source_system !== toolSourceSystem(tool)) throw new BillingError('VALIDATION_TOOL_ENTRY_NOT_OWN', 403, 'A tool may delete only entries it saved itself.')
   if (current.invoice_id || current.is_billed) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'A billed entry cannot be deleted.')
+  await guardPlanEntry(queries, current)
   if (tool && (await attachedInvoiceOf(queries, current))) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'An entry on an invoice cannot be deleted by a tool.')
   const audit = auditor(queries, actor, client.id)
   await queries.run([
@@ -759,6 +775,7 @@ async function invoiceLineStatements(
   matterId: string,
   client: ClientRow,
   entries: TimeEntryRow[],
+  parts: PlannedPart[],
   total: number,
   subtotal: number,
   actor: Actor,
@@ -768,10 +785,34 @@ async function invoiceLineStatements(
   const audit = auditor(queries, actor, client.id)
   const statements: D1PreparedStatement[] = []
   const existingLines = isNew ? [] : await queries.linesOfInvoice(invoiceId)
-  const keep = new Set(entries.map((entry) => entry.id))
+  const keep = new Set([...entries.map((entry) => entry.id), ...parts.map((part) => part.entry.id)])
   const hide = existingLines.filter((line) => !line.time_entry_id || !keep.has(line.time_entry_id)).map((line) => line.id)
   if (hide.length) statements.push(queries.hideInvoiceLines(hide, true, now), audit('UPDATE', 'invoice_line_item', invoiceId, matterId, { hidden: hide }))
-  entries.forEach((entry, index) => {
+  // Billing plans (Dec 4, 2026): a plan part is the line item of its time entry with the part's amount. The entry is
+  // marked Billed here only when the part finishes its line; a part made smaller releases an entry this invoice finished.
+  parts.forEach((part, index) => {
+    const values = {
+      invoiceId,
+      matterId,
+      timeEntryId: part.entry.id,
+      lineType: 'flat_fee' as const,
+      activityCode: part.entry.activity_code || null,
+      description: `${part.line.label}: ${part.entry.description}`,
+      quantity: 1,
+      unitRate: part.amount,
+      amount: part.amount,
+      sortOrder: index,
+      now,
+    }
+    const existing = existingLines.find((line) => line.time_entry_id === part.entry.id)
+    const lineId = existing?.id ?? newId('invl')
+    statements.push(existing ? queries.updateInvoiceLine(lineId, values) : queries.insertInvoiceLine(lineId, values))
+    if (part.fullyBilled) statements.push(queries.markTimeEntryBilled(part.entry.id, invoiceId, now))
+    else if (part.entry.invoice_id === invoiceId) statements.push(queries.releaseTimeEntries([part.entry.id], now))
+  })
+  if (parts.length) statements.push(audit('UPDATE', 'billing_plan_line', invoiceId, matterId, { planParts: parts.map((part) => ({ planLineId: part.line.id, timeEntryId: part.entry.id, amount: part.amount, fullyBilled: part.fullyBilled })) }))
+  entries.forEach((entry, entryIndex) => {
+    const index = parts.length + entryIndex
     const flatFee = entry.billing_mode.startsWith('flat_fee')
     const amount = entryAmount(entry)
     const values = {
@@ -829,6 +870,7 @@ async function invoiceEntries(queries: BillingQueries, body: InvoiceBody, invoic
   if (entries.some((entry) => entry.matter_id !== body.matterId || (entry.invoice_id && entry.invoice_id !== invoiceId))) {
     throw new BillingError('VALIDATION_INVOICE_ENTRY_MISMATCH', 422, 'Every entry must belong to the invoice\'s matter and not be on another invoice.')
   }
+  await refusePlanEntries(queries, body.entryIds)
   // Keep the order the person chose.
   const byId = new Map(entries.map((entry) => [entry.id, entry]))
   return [...new Set(body.entryIds)].map((id) => byId.get(id)!)
@@ -839,7 +881,8 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   const client = await requireClient(queries, clientId)
   await requireClientMatter(queries, body.matterId, client)
   const entries = await invoiceEntries(queries, body, null)
-  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0))
+  const parts = await invoicePlanParts(queries, client.id, body.matterId, null, body.planParts)
+  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0) + parts.reduce((sum, part) => sum + part.amount, 0))
   const writeOff = Math.abs(Math.min(0, body.writeOff))
   // Part 7f (audit 5, item 1): tax and notes are taken again, as the old create did (tax 0 and no notes when left out).
   const tax = round(body.taxAmount ?? 0)
@@ -852,14 +895,14 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   const billTo = body.billTo === undefined ? parseBillTo((await queries.matterById(body.matterId))?.bill_to_json) : body.billTo
   const requested = body.invoiceNumber?.trim()
   let invoiceNumber = requested || String((await queries.highestInvoiceNumber()) + 1)
-  const lineStatements = await invoiceLineStatements(queries, id, body.matterId, client, entries, total, subtotal, actor, now, true)
+  const lineStatements = await invoiceLineStatements(queries, id, body.matterId, client, entries, parts, total, subtotal, actor, now, true)
   const audit = auditor(queries, actor, client.id)
 
   for (let attempt = 1; ; attempt += 1) {
     try {
       await runWithPublicCode(queries, 'invoice', 'ivid', (ivid) => [
         queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), now }),
-        audit('CREATE', 'invoice', id, body.matterId, { invoiceNumber, ivid, subtotal, writeOff, tax, total, ...(billTo ? { billTo: billTo.name } : {}), entryIds: entries.map((entry) => entry.id) }),
+        audit('CREATE', 'invoice', id, body.matterId, { invoiceNumber, ivid, subtotal, writeOff, tax, total, ...(billTo ? { billTo: billTo.name } : {}), entryIds: entries.map((entry) => entry.id), ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}) }),
         ...lineStatements,
       ])
       return { id, invoiceNumber }
@@ -890,7 +933,9 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
   if (invoiceLocked(current.status)) throw new BillingError('VALIDATION_LOCKED_INVOICE', 409, 'This invoice is locked.')
   await requireClientMatter(queries, body.matterId, client)
   const entries = await invoiceEntries(queries, body, invoiceId)
-  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0))
+  const parts = await invoicePlanParts(queries, client.id, body.matterId, invoiceId, body.planParts)
+  const partEntryIds = new Set(parts.map((part) => part.entry.id))
+  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0) + parts.reduce((sum, part) => sum + part.amount, 0))
   const writeOff = Math.abs(Math.min(0, body.writeOff))
   // Part 7f (audit 5, item 1): a save may change the tax and the notes; left out, the saved ones stay. The old save
   // counted a new tax in the total but never stored it; it is stored now. An empty notes text clears them.
@@ -903,7 +948,7 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
   const now = new Date().toISOString()
   const invoiceDate = dateForDatabase(body.invoiceDate, current.invoice_date)
   const previous = await queries.timeEntriesOfInvoice(invoiceId)
-  const released = previous.filter((entry) => !body.entryIds.includes(entry.id)).map((entry) => entry.id)
+  const released = previous.filter((entry) => !body.entryIds.includes(entry.id) && !partEntryIds.has(entry.id)).map((entry) => entry.id)
   const audit = auditor(queries, actor, client.id)
   const statements = [
     queries.updateInvoiceDraft(invoiceId, {
@@ -919,9 +964,9 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
       billToJson: billToJson(billTo),
       now,
     }),
-    audit('UPDATE', 'invoice', invoiceId, body.matterId, { subtotal, writeOff, tax, total, ...(billToChanged ? { billTo: billTo?.name ?? null } : {}), ...(body.notes !== undefined ? { notesChanged: true } : {}), entryIds: entries.map((entry) => entry.id) }),
+    audit('UPDATE', 'invoice', invoiceId, body.matterId, { subtotal, writeOff, tax, total, ...(billToChanged ? { billTo: billTo?.name ?? null } : {}), ...(body.notes !== undefined ? { notesChanged: true } : {}), entryIds: entries.map((entry) => entry.id), ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}) }),
     ...(released.length ? [queries.releaseTimeEntries(released, now), audit('UPDATE', 'time_entry', invoiceId, body.matterId, { releasedFromInvoice: released })] : []),
-    ...(await invoiceLineStatements(queries, invoiceId, body.matterId, client, entries, total, subtotal, actor, now, false)),
+    ...(await invoiceLineStatements(queries, invoiceId, body.matterId, client, entries, parts, total, subtotal, actor, now, false)),
   ]
   await queries.run(statements)
   return billToChanged

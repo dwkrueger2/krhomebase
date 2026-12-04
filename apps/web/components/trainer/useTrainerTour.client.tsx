@@ -1,10 +1,15 @@
 'use client'
 // file: apps/web/components/trainer/useTrainerTour.client.tsx
 /**
- * A screen's help tour: it opens by itself the first time, and again from the ? button or Preferences.
+ * A screen's help tour: it opens by itself the first time, and again from its tour flag or Preferences.
  *
  * The screen gives the element that holds it (`host`), says when it is `loaded` (its data read, so the parts are there)
  * and `ready` (nothing unsaved, the right page showing), and draws `overlay` anywhere. The tour opens by itself at most once while the screen stays open.
+ *
+ * Several tours on one screen (web patch 650, the requester, Dec 4, 2026): while loaded, the tour tells the provider it
+ * can start (`registerPresent`); the first in the list opens by itself first. A tour does not open by itself while
+ * another is open, nor later on the same visit once another was shown: the summary's **Next tour** leads on instead,
+ * and the rest open by themselves the next time the screen is opened.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -31,20 +36,40 @@ export interface TrainerTourOptions {
 /** @returns Whether the tour exists, its name, how to start it, and the open tour to draw. */
 export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready, onOpenSettings, onPick, hold }: TrainerTourOptions): { available: boolean; name: string; start: () => void; overlay: ReactNode } {
   const trainer = useTrainer()
-  const { clearRequest, requested, shouldOffer } = trainer
+  const { clearRequest, openTour, present, registerPresent, requested, setOpenTour, shouldOffer } = trainer
   const tour = trainer.tours.find((item) => item.id === tourId)
   const [open, setOpen] = useState(false)
   const offered = useRef(false)
+  const showing = Boolean(tour && host && loaded)
+
+  // This tour can start while its screen is loaded.
+  useEffect(() => (showing ? registerPresent(tourId) : undefined), [registerPresent, showing, tourId])
+  // The provider knows which tour is open.
+  useEffect(() => {
+    if (!open) return
+    setOpenTour(tourId, true)
+    return () => setOpenTour(tourId, false)
+  }, [open, setOpenTour, tourId])
+  // Another tour shown on this visit: this one waits for the next visit, or for Next tour.
+  useEffect(() => {
+    if (openTour && openTour !== tourId) offered.current = true
+  }, [openTour, tourId])
 
   useEffect(() => {
     if (!tour || !host || !loaded || open) return
     const asked = requested === tourId
-    if (!asked && (!ready || offered.current || !shouldOffer(tourId))) return
+    // Wait for the screen's other tours to register, so the first in the list goes first.
+    if (!asked && (!ready || offered.current || openTour !== null || !present.includes(tourId) || !shouldOffer(tourId))) return
     offered.current = true
     if (asked) clearRequest()
-    L(`[TRAINER_TOUR:42] open tour=${tourId} asked=${asked}`)
+    L(`[TRAINER_TOUR:62] open tour=${tourId} asked=${asked}`)
     setOpen(true)
-  }, [clearRequest, host, loaded, open, ready, requested, shouldOffer, tour, tourId])
+  }, [clearRequest, host, loaded, open, openTour, present, ready, requested, shouldOffer, tour, tourId])
+
+  // The tour the summary offers next, while it can start: the one the tour names, else one showing now not yet seen.
+  const nextId = tour?.next ?? present.find((id) => id !== tourId && !trainer.preference.tours[id])
+  const nextTour = nextId ? trainer.tours.find((item) => item.id === nextId) : undefined
+  const offerNext = nextTour && trainer.canPlay(nextTour.id) ? nextTour : undefined
 
   const overlay =
     open && tour && host ? (
@@ -54,7 +79,7 @@ export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready
         isDeveloper={isDeveloper}
         noticeSeen={trainer.preference.skipHintSeen}
         onEnd={(end) => {
-          L(`[TRAINER_TOUR:54] end tour=${tourId} how=${end}`)
+          L(`[TRAINER_TOUR:79] end tour=${tourId} how=${end}`)
           setOpen(false)
           if (end !== 'closed') trainer.endTour(tourId, end)
         }}
@@ -63,6 +88,17 @@ export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready
         onPick={onPick}
         onReport={trainer.report}
         hold={hold}
+        next={
+          offerNext
+            ? {
+                name: offerNext.name,
+                start: () => {
+                  L(`[TRAINER_TOUR:92] next tour=${offerNext.id} after=${tourId}`)
+                  trainer.play(offerNext.id)
+                },
+              }
+            : undefined
+        }
         tour={tour}
       />
     ) : null

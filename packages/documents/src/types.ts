@@ -59,6 +59,35 @@ export interface BillToParty {
 /** Kind of charge on an invoice line; costs and flat fees may have no staff member. */
 export type InvoiceLineKind = 'Time' | 'Flat Fee' | 'Cost'
 
+/**
+ * Billing plans (the requester, Dec 4, 2026): one row of an invoice's progress table, one plan line (a piece of flat-fee
+ * work billed in parts). Figures are as of this invoice: what was billed before it, what it bills, what is left after it.
+ */
+export interface InvoicePlanProgressRow {
+  id: string
+  /** The line label ("Phase I - Exhibit A"). */
+  label: string
+  /** The work's description. */
+  description: string
+  fee: number
+  billedBefore: number
+  thisInvoice: number
+  remaining: number
+}
+
+/** A billing plan's progress as printed on an invoice that bills it: every line of the plan, and its totals. */
+export interface InvoicePlanProgress {
+  planId: string
+  title: string
+  rows: InvoicePlanProgressRow[]
+  /** The fees of every line. */
+  fee: number
+  /** Billed up to and including this invoice. */
+  billedToDate: number
+  /** Left to bill after this invoice. */
+  notYetBilled: number
+}
+
 /** One detail row on the invoice. */
 export interface InvoiceReportLine {
   id: string
@@ -100,6 +129,8 @@ export interface InvoiceReportData {
   responsibleAttorney: string
   clientNumber: string
   lines: InvoiceReportLine[]
+  /** Billing plans (Dec 4, 2026): the progress of each plan this invoice bills part of. Left out: none. */
+  planProgress?: InvoicePlanProgress[]
   /** Sum of every line (fees and costs). */
   professionalFeesAndCosts: number
   /** Tax charged on this invoice (zero or more). Omitted or 0: no "Tax" row is printed. */

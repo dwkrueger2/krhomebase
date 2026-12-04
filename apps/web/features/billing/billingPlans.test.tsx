@@ -1,0 +1,177 @@
+// file: apps/web/features/billing/billingPlans.test.tsx
+/**
+ * Billing plans on the screens (the requester's plan, approved Dec 4, 2026; web patch 651): the plan form's rules, the
+ * "Bill from plan" arithmetic, the Billing Plans tab, and the plan parts in the invoice editor. The requester's story,
+ * made-up names: Phase I $4,500, Phase II $1,500, Phase III $1,850 (fee $7,850); half the fee as a deposit fills
+ * Phase I first; later invoices bill by line.
+ *
+ * Run: pnpm --dir apps/web exec vitest run features/billing/billingPlans.test.tsx
+ */
+
+import type { BillingPlan, BillingRecord } from '@krhomebase/contracts'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { billFromPlanParts, billFromPlanProblem, emptyPlanDraft, moveDraftLine, planDraftChanged, planDraftProblem, planEntryChoices } from './billingPlanDraft'
+import BillingPlansTab from './components/BillingPlansTab.client'
+import InvoiceEditDialog from './components/InvoiceEditDialog.client'
+import { planPartProblem } from './components/InvoicePlanPartRows.client'
+import type { BillingTimeEntry } from './types'
+
+const entry = (id: string, over: Partial<BillingTimeEntry> = {}): BillingTimeEntry => ({
+  id,
+  matterId: 'm-1',
+  date: '01/05/2026',
+  matterNumber: '501.1',
+  description: `Work ${id}`,
+  activityCategory: 'Drafting',
+  kind: 'Flat Fee Service',
+  hours: 0,
+  rate: 0,
+  amount: 1500,
+  billingStatus: 'Bill Next Invoice',
+  staffId: 'u-1',
+  staff: 'SS - Sam Staffer',
+  invoiceId: null,
+  ...over,
+})
+
+const line = (id: string, label: string, fee: number, billed: number, parts: BillingPlan['lines'][number]['parts'] = []): BillingPlan['lines'][number] => ({
+  id,
+  timeEntryId: `te-${id}`,
+  label,
+  order: 0,
+  description: `Work ${id}`,
+  fee,
+  billed,
+  remaining: fee - billed,
+  parts,
+})
+
+const PLAN: BillingPlan = {
+  id: 'bpl-1',
+  matterId: 'm-1',
+  matterNumber: '501.1',
+  title: 'Estate plan and LLC work',
+  notes: 'Half down at signing.',
+  status: 'Draft',
+  locked: false,
+  totals: { fee: 7850, billed: 0, remaining: 7850, paid: 0, balanceDue: 0 },
+  lines: [line('a', 'Phase I - Exhibit A', 4500, 0), line('b', 'Phase II - Exhibit B', 1500, 0), line('c', 'Phase III - Exhibit C', 1850, 0)],
+  createdAt: '2026-01-05T10:00:00.000Z',
+}
+
+describe('plan form rules', () => {
+  it('offers only flat fees of the matter that are on no invoice and no other plan', () => {
+    const entries = [
+      entry('ok'),
+      entry('time', { kind: 'Time' }),
+      entry('other-matter', { matterId: 'm-2' }),
+      entry('billed', { invoiceId: 'inv-1' }),
+      entry('zero', { amount: 0 }),
+      entry('other-plan', { plan: { planId: 'bpl-9', planLineId: 'x', label: 'X', billed: 0, remaining: 1500, locked: false } }),
+      entry('this-plan', { plan: { planId: 'bpl-1', planLineId: 'y', label: 'Y', billed: 0, remaining: 1500, locked: false } }),
+    ]
+    expect(planEntryChoices(entries, 'm-1', null).map((item) => item.id)).toEqual(['ok'])
+    expect(planEntryChoices(entries, 'm-1', 'bpl-1').map((item) => item.id)).toEqual(['ok', 'this-plan'])
+  })
+
+  it('names what is missing, sees changes and moves lines', () => {
+    const draft = emptyPlanDraft('m-1')
+    expect(planDraftProblem(draft)).toBe('Give the plan a title.')
+    expect(planDraftProblem({ ...draft, title: 'Plan' })).toBe('Add at least one flat-fee entry as a line.')
+    expect(planDraftProblem({ ...draft, title: 'Plan', lines: [{ timeEntryId: 'a', label: ' ' }] })).toMatch(/label/)
+    expect(planDraftProblem({ ...draft, title: 'Plan', lines: [{ timeEntryId: 'a', label: 'Phase I' }] })).toBeNull()
+    expect(planDraftChanged({ ...draft, title: ' ' }, draft)).toBe(false)
+    expect(planDraftChanged({ ...draft, title: 'Plan' }, draft)).toBe(true)
+    const lines = [{ timeEntryId: 'a', label: 'A' }, { timeEntryId: 'b', label: 'B' }]
+    expect(moveDraftLine(lines, 1, -1).map((item) => item.timeEntryId)).toEqual(['b', 'a'])
+    expect(moveDraftLine(lines, 0, -1)).toEqual(lines)
+  })
+})
+
+describe('bill from plan', () => {
+  it('bills half the fee as a deposit, Phase I first', () => {
+    expect(billFromPlanParts(PLAN, 'percent', 50)).toEqual([{ planLineId: 'a', amount: 3925 }])
+    expect(billFromPlanParts(PLAN, 'amount', 5000)).toEqual([
+      { planLineId: 'a', amount: 4500 },
+      { planLineId: 'b', amount: 500 },
+    ])
+  })
+
+  it('bills by line, and refuses more than is left', () => {
+    const later = { ...PLAN, lines: [line('a', 'Phase I - Exhibit A', 4500, 3675), line('b', 'Phase II - Exhibit B', 1500, 0), line('c', 'Phase III - Exhibit C', 1850, 0)] }
+    const parts = billFromPlanParts(later, 'byLine', 0, { a: 825, b: 1000 })
+    expect(parts).toEqual([
+      { planLineId: 'a', amount: 825 },
+      { planLineId: 'b', amount: 1000 },
+    ])
+    expect(billFromPlanProblem(later, 'byLine', 0, { a: 825, b: 1000 }, parts)).toBeNull()
+    expect(billFromPlanProblem(later, 'byLine', 0, { a: 900 }, billFromPlanParts(later, 'byLine', 0, { a: 900 }))).toMatch(/Phase I/)
+    expect(billFromPlanProblem(PLAN, 'percent', 0, {}, [])).toMatch(/percent/)
+  })
+})
+
+describe('Billing Plans tab', () => {
+  const props = { clientId: 'cl-1', clientNumber: '501', clientDisplayName: 'Pat Sample', matters: [{ id: 'm-1', matterNumber: '501.1', title: 'Estate plan' }] as unknown as BillingRecord['matters'], entries: [], onOpenInvoice: () => undefined, onStatus: () => undefined }
+
+  it('shows each plan with its totals, lines and the invoices that billed them', () => {
+    const active: BillingPlan = {
+      ...PLAN,
+      status: 'Active',
+      locked: true,
+      totals: { fee: 7850, billed: 3675, remaining: 4175, paid: 3675, balanceDue: 0 },
+      lines: [line('a', 'Phase I - Exhibit A', 4500, 3675, [{ invoiceId: 'inv-1', invoiceNumber: '41', dateInvoiced: '01/10/2026', amount: 3675, locked: true }]), ...PLAN.lines.slice(1)],
+    }
+    const html = renderToStaticMarkup(<BillingPlansTab {...props} canWrite plans={[active]} />)
+    expect(html).toContain('Estate plan and LLC work')
+    expect(html).toContain('Active')
+    expect(html).toMatch(/Not yet billed[\s\S]*?\$4,175\.00/)
+    expect(html).toContain('#41 $3,675.00')
+    // Locked: Remove is greyed; Bill from plan and Edit stay.
+    expect(html).toMatch(/data-kr-action="billing-plan-remove"[^>]*disabled/)
+    expect(html).toContain('data-kr-action="billing-plan-bill"')
+  })
+
+  it('shows a reader no buttons, and explains an empty list', () => {
+    const reader = renderToStaticMarkup(<BillingPlansTab {...props} canWrite={false} plans={[PLAN]} />)
+    expect(reader).not.toContain('billing-plan-new')
+    expect(reader).not.toContain('billing-plan-bill')
+    expect(renderToStaticMarkup(<BillingPlansTab {...props} canWrite plans={[]} />)).toContain('No billing plans')
+  })
+})
+
+describe('invoice editor with plan parts', () => {
+  const INVOICE: BillingRecord['invoices'][number] = {
+    id: 'inv-2',
+    matterId: 'm-1',
+    matterNumber: '501.1',
+    invoiceNumber: '42',
+    dateInvoiced: '02/10/2026',
+    dueDate: '',
+    clientLabel: 'Pat Sample',
+    amountDue: 825,
+    writeOff: 0,
+    ivid: 'IV12345',
+    locked: false,
+    status: 'Unpaid',
+    entryIds: [],
+    planParts: [{ planId: 'bpl-1', planTitle: 'Estate plan and LLC work', planLineId: 'a', timeEntryId: 'te-a', label: 'Phase I - Exhibit A', description: 'Estate plan', date: '01/05/2026', staffId: 'u-1', amount: 825, fee: 4500, billedBefore: 3675, remainingAfter: 0 }],
+  }
+  const PROPS = { allEntries: [], clientId: 'cl-1', clientNumber: '501', clientDisplayName: 'Pat Sample', matterNumbers: ['501.1'], payments: [], staffOptions: [], onCancel: () => undefined, onOpenPayment: () => undefined, onSave: async () => undefined, onSaveEntry: async () => undefined }
+
+  it('lists the part, adds it to the total and lets a draft change its amount', () => {
+    const html = renderToStaticMarkup(<InvoiceEditDialog {...PROPS} invoice={INVOICE} />)
+    expect(html).toContain('data-kr-element="invoice-plan-part-row"')
+    expect(html).toContain('Phase I - Exhibit A:')
+    expect(html).toMatch(/data-kr-element="invoice-plan-part-amount"[^>]*value="\$825\.00"/)
+    expect(html).toMatch(/data-kr-element="invoice-total-summary"[\s\S]*?\$825\.00/)
+  })
+
+  it('shows a locked invoice part as text, and marks a part over what is left', () => {
+    const html = renderToStaticMarkup(<InvoiceEditDialog {...PROPS} invoice={{ ...INVOICE, locked: true }} />)
+    expect(html).not.toContain('invoice-plan-part-amount')
+    expect(planPartProblem({ fee: 4500, billedBefore: 3675, amount: 900 })).toBe(true)
+    expect(planPartProblem({ fee: 4500, billedBefore: 3675, amount: 825 })).toBe(false)
+    expect(planPartProblem({ fee: 4500, billedBefore: 0, amount: 0 })).toBe(true)
+  })
+})

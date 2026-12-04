@@ -1,7 +1,7 @@
 # Help Tours: how to write one
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 4, 2026 10:02am</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 4, 2026 10:56am</small>
 
 A help tour greys a window, lights up one part at a time and explains it. The plan is `docs/15_Trainer_Help_Tours_Plan.md`; the design is `DESIGN.md` in this folder.
 
@@ -16,7 +16,8 @@ Every tour follows these. Changing one is the requester's decision.
 | What is grey | Only the window being taught. Clicks do nothing; Pick can still see the page |
 | End | Always a summary: every part numbered, every note at once |
 | Skip | Does not open again by itself. One message, once, says where to turn tours back on |
-| Again | The tour button on the screen, or Preferences, Help tours |
+| Again | The tour flag on the screen, or Preferences, Help tours |
+| Several on a screen | Each part its own tour and flag; the summary offers **Next tour** (Dec 4, 2026) |
 | Tour button | The teal tour flag, `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />` (Dec 4, 2026); purple and green, outlined or shaded, also exist. `DESIGN.md`, Components |
 | Changed tour | Opens again only when its `version` is raised on purpose |
 | Markers and Pick | Taught to Internal Developers only. Staff rely on screenshots |
@@ -36,7 +37,7 @@ Every tour follows these. Changing one is the requester's decision.
 2. Write `apps/web/features/<area>/trainer/<area>Tour.tsx`: one `TrainerTour` (`trainerTypes.ts`).
 3. Add it to the list in `apps/web/app/trainerTours.ts`. The Feedback tour (`features/homebase-feedback/trainer/`) is the model.
 4. Add each new tour file to `related_targets` in `apps/web/.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`, so Impeccable uses this folder's design for it. `pnpm check` fails until you do.
-5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` for the tour button (it still draws the older **?** until it is moved to the teal tour flag, `tour-flag-teal`).
+5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` (the teal tour flag) at the top right of the part the tour teaches.
 6. Run `pnpm check`. Then look at every step and the summary, as staff and as a developer, in light and dark.
 
 ## Rules
@@ -48,7 +49,14 @@ Every tour follows these. Changing one is the requester's decision.
 - **Pictures:** put together from `TrainerPictureParts.tsx` (150 by 92, made-up content). A tour file draws nothing of its own; add a missing piece there.
 - **Version:** raise it only when people who have seen the tour should see it again.
 - **Loaded and ready:** pass `loaded: false` until the screen's data is read and the right page shows; `ready: false` while it holds unsaved work.
-- **Opening from Preferences:** a screen that is not in the menu calls `useTrainer().registerOpener`, as `HomebaseFeedbackButton` does.
+- **Opening from Preferences:** a tour on a menu screen names its `section` (the menu id), and `features/trainer/TrainerSectionOpeners` opens that screen first. A screen that is not in the menu calls `useTrainer().registerOpener`, as `HomebaseFeedbackButton` does.
+
+## Several tours on one screen (web patch 650, the requester, Dec 4, 2026)
+
+- **One part, one tour.** A screen with several parts gives each its own tour and its own flag (the Workstream: the editor, the feed, Entry Context; the New contact box). A tour of a panel shows how the panel's own items work; a box the person opens on purpose gets its own tour.
+- **Next tour.** A tour names the one after it (`next`). Its summary then offers **Next tour:** that tour, while it can start. A tour that names none offers a tour showing now that the person has not seen.
+- **Who opens first.** Only one tour opens by itself at a time. Of the tours on screen and not yet seen, the one first in `app/trainerTours.ts` goes first; a window or box the person opened (`opensFirst`) goes before them. After one tour, the others on that screen do not open by themselves until the screen is opened again; Next tour leads on instead.
+- **One row of a list.** A target written `marker:first` lights up only the first element with that marker (one entry of the feed).
 
 ## A prompt to give an AI
 

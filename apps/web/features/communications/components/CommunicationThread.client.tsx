@@ -39,6 +39,8 @@
  * - Dec 2, 2026 (web patch 638, the requester): a contact's or client's chip opens its line in Entry Context.
  * - Dec 2, 2026 (web patch 632, the requester): a double-click on the text edits the note, as Edit does; elsewhere on the
  *   row it opens the entry.
+ *
+ * Web patch 650: `tourButton`, the feed tour's flag, at the right of the header.
  */
 
 import { cleanNoteHtml } from '@krhomebase/contracts'
@@ -60,6 +62,8 @@ import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import WriterIcon from './WriterIcon.client'
 
 interface CommunicationThreadProps {
+  /** The tour flag of the feed's help tour, at the right of the header (web patch 650). */
+  tourButton?: ReactNode
   collapsedView: boolean
   messages: CommunicationEntry[]
   contextLabel?: string
@@ -141,6 +145,7 @@ const STYLES = {
 const LAYOUT_STYLES = {
   header: 'px-[8px] py-[4px] gap-[6px] flex items-center justify-between',
   liveBadge: 'gap-[4px] inline-flex shrink-0 items-center',
+  headerEnd: 'gap-[6px] flex shrink-0 items-center',
   meta: 'px-[8px] pt-[4px] gap-x-[8px] flex flex-wrap',
   messageList: 'px-[6px] py-[4px] gap-[2px] grid',
   row: 'px-[4px] py-[3px] gap-[6px] grid grid-cols-[24px_minmax(0,1fr)]',
@@ -202,7 +207,7 @@ export function threadPagingSentence(count: number, hasOlder: boolean): string {
  * The parent owns the entries (newest first), the selection, the collapsed view and paging; this component keeps only
  * which collapsed rows are expanded.
  */
-export default function CommunicationThread({ collapsedView, contextLabel = 'Firm WorkStream feed', emptyMessage = 'No communications are recorded for this context yet.', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onOpenPerson, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid }: CommunicationThreadProps) {
+export default function CommunicationThread({ tourButton, collapsedView, contextLabel = 'Firm WorkStream feed', emptyMessage = 'No communications are recorded for this context yet.', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onOpenPerson, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid }: CommunicationThreadProps) {
   // The entry a task is being added to.
   const [addingTaskTo, setAddingTaskTo] = useState<string | null>(null)
   const [expandedMessageIds, setExpandedMessageIds] = useState<Set<string>>(new Set())
@@ -227,7 +232,11 @@ export default function CommunicationThread({ collapsedView, contextLabel = 'Fir
       {/* Thread header: whose communications these are, and the internal-log badge */}
       <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`} data-kr-component="communication-header">
         <div><span className={STYLES.eyebrow}>WorkStream communications</span><h2 className={STYLES.heading}>{contextLabel}</h2></div>
-        <span className={`${LAYOUT_STYLES.liveBadge} ${STYLES.liveBadge}`}><span className={STYLES.liveDot} aria-hidden="true" /> Internal log</span>
+        <span className={LAYOUT_STYLES.headerEnd}>
+          <span className={`${LAYOUT_STYLES.liveBadge} ${STYLES.liveBadge}`}><span className={STYLES.liveDot} aria-hidden="true" /> Internal log</span>
+          {/* The tour flag (web patch 650) */}
+          {tourButton}
+        </span>
       </div>
       {/* Count line: order, count and visibility */}
       <div className={`${LAYOUT_STYLES.meta} ${STYLES.meta}`}><span>Newest first · {messages.length} entr{messages.length === 1 ? 'y' : 'ies'} shown</span><span>Visibility: Internal</span><span>All entries have a WSID</span></div>

@@ -135,7 +135,7 @@ export default function TrainerPreferencesCard({ startOpen = false }: { startOpe
             Help tours were not saved. Try again.
           </p>
         ) : (
-          <p className={STYLES.hint}>{trainer.enabled ? 'A tour opens once. The ? on a screen plays it again.' : 'Tours do not open by themselves. You can still play one from the list or the ? on a screen.'}</p>
+          <p className={STYLES.hint}>{trainer.enabled ? 'A tour opens once. The tour flag beside a title plays it again.' : 'Tours do not open by themselves. You can still play one from the list or the tour flag beside a title.'}</p>
         )}
       </div>
     </KRModuleCard>

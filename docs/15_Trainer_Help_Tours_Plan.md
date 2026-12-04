@@ -1,9 +1,11 @@
 # Trainer (Help Tours) Plan
 
-<small>Version 1.3</small><br>
-<small>Updated Dec 2, 2026 2:13pm</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 4, 2026 10:56am</small>
 
 **Status:** stages 1 to 4 are built (Dec 2, 2026): look B, the shared tool, the saved setting, the Feedback tour, the ? button, Help tours in Preferences, no markers for staff, and Pick and Report for tours. Stage 5 (fix what the requester finds, then deploy) is next. The deploy waits until the requester is happy with the tool.
+
+**Stage 6 (web patch 650, Dec 4, 2026):** the tour flag replaced the ? button; one screen may hold several tours, each with its own flag, and a summary offers **Next tour**. New tours: the Workstream editor, the Workstream feed, Entry Context, the New contact box (+++), and the main overview of the frame (section 10).
 
 **Headline:** a reusable help tour. It greys a window, lights up one part at a time, and explains it on a small card. The Feedback window is the test. Later screens add only a tour file. **No database change is needed.**
 
@@ -184,6 +186,7 @@ A tour is plain data, so an AI can write one and a test can check it:
 | 3 | The Feedback tour with its summary, the ? button, Help tours in Preferences, and no Markers row for staff | Try it on a staff account and a developer account |
 | 4 | Pick through the grey layer, Pick in the Feedback window, Report this step | Report a trainer step |
 | 5 | Fix what the requester finds, then deploy to everyone at once | Approve the next screen |
+| 6 | The tour flag; several tours on one screen and Next tour; the Workstream tours (editor, feed, Entry Context, New contact) and the main overview (section 10) | Each tour, its flag and Next tour, on the Workstream and any other screen |
 
 **Versions:** stage 2 moves the API and web tracks; the others move the web track. Each stage ends with `pnpm check`, a look at 390, 640, 768 and 1280 pixels in light and dark, and a task list.
 
@@ -206,5 +209,17 @@ A tour is plain data, so an AI can write one and a test can check it:
 | T6 | An improved tour | Opens again only when its `version` is raised on purpose. |
 | T7 | A button in the app that lets AI write tours | Explained again to the requester. Until decided: no such button; an AI writes the file outside the app, and a person reads it before a deploy. |
 | T8 | Summary (new) | Every tour ends with one (section 4a). |
+| T9 | The tour button (Dec 4, 2026) | The teal tour flag (`tour-flag-teal`), beside the title of the part it teaches, at the top right. |
+| T10 | Several tours on one screen (Dec 4, 2026) | Each part gets its own tour and flag. A panel's tour shows how its items work (Entry Context: the client cards and the billing note); a box opened on purpose gets its own (New contact, +++). Finishing one offers the next. |
 
 The three looks' pictures are in `apps/web/.impeccable/mocks/trainer/` (not kept in Git).
+
+## 10. The tours of stage 6 (the requester, Dec 4, 2026; built in this order)
+
+| # | Tour (`id`) | Where the flag is | Teaches |
+|---|---|---|---|
+| 1 | Writing a Workstream entry (`workstream-editor`) | The composer, top right | Types (Task makes a task); the same buttons above filter the list; Internal, client and matter, and that every client has a matter 0; the note and its tags, +++ pointing to its own tour; When; tasks; Send and drafts |
+| 2 | Reading the Workstream (`workstream-feed`) | The list's header | Type filters and More filters; Collapsed view; an entry (select, double-click to edit); comments and tasks; the writer's card; older entries |
+| 3 | Entry Context (`workstream-entry-context`) | The panel's header | What it shows; clients and matters with Copy and Insert; people's details; the billing note; +++ and New contact |
+| 3a | New contact from a note (`workstream-new-contact`) | The box's title | The type; paste fills the fields; Read with AI; Check marks; Create puts it in the note |
+| 4 | Finding your way around (`main-overview`) | Beside "KR Homebase" in the top bar | The menu; open records; search; timers and Create new; Feedback; the sync light and recently opened; your name, Log out and Preferences |

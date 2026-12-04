@@ -15,7 +15,7 @@
  * chosen office's letterhead from the firm profile it reads on the server.
  */
 
-import { DEFAULT_FIRM_PROFILE, type BillingRecord } from '@krhomebase/contracts'
+import { DEFAULT_FIRM_PROFILE, type BillingPlan, type BillingRecord } from '@krhomebase/contracts'
 import { invoiceReportFromRecord } from '@krhomebase/documents/invoice'
 import { buildLetterhead } from '@krhomebase/documents/letterhead'
 import { receiptFromRecord } from '@krhomebase/documents/receipt'
@@ -44,6 +44,8 @@ export interface PrintInvoiceFromBillingOptions {
   send?: { clientId: string; clientDisplayName: string }
   /** Every invoice on the account: fills "Other outstanding balances" and "Less amount received". */
   accountInvoices?: readonly BillingInvoice[]
+  /** Billing plans (Dec 4, 2026): the record's plans, for the invoice's plan progress table. */
+  billingPlans?: readonly BillingPlan[]
 }
 
 /**
@@ -51,8 +53,8 @@ export interface PrintInvoiceFromBillingOptions {
  * stand-in letterhead. Billing part 7c: the rule is `invoiceReportFromRecord` in `@krhomebase/documents`, shared with
  * the API's invoice email.
  */
-export function invoiceReportFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices }: PrintInvoiceFromBillingOptions): InvoiceReportData {
-  return invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, letterhead: STAND_IN_LETTERHEAD })
+export function invoiceReportFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices, billingPlans }: PrintInvoiceFromBillingOptions): InvoiceReportData {
+  return invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, billingPlans, letterhead: STAND_IN_LETTERHEAD })
 }
 
 /**

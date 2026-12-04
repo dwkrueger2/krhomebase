@@ -213,7 +213,7 @@ describe('billing screens', () => {
     )
     expect(html).toContain('Invoice #121')
     expect(html).not.toContain('Invoice #129')
-    expect(html).toContain('1 draft invoice is not listed. Finalize (lock) an invoice before posting a payment to it.')
+    expect(html).toContain('1 draft invoice is not listed. Finalize (lock) an invoice before posting a payment to it. Invoice becomes Locked when it is PRINTED or SENT')
   })
 
   it('shows time entries with their status and amount', () => {

@@ -33,6 +33,9 @@
  * Tax line (the requester, Nov 16, 2026: "some jurisdictions may require tax payments"): the totals print a "Tax"
  * row under "Invoice amount" when the invoice carries tax (`taxAmount` > 0), and "Total amount" includes it. An
  * invoice without tax prints as before. The old template had no tax row.
+ *
+ * Billing plans (the requester, Dec 4, 2026; repository patch 116): an invoice that bills part of a plan prints each
+ * part as a flat-fee line of the part's amount, and under the totals the plan's progress (`planProgress.tsx`).
  */
 
 import { PrintBleed, PrintDocument, PrintTable } from './printDocument.tsx'
@@ -48,6 +51,7 @@ import {
   formatMoneyOrDash,
   formatRateOrDash,
 } from './reportParts.tsx'
+import { InvoicePlanProgressBlocks } from './planProgress.tsx'
 
 const STYLES = {
   banner: 'bg-[var(--kr-print-navy-fill)]',
@@ -428,6 +432,8 @@ export default function InvoiceReportOption1({ data }: InvoiceReportOption1Props
       <InvoiceDetailsTable data={data} />
       {/* 8. Totals and balance due */}
       <InvoiceTotals data={data} />
+      {/* 8a. Billing plan progress (Dec 4, 2026): only when the invoice bills part of a plan */}
+      <InvoicePlanProgressBlocks plans={data.planProgress} />
       {/* 9. Fine print */}
       <InvoiceFinePrint data={data} />
     </PrintDocument>

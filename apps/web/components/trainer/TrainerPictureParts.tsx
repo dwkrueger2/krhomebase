@@ -106,6 +106,68 @@ export function PictureRedaction({ x, y, width, height }: PictureBox) {
   return <rect fill="#000000" height={height} width={width} x={x} y={y} />
 }
 
+/** Plain words, short and not bold: something typed, or a line of a list. Web patch 650. */
+export function PictureText({ x, y, text, muted = false }: { x: number; y: number; text: string; muted?: boolean }) {
+  return (
+    <text fill={muted ? 'var(--kr-theme-text-muted)' : INK} fontSize="8.4" x={x} y={y}>
+      {text}
+    </text>
+  )
+}
+
+/** A tag in a note: a record's name or number drawn as a link chip (the WorkStream tags). Web patch 650. */
+export function PictureChip({ x, y, width, text }: Pick<PictureBox, 'x' | 'y' | 'width'> & { text: string }) {
+  return (
+    <>
+      <rect fill={`color-mix(in srgb, ${POINT} 16%, ${PAPER})`} height="12" rx="2" stroke={POINT} strokeWidth="1" width={width} x={x} y={y} />
+      <text fill={POINT} fontSize="7.6" fontWeight="700" x={x + 3} y={y + 8.8}>
+        {text}
+      </text>
+    </>
+  )
+}
+
+/** A choice button: lit when chosen, outlined when not (the WorkStream type buttons, filters). Web patch 650. */
+export function PictureToggle({ x, y, width, label, on }: Pick<PictureBox, 'x' | 'y' | 'width'> & { label: string; on: boolean }) {
+  return (
+    <>
+      <rect fill={on ? POINT : PAPER} height="12" rx="2" stroke={POINT} strokeWidth="1" width={width} x={x} y={y} />
+      <text fill={on ? 'var(--kr-theme-text-inverse)' : POINT} fontSize="7.2" fontWeight="700" textAnchor="middle" x={x + width / 2} y={y + 8.6}>
+        {label}
+      </text>
+    </>
+  )
+}
+
+/** One row of a list under a box (the records a tag finds); `chosen` is the one Enter takes. Web patch 650. */
+export function PictureRow({ x, y, width, text, chosen = false }: Pick<PictureBox, 'x' | 'y' | 'width'> & { text: string; chosen?: boolean }) {
+  return (
+    <>
+      <rect fill={chosen ? `color-mix(in srgb, ${POINT} 14%, ${PAPER})` : PAPER} height="12" stroke={WORDS} strokeWidth="0.6" width={width} x={x} y={y} />
+      <text fill={INK} fontSize="7.6" x={x + 4} y={y + 8.8}>
+        {text}
+      </text>
+    </>
+  )
+}
+
+/** The mouse pointer, its tip at x, y: rest it here, or click here. Web patch 650. */
+export function PicturePointer({ x, y }: { x: number; y: number }) {
+  return <path d={`M${x} ${y}l0 13 3.4-3.2 2.4 5.4 2.2-1-2.4-5.3 4.6-.2Z`} fill={INK} stroke={PAPER} strokeLinejoin="round" strokeWidth="1" />
+}
+
+/** A person's picture: a circle with initials. Web patch 650. */
+export function PictureAvatar({ x, y, text }: { x: number; y: number; text: string }) {
+  return (
+    <>
+      <circle cx={x} cy={y} fill="var(--kr-theme-brand-secondary)" r="8" />
+      <text fill="var(--kr-theme-text-inverse)" fontSize="6.8" fontWeight="700" textAnchor="middle" x={x} y={y + 2.4}>
+        {text}
+      </text>
+    </>
+  )
+}
+
 /** A made-up KR Homebase screen: title bar, menu, words and a Save button. */
 export function TrainerPictureScreen({ children }: { children?: ReactNode }) {
   return (

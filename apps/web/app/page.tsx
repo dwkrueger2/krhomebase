@@ -38,7 +38,9 @@
  * Above the top bar it places the maintenance feature's `MaintenanceBanner` (`topNotice`; repository patch 34): the
  * countdown before a deploy and the sign-out at its end, or the "updated" notice after a hot deploy.
  * Around the frame it places the help tours (`TrainerProvider`, given `trainerTours.ts` and whether the person is a super
- * admin, for whom tours start off; `docs/15_Trainer_Help_Tours_Plan.md`).
+ * admin, for whom tours start off; `docs/15_Trainer_Help_Tours_Plan.md`). Web patch 650: the main overview's tour flag
+ * (`topBarTour`, `MainOverviewTour`) and `TrainerSectionOpeners` (over the frame), which opens a tour's screen when it is
+ * played from Preferences or offered as Next tour.
  * Keeping the list here, and not inside `components/shell`, is what lets the shell stay free of any
  * feature import (dependency rule in apps/web/AGENTS.md).
  */
@@ -104,6 +106,8 @@ import TeamStatusWidget from '@/features/timekeeping/components/TeamStatusWidget
 import OutsideToolsAdmin from '@/features/tools/components/OutsideToolsAdmin.client'
 import { fetchToolMenu } from '@/features/tools/tools.server'
 import TrainerProvider from '@/features/trainer/TrainerProvider.client'
+import TrainerSectionOpeners from '@/features/trainer/TrainerSectionOpeners.client'
+import MainOverviewTour from '@/features/overview/MainOverviewTour.client'
 import { TRAINER_TOURS } from './trainerTours'
 
 /**
@@ -233,10 +237,12 @@ export default async function HomePage() {
         topBarTimers={<TopBarTimers userId={session.userId} />}
         topBarCreateNew={<CreateNewMenu />}
         topBarFeedback={<HomebaseFeedbackButton submitterName={session.displayName} />}
+        topBarTour={<MainOverviewTour />}
         topNotice={<MaintenanceBanner />}
         overlays={
           <>
             <CodeLinkHost viewer={viewer} />
+            <TrainerSectionOpeners />
             {session.role === 'client' || session.role === 'external_cpa' ? null : <TaskPrefetch />}
           </>
         }

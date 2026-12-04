@@ -40,6 +40,18 @@ export interface TrainerState {
   registerReporter: (take: (marker: string) => void) => () => void
   /** A screen says how to open itself; returns the removal. */
   registerOpener: (tourId: string, open: () => void) => () => void
+  /**
+   * Web patch 650 (several tours on one screen). A screen whose tour can start now says so; returns the removal. Of
+   * the tours showing that have not been seen, the one first in the list opens by itself first.
+   */
+  registerPresent: (tourId: string) => () => void
+  /** The tours whose screens are showing now, in the order they were registered. */
+  present: readonly string[]
+  /** The tour open now, anywhere; null for none. Another does not open by itself while one is open. */
+  openTour: string | null
+  setOpenTour: (tourId: string, open: boolean) => void
+  /** Whether a tour can start now: its screen is showing, or the screen can open itself (`registerOpener`). */
+  canPlay: (tourId: string) => boolean
 }
 
 const nothing = () => undefined
@@ -61,6 +73,11 @@ export const TrainerContext = createContext<TrainerState>({
   report: nothing,
   registerReporter: () => nothing,
   registerOpener: () => nothing,
+  registerPresent: () => nothing,
+  present: [],
+  openTour: null,
+  setOpenTour: nothing,
+  canPlay: () => false,
 })
 
 export const useTrainer = (): TrainerState => useContext(TrainerContext)

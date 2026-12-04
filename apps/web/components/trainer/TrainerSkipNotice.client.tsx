@@ -49,7 +49,7 @@ export default function TrainerSkipNotice({ host, onClose, onOpenSettings, cardR
         Tour closed
       </h2>
       <p className={`${LAYOUT_STYLES.body} ${STYLES.body}`}>
-        <TrainerWords text="This tour will not open by itself again. To see it again, press **?** at the top of this window. To turn tours off or on, open **User Settings, Preferences, Help tours**." />
+        <TrainerWords text="This tour will not open by itself again. To see it again, press the **tour flag** beside the title. To turn tours off or on, open **User Settings, Preferences, Help tours**." />
       </p>
       <div className={LAYOUT_STYLES.actions}>
         {onOpenSettings ? (

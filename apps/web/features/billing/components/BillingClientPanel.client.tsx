@@ -30,6 +30,9 @@
  * Dec 3, 2026 (web patch 639): an address may open this client at one tab (`billingAddress.ts`).
  * Tax line (the requester, Nov 16, 2026): an invoice save sends the editor's `taxAmount` when the editor gives one;
  * left out, the API keeps the saved tax.
+ * Billing plans (the requester, Dec 4, 2026; web patch 651): a seventh tab, Billing Plans (`BillingPlansTab`), after
+ * Invoices; an invoice save sends the editor's plan parts (`planParts`, line and amount) when the invoice has any, and
+ * the Invoices tab gets the plans for the printed progress table.
  */
 
 import type { PaymentVoidData } from '@krhomebase/contracts'
@@ -65,6 +68,7 @@ import { BILLING_TAB_PARAM, billingTabFromAddress } from '../billingAddress'
 import { billingMenuLabel } from '../openBillingClient'
 import type { BillingInvoice, BillingPayment, BillingRecord, BillingTimeEntry, ClientAccountingLedgerEntry } from '../types'
 import BillingHelp from './BillingHelp.client'
+import BillingPlansTab from './BillingPlansTab.client'
 import BillingOverview from './BillingOverview.client'
 import InvoicesTab from './InvoicesTab.client'
 import PaymentsTab, { type PostPaymentInput } from './PaymentsTab.client'
@@ -238,6 +242,8 @@ export default function BillingClientPanel() {
       ...(typeof invoice.taxAmount === 'number' ? { taxAmount: Math.max(0, invoice.taxAmount) } : {}),
       // Bill to: sent only when the record or the editor gives it (null: the client).
       ...(invoice.billTo !== undefined ? { billTo: invoice.billTo } : {}),
+      // Billing plans: the parts the editor holds (empty removes them); left out, the API keeps the saved parts.
+      ...(invoice.planParts ? { planParts: invoice.planParts.map((part) => ({ planLineId: part.planLineId, amount: part.amount })) } : {}),
     }
     if (billing.invoices.some((current) => current.id === invoice.id)) await updateInvoice(clientId, invoice.id, body)
     else {
@@ -384,6 +390,27 @@ export default function BillingClientPanel() {
                   setOpenPaymentId(paymentId)
                   setActiveTab('payments')
                 }}
+                billingPlans={billing.billingPlans}
+              />
+            ),
+          },
+          {
+            id: 'billing-plans',
+            label: 'Billing Plans',
+            card: (
+              <BillingPlansTab
+                canWrite={canWrite}
+                clientDisplayName={billing.client.displayName}
+                clientId={billing.client.id}
+                clientNumber={billing.client.clientNumber}
+                entries={billing.timeEntries}
+                matters={billing.matters}
+                plans={billing.billingPlans ?? []}
+                onOpenInvoice={(invoiceId) => {
+                  setOpenInvoiceId(invoiceId)
+                  setActiveTab('invoices')
+                }}
+                onStatus={setStatus}
               />
             ),
           },

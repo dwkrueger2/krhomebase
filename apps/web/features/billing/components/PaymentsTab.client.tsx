@@ -440,7 +440,7 @@ export default function PaymentsTab({
   const draftsNote = (marker: string) =>
     draftsWaiting ? (
       <p className={STYLES.draftsNote} data-kr-element={marker}>
-        {draftsWaiting === 1 ? '1 draft invoice is' : `${draftsWaiting} draft invoices are`} not listed. Finalize (lock) an invoice before posting a payment to it.
+        {draftsWaiting === 1 ? '1 draft invoice is' : `${draftsWaiting} draft invoices are`} not listed. Finalize (lock) an invoice before posting a payment to it. Invoice becomes Locked when it is PRINTED or SENT.
       </p>
     ) : null
 

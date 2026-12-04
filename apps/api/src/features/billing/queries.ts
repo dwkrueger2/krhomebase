@@ -84,7 +84,14 @@ export type InvoiceRow = {
   /** Bill to (Dec 2, 2026, migration 096): the payer the bill is titled to; null, the client. */
   bill_to_json: string | null
 }
-export type InvoiceLineRow = { id: string; invoice_id: string; time_entry_id: string | null; display_on_invoice: number | null }
+export type InvoiceLineRow = { id: string; invoice_id: string; time_entry_id: string | null; display_on_invoice: number | null; total_amount: number | null }
+/** Billing plans (migration 116). */
+export type BillingPlanRow = { id: string; client_id: string; matter_id: string; title: string; notes: string | null; created_at: string; updated_at: string }
+export type BillingPlanLineRow = { id: string; billing_plan_id: string; time_entry_id: string; label: string; sort_order: number }
+/** A plan line with its plan's client and matter. */
+export type BillingPlanLineWithPlanRow = BillingPlanLineRow & { client_id: string; matter_id: string; plan_title: string }
+/** A visible invoice line of a time entry on an invoice that is not void: one billed part of a plan line. */
+export type BilledPartRow = { line_id: string; invoice_id: string; time_entry_id: string; amount: number; invoice_number: string; invoice_date: string; status: string }
 export type PaymentRow = {
   id: string
   payment_number: string | null
@@ -375,6 +382,19 @@ export interface BillingQueries {
   /** Highest all-digit invoice number in the firm (invoice numbers are unique firm-wide). */
   highestInvoiceNumber(): Promise<number>
 
+  // ---- billing plans (migration 116)
+  /** The client's plans, newest first. */
+  plansOfClient(clientId: string): Promise<BillingPlanRow[]>
+  planById(planId: string): Promise<BillingPlanRow | null>
+  /** The lines of these plans, in plan order. */
+  linesOfPlans(planIds: string[]): Promise<BillingPlanLineRow[]>
+  /** These plan lines with their plan's client, matter and title. */
+  planLinesByIds(lineIds: string[]): Promise<BillingPlanLineWithPlanRow[]>
+  /** The plan lines (on any plan) of these time entries. */
+  planLinesOfEntries(entryIds: string[]): Promise<BillingPlanLineRow[]>
+  /** The visible invoice lines of these time entries on invoices that are not void: what is billed of each. */
+  billedPartsOfEntries(entryIds: string[]): Promise<BilledPartRow[]>
+
   // ---- outside tools' batches
   entryBatch(batchId: string, sourceSystem: string): Promise<EntryBatchRow | null>
   entryBatches(sourceSystem: string, filter: { clientId: string | null; fileSha256: string | null }, limit: number): Promise<EntryBatchRow[]>
@@ -401,6 +421,13 @@ export interface BillingQueries {
   /** Lines are never deleted: a removed entry's line is hidden with zero amounts, so its history stays. */
   hideInvoiceLines(lineIds: string[], zeroAmounts: boolean, now: string): D1PreparedStatement
   insertLedgerEntry(row: NewLedgerEntry): D1PreparedStatement
+  /** Billing plans: the plan row and its lines. */
+  insertPlan(row: { id: string; clientId: string; matterId: string; title: string; notes: string | null; userId: string; now: string }): D1PreparedStatement
+  updatePlan(id: string, values: { matterId: string; title: string; notes: string | null; userId: string; now: string }): D1PreparedStatement
+  deletePlan(id: string): D1PreparedStatement
+  insertPlanLine(row: { id: string; planId: string; timeEntryId: string; label: string; sortOrder: number; now: string }): D1PreparedStatement
+  updatePlanLine(id: string, values: { label: string; sortOrder: number; now: string }): D1PreparedStatement
+  deletePlanLines(lineIds: string[]): D1PreparedStatement
   setLedgerAmount(id: string, amount: number): D1PreparedStatement
   voidLedgerEntries(entryIds: string[], userId: string, reason: string, now: string): D1PreparedStatement
   detachLedgerEntry(id: string, memo: string): D1PreparedStatement
@@ -556,7 +583,7 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       if (!invoiceIds.length) return Promise.resolve([])
       return all<InvoiceLineRow>(
         db
-          .prepare('SELECT id, invoice_id, time_entry_id, display_on_invoice FROM invoice_line_item WHERE invoice_id IN (SELECT value FROM json_each(?1)) ORDER BY invoice_id, sort_order')
+          .prepare('SELECT id, invoice_id, time_entry_id, display_on_invoice, total_amount FROM invoice_line_item WHERE invoice_id IN (SELECT value FROM json_each(?1)) ORDER BY invoice_id, sort_order')
           .bind(ids(invoiceIds)),
       )
     },
@@ -636,11 +663,11 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return all<InvoiceRow>(db.prepare(`SELECT ${INVOICE_COLUMNS} FROM invoice WHERE id IN (SELECT value FROM json_each(?1))`).bind(ids(invoiceIds)))
     },
     linesOfInvoice(invoiceId) {
-      return all<InvoiceLineRow>(db.prepare('SELECT id, invoice_id, time_entry_id, display_on_invoice FROM invoice_line_item WHERE invoice_id = ?1 ORDER BY sort_order').bind(invoiceId))
+      return all<InvoiceLineRow>(db.prepare('SELECT id, invoice_id, time_entry_id, display_on_invoice, total_amount FROM invoice_line_item WHERE invoice_id = ?1 ORDER BY sort_order').bind(invoiceId))
     },
     visibleLinesOfTimeEntry(entryId) {
       return all<InvoiceLineRow>(
-        db.prepare('SELECT id, invoice_id, time_entry_id, display_on_invoice FROM invoice_line_item WHERE time_entry_id = ?1 AND display_on_invoice <> 0').bind(entryId),
+        db.prepare('SELECT id, invoice_id, time_entry_id, display_on_invoice, total_amount FROM invoice_line_item WHERE time_entry_id = ?1 AND display_on_invoice <> 0').bind(entryId),
       )
     },
     ledgerOfInvoice(invoiceId) {
@@ -775,6 +802,79 @@ export function createBillingQueries(db: D1Database): BillingQueries {
             )
             .bind(ids(lineIds), now)
         : db.prepare('UPDATE invoice_line_item SET display_on_invoice = 0, updated_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))').bind(ids(lineIds), now)
+    },
+    plansOfClient(clientId) {
+      return all<BillingPlanRow>(
+        db.prepare('SELECT id, client_id, matter_id, title, notes, created_at, updated_at FROM billing_plan WHERE client_id = ?1 ORDER BY created_at DESC, id').bind(clientId),
+      )
+    },
+    planById(planId) {
+      return db.prepare('SELECT id, client_id, matter_id, title, notes, created_at, updated_at FROM billing_plan WHERE id = ?1').bind(planId).first<BillingPlanRow>()
+    },
+    linesOfPlans(planIds) {
+      if (!planIds.length) return Promise.resolve([])
+      return all<BillingPlanLineRow>(
+        db
+          .prepare('SELECT id, billing_plan_id, time_entry_id, label, sort_order FROM billing_plan_line WHERE billing_plan_id IN (SELECT value FROM json_each(?1)) ORDER BY billing_plan_id, sort_order, id')
+          .bind(ids(planIds)),
+      )
+    },
+    planLinesByIds(lineIds) {
+      if (!lineIds.length) return Promise.resolve([])
+      return all<BillingPlanLineWithPlanRow>(
+        db
+          .prepare(
+            `SELECT l.id, l.billing_plan_id, l.time_entry_id, l.label, l.sort_order, p.client_id, p.matter_id, p.title AS plan_title
+               FROM billing_plan_line l JOIN billing_plan p ON p.id = l.billing_plan_id WHERE l.id IN (SELECT value FROM json_each(?1))`,
+          )
+          .bind(ids(lineIds)),
+      )
+    },
+    planLinesOfEntries(entryIds) {
+      if (!entryIds.length) return Promise.resolve([])
+      return all<BillingPlanLineRow>(
+        db.prepare('SELECT id, billing_plan_id, time_entry_id, label, sort_order FROM billing_plan_line WHERE time_entry_id IN (SELECT value FROM json_each(?1))').bind(ids(entryIds)),
+      )
+    },
+    billedPartsOfEntries(entryIds) {
+      if (!entryIds.length) return Promise.resolve([])
+      return all<BilledPartRow>(
+        db
+          .prepare(
+            `SELECT l.id AS line_id, l.invoice_id, l.time_entry_id, COALESCE(l.total_amount, 0) AS amount, i.invoice_number, i.invoice_date, i.status
+               FROM invoice_line_item l JOIN invoice i ON i.id = l.invoice_id
+              WHERE l.time_entry_id IN (SELECT value FROM json_each(?1)) AND COALESCE(l.display_on_invoice, 1) <> 0 AND i.status NOT IN ('void', 'voided')
+              ORDER BY i.invoice_date, i.created_at, i.id`,
+          )
+          .bind(ids(entryIds)),
+      )
+    },
+    insertPlan(r) {
+      return db
+        .prepare(
+          `INSERT INTO billing_plan (id, client_id, matter_id, title, notes, created_by_user_id, created_at, updated_at, updated_by_user_id)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?6)`,
+        )
+        .bind(r.id, r.clientId, r.matterId, r.title, r.notes, r.userId, r.now)
+    },
+    updatePlan(id, v) {
+      return db
+        .prepare('UPDATE billing_plan SET matter_id = ?2, title = ?3, notes = ?4, updated_by_user_id = ?5, updated_at = ?6 WHERE id = ?1')
+        .bind(id, v.matterId, v.title, v.notes, v.userId, v.now)
+    },
+    deletePlan(id) {
+      return db.prepare('DELETE FROM billing_plan WHERE id = ?1').bind(id)
+    },
+    insertPlanLine(r) {
+      return db
+        .prepare('INSERT INTO billing_plan_line (id, billing_plan_id, time_entry_id, label, sort_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)')
+        .bind(r.id, r.planId, r.timeEntryId, r.label, r.sortOrder, r.now)
+    },
+    updatePlanLine(id, v) {
+      return db.prepare('UPDATE billing_plan_line SET label = ?2, sort_order = ?3, updated_at = ?4 WHERE id = ?1').bind(id, v.label, v.sortOrder, v.now)
+    },
+    deletePlanLines(lineIds) {
+      return db.prepare('DELETE FROM billing_plan_line WHERE id IN (SELECT value FROM json_each(?1))').bind(ids(lineIds))
     },
     insertLedgerEntry(r) {
       return db

@@ -1,7 +1,7 @@
 # Documents Agent Guide
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 2, 2026 4:32pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 4, 2026 1:07pm</small>
 
 ## Purpose
 
@@ -30,6 +30,10 @@ Tax line (the requester, Nov 16, 2026, repository patch 54): `InvoiceReportData.
 ## Bill to
 
 Bill to (the requester, Dec 2, 2026, repository patch 96): a bill with `billTo` prints the payer after "Bill to" and the client after "For" (`forClient`), uses `BILL_TO_INVOICE_FINE_PRINT`, and shows none of the client's other balances; the client's own bills leave it out of theirs. A payment with a `payerName` that is not the client (`payerOfPayment`) prints "Received from" the payer and "On behalf of" the client, and its receipt link is for that bill only (`ReceiptPayLink.invoiceOnly`). The Statement of Account is the client's and still lists the bill. Tests: `billTo.test.tsx`.
+
+## Billing plans
+
+Billing plans (the requester, Dec 4, 2026, repository patch 116): `invoiceReportFromRecord` takes the invoice's `planParts` and the record's `billingPlans`. Each part prints as a Flat Fee line of the part's amount ("Phase I - Exhibit A: Estate plan (part of 4,500.00)"), and `InvoiceReportData.planProgress` holds each plan's progress as of this invoice (every line: fee, billed before, this invoice, not yet billed; a part on a later invoice does not count). Both invoice options draw it after the totals (`planProgress.tsx`, `InvoicePlanProgressBlocks`), and the invoice email adds it after its totals (HTML and plain text). It explains the balance due and adds nothing to it. Tests: `planProgress.test.tsx`.
 
 ## Completion checklist
 

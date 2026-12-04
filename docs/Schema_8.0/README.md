@@ -1,6 +1,6 @@
 # Schema 8.0 - KR Homebase operational database
-<small>Version 1.8</small><br>
-<small>Updated Dec 4, 2026 9:39am</small>
+<small>Version 1.9</small><br>
+<small>Updated Dec 4, 2026 1:07pm</small>
 
 Definitive starting schema for the `krhomebase` repository. Rebuilt on 2026-10-24 from the live D1 schema of **krhomebase_dev** (read with `wrangler d1 execute ... --command "SELECT ... FROM sqlite_schema"`), using the Schema 7.0 documentation as the style and wording reference. It supersedes Schema 7.0.
 
@@ -69,6 +69,8 @@ Migration 105 (`Migration_Patch105_12_03_tool_show_in_menu.sql`) adds `workspace
 Migration 114 (`Migration_Patch114_12_03_tool_watch.sql`) adds the tables `workspace_tool_watch` (which outside tools KR Homebase would stop because of the calls they use; watching only) and `workspace_tool_call_list` (the last list of calls read from each tool). Before or after API patch 99, in either order. Applied Dec 3, 2026.
 
 Migration 115 (`Migration_Patch115_12_04_tool_call_check.sql`) adds the table `workspace_tool_open_list` (the list of calls read when each person opened an outside tool, or its server got a token) and the columns `workspace_tool.stopped_at` and `stopped_because` (when and why KR Homebase stopped a tool). Apply it before or after API patch 100; until it is applied the switch cannot be set to Stop plugins. Not applied yet.
+
+Migration 116 (`Migration_Patch116_12_04_billing_plan.sql`) adds the tables `billing_plan` (a billing plan: the client, the matter, a title and staff notes) and `billing_plan_line` (each flat-fee `time_entry` on a plan, with its label and order; a time entry is on one plan at most). What each invoice billed of a line is not stored there: it is the invoice's own `invoice_line_item` for that time entry (visible, on an invoice that is not void). The discount stays the invoice's Write Off (`invoice.discount_amount`). **Apply it before API patch 101**, which reads both tables on every Billing record. Not applied yet.
 
 - Each file is named `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql`. It says at the top what it changes, what it expects first, and the commands to check, apply and verify it.
 - Since migration 044, the live database records every applied migration in `kr_schema_migration`, and each new file ends by writing its own row there. To see what is applied (read-only, from `apps\api`):

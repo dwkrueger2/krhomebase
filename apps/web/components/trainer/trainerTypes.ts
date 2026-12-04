@@ -26,7 +26,10 @@ export interface TrainerStep {
   /** Unique in its tour; part of the card's marker, `trainer-step-<tour>-<step>`. */
   id: string
   audience?: TrainerAudience
-  /** `data-kr-element` values of the part to light up. Several are joined into one bright area. */
+  /**
+   * `data-kr-element` values of the part to light up. Several are joined into one bright area. `marker:first` takes only
+   * the first one on the page, for one row of a list (web patch 650).
+   */
   target: readonly string[]
   title: string
   /** Plain words; `**bold**` is drawn bold. Left out when the pictures carry the words. */
@@ -48,6 +51,22 @@ export interface TrainerTour {
   /** Heading it is listed under in Preferences. */
   area: string
   steps: readonly TrainerStep[]
+  /**
+   * The tour the summary offers next ("Next tour"), usually the next part of the same screen (the requester, Dec 4,
+   * 2026). Offered only while that tour can start: its screen is showing, or it can open itself.
+   */
+  next?: string
+  /**
+   * The menu section whose screen holds the tour (`components/shell/navigation.ts` ids), so Preferences and Next tour
+   * can open that screen first (`features/trainer/TrainerSectionOpeners`). Left out: the screen opens itself
+   * (`registerOpener`) or is always showing.
+   */
+  section?: string
+  /**
+   * A part the person opens on purpose (a window, a box): its tour goes before the tours of the screen behind it, which
+   * would otherwise go first in list order (web patch 650).
+   */
+  opensFirst?: boolean
 }
 
 /** A box in window pixels. */

@@ -18,6 +18,8 @@
  * FB-0018 (web patch 613, the requester): the title, the search and the actions share one row, the title taking the room
  * that is left; the breadcrumb has the row below to itself.
  *
+ * Web patch 650: `tour`, the main overview's tour flag (from a feature), beside the application's name.
+ *
  * Phone (under 768px): only the page title and the bell show. Tablet (768px and up): adds the search
  * box and "Create new". Desktop (1024px and up): adds the timer and time-entries buttons. The search
  * box width follows the screen with `clamp()` between 140px and 420px.
@@ -51,6 +53,8 @@ export interface TopTitleBarProps {
   createNew?: ReactNode
   /** The Feedback button, drawn before the status mark (Homebase Feedback, plan 12). */
   feedback?: ReactNode
+  /** The main overview's tour flag, beside the application's name (web patch 650). */
+  tour?: ReactNode
   /** Recently accessed items, newest first (at most five). */
   recentItems?: readonly ShellOpenItem[]
   /** Called when the person chooses a recently accessed item. */
@@ -60,6 +64,7 @@ export interface TopTitleBarProps {
 const LAYOUT_STYLES = {
   bar: 'h-full gap-x-[12px] gap-y-[2px] px-[12px] py-[8px] md:px-[20px] md:py-[6px] grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_clamp(140px,22vw,420px)_auto] items-center overflow-visible',
   titleCluster: 'min-w-0 gap-[2px] flex flex-col',
+  appLabelRow: 'gap-[6px] flex items-center',
   breadcrumb: 'hidden md:flex md:col-span-3 md:row-start-2 min-w-0 gap-[4px] items-center overflow-hidden',
   searchBox: 'hidden md:flex h-[32px] gap-[6px] px-[10px] items-center',
   actions: 'gap-[6px] flex items-center justify-self-end',
@@ -137,6 +142,7 @@ export default function TopTitleBar({
   timers,
   createNew,
   feedback,
+  tour,
   recentItems = [],
   onSelectRecent,
 }: TopTitleBarProps) {
@@ -152,7 +158,11 @@ export default function TopTitleBar({
     <header className={`${LAYOUT_STYLES.bar} ${STYLES.bar}`} aria-label="KR Homebase application bar" data-kr-id="TopTitleBar">
       {/* Title cluster: application label and page title */}
       <div className={LAYOUT_STYLES.titleCluster} data-kr-element="application-title-cluster">
-        <div className={STYLES.appLabel}>KR Homebase</div>
+        {/* The application's name, and the main overview's tour flag (web patch 650) */}
+        <div className={LAYOUT_STYLES.appLabelRow}>
+          <div className={STYLES.appLabel}>KR Homebase</div>
+          {tour}
+        </div>
         <h1 className={STYLES.appTitle}>{title}</h1>
       </div>
 
