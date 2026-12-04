@@ -19,6 +19,9 @@
  *
  * Nov 18, 2026 (web patch 571, "Following a code"): a followed matter number from another screen does the same
  * (`useContactViewRequest`, `contactViewRequests.ts`).
+ *
+ * Dec 4, 2026 (FB-0030, web patch 649): a request for the WorkStream tab with a matter (Entry Context's matter code, in a
+ * new tab) opens the WorkStream filtered to that matter (`requestedMatter`).
  */
 
 import { requestWorkspaceLeave } from '@/components/shell/workspaceLeave.client'
@@ -61,8 +64,12 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
   const [activeMenuItemId, setActiveMenuItemId] = useState('detail')
   const [requestedMatterId, setRequestedMatterId] = useState<string | null>(null)
   // A page asked for by address (the record panel's jumps): Projects & Matters with that matter selected, or WorkStream.
+  // FB-0030 (web patch 649): WorkStream with a matter opens the WorkStream filtered to it; `count` asks again for a repeat.
+  const [workstreamMatter, setWorkstreamMatter] = useState<{ matterId: string; count: number } | null>(null)
   useContactViewRequest(contact.id, (request) => {
-    if (request.matterId) setRequestedMatterId(request.matterId)
+    if (request.tab === 'workstream') {
+      if (request.matterId) setWorkstreamMatter((current) => ({ matterId: request.matterId!, count: (current?.count ?? 0) + 1 }))
+    } else if (request.matterId) setRequestedMatterId(request.matterId)
     setActiveMenuItemId(request.tab)
   })
   const clientMatters = useClientMatters(contact.isClient ? contact.clientId : null)
@@ -105,6 +112,7 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
             clientNumber={clientMatters.data?.clientNumber ?? contact.clientNumber}
             displayName={contact.clientDisplayName || contact.displayName}
             matters={clientMatters.data?.matters ?? []}
+            requestedMatter={workstreamMatter}
             viewer={viewer}
           />
         ) : (

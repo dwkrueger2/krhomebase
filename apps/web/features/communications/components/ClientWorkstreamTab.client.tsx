@@ -34,6 +34,11 @@
  *  - A row being edited reports its unsaved change (`dirtyIds`); folding it from outside (its chevron, Single Line, a
  *    SHOW filter that would hide it) asks "Leave without saving?" (Leave, Stay) first.
  *  - The SHOW filter takes several types at once (the shared `WorkstreamTypeButtons`).
+ *
+ * Changed Dec 4, 2026 (FB-0030, web patch 649, the requester): the same **More filters** as the Workstream section, after
+ * the SHOW buttons, with one more, **Matter** (the client's matters, `.0` first; the `.0` keeps the older entries saved
+ * without a matter). All clears them. The list is filtered in the browser, as the SHOW buttons are. A matter code
+ * followed from Entry Context opens this tab in a new browser tab filtered to that matter (`requestedMatter`).
  */
 
 import type { Matter, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
@@ -46,12 +51,14 @@ import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstream, fetchWorkstreamAssignees, fetchWorkstreamEntry, updateWorkstreamEntry } from '../api.client'
 import type { CommunicationsViewer } from '../communicationTypes'
+import { matchesMoreFilters, moreFilterCount, NO_MORE_FILTERS, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import { generalMatterNumber, ledgerRowFromActivity, mergeSavedActivity, rowMatchesFilter, type LedgerActivityFilter, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
 import WorkstreamActivityLedger from './WorkstreamActivityLedger.client'
 import WorkstreamEmailDialog, { type WorkstreamEmailSentResult } from './WorkstreamEmailDialog.client'
 import WorkstreamEntryDialog, { type WorkstreamEntryCreateInput } from './WorkstreamEntryDialog.client'
+import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import WorkstreamSummaryCard, { type WorkstreamSummaryUpdate } from './WorkstreamSummaryCard.client'
 
 /** Which entry was last asked to open in its row, and whether straight to the editor; counted so it can open again. */
@@ -78,6 +85,8 @@ export interface ClientWorkstreamTabProps {
   matters: readonly Matter[]
   /** The signed-in person (`app/page.tsx`); without it the default assignee is the API's (the person saving). */
   viewer?: CommunicationsViewer | null
+  /** A matter to filter to (Entry Context's matter code, FB-0030); `count` grows with each request, so a repeat applies. */
+  requestedMatter?: { matterId: string; count: number } | null
 }
 
 /** The matter's sequence after the point (`306.12` → 12), for `.0` first. */
@@ -116,10 +125,12 @@ export function taskProblemSentence(taskError: string): string {
 }
 
 /** Renders a client's WorkStream tab. */
-export default function ClientWorkstreamTab({ clientId, clientNumber, displayName, matters, viewer = null }: ClientWorkstreamTabProps) {
+export default function ClientWorkstreamTab({ clientId, clientNumber, displayName, matters, requestedMatter = null, viewer = null }: ClientWorkstreamTabProps) {
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   // The SHOW filter: the types shown, empty for All (web patch 596: several at once).
   const [filter, setFilter] = useState<LedgerActivityFilter>([])
+  // More filters (FB-0030): the Workstream section's, with Matter; a requested matter starts it.
+  const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => (requestedMatter ? { ...NO_MORE_FILTERS, matterId: requestedMatter.matterId } : NO_MORE_FILTERS))
   const [activities, setActivities] = useState<WorkstreamActivity[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -193,7 +204,22 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
     }
   }, [clientId])
 
-  const allRows = useMemo<LedgerActivityRow[]>(() => activities.map((activity) => ledgerRowFromActivity(activity, clientNumber)), [activities, clientNumber])
+  // A matter asked for again while the tab is open (another matter code followed).
+  const requestCount = requestedMatter?.count ?? 0
+  useEffect(() => {
+    if (requestedMatter) setMoreFilters({ ...NO_MORE_FILTERS, matterId: requestedMatter.matterId })
+    // Only a new request applies; the matter id travels with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestCount])
+
+  // The More filters work on the loaded list too (FB-0030); the .0 matter keeps the entries saved without a matter.
+  const viewerId = viewer?.userId ?? null
+  const shown = useMemo(() => {
+    if (!moreFilterCount(moreFilters)) return activities
+    const now = new Date()
+    return activities.filter((activity) => matchesMoreFilters(activity, moreFilters, viewerId, now, generalMatter?.id ?? null))
+  }, [activities, generalMatter?.id, moreFilters, viewerId])
+  const allRows = useMemo<LedgerActivityRow[]>(() => shown.map((activity) => ledgerRowFromActivity(activity, clientNumber)), [shown, clientNumber])
   // The SHOW filter works on the loaded list: an entry shows under each of its types.
   const rows = useMemo(() => allRows.filter((row) => rowMatchesFilter(row, filter)), [allRows, filter])
   const assigneeOptions = useMemo(() => assignees.map((user) => ({ id: user.id, label: user.label })), [assignees])
@@ -342,6 +368,27 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         onFilterChange={(next) =>
           guardFold(() => {
             setFilter(next)
+            setSelectedId(null)
+          })
+        }
+        moreFilters={
+          <WorkstreamMoreFilters
+            filters={moreFilters}
+            matters={sortedMatters.map((matter) => ({ id: matter.id, number: matter.matterNumber, title: matter.title }))}
+            staff={assigneeOptions}
+            onChange={(next) =>
+              guardFold(() => {
+                setMoreFilters(next)
+                setSelectedId(null)
+              })
+            }
+          />
+        }
+        unfiltered={moreFilterCount(moreFilters) === 0}
+        onAll={() =>
+          guardFold(() => {
+            setFilter([])
+            setMoreFilters(NO_MORE_FILTERS)
             setSelectedId(null)
           })
         }

@@ -2,6 +2,10 @@
 /**
  * The WorkStream's More filters (web patch 633, the requester, Dec 2, 2026), pure: what is on, what is asked of the API,
  * whether an entry just saved belongs to the list, and the address that opens the list with a person's entries.
+ *
+ * Dec 4, 2026 (FB-0030, web patch 649, the requester): a client's WorkStream tab has the same More filters, with one more,
+ * **Matter** (`matterId`), offered only there (the menu lists the client's matters). The `.0` General Matter also takes
+ * the client's older entries saved without a matter, as the API's matter filter does.
  */
 
 import type { WorkstreamActivity } from '@krhomebase/contracts'
@@ -17,9 +21,11 @@ export interface WorkstreamMoreFilters {
   assignedToMe: boolean
   when: WorkstreamWhen | null
   openTasks: boolean
+  /** One matter of the client (the client's WorkStream tab only), or every matter. */
+  matterId: string | null
 }
 
-export const NO_MORE_FILTERS: WorkstreamMoreFilters = { enteredBy: null, mentionsMe: false, assignedToMe: false, when: null, openTasks: false }
+export const NO_MORE_FILTERS: WorkstreamMoreFilters = { enteredBy: null, mentionsMe: false, assignedToMe: false, when: null, openTasks: false, matterId: null }
 
 /** What the API is asked for. */
 export interface WorkstreamFilterQuery {
@@ -33,7 +39,7 @@ export interface WorkstreamFilterQuery {
 
 /** How many filters are on. */
 export function moreFilterCount(filters: WorkstreamMoreFilters): number {
-  return [filters.enteredBy, filters.mentionsMe, filters.assignedToMe, filters.when, filters.openTasks].filter(Boolean).length
+  return [filters.enteredBy, filters.mentionsMe, filters.assignedToMe, filters.when, filters.openTasks, filters.matterId].filter(Boolean).length
 }
 
 /** Midnight of a `YYYY-MM-DD` day here, plus days, as ISO; null for anything else. */
@@ -64,8 +70,14 @@ export function moreFilterQuery(filters: WorkstreamMoreFilters, viewerId: string
   }
 }
 
-/** Whether an entry on hand (just saved) belongs to the list. The API's rule, in short. */
-export function matchesMoreFilters(activity: WorkstreamActivity, filters: WorkstreamMoreFilters, viewerId: string | null, now: Date): boolean {
+/**
+ * Whether an entry on hand belongs to the list: one just saved in the feed (the API's rule, in short), or every entry of a
+ * client's WorkStream tab, which filters in the browser.
+ *
+ * @param generalMatterId - The client's `.0` matter: filtering by it also keeps entries saved without a matter.
+ */
+export function matchesMoreFilters(activity: WorkstreamActivity, filters: WorkstreamMoreFilters, viewerId: string | null, now: Date, generalMatterId: string | null = null): boolean {
+  if (filters.matterId && activity.matterId !== filters.matterId && !(filters.matterId === generalMatterId && !activity.matterId)) return false
   if (filters.enteredBy && activity.performedByUserId !== filters.enteredBy) return false
   if (filters.mentionsMe && !(viewerId && activity.noteHtml?.includes('data-ws-tag="user"') && activity.noteHtml.includes(`data-ws-code="${viewerId}"`))) return false
   if (filters.assignedToMe && activity.assigneeUserId !== viewerId && !activity.tasks?.some((task) => task.assignees.some((person) => person.userId === viewerId))) return false
@@ -76,8 +88,9 @@ export function matchesMoreFilters(activity: WorkstreamActivity, filters: Workst
 }
 
 /** The words of what is on, for the button's tip. */
-export function moreFilterWords(filters: WorkstreamMoreFilters, nameOf: (userId: string) => string): string[] {
+export function moreFilterWords(filters: WorkstreamMoreFilters, nameOf: (userId: string) => string, matterNumberOf: (matterId: string) => string = () => 'one matter'): string[] {
   const words: string[] = []
+  if (filters.matterId) words.push(`Matter ${matterNumberOf(filters.matterId)}`)
   if (filters.enteredBy) words.push(`Entered by ${nameOf(filters.enteredBy)}`)
   if (filters.mentionsMe) words.push('Mentions me')
   if (filters.assignedToMe) words.push('Assigned to me')

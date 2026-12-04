@@ -9,11 +9,13 @@
  *    (`CommunicationAttributionPanel` keeps which are open).
  *  - Copy, Insert and Open contact show on the open line only; their place is always kept.
  *
+ * Dec 4, 2026 (FB-0030, web patch 649): Open contact opens the contact's own page in a new browser tab, not the record panel.
+ *
  * `RowActions` (Copy and Insert) is shared with the panel's client and matter lines.
  */
 
 import { useEffect, useRef } from 'react'
-import { openKRCode } from '@/components/ui/codeLinks'
+import { recordHref } from '@/features/code-links/codeAddress'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import type { EntryContextField, EntryContextPerson as Person } from '../workstreamEntryContext'
 
@@ -89,6 +91,7 @@ export default function EntryContextPerson({ kept, onCopy, onInsert, onKeep, onL
     if (shownCount) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [shownCount])
   const target = person.name.insert.kind === 'chip' ? person.name.insert.candidate.target : null
+  const href = target ? recordHref(target) : null
   return (
     <div
       className={`${LAYOUT_STYLES.person} ${STYLES.person} ${open ? STYLES.personOpen : ''}`}
@@ -119,10 +122,11 @@ export default function EntryContextPerson({ kept, onCopy, onInsert, onKeep, onL
         </button>
         <span className={STYLES.meta}>{person.meta}</span>
         <span className={`${LAYOUT_STYLES.actions} ${open ? '' : LAYOUT_STYLES.hidden}`}>
-          {target ? (
-            <button aria-label={`Open ${person.name.text}`} className={`${LAYOUT_STYLES.action} ${STYLES.action}`} data-kr-action="entry-context-open" title={`Open the whole record of ${person.name.text}`} type="button" onClick={() => openKRCode(target)} onMouseDown={(event) => event.preventDefault()}>
+          {/* Opens the contact's own page in a new browser tab (FB-0030; it opened the record panel) */}
+          {href ? (
+            <a aria-label={`Open ${person.name.text} in a new tab`} className={`${LAYOUT_STYLES.action} ${STYLES.action}`} data-kr-action="entry-context-open" href={href} rel="noopener" target="_blank" title={`Open ${person.name.text} in a new tab`} onMouseDown={(event) => event.preventDefault()}>
               <KRHomebaseIcon className={STYLES.actionIcon} name="external-link" />
-            </button>
+            </a>
           ) : null}
           <RowActions label={person.name.text} onCopy={() => onCopy(person.name, 'the name')} onInsert={() => onInsert(person.name, 'the name')} />
         </span>

@@ -28,6 +28,8 @@
  *  - Nov 30, 2026 (web patch 596, the requester): the SHOW buttons are the shared `WorkstreamTypeButtons`, as in the
  *    Workstream section: icons, several types at once, the chosen look of patch 590, and a readable pressed "All
  *    activity" (its two text colors competed, and the muted one won).
+ *  - Dec 4, 2026 (FB-0030, web patch 649, the requester): the client tab's More filters (`moreFilters`) follow the SHOW
+ *    buttons, as on the Workstream section; All clears them too (`onAll`) and is not lit while one is on (`unfiltered`).
  */
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
@@ -45,6 +47,12 @@ export interface WorkstreamActivityLedgerProps {
   /** The types shown; empty for All (web patch 596: several at once). */
   filter: LedgerActivityFilter
   onFilterChange: (filter: LedgerActivityFilter) => void
+  /** The More filters button, after the SHOW buttons (FB-0030, web patch 649). */
+  moreFilters?: ReactNode
+  /** False while a More filter is on: All is then not lit. */
+  unfiltered?: boolean
+  /** All was pressed: the More filters go too. */
+  onAll?: () => void
   selectedId: string | null
   onSelect: (id: string) => void
   presentation: LedgerRowPresentation
@@ -131,6 +139,7 @@ const DETAIL_HIDDEN_KEY = 'kr.workstream.summaryCardHidden'
 
 /** Renders the client WorkStream ledger. */
 export default function WorkstreamActivityLedger(props: WorkstreamActivityLedgerProps) {
+  const { moreFilters, onAll, unfiltered = true } = props
   const { contextLabel, error, filter, hasMore, loading, loadingMore, onAdd, onEmail, onFilterChange, onLoadMore, onOpen, onPresentationChange, onRetry, onSelect, onToggleRow, presentation, presentationOverrides, renderDetail, renderExpanded, rows, selectedId, subtitle, title } = props
   const selected = rows.find((row) => row.id === selectedId) ?? rows[0] ?? null
   const detailId = useId()
@@ -179,11 +188,12 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
           <span className={`${LAYOUT_STYLES.filterLabel} ${STYLES.eyebrow}`}>Show</span>
           {/* The shared type buttons (web patch 596): All, then several types at once */}
           <WorkstreamTypeButtons
-            all={{ pressed: filter.length === 0, onPress: () => onFilterChange([]) }}
+            all={{ pressed: filter.length === 0 && unfiltered, onPress: () => (onAll ? onAll() : onFilterChange([])) }}
             chosen={filter}
             markerElement="workstream-activity-filter"
             onToggle={(type) => onFilterChange(toggledTypes(filter, type))}
           />
+          {moreFilters}
         </div>
         <div className={`${LAYOUT_STYLES.actionGroup} ${STYLES.rule}`} data-kr-element="workstream-activity-actions">
           {onAdd ? (

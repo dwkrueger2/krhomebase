@@ -15,6 +15,8 @@ import WorkstreamActivityCards from './components/WorkstreamActivityCards.client
 import WorkstreamContextLine from './components/WorkstreamContextLine.client'
 import { WorkstreamKindCell } from './components/WorkstreamTypeTags.client'
 import WorkstreamActivityLedger, { type WorkstreamActivityLedgerProps } from './components/WorkstreamActivityLedger.client'
+import WorkstreamMoreFilters from './components/WorkstreamMoreFilters.client'
+import { NO_MORE_FILTERS } from './workstreamFilters'
 import WorkstreamSummaryCard from './components/WorkstreamSummaryCard.client'
 import WorkstreamComments, { commentTimeLabel } from './components/WorkstreamComments.client'
 import { taskProblemSentence } from './components/ClientWorkstreamTab.client'
@@ -157,6 +159,10 @@ describe('client WorkStream ledger', () => {
   it('says when older entries exist, and shows empty, loading and failed lists', () => {
     expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ hasMore: true })} />)).toContain('Showing the newest 2; older entries exist.')
     expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ rows: [] })} />)).toContain('No Workstream activity matches this filter.')
+    // FB-0030: More filters follow the SHOW buttons, and All is not lit while one is on.
+    const filtered = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ moreFilters: <WorkstreamMoreFilters filters={{ ...NO_MORE_FILTERS, matterId: 'm1' }} matters={[{ id: 'm1', number: '107.1', title: 'Deed' }]} staff={[]} onChange={() => {}} />, unfiltered: false })} />)
+    expect(filtered).toContain('More filters · 1')
+    expect(filtered).toMatch(/aria-pressed="false"[^>]*>All/)
     expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ loading: true })} />)).toContain('Loading WorkStream...')
     const failed = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ error: 'WorkStream cannot be read or saved right now.' })} />)
     expect(failed).toContain('WorkStream cannot be read or saved right now.')

@@ -7,6 +7,10 @@
  *
  * A button, not an anchor: it opens a dialog or an item inside the frame, not an address. Clicks do not reach the
  * row underneath. The text inherits the size and weight around it; only the link color and underline are its own.
+ *
+ * Dec 4, 2026 (FB-0030, web patch 649, the requester): with `href` it is an anchor instead, opening that address in a new
+ * browser tab (Entry Context's client and matter codes open the client's WorkStream there, not the record panel). The
+ * caller builds the address (`pageHref` in `features/code-links/codeAddress.ts`); this file imports no feature.
  */
 
 import type { ReactNode } from 'react'
@@ -37,12 +41,35 @@ export interface KRCodeLinkProps extends KRCodeTarget {
   onBeforeOpen?: () => void
   /** The hover and screen-reader words, when the code alone says too little ("Open Client 090 Best In Class"). */
   title?: string
+  /** Opens this address in a new browser tab instead of the record panel (FB-0030). */
+  href?: string
 }
 
 /** Draws one code as a link that follows it. */
-export default function KRCodeLink({ children, clientId, code, kind, onBeforeOpen, title: wording, tone = 'light' }: KRCodeLinkProps) {
+export default function KRCodeLink({ children, clientId, code, href, kind, onBeforeOpen, title: wording, tone = 'light' }: KRCodeLinkProps) {
   const target: KRCodeTarget = { kind, code, clientId }
   const title = wording ?? codeLinkTitle(target)
+  if (href) {
+    // A new browser tab (FB-0030): the address opens the record's own page there.
+    return (
+      <a
+        aria-label={title}
+        className={tone === 'dark' ? STYLES.linkDark : STYLES.link}
+        data-kr-code-kind={kind}
+        data-kr-element="code-link"
+        href={href}
+        rel="noopener"
+        target="_blank"
+        title={title}
+        onClick={(event) => {
+          event.stopPropagation()
+          onBeforeOpen?.()
+        }}
+      >
+        {children ?? code}
+      </a>
+    )
+  }
   return (
     <button
       aria-label={title}

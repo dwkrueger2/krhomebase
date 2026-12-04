@@ -187,7 +187,8 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
         setEntries((open) => pushEntry(open, { key, target: go }))
         return
       }
-      if (go.kind === 'matter') requestContactView({ contactId: contact.id, tab: 'projects-matters', matterId: go.code })
+      // A matter with the WorkStream tab (FB-0030): the client's WorkStream filtered to that matter.
+      if (go.kind === 'matter') requestContactView({ contactId: contact.id, tab: go.tab ?? 'projects-matters', matterId: go.code })
       else if (go.tab) requestContactView({ contactId: contact.id, tab: go.tab, matterId: null })
       openContact(navigation, contact)
     }, 0)

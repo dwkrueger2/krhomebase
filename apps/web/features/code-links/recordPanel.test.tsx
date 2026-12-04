@@ -15,7 +15,7 @@ import KRCodeText from '@/components/ui/KRCodeText.client'
 import { linkCodesInNoteHtml } from '@/features/communications/workstreamTags'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { parseTaskFocus } from '@/features/tasks/taskRows'
-import { leadHref, pageHref, readGo, tasksHref, withoutGo } from './codeAddress'
+import { leadHref, pageHref, readGo, recordHref, tasksHref, withoutGo } from './codeAddress'
 import { RECORD_PANEL_DEPTH, contactForTarget, pushEntry, slotFor, staffName, type RecordPanelEntry } from './codeRecords'
 import CodeJumps, { jumpLinks } from './components/CodeJumps.client'
 import { PANEL_BODY_MARKERS, panelTitle } from './components/RecordPanel.client'
@@ -74,6 +74,11 @@ describe('the jumps', () => {
     expect(readGo(new URL(href, 'https://krh.test').search)).toEqual({ kind: 'client', code: 'cli_090', clientId: null, tab: 'workstream' })
     expect(readGo(new URL(pageHref({ kind: 'matter', code: 'm1', clientId: 'cli_090' }), 'https://krh.test').search)).toEqual({ kind: 'matter', code: 'm1', clientId: 'cli_090', tab: null })
     expect(readGo('?go=task&goId=T4K9QWS')).toBeNull()
+    // FB-0030: Entry Context's codes open a new tab: a client's or matter's WorkStream, a contact's page, a lead, a user's tasks.
+    expect(readGo(new URL(recordHref({ kind: 'matter', code: 'm1', clientId: 'cli_090' }, 'workstream')!, 'https://krh.test').search)).toEqual({ kind: 'matter', code: 'm1', clientId: 'cli_090', tab: 'workstream' })
+    expect(recordHref({ kind: 'client', code: '090' }, 'workstream')).toBe(pageHref({ kind: 'client', code: '090' }, 'workstream'))
+    expect(recordHref({ kind: 'contact', code: 'IC12345' }, 'workstream')).toBe(pageHref({ kind: 'contact', code: 'IC12345' }))
+    expect([recordHref({ kind: 'lead', code: 'L007' }), recordHref({ kind: 'user', code: 'u1' }), recordHref({ kind: 'task', code: 'T4K9QWS' })]).toEqual([leadHref('L007'), tasksHref('user', 'u1'), null])
     expect(withoutGo(`https://krh.test${href}`).search).toBe('?section=contacts')
   })
 

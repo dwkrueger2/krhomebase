@@ -97,5 +97,8 @@ describe('Entry Context panel', () => {
     expect(html).not.toContain('(972) 555-0100')
     expect(html).toContain('data-kr-action="entry-context-insert"')
     expect(html).toContain('data-kr-action="entry-context-copy"')
+    // FB-0030: the client's and matter's codes open their WorkStream in a new tab, not the record panel.
+    expect(html).toMatch(/<a [^>]*data-kr-code-kind="client"[^>]*href="\/\?section=contacts&amp;go=client&amp;goId=[^"]*goTab=workstream"[^>]*target="_blank"/)
+    expect(html).toMatch(/<a [^>]*data-kr-code-kind="matter"[^>]*href="[^"]*go=matter&amp;goId=m-90-1[^"]*goTab=workstream"/)
   })
 })

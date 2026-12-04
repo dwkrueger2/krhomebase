@@ -42,6 +42,14 @@ describe('More filters', () => {
     expect(fits(entry({ activityAt: new Date(2026, 8, 1).toISOString() }), { when: { days: 60 } })).toBe(false)
   })
 
+  it("filters a client's entries by matter; the .0 matter keeps entries saved without one (FB-0030)", () => {
+    const fits = (activity: WorkstreamActivity, matterId: string) => matchesMoreFilters(activity, { ...NO_MORE_FILTERS, matterId }, 'me', NOW, 'm0')
+    expect([fits(entry({ matterId: 'm1' }), 'm1'), fits(entry({ matterId: 'm0' }), 'm1')]).toEqual([true, false])
+    expect([fits(entry({ matterId: null }), 'm0'), fits(entry({ matterId: null }), 'm1'), fits(entry({ matterId: 'm1' }), 'm0')]).toEqual([true, false, false])
+    expect(moreFilterCount({ ...NO_MORE_FILTERS, matterId: 'm1' })).toBe(1)
+    expect(moreFilterWords({ ...NO_MORE_FILTERS, matterId: 'm1' }, () => '', () => '090.1')).toEqual(['Matter 090.1'])
+  })
+
   it('opens one person\'s entries by address', () => {
     expect(readFilterAddress(new URL(enteredByHref('user:1'), 'https://krh.test').searchParams.get('workstream'))).toEqual({ ...NO_MORE_FILTERS, enteredBy: 'user:1' })
     expect(readFilterAddress(null)).toBe(NO_MORE_FILTERS)

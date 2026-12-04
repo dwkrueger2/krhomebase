@@ -37,6 +37,11 @@
  * Dec 2, 2026 (web patch 638, the requester): each contact is one line that opens when rested on (`EntryContextPerson`). A
  * contact's or client's chip in an entry opens its line here (`shown`) instead of the record panel.
  *
+ * Dec 4, 2026 (FB-0030, web patch 649, the requester: the record panel was intrusive here): a client's code opens the
+ * client's WorkStream in a new browser tab, and a matter's code that WorkStream filtered to the matter (`recordHref`,
+ * `KRCodeLink` with `href`). A contact's Open does the same for its own page. The record panel is not opened from here;
+ * a person's phones, email and address are in their line, which opens when rested on.
+ *
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  */
 
@@ -44,6 +49,7 @@ import { workstreamTagsOf } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { KRCodeTarget } from '@/components/ui/codeLinks'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
+import { recordHref } from '@/features/code-links/codeAddress'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
@@ -200,13 +206,13 @@ export default function CommunicationAttributionPanel({ billingNote = null, clie
         <section className={`${LAYOUT_STYLES.group} ${STYLES.group}`} data-kr-element="entry-context-group" key={group.key}>
           {/* The client; a contact with no client account is named by its own line alone (web patch 638) */}
           {group.code || group.insert ? <div className={LAYOUT_STYLES.line}>
-            {group.code && group.codeLabel ? <KRCodeLink {...group.code} title={`Open ${group.codeLabel} ${group.heading}`} tone="dark">{group.codeLabel}</KRCodeLink> : null}
+            {group.code && group.codeLabel ? <KRCodeLink {...group.code} href={recordHref(group.code, 'workstream') ?? undefined} title={`Open the WorkStream of ${group.codeLabel} ${group.heading} in a new tab`} tone="dark">{group.codeLabel}</KRCodeLink> : null}
             <span className={`${LAYOUT_STYLES.grow} ${STYLES.groupName}`} title={group.heading}>{group.heading}</span>
             {group.insert ? <RowActions label={group.codeLabel ?? group.heading} onCopy={() => copy(`${group.codeLabel ?? ''} ${group.heading}`.trim(), 'the client')} onInsert={() => insert(`${group.codeLabel ?? ''} ${group.heading}`.trim(), group.insert!, 'the client')} /> : null}
           </div> : null}
           {group.matters.map((matter) => (
             <div className={LAYOUT_STYLES.line} data-kr-element="entry-context-matter" key={matter.key}>
-              <KRCodeLink {...matter.code} title={`Open Matter ${matter.number} · ${matter.title}`} tone="dark">{matter.number}</KRCodeLink>
+              <KRCodeLink {...matter.code} href={recordHref(matter.code, 'workstream') ?? undefined} title={`Open the WorkStream of Matter ${matter.number} · ${matter.title} in a new tab`} tone="dark">{matter.number}</KRCodeLink>
               <span className={`${LAYOUT_STYLES.grow} ${STYLES.matterTitle}`} title={matter.title}>{matter.title}</span>
               <RowActions label={`matter ${matter.number}`} onCopy={() => copy(`${matter.number} ${matter.title}`, `matter ${matter.number}`)} onInsert={() => insert(`${matter.number} ${matter.title}`, matter.insert, `matter ${matter.number}`)} />
             </div>

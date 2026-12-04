@@ -8,6 +8,9 @@
  * The menu closes a moment after the pointer leaves it, with Escape, or with a press elsewhere; a press on the button keeps
  * it open until it is pressed again (touch and keyboard use that). It is drawn into the page body, so the filter bar does
  * not cut it.
+ *
+ * Dec 4, 2026 (FB-0030, web patch 649): given `matters` (a client's WorkStream tab), the menu starts with **Matter**: the
+ * client's matters, `.0` first, one at a time.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -63,6 +66,8 @@ export interface WorkstreamMoreFiltersProps {
   onChange: (filters: Filters) => void
   /** The staff ("SAM1 - Sam Staff"). */
   staff: ReadonlyArray<{ id: string; label: string }>
+  /** The client's matters, `.0` first (a client's WorkStream tab, FB-0030); left out, no Matter filter. */
+  matters?: ReadonlyArray<{ id: string; number: string; title: string }>
 }
 
 /** One line of the menu. */
@@ -76,7 +81,7 @@ function Item({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 }
 
 /** Draws the button, and the menu while it is open. */
-export default function WorkstreamMoreFilters({ filters, onChange, staff }: WorkstreamMoreFiltersProps) {
+export default function WorkstreamMoreFilters({ filters, matters, onChange, staff }: WorkstreamMoreFiltersProps) {
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const timer = useRef(0)
@@ -86,7 +91,7 @@ export default function WorkstreamMoreFilters({ filters, onChange, staff }: Work
 
   const count = moreFilterCount(filters)
   const nameOf = (userId: string): string => staff.find((user) => user.id === userId)?.label.split(' - ').pop() ?? 'one person'
-  const words = moreFilterWords(filters, nameOf)
+  const words = moreFilterWords(filters, nameOf, (matterId) => matters?.find((matter) => matter.id === matterId)?.number ?? 'one matter')
   const own = filters.when && 'from' in filters.when ? filters.when : { from: '', to: '' }
 
   function show(how: 'hover' | 'kept'): void {
@@ -163,8 +168,17 @@ export default function WorkstreamMoreFilters({ filters, onChange, staff }: Work
                 onMouseEnter={() => window.clearTimeout(timer.current)}
                 onMouseLeave={leave}
               >
+                {/* Matter (a client's WorkStream tab only, FB-0030): one at a time */}
+                {matters?.length ? (
+                  <>
+                    <p className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>Matter</p>
+                    {matters.map((matter) => (
+                      <Item key={matter.id} label={`${matter.number} ${matter.title}`} on={filters.matterId === matter.id} onPress={() => set({ matterId: filters.matterId === matter.id ? null : matter.id })} />
+                    ))}
+                  </>
+                ) : null}
                 {/* Who */}
-                <p className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>Entered by</p>
+                <p className={`${LAYOUT_STYLES.heading} ${STYLES.heading} ${matters?.length ? `${LAYOUT_STYLES.rule} ${STYLES.rule}` : ''}`}>Entered by</p>
                 {staff.map((user) => (
                   <Item key={user.id} label={user.label.split(' - ').pop()!} on={filters.enteredBy === user.id} onPress={() => set({ enteredBy: filters.enteredBy === user.id ? null : user.id })} />
                 ))}

@@ -6,7 +6,8 @@
  *  - a lead: `/?section=leads&lead=<code>` (read by `LeadsPanel`);
  *  - a client, a contact or a matter, whose pages open inside the frame: `/?go=client&goId=<id>&goTab=workstream`. The
  *    code-link host in the new tab reads it once the contact list is there, opens the page and takes it out of the
- *    address (`withoutGo`).
+ *    address (`withoutGo`). A matter with `goTab=workstream` opens its client's WorkStream filtered to that matter
+ *    (FB-0030, web patch 649); without it, Projects & Matters at that matter.
  *
  * Only ids travel in an address, never a name.
  */
@@ -37,6 +38,18 @@ export function pageHref(target: KRCodeTarget, tab: 'workstream' | null = null):
   if (target.clientId) params.set('goClient', target.clientId)
   if (tab) params.set('goTab', tab)
   return `/?${params}`
+}
+
+/**
+ * The address a record opens at in a new tab (FB-0030, web patch 649): a lead's Leads screen, a user's tasks, and for a
+ * client, contact or matter its own page; `workstream` takes a client (or a matter's client) to its WorkStream tab. Null
+ * for a kind that has no page of its own (a task or a WorkStream entry).
+ */
+export function recordHref(target: KRCodeTarget, tab: 'workstream' | null = null): string | null {
+  if (target.kind === 'lead') return leadHref(target.code)
+  if (target.kind === 'user') return tasksHref('user', target.code)
+  if (GO_KINDS.includes(target.kind)) return pageHref(target, target.kind === 'contact' ? null : tab)
+  return null
 }
 
 /** The page the address asks for, or null. */
