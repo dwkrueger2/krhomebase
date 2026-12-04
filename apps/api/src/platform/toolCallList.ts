@@ -42,6 +42,12 @@ export function clearToolCallLists(): void {
 /** Text another website sent, kept short and to plain characters. */
 export const plainText = (text: string) => text.replace(/[^\x20-\x7e]/g, ' ').slice(0, 120)
 
+/** True for a tool on a developer's computer, whose list KR Homebase cannot read and never judges. */
+export const isLocalTool = (origin: string) => {
+  const place = placeOf(origin, TOOL_CALLS_PATH)
+  return !place.ok && place.state === 'not_checked'
+}
+
 /** Reads the answer's text. Anything that is not a list counts as no list. */
 export function parseToolCallList(text: string): ToolCallListRead {
   let value: unknown
@@ -61,15 +67,16 @@ export function parseToolCallList(text: string): ToolCallListRead {
  * Reads a tool's list, or the remembered one.
  *
  * @param origin - The tool's origin, as stored on the registration.
- * @param options - `fetcher` (defaults to `fetch`), `now`, and `fresh` (true for the super admin's check: the
- *   remembered answer is not used).
+ * @param options - `fetcher` (defaults to `fetch`), `now`, `fresh` (true: the remembered answer is not used) and
+ *   `reuseFailure` (with `fresh`: a failure remembered from the last minute is still used, so a tool that does not
+ *   answer is not asked on every call).
  */
-export async function readToolCallList(origin: string, options: { fetcher?: Fetcher; now?: number; fresh?: boolean } = {}): Promise<ToolCallListRead> {
+export async function readToolCallList(origin: string, options: { fetcher?: Fetcher; now?: number; fresh?: boolean; reuseFailure?: boolean } = {}): Promise<ToolCallListRead> {
   const now = options.now ?? Date.now()
   const place = placeOf(origin, TOOL_CALLS_PATH)
   if (!place.ok) return place.state === 'not_checked' ? { state: 'local' } : { state: 'not_read', why: place.problem }
   const known = remembered.get(place.url.origin)
-  if (!options.fresh && known && known.until > now) return known.read
+  if (known && known.until > now && (!options.fresh || (options.reuseFailure && known.read.state === 'not_read'))) return known.read
 
   const answer = await readLimited(place.url.href, 'application/json', options.fetcher, 'list of calls', LIST_BYTES)
   // "Not found" and a list that is too long are the tool's answer; anything else may be gone in a minute.

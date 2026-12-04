@@ -12,7 +12,8 @@
  *   POST   /v1/tools/registrations/{toolId}/secret     make a new client secret (shown once)
  *   POST   /v1/tools/registrations/{toolId}/sandbox-secret  make a sandbox secret: sample data only (shown once)
  *   GET    /v1/tools/registrations/{toolId}/audit      the most recent calls and changes
- *   GET    /v1/tools/call-watch                        which tools KR Homebase would stop (stage 5: none is stopped)
+ *   GET    /v1/tools/call-watch                        which tools KR Homebase would stop, and the switch (stage 5)
+ *   PUT    /v1/tools/call-check                        the switch: watch only, or stop plugins (stage 6, API patch 100)
  *   POST   /v1/tools/registrations/health-check        read a tool address's health route and icon route (before or after saving)
  *   GET    /v1/tools/permitted-user-choices            the active accounts a registration may permit, and the default ones
  *
@@ -57,6 +58,8 @@
 import {
   ToolAuditData,
   ToolCallWatchData,
+  ToolCallCheckBody,
+  ToolCallCheckData,
   ToolContextData,
   ToolPermittedUsersData,
   ToolPermittedUserChoicesData,
@@ -99,11 +102,13 @@ import { logLine } from '../../platform/log.ts'
 import { randomBase64Url } from '../../platform/crypto.ts'
 import { isDevelopmentServer } from '../../platform/runtime.ts'
 import { readToolCallList } from '../../platform/toolCallList.ts'
+import { TOOL_CHECK_WORDS, actOnDecision, callCheckMode, clearCallCheckMode, decideToolOpening } from '../../platform/toolCallCheck.ts'
+import { executionContextOf } from '../../platform/authGuard.ts'
 import { judgeNowOrSaved, openToolCalls, savedListOf, wouldStop } from '../../platform/toolCallWatch.ts'
 import { checkToolHealth, fetchToolIcon } from '../../platform/toolHealth.ts'
 import { signSandboxSecret } from '../../platform/toolSandbox.ts'
 import type { AppEnv } from '../../platform/types.ts'
-import { ToolsUnavailableError, toolQueriesFor, type SavedToolCallList, type ToolChanges, type ToolQueries } from './queries.ts'
+import { TOOL_CALL_CHECK_LOOKUP_ID, ToolsUnavailableError, toolQueriesFor, type SavedToolCallList, type ToolChanges, type ToolQueries } from './queries.ts'
 import {
   TOOL_TOKEN_TTL_SECONDS,
   hashToolSecret,
@@ -302,6 +307,23 @@ export const toolCallWatchRoute = defineRoute({
   },
 })
 
+/** The switch of stage 6 (the requester, Dec 4, 2026): watch only, or stop plugins whose calls changed. */
+export const toolCallCheckRoute = defineRoute({
+  method: 'put',
+  path: '/v1/tools/call-check',
+  feature: 'tools',
+  summary: 'Choose whether KR Homebase stops outside tools whose calls changed (stop) or only records what it would do (watch), for the super admin.',
+  access: SUPER_ADMIN,
+  errors: ['TOOLS_UNAVAILABLE', 'TOOL_CALL_CHECK_NOT_READY'],
+  sideEffects: ['Writes the lookup settings row lk_kr_tool_call_check', 'Writes audit_log (resource tools)'],
+  request: { body: { content: json(ToolCallCheckBody), required: true } },
+  responses: {
+    200: { description: 'The switch now.', content: json(successEnvelope(ToolCallCheckData)) },
+    409: errorBody('Stop was chosen before migration 115 is applied (TOOL_CALL_CHECK_NOT_READY).'),
+    503: errorBody('The tools tables or the lookup table cannot be reached (TOOLS_UNAVAILABLE).'),
+  },
+})
+
 export const toolHealthCheckRoute = defineRoute({
   method: 'post',
   path: '/v1/tools/registrations/health-check',
@@ -334,10 +356,13 @@ export const toolMenuHealthRoute = defineRoute({
   method: 'get',
   path: '/v1/tools/menu/{clientId}/health',
   feature: 'tools',
-  summary: 'Read the health route of an outside tool the signed-in person may open, so the frame can show a notice when the tool does not answer.',
+  summary: 'Read the health route and the list of calls of an outside tool the signed-in person may open, so the frame can show a notice when the tool does not answer, is paused or was stopped.',
   access: 'signed-in',
   errors: ['TOOL_NOT_FOUND', 'TOOLS_UNAVAILABLE'],
-  sideEffects: ['Calls the health route of the tool (https, no redirects, 5 seconds; a good answer is reused for 60 seconds)'],
+  sideEffects: [
+    'Calls the health route of the tool (https, no redirects, 5 seconds; a good answer is reused for 60 seconds)',
+    'Deployed API only: calls the list route of the tool (<origin>/tool-calls.json) and keeps the list as this person\'s (workspace_tool_open_list, workspace_tool_call_list); records what was found (workspace_tool_watch); while KR Homebase stops plugins, may shut the tool down (workspace_tool, workspace_tool_audit)',
+  ],
   request: { params: ToolHealthParams },
   responses: {
     200: { description: 'The result: ok, failed (with the problem) or not_checked (a local address).', content: json(successEnvelope(ToolHealthData)) },
@@ -445,6 +470,8 @@ export function toRegistration(tool: ToolRecord): ToolRegistration {
     previousSecretValidUntil: tool.previousSecretValidUntil,
     createdAt: tool.createdAt,
     updatedAt: tool.updatedAt,
+    stoppedAt: tool.stoppedAt,
+    stoppedBecause: tool.stoppedBecause,
   }
 }
 
@@ -629,6 +656,8 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
       previousSecretValidUntil: null,
       createdAt: now,
       updatedAt: now,
+      stoppedAt: null,
+      stoppedBecause: [],
     }
     await queries.insertTool(tool, c.get('session')?.userId ?? '')
     await auditAdmin(c, queries, tool.id, 'CREATE', 201)
@@ -681,6 +710,8 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
     const iconRead = await fetchToolIcon(changes.origin ?? tool.origin)
     changes.icon = storedIcon(body.icon ?? iconParts(tool.icon).icon, iconRead.svg)
     await queries.updateTool(toolId, changes, c.get('session')?.userId ?? '', new Date().toISOString())
+    // Turned back on: it is no longer stopped. If its calls are still wrong, its next call stops it again.
+    if (body.status === 'active' && tool.stoppedAt) await queries.clearStopped(toolId)
 
     // Tokens carry the permissions they were issued with, so any narrowing ends them at once.
     const scopesChanged = changes.scopes !== undefined && JSON.stringify([...changes.scopes].sort()) !== JSON.stringify([...tool.scopes].sort())
@@ -775,6 +806,7 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
       recording = false
     }
     const open = openToolCalls()
+    const [mode, checkReady] = await Promise.all([callCheckMode(queries), queries.callCheckReady()])
     const items = await Promise.all(
       tools.map(async (tool) => {
         const list = await readToolCallList(tool.origin, { fresh: true })
@@ -796,7 +828,32 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
       }),
     )
     c.header('Cache-Control', 'no-store')
-    return c.json({ ok: true as const, data: { tools: items, recording, checkedAt: new Date().toISOString() }, requestId: c.get('requestId') }, 200)
+    return c.json({ ok: true as const, data: { mode, checkReady, tools: items, recording, checkedAt: new Date().toISOString() }, requestId: c.get('requestId') }, 200)
+  })
+
+  app.openapi(toolCallCheckRoute, async (c) => {
+    const queries = toolQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    const { mode } = c.req.valid('json')
+    if (mode === 'stop' && !(await queries.callCheckReady())) {
+      return failure(c, 409, 'TOOL_CALL_CHECK_NOT_READY', 'Migration 115 is not applied yet, so KR Homebase cannot stop plugins.')
+    }
+    const session = c.get('session')
+    const now = new Date().toISOString()
+    await queries.saveCallCheckSetting(JSON.stringify({ schema: 'kr-tool-call-check-v1', mode }), now, {
+      requestId: c.get('requestId'),
+      actorUserId: session?.userId ?? null,
+      actorEmail: session?.email ?? null,
+      actorRole: session?.role ?? null,
+      resource: 'tools',
+      action: 'UPDATE',
+      targetTable: 'lookup',
+      targetId: TOOL_CALL_CHECK_LOOKUP_ID,
+      newJson: { mode },
+    })
+    clearCallCheckMode()
+    logLine('TOOLS_CALL_CHECK:changed', c.get('requestId'), { mode })
+    return c.json({ ok: true as const, data: { mode }, requestId: c.get('requestId') }, 200)
   })
 
   app.openapi(toolHealthCheckRoute, async (c) => {
@@ -818,9 +875,18 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
     if (!tool || !session || !toolUsableBy(tool, await toolViewerFor(c, session, tool.developersOnly))) {
       return failure(c, 404, 'TOOL_NOT_FOUND', 'No such tool.')
     }
-    const result = await checkToolHealth(tool.origin)
-    if (result.state === 'failed') logLine('TOOLS_HEALTH:failed', c.get('requestId'), { clientId: tool.clientId, problem: result.problem ?? '' })
-    return c.json({ ok: true as const, data: result, requestId: c.get('requestId') }, 200)
+    const requestId = c.get('requestId')
+    // Opening the tool: its list is read now and kept as this person's (stage 6). Not under `pnpm dev`.
+    const opening = async () => {
+      if (isDevelopmentServer(c.env)) return null
+      const mode = await callCheckMode(queries)
+      const decision = await decideToolOpening(queries, tool, session.userId, requestId)
+      const reason = await actOnDecision(queries, tool.id, decision, mode, requestId)
+      return reason ? { state: reason === 'tool_stopped' ? ('stopped' as const) : ('paused' as const), problems: decision.problems } : null
+    }
+    const [result, calls] = await Promise.all([checkToolHealth(tool.origin), opening()])
+    if (result.state === 'failed') logLine('TOOLS_HEALTH:failed', requestId, { clientId: tool.clientId, problem: result.problem ?? '' })
+    return c.json({ ok: true as const, data: { ...result, calls }, requestId }, 200)
   })
 
   app.openapi(toolMenuRoute, async (c) => {
@@ -866,7 +932,7 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
       logLine('TOOLS_TOKEN:refused', requestId, { reason: tool ? 'secret_invalid' : 'tool_unknown' })
       return failure(c, 401, 'TOOL_TOKEN_INVALID', 'Unknown client id or wrong client secret.', { reason: 'secret_invalid' })
     }
-    if (tool.status !== 'active') return failure(c, 403, 'TOOL_FORBIDDEN', 'This tool is turned off.', { reason: 'tool_disabled' })
+    if (tool.status !== 'active') return tool.stoppedAt ? failure(c, 403, 'TOOL_FORBIDDEN', TOOL_CHECK_WORDS.tool_stopped, { reason: 'tool_stopped' }) : failure(c, 403, 'TOOL_FORBIDDEN', 'This tool is turned off.', { reason: 'tool_disabled' })
     if (tool.sandboxOnly) {
       return failure(c, 403, 'TOOL_FORBIDDEN', 'This tool may use the tool sandbox only; use its sandbox secret there.', { reason: 'tool_sandbox_only' })
     }
@@ -876,6 +942,17 @@ export function registerTools(app: OpenAPIHono<AppEnv>) {
     }
     const scopes = tokenScopes(tool.scopes, body.scopes)
     if (!scopes.ok) return failure(c, 403, 'TOOL_FORBIDDEN', 'A requested permission was not granted to this tool.', { reason: scopes.reason })
+    // A new token is the server's "opening": its list is read now and kept as the server's (stage 6). Not under `pnpm dev`.
+    if (!isDevelopmentServer(c.env)) {
+      const mode = await callCheckMode(queries)
+      const check = () => decideToolOpening(queries, tool, 'server', requestId).then((decision) => actOnDecision(queries, tool.id, decision, mode, requestId))
+      if (mode === 'stop') {
+        const reason = await check()
+        if (reason) return failure(c, 403, 'TOOL_FORBIDDEN', TOOL_CHECK_WORDS[reason], { reason })
+      } else {
+        executionContextOf(c)?.waitUntil(check())
+      }
+    }
 
     const token = newAccessToken()
     const nowMs = Date.now()

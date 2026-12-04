@@ -239,6 +239,28 @@ export const ToolShowInMenu = z
   .boolean()
   .describe('False: the tool is in nobody\'s left menu, super admins included. It is not switched off: its calls, server access and sandbox secret keep working (status disabled is the off switch).')
 
+/**
+ * What can be wrong with a tool's list of calls (API patch 99). Every one but `list_not_read` stops the tool while KR
+ * Homebase checks tools (stage 6, API patch 100, docs/05_Outside_Tools.md, section 4a); `list_not_read` pauses it when
+ * no good list it may use is kept.
+ */
+export const ToolCallProblemKinds = ['no_list', 'list_not_read', 'number_changed', 'call_closed', 'call_unknown', 'call_not_listed'] as const
+export const ToolCallProblemKind = z
+  .enum(ToolCallProblemKinds)
+  .describe(
+    'no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list.',
+  )
+export type ToolCallProblemKind = z.infer<typeof ToolCallProblemKind>
+
+export const ToolCallProblem = z.object({
+  problem: ToolCallProblemKind,
+  call: z.string().nullable().describe('The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list.'),
+  listed: z.number().int().nullable().describe('The number on the list of the tool, or null.'),
+  current: z.number().int().nullable().describe('The number of the call now, or null when it is not open to tools.'),
+  what: z.array(z.string()).describe('What changed, or why the list was not read, in plain words.'),
+})
+export type ToolCallProblem = z.infer<typeof ToolCallProblem>
+
 /** A tool registration as a super admin sees it. Never includes the client secret or its hash. */
 export const ToolRegistration = z.object({
   id: z.string().describe('Id of the registration row.'),
@@ -265,6 +287,8 @@ export const ToolRegistration = z.object({
   previousSecretValidUntil: z.string().nullable().describe('Until when the secret replaced last still works (ISO time), or null.'),
   createdAt: z.string().describe('When the tool was registered (ISO time).'),
   updatedAt: z.string().describe('When the registration last changed (ISO time).'),
+  stoppedAt: z.string().nullable().describe('When KR Homebase shut the tool down because the calls it uses changed (ISO time), or null. Turning it back on clears it (stage 6, API patch 100).'),
+  stoppedBecause: z.array(ToolCallProblem).describe('Why KR Homebase shut it down; empty when it did not.'),
 })
 export type ToolRegistration = z.infer<typeof ToolRegistration>
 
@@ -463,6 +487,14 @@ export const ToolHealthData = z.object({
   version: z.string().nullable().describe('The version the tool reported, or null.'),
   checkedAt: z.string().describe('When it was read (ISO time).'),
   response: ToolHealthResponse.nullable().describe('The raw answer (super admin check only; null on the menu route or when nothing answered).'),
+  calls: z
+    .object({
+      state: z.enum(['paused', 'stopped']).describe('paused: its list of calls could not be read, and no good list says it may run; it works again once the list is read. stopped: KR Homebase shut it down because the calls it uses changed.'),
+      problems: z.array(ToolCallProblem).describe('Why.'),
+    })
+    .nullable()
+    .optional()
+    .describe('Menu route only, while KR Homebase stops plugins (stage 6): set when the plugin may not run now; null when it may. Left out elsewhere.'),
   icon: z
     .object({
       address: z.string().describe('The icon route that was read (<origin>/tool-icon.svg).'),
@@ -473,27 +505,6 @@ export const ToolHealthData = z.object({
     .describe('The tool icon as read with the super admin check; null on the menu route.'),
 })
 export type ToolHealthData = z.infer<typeof ToolHealthData>
-
-/**
- * What can be wrong with a tool's list of calls (API patch 99). Every one but `list_not_read` would stop the tool once
- * KR Homebase checks tools (stage 6, docs/05_Outside_Tools.md, section 4a).
- */
-export const ToolCallProblemKinds = ['no_list', 'list_not_read', 'number_changed', 'call_closed', 'call_unknown', 'call_not_listed'] as const
-export const ToolCallProblemKind = z
-  .enum(ToolCallProblemKinds)
-  .describe(
-    'no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list.',
-  )
-export type ToolCallProblemKind = z.infer<typeof ToolCallProblemKind>
-
-export const ToolCallProblem = z.object({
-  problem: ToolCallProblemKind,
-  call: z.string().nullable().describe('The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list.'),
-  listed: z.number().int().nullable().describe('The number on the list of the tool, or null.'),
-  current: z.number().int().nullable().describe('The number of the call now, or null when it is not open to tools.'),
-  what: z.array(z.string()).describe('What changed, or why the list was not read, in plain words.'),
-})
-export type ToolCallProblem = z.infer<typeof ToolCallProblem>
 
 /** One thing KR Homebase recorded while a tool was used. */
 export const ToolCallWatchRecord = z.object({
@@ -526,7 +537,40 @@ export const ToolCallWatchItem = z.object({
 })
 export type ToolCallWatchItem = z.infer<typeof ToolCallWatchItem>
 
+/**
+ * Whether KR Homebase stops plugins because of the calls they use (stage 6 of docs/05_Outside_Tools.md, section 4a; the
+ * requester, Dec 4, 2026). watch: it records what it would do and stops nothing (stage 5). stop: it pauses or shuts
+ * plugins down. Kept in the lookup settings row lk_kr_tool_call_check; no row means watch.
+ */
+export const ToolCallCheckMode = z.enum(['watch', 'stop']).describe('watch: record only, stop nothing. stop: pause or shut down a plugin whose calls changed.')
+export type ToolCallCheckMode = z.infer<typeof ToolCallCheckMode>
+
+/** The JSON in the lookup row lk_kr_tool_call_check. A missing or unknown mode reads as watch. */
+export const ToolCallCheckSettings = z.object({
+  schema: z.literal('kr-tool-call-check-v1').describe('Shape of this setting.'),
+  mode: ToolCallCheckMode,
+})
+export type ToolCallCheckSettings = z.infer<typeof ToolCallCheckSettings>
+
+/** Reads the stored setting text; anything that is not a known mode is watch. */
+export function readToolCallCheckMode(text: string | null | undefined): ToolCallCheckMode {
+  try {
+    const value = JSON.parse(text ?? '{}') as { mode?: unknown }
+    return value.mode === 'stop' ? 'stop' : 'watch'
+  } catch {
+    return 'watch'
+  }
+}
+
+export const ToolCallCheckBody = z.object({ mode: ToolCallCheckMode }).strict()
+export type ToolCallCheckBody = z.infer<typeof ToolCallCheckBody>
+
+export const ToolCallCheckData = z.object({ mode: ToolCallCheckMode })
+export type ToolCallCheckData = z.infer<typeof ToolCallCheckData>
+
 export const ToolCallWatchData = z.object({
+  mode: ToolCallCheckMode,
+  checkReady: z.boolean().describe('False while migration 115 is not applied: Stop plugins cannot be chosen yet.'),
   tools: z.array(ToolCallWatchItem).describe('Every registered tool, in menu order.'),
   recording: z.boolean().describe('False while migration 114 is not applied: nothing is recorded or kept yet.'),
   checkedAt: z.string().describe('When the lists were read (ISO time).'),

@@ -1,13 +1,13 @@
 // file: apps/api/src/platform/toolCallWatch.ts
 /**
- * Watches which outside tools KR Homebase would stop, and stops none (API patch 99; stage 5 of
- * `docs/05_Outside_Tools.md`, section 4a; the requester, Dec 3, 2026). Stage 6 will refuse with the same rules.
+ * The rules for a tool's list of calls, and the record of what was found (API patch 99, stage 5 of
+ * `docs/05_Outside_Tools.md`, section 4a; the requester, Dec 3, 2026). Stage 6 (API patch 100) decides with the same
+ * rules in `toolCallCheck.ts`, which says when a list is read and what is done.
  *
  *  - `judgeToolCalls` is the rule: a tool's list compared with the calls open now.
- *  - `watchToolCall` runs after a tool's call was answered (`authGuard.ts`) and writes what it found to
- *    `workspace_tool_watch` (migration 114). It never changes, delays or fails the call.
- *  - It also keeps each list it could read (`workspace_tool_call_list`). When a tool's list cannot be read, the last one
- *    kept is judged in its place (`judgeNowOrSaved`; the requester, Dec 3, 2026).
+ *  - `recordToolFindings` writes what was found to `workspace_tool_watch` (migration 114).
+ *  - `judgeNowOrSaved`: when a tool's list cannot be read, the last good one is judged in its place (the requester,
+ *    Dec 3, 2026). The Plugins screen's Calls panel uses it.
  *
  * Only the deployed API writes: under `pnpm dev` the numbers in the code may not be live yet, and the database is the
  * live one.
@@ -18,7 +18,7 @@ import type { SavedToolCallList, ToolQueries, ToolWatchEntry } from '../features
 import { routeRegistry } from './defineRoute.ts'
 import { logLine } from './log.ts'
 import { TOOL_CALL_CHANGES, type ToolCallChange } from './toolCallChanges.ts'
-import { readToolCallList, type ToolCallListRead } from './toolCallList.ts'
+import type { ToolCallListRead } from './toolCallList.ts'
 
 /** The calls open to tools now, with their numbers. */
 export type OpenCalls = ReadonlyMap<string, number>
@@ -88,49 +88,37 @@ export function judgeNowOrSaved(list: ToolCallListRead, saved: ToolCallListRead 
 const WRITE_EVERY_MS = 10 * 60_000
 const MOST_WRITTEN = 2000
 const written = new Map<string, number>()
-/** The read time of the list this Worker instance last kept, by tool. */
-const kept = new Map<string, number>()
 
 /** Forgets what was written (tests). */
 export function clearToolCallWatch(): void {
   written.clear()
-  kept.clear()
 }
 
 /**
- * Judges a tool after one of its calls and records the result. Never throws.
+ * Records what was found about a tool: one row per problem, or one `ok` row. The same finding is written at most every
+ * ten minutes per Worker instance. Never throws.
  *
  * @param queries - The tools queries.
- * @param tool - The tool's id and origin.
- * @param called - The call it made, or null when the route has no number.
+ * @param toolId - The tool.
+ * @param problems - What was found (`decideToolCall` or `decideToolOpening`, `toolCallCheck.ts`).
  * @param requestId - For the log line.
  * @param now - The time (tests).
  */
-export async function watchToolCall(queries: Pick<ToolQueries, 'recordWatch' | 'saveCallList' | 'listSavedCallLists'>, tool: { id: string; origin: string }, called: string | null, requestId: string, now: number = Date.now()): Promise<void> {
+export async function recordToolFindings(queries: Pick<ToolQueries, 'recordWatch'>, toolId: string, problems: readonly ToolCallProblem[], requestId: string, now: number = Date.now()): Promise<void> {
   try {
-    const list = await readToolCallList(tool.origin, { now })
-    if (list.state === 'local') return
-    // Once per real reading of the list, so at most every 5 minutes.
-    if (list.state === 'listed' && list.readAt !== undefined && kept.get(tool.id) !== list.readAt) {
-      await queries.saveCallList(tool.id, { origin: tool.origin, kit: list.kit, calls: list.calls, readAt: new Date(list.readAt).toISOString() })
-      if (kept.size >= MOST_WRITTEN) kept.clear()
-      kept.set(tool.id, list.readAt)
-    }
-    const saved = list.state === 'not_read' ? savedListOf((await queries.listSavedCallLists(tool.id)).get(tool.id), tool.origin) : null
-    const problems = judgeNowOrSaved(list, saved, openToolCalls(), called)
     const seen = new Date(now).toISOString()
     const entries: ToolWatchEntry[] = problems.length
-      ? problems.map((problem) => ({ toolId: tool.id, problem: problem.problem, call: problem.call ?? '', listed: problem.listed, current: problem.current, seen }))
-      : [{ toolId: tool.id, problem: 'ok', call: '', listed: null, current: null, seen }]
+      ? problems.map((problem) => ({ toolId, problem: problem.problem, call: problem.call ?? '', listed: problem.listed, current: problem.current, seen }))
+      : [{ toolId, problem: 'ok', call: '', listed: null, current: null, seen }]
     const keyOf = (entry: ToolWatchEntry) => [entry.toolId, entry.problem, entry.call, entry.listed, entry.current].join('|')
     const due = entries.filter((entry) => now - (written.get(keyOf(entry)) ?? 0) >= WRITE_EVERY_MS)
     if (!due.length) return
     await queries.recordWatch(due)
     if (written.size >= MOST_WRITTEN) written.clear()
     for (const entry of due) written.set(keyOf(entry), now)
-    if (problems.length) logLine('TOOL_WATCH:problem', requestId, { toolId: tool.id, problems: problems.length, first: problems[0]!.problem })
+    if (problems.length) logLine('TOOL_WATCH:problem', requestId, { toolId, problems: problems.length, first: problems[0]!.problem })
   } catch (error) {
-    // Before migration 114 the tables are missing: watching waits, and tools are not affected.
+    // Before migration 114 the tables are missing: recording waits, and tools are not affected.
     logLine('TOOL_WATCH:not_recorded', requestId, { reason: error instanceof Error ? error.message.slice(0, 80) : 'unknown' })
   }
 }

@@ -233,8 +233,9 @@ describe('watching through the API', () => {
     expect(savedRow()).toMatchObject({ calls_json: JSON.stringify({ [CONTEXT]: 1 }) })
     expect((await watch()).tools[0]).toMatchObject({ state: 'not_read', listedCalls: null, savedList: { kit: '1.4.0', calls: 1 } })
 
-    // The kept list has an old number: it would be stopped although the list does not answer.
+    // The kept lists have an old number: it would be paused although the list does not answer (stage 6).
     d1.sqlite.prepare('UPDATE workspace_tool_call_list SET calls_json = ?').run(JSON.stringify({ [CONTEXT]: 7 }))
+    d1.sqlite.prepare('UPDATE workspace_tool_open_list SET calls_json = ?').run(JSON.stringify({ [CONTEXT]: 7 }))
     await use(tool.clientId)
     expect(rows()).toMatchObject([{ problem: 'list_not_read' }, { problem: 'number_changed', listed_number: 7 }, { problem: 'ok' }])
     expect((await watch()).tools[0].state).toBe('would_stop')
@@ -243,11 +244,12 @@ describe('watching through the API', () => {
   it('keeps a newer list over an older one, never the other way around, and never an answer that is no list', async () => {
     const { tool } = await register()
     await use(tool.clientId)
+    // Stage 6: a list is read again when the plugin is opened (its health check), not on every call.
     const again = async (calls: unknown) => {
       clearToolCallLists()
       clearToolCallWatch()
       served = () => json({ kit: '1.4.1', calls })
-      await use(tool.clientId)
+      expect((await call('u-sam', 'GET', `/v1/tools/menu/${tool.clientId}/health`)).status).toBe(200)
     }
     await again({ [CONTEXT]: 1, 'GET /v1/x': 1 })
     expect(savedRow()).toMatchObject({ kit: '1.4.1', calls_json: JSON.stringify({ [CONTEXT]: 1, 'GET /v1/x': 1 }) })
@@ -261,7 +263,7 @@ describe('watching through the API', () => {
   it('does not use a list kept for another address', async () => {
     const { tool } = await register()
     await use(tool.clientId)
-    d1.sqlite.prepare(`UPDATE workspace_tool_call_list SET origin = 'https://old.example.com', calls_json = '{"GET /v1/gone":1}'`).run()
+    for (const table of ['workspace_tool_call_list', 'workspace_tool_open_list']) d1.sqlite.prepare(`UPDATE ${table} SET origin = 'https://old.example.com', calls_json = '{"GET /v1/gone":1}'`).run()
     clearToolCallLists()
     served = noAnswer
     await use(tool.clientId)

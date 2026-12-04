@@ -44,14 +44,18 @@
  *
  * Dec 3, 2026 (web patch 646, the requester): the Status cell also says whether KR Homebase would stop the tool because
  * of the calls it uses, and **Calls** shows why (`ToolCallWatchList`). It is read after the list, so the screen does not
- * wait for the tools to answer. Nothing is stopped (stage 5 of docs/05_Outside_Tools.md, section 4a).
+ * wait for the tools to answer (stage 5 of docs/05_Outside_Tools.md, section 4a).
+ *
+ * Dec 4, 2026 (web patch 647, the requester; stage 6): the heading's **Plugin calls** switch chooses Watch only or Stop
+ * plugins (choosing Stop asks first). A plugin KR Homebase shut down shows **stopped by KR Homebase** with the reason,
+ * and turning it back on asks first, because a plugin that was not updated stops again at its next call.
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import type { ToolAuditEntry, ToolCallWatchData, ToolCreateBody, ToolRegistration, ToolUpdateBody } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
-import { createTool, deleteTool, fetchToolAudit, fetchToolCallWatch, listTools, makeSandboxSecret, rotateToolSecret, updateTool } from '@/features/tools/api.client'
+import { createTool, deleteTool, fetchToolAudit, fetchToolCallWatch, listTools, makeSandboxSecret, rotateToolSecret, setToolCallCheck, updateTool } from '@/features/tools/api.client'
 import ToolAuditList from '@/features/tools/components/ToolAuditList.client'
 import ToolCallWatchList from '@/features/tools/components/ToolCallWatchList.client'
 import ToolReadmeFirstDialog from '@/features/tools/components/ToolReadmeFirstDialog.client'
@@ -61,7 +65,7 @@ import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import ToolSvgIcon from '@/components/ui/ToolSvgIcon.client'
 import ToolKitDownload from '@/features/tools/components/ToolKitDownload.client'
 import { sandboxOpenAddress } from '@/features/tools/sandboxLink'
-import { CALL_STATE_WORDS } from '@/features/tools/toolCallWords'
+import { CALL_CHECK_MODE_WORDS, CALL_STATE_WORDS, stoppedWords } from '@/features/tools/toolCallWords'
 
 /**
  * The private GitHub repository that publishes the tool kit (the requester, Nov 20, 2026). Its front page names the
@@ -84,7 +88,12 @@ interface SecretToShow {
 }
 
 /** A change that waits for the super admin to confirm it. */
-type PendingConfirm = { kind: 'delete'; tool: ToolRegistration } | { kind: 'rotate'; tool: ToolRegistration } | { kind: 'sandbox'; tool: ToolRegistration } | { kind: 'open-sandbox'; tool: ToolRegistration }
+type PendingConfirm =
+  | { kind: 'delete'; tool: ToolRegistration }
+  | { kind: 'rotate'; tool: ToolRegistration }
+  | { kind: 'sandbox'; tool: ToolRegistration }
+  | { kind: 'open-sandbox'; tool: ToolRegistration }
+  | { kind: 'turn-on'; tool: ToolRegistration; body: ToolUpdateBody }
 
 /** The confirmation words for each kind of change. */
 const CONFIRM_WORDS: Record<PendingConfirm['kind'], { title: (label: string) => string; description: string; confirmLabel: string }> = {
@@ -110,6 +119,11 @@ const CONFIRM_WORDS: Record<PendingConfirm['kind'], { title: (label: string) => 
       "The tool sandbox opens in a new tab with the tool's values filled in; press Open tool there. It shows made-up sample data only, never firm data. A new sandbox secret is made for this (30 days) and recorded in the tool's Activity.",
     confirmLabel: 'Open in sandbox',
   },
+  'turn-on': {
+    title: (label) => `Turn ${label} back on?`,
+    description: 'KR Homebase shut this plugin down because the KR Homebase calls it uses changed. Turn it back on once the plugin is updated: if it was not, its next call stops it again.',
+    confirmLabel: 'Turn it on',
+  },
 }
 
 const LAYOUT_STYLES = {
@@ -125,6 +139,7 @@ const LAYOUT_STYLES = {
   overlap: 'mt-[6px] gap-[6px] flex items-center',
   tag: 'ml-[4px] inline-block',
   headActions: 'gap-[6px] flex items-center',
+  switchLabel: 'gap-[4px] flex items-center',
 } as const
 
 const STYLES = {
@@ -148,6 +163,8 @@ const STYLES = {
   primary: 'border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-(color:--kr-theme-text-inverse)',
   danger: 'border-(--kr-theme-danger) bg-transparent text-(color:--kr-theme-danger)',
   field: 'px-[6px] py-[4px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
+  switchText: 'text-[12px] leading-tight font-semibold text-(color:--kr-theme-text-muted)',
+  switchField: 'h-[24px] px-[4px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text) disabled:cursor-wait disabled:opacity-65',
   kitLink: 'text-[12px] leading-tight text-(color:--kr-theme-text-muted) underline hover:text-(color:--kr-theme-orange)',
 } as const
 
@@ -176,6 +193,10 @@ export default function OutsideToolsAdmin() {
   // Whether KR Homebase would stop each tool, and the tool whose panel is open.
   const [watch, setWatch] = useState<ToolCallWatchData | null>(null)
   const [watchToolId, setWatchToolId] = useState('')
+  // The switch (stage 6): Stop plugins waits for this dialog; a failed change shows its message.
+  const [stopAsk, setStopAsk] = useState(false)
+  const [switchBusy, setSwitchBusy] = useState(false)
+  const [switchError, setSwitchError] = useState('')
 
   // Stage 1: load the list.
   const reload = useCallback(async () => {
@@ -199,6 +220,13 @@ export default function OutsideToolsAdmin() {
   async function handleSave(body: ToolCreateBody | ToolUpdateBody): Promise<void> {
     setSaving(true)
     setFormError('')
+    // A plugin KR Homebase shut down is turned back on only after the super admin confirms.
+    if (editing?.stoppedAt && editing.status === 'disabled' && (body as ToolUpdateBody).status === 'active') {
+      setSaving(false)
+      setConfirmError('')
+      setConfirm({ kind: 'turn-on', tool: editing, body: body as ToolUpdateBody })
+      return
+    }
     if (editing) {
       const result = await updateTool(editing.id, body as ToolUpdateBody)
       setSaving(false)
@@ -226,6 +254,12 @@ export default function OutsideToolsAdmin() {
       if (!result.ok) return setConfirmError(result.message)
       // A removed tool can no longer be changed: close its registration form if it is open.
       if (editing?.id === confirm.tool.id) setEditing(undefined)
+    } else if (confirm.kind === 'turn-on') {
+      const result = await updateTool(confirm.tool.id, confirm.body)
+      setConfirmBusy(false)
+      if (!result.ok) return setConfirmError(result.message)
+      setEditing(undefined)
+      await reload()
     } else if (confirm.kind === 'sandbox' || confirm.kind === 'open-sandbox') {
       // Opened here, while the press still counts, so the browser allows it; the address follows with the secret.
       const tab = confirm.kind === 'open-sandbox' ? window.open('about:blank', '_blank') : null
@@ -260,6 +294,17 @@ export default function OutsideToolsAdmin() {
     else setLoadError(result.message)
   }
 
+  /** Saves the switch. Watch only is saved at once; Stop plugins asks first (`stopAsk`). */
+  async function saveSwitch(mode: 'watch' | 'stop'): Promise<void> {
+    setSwitchBusy(true)
+    setSwitchError('')
+    const result = await setToolCallCheck(mode)
+    setSwitchBusy(false)
+    if (!result.ok) return setSwitchError(result.message)
+    setStopAsk(false)
+    await reload()
+  }
+
   const watchOf = (toolId: string) => watch?.tools.find((item) => item.toolId === toolId)
   const watchedTool = tools?.find((tool) => tool.id === watchToolId)
   const watchedItem = watchOf(watchToolId)
@@ -286,6 +331,27 @@ export default function OutsideToolsAdmin() {
           <ToolKitDownload />
         </div>
         <div className={LAYOUT_STYLES.headActions}>
+          {/* The switch of stage 6: watch only, or stop plugins whose calls changed */}
+          {watch && (
+            <label className={LAYOUT_STYLES.switchLabel} title={CALL_CHECK_MODE_WORDS[watch.mode].title}>
+              <span className={STYLES.switchText}>Plugin calls</span>
+              <select
+                className={STYLES.switchField}
+                value={watch.mode}
+                disabled={switchBusy}
+                data-kr-element="outside-tools-call-check"
+                onChange={(event) => {
+                  if (event.target.value === 'stop') {
+                    setSwitchError('')
+                    setStopAsk(true)
+                  } else void saveSwitch('watch')
+                }}
+              >
+                <option value="watch">{CALL_CHECK_MODE_WORDS.watch.label}</option>
+                <option value="stop" disabled={!watch.checkReady}>{CALL_CHECK_MODE_WORDS.stop.label}{watch.checkReady ? '' : ' (needs migration 115)'}</option>
+              </select>
+            </label>
+          )}
           <button type="button" className={`${STYLES.headButton} ${STYLES.plain}`} onClick={() => setReadmeOpen(true)} data-kr-element="outside-tools-readme-first" title="What each permission and setting hands over, and what to check before approving a tool">
             README First
           </button>
@@ -296,6 +362,7 @@ export default function OutsideToolsAdmin() {
       </div>
 
       {loadError && <p className={STYLES.error} role="alert">{loadError}</p>}
+      {switchError && !stopAsk && <p className={STYLES.error} role="alert">{switchError}</p>}
       {secret && <ToolSecretNotice {...secret} onDone={() => setSecret(null)} />}
       {editing !== undefined && (
         <ToolRegistrationForm key={editing?.id ?? 'new'} tool={editing} busy={saving} error={formError} onSave={(body) => void handleSave(body)} onCancel={() => setEditing(undefined)} onShowReadme={() => setReadmeOpen(true)} />
@@ -355,6 +422,12 @@ export default function OutsideToolsAdmin() {
                   </td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>
                     <span className={tool.status === 'active' ? STYLES.badgeOn : STYLES.badgeOff}>{tool.status}</span>
+                    {/* Shut down by KR Homebase (stage 6): why, in the tooltip */}
+                    {tool.stoppedAt && tool.status === 'disabled' && (
+                      <span className={`${LAYOUT_STYLES.tag} ${STYLES.nowrap} ${STYLES.badgeStop}`} title={`Stopped ${new Date(tool.stoppedAt).toLocaleString()}: ${stoppedWords(tool.stoppedBecause)}`} data-kr-element="tool-tag-stopped">
+                        stopped by KR Homebase
+                      </span>
+                    )}
                     {/* Calls: whether KR Homebase would stop the tool (it stops none) */}
                     {watchOf(tool.id) && (
                       <span className={`${LAYOUT_STYLES.tag} ${STYLES.nowrap} ${callBadge(watchOf(tool.id)!.state)}`} title={CALL_STATE_WORDS[watchOf(tool.id)!.state].title} data-kr-element="tool-tag-calls">
@@ -405,7 +478,19 @@ export default function OutsideToolsAdmin() {
       </div>
       )}
 
-      {/* Confirmation for removing a tool or replacing its secret */}
+      {/* Confirmation for Stop plugins: from now on KR Homebase shuts plugins down */}
+      <U6ConfirmationDialog
+        open={stopAsk}
+        title="Stop plugins whose calls changed?"
+        description={`${CALL_CHECK_MODE_WORDS.stop.title} ${watch ? `Plugins marked "would stop" now: ${watch.tools.filter((item) => item.state === 'would_stop').length}.` : ''} Back to Watch only takes effect within half a minute.`}
+        confirmLabel="Stop plugins"
+        busy={switchBusy}
+        error={switchError}
+        onCancel={() => setStopAsk(false)}
+        onConfirm={() => void saveSwitch('stop')}
+      />
+
+      {/* Confirmation for removing a tool, replacing its secret or turning a stopped tool back on */}
       <U6ConfirmationDialog
         open={confirm !== null}
         title={confirm ? CONFIRM_WORDS[confirm.kind].title(confirm.tool.label) : ''}
@@ -416,6 +501,7 @@ export default function OutsideToolsAdmin() {
         onCancel={() => setConfirm(null)}
         onConfirm={() => void handleConfirm()}
       >
+        {confirm?.kind === 'turn-on' && <p className={STYLES.text}>Why it was stopped: {stoppedWords(confirm.tool.stoppedBecause)}</p>}
         {confirm?.kind === 'rotate' && confirm.tool.hasSecret && (
           <label className={LAYOUT_STYLES.overlap}>
             <span>Current secret keeps working for</span>

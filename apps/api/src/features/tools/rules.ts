@@ -25,7 +25,7 @@
  * (`unknownPermittedUsers`; the accounts come from `queries.ts`), so no address is written in code.
  */
 
-import type { SessionUser, ToolScope } from '@krhomebase/contracts'
+import type { SessionUser, ToolCallProblem, ToolScope } from '@krhomebase/contracts'
 import { randomBase64Url, sha256Hex, timingSafeEqualText } from '../../platform/crypto.ts'
 
 /** Seconds an access token lasts. */
@@ -65,6 +65,10 @@ export interface ToolRecord {
   previousSecretValidUntil: string | null
   createdAt: string
   updatedAt: string
+  /** When KR Homebase shut the tool down because the calls it uses changed (migration 115; stage 6), or null. */
+  stoppedAt: string | null
+  /** Why; empty when it did not. */
+  stoppedBecause: ToolCallProblem[]
 }
 
 /** The tool making the current call. Set by the sign-in middleware; null when no tool is calling. */

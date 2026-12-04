@@ -17,6 +17,10 @@
  * frame is replaced by a notice that names the problem, with Try again and Open anyway. A health check that could
  * not be made (no answer from the API) or a local address (`not_checked`) leaves the frame in place.
  *
+ * Plugin calls (web patch 647, stage 6 of docs/05_Outside_Tools.md, section 4a): the same health check reads the tool's list
+ * of calls. While KR Homebase stops plugins, a paused tool (its list could not be read) or a stopped one (the calls it
+ * uses changed) is replaced by a notice; a paused tool has Check again. There is no Open anyway: its calls are refused.
+ *
  * Dev Mode (the requester, Nov 15, 2026): when this KR Homebase runs on the developer's own computer (`localhost`) and
  * the tool is deployed elsewhere, the frame is not drawn at first. A deployed tool lets only `https://krhomebase.com`
  * show it in a frame (its `frame-ancestors`, for example the Feedback Viewer's `public/_headers`), so the browser would
@@ -120,6 +124,9 @@ export default function ExternalToolFrame({ clientId, label, origin, entryUrl, m
   const [openAnyway, setOpenAnyway] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const showNotice = health?.state === 'failed' && !openAnyway
+  // Stage 6: KR Homebase paused or stopped the tool because of the calls it uses.
+  const callsNotice = health?.calls ?? null
+  const callsBlocked = callsNotice !== null
   // Dev Mode: this page on the developer's computer, the tool deployed elsewhere (see the file comment).
   const devMode = typeof window !== 'undefined' && isLocalAddress(window.location.href) && !isLocalAddress(origin)
   const showDevNotice = devMode && !openAnyway
@@ -151,8 +158,8 @@ export default function ExternalToolFrame({ clientId, label, origin, entryUrl, m
       stop()
       onDirtyRef.current?.(false)
     }
-    // showNotice: the frame is removed while the notice shows, so the bridge starts again when it comes back.
-  }, [clientId, origin, mode, showNotice, showDevNotice])
+    // showNotice and the calls notice: the frame is removed while a notice shows, so the bridge starts again when it comes back.
+  }, [clientId, origin, mode, showNotice, showDevNotice, callsBlocked])
 
   // Stage 4: ask whether the tool answers its health address, without waiting before drawing the frame.
   useEffect(() => {
@@ -211,6 +218,24 @@ export default function ExternalToolFrame({ clientId, label, origin, entryUrl, m
               Open anyway
             </button>
           </div>
+        </div>
+      ) : callsNotice ? (
+        /* Plugin calls notice: KR Homebase paused or stopped the tool, so it is not loaded */
+        <div className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} role="alert" data-kr-element="external-tool-calls-notice">
+          <p className={STYLES.noticeTitle}>{label} is {callsNotice.state === 'stopped' ? 'stopped' : 'paused'}</p>
+          <p className={STYLES.noticeText}>
+            {callsNotice.state === 'stopped'
+              ? 'KR Homebase stopped this plugin because the KR Homebase calls it uses have changed. A super admin can turn it back on once the plugin is updated.'
+              : "KR Homebase could not read this plugin's list of calls, so it is paused. Try again in a minute; if it stays paused, tell the developer of the plugin."}
+          </p>
+          {/* Notice actions: a paused tool may be checked again */}
+          {callsNotice.state === 'paused' && (
+            <div className={LAYOUT_STYLES.noticeActions}>
+              <button type="button" className={`${STYLES.button} ${STYLES.buttonMain}`} disabled={checking} onClick={() => setAttempt((value) => value + 1)}>
+                Check again
+              </button>
+            </div>
+          )}
         </div>
       ) : showNotice ? (
         /* Health notice: the tool did not answer its health address, so it is not loaded */

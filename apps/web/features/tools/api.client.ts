@@ -9,6 +9,7 @@
 import {
   ErrorEnvelope,
   ToolAuditData,
+  ToolCallCheckData,
   ToolCallWatchData,
   ToolCreatedData,
   ToolDeletedData,
@@ -20,6 +21,7 @@ import {
   ToolSandboxSecretData,
   ToolSdkData,
   successEnvelope,
+  type ToolCallCheckMode,
   type ToolCreateBody,
   type ToolUpdateBody,
 } from '@krhomebase/contracts'
@@ -86,6 +88,9 @@ export const fetchToolAudit = (toolId: string) => callTools(`/v1/tools/registrat
 
 /** Which plugins KR Homebase would stop because of the calls they use, and what was recorded (nothing is stopped). */
 export const fetchToolCallWatch = () => callTools('/v1/tools/call-watch', ToolCallWatchData)
+
+/** Sets the switch of stage 6: record only (`watch`), or stop plugins whose calls changed (`stop`). Super admin. */
+export const setToolCallCheck = (mode: ToolCallCheckMode) => callTools('/v1/tools/call-check', ToolCallCheckData, { method: 'PUT', body: { mode } })
 
 /** Reads a tool address's health route (`GET <origin>/health-check`) and icon route (`/tool-icon.svg`) through the API, with the raw answer. */
 export const checkToolAddressHealth = (entryUrl: string, name?: string) =>

@@ -21,6 +21,23 @@ const KIND_WORDS: Record<ToolCallWatchRecord['problem'], string> = {
   call_not_listed: 'It made a call that is not on its list',
 }
 
+/** The switch on the Plugins screen (stage 6). */
+export const CALL_CHECK_MODE_WORDS = {
+  watch: { label: 'Watch only', title: 'KR Homebase records which plugins it would stop, and stops none.' },
+  stop: { label: 'Stop plugins', title: 'A plugin whose KR Homebase calls changed is shut down until a super admin turns it back on; a plugin whose list of calls cannot be read is paused.' },
+} as const
+
+/**
+ * Why KR Homebase shut a plugin down, in one line.
+ *
+ * @param problems - The stored reasons.
+ * @returns For example "GET /v1/a: The call changed (built for 1, now 2)".
+ */
+export function stoppedWords(problems: readonly Pick<ToolCallProblem, 'problem' | 'call' | 'listed' | 'current'>[]): string {
+  if (!problems.length) return 'The calls it uses changed.'
+  return problems.map((problem) => `${problem.call ? `${problem.call}: ` : ''}${callProblemWords(problem)}`).join('; ')
+}
+
 /**
  * The sentence for the last good list KR Homebase keeps.
  *

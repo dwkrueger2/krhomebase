@@ -30,7 +30,8 @@
  *    permission. A route without `toolAccess` refuses every server call, public or not.
  *
  * Every tool call is written to `workspace_tool_audit` after the route answers (method, path, status, no bodies). The
- * deployed API then also judges the tool's list of calls and records what it finds (`toolCallWatch.ts`); nothing is refused.
+ * deployed API also judges the tool by the list of calls it was opened with (`toolCallCheck.ts`, stage 6): while KR
+ * Homebase stops plugins, before the call (a paused or stopped tool is refused); while it only watches, after the reply.
  * When the database binding is missing, tool calls get 503 `TOOLS_UNAVAILABLE`.
  */
 
@@ -57,7 +58,7 @@ import { logLine } from './log.ts'
 import { isDevelopmentServer } from './runtime.ts'
 import { readAuthSettings } from './settings.ts'
 import { validateSession, type SessionCheck } from './sessionClient.ts'
-import { watchToolCall } from './toolCallWatch.ts'
+import { TOOL_CHECK_WORDS, actOnDecision, callCheckMode, decideToolCall } from './toolCallCheck.ts'
 import type { AppEnv } from './types.ts'
 
 /** The visitor's address, from the headers Cloudflare sets. Used only as a hash. */
@@ -86,21 +87,42 @@ export function declaredRoute(method: string, matchedPaths: string[]): RouteMeta
   return registeredRoute(method, matchedPaths)?.meta ?? null
 }
 
-/**
- * Judges the tool after its call, on the deployed API only. Runs after the reply was sent (`waitUntil`), so the person
- * never waits for the tool's list. Without an execution context (most tests) it does nothing.
- */
-function watchTool(c: Context<AppEnv>, queries: ToolQueries, tool: { id: string; origin: string }): void {
-  if (isDevelopmentServer(c.env)) return
-  let context: Context<AppEnv>['executionCtx']
-  try {
-    context = c.executionCtx
-  } catch {
-    return
-  }
+/** The call being made, by the name the tool's list uses (`GET /v1/contacts/{contactId}`), or null. */
+function calledName(c: Context<AppEnv>): string | null {
   const route = registeredRoute(c.req.method, matchedPathsOf(c))
-  const called = route?.meta.toolAccess ? `${route.config.method.toUpperCase()} ${route.config.path}` : null
-  context.waitUntil(watchToolCall(queries, tool, called, c.get('requestId')))
+  return route?.meta.toolAccess ? `${route.config.method.toUpperCase()} ${route.config.path}` : null
+}
+
+/** The request's execution context, or null (most tests send none). */
+export function executionContextOf(c: Context<AppEnv>): Context<AppEnv>['executionCtx'] | null {
+  try {
+    return c.executionCtx
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Checks the tool's list of calls (stage 6, `toolCallCheck.ts`), on the deployed API only. While KR Homebase stops
+ * plugins the call waits for the verdict, and a paused or stopped tool gets 403 `TOOL_FORBIDDEN`. While it only
+ * watches, the verdict is worked out after the reply (`waitUntil`), and nothing is refused; without an execution
+ * context (most tests) it is skipped.
+ *
+ * @returns The refusal, or a function to call once the route answered.
+ */
+async function checkToolCalls(c: Context<AppEnv>, queries: ToolQueries, tool: { id: string; origin: string }, openedBy: string): Promise<{ refused: Response | null; after: () => void }> {
+  const none = { refused: null, after: () => {} }
+  if (isDevelopmentServer(c.env)) return none
+  const requestId = c.get('requestId')
+  const called = calledName(c)
+  const mode = await callCheckMode(queries)
+  if (mode === 'stop') {
+    const reason = await actOnDecision(queries, tool.id, await decideToolCall(queries, tool, openedBy, called, requestId), mode, requestId)
+    return reason ? { refused: failure(c, 403, 'TOOL_FORBIDDEN', TOOL_CHECK_WORDS[reason], { reason }), after: () => {} } : none
+  }
+  const context = executionContextOf(c)
+  if (!context) return none
+  return { refused: null, after: () => context.waitUntil(decideToolCall(queries, tool, openedBy, called, requestId).then((decision) => actOnDecision(queries, tool.id, decision, mode, requestId))) }
 }
 
 /** Records one tool call after the route answered. Never throws: a failed audit write is logged, not shown. */
@@ -151,7 +173,7 @@ async function serverToolGate(c: Context<AppEnv>, next: Next, route: RouteMeta |
   }
   const tool = await queries.findToolById(stored.toolId)
   if (!tool) return failure(c, 401, 'TOOL_TOKEN_INVALID', 'The access token is not valid.', { reason: 'token_invalid' })
-  if (tool.status !== 'active') return failure(c, 403, 'TOOL_FORBIDDEN', 'This tool is turned off.', { reason: 'tool_disabled' })
+  if (tool.status !== 'active') return tool.stoppedAt ? failure(c, 403, 'TOOL_FORBIDDEN', TOOL_CHECK_WORDS.tool_stopped, { reason: 'tool_stopped' }) : failure(c, 403, 'TOOL_FORBIDDEN', 'This tool is turned off.', { reason: 'tool_disabled' })
   // A sandbox-only tool (migration 080) reaches the tool sandbox only; a token it still holds opens nothing here.
   if (tool.sandboxOnly) return failure(c, 403, 'TOOL_FORBIDDEN', TOOL_REFUSAL_WORDS.tool_sandbox_only, { reason: 'tool_sandbox_only' })
   if (!tool.serverAccessEnabled) return failure(c, 403, 'TOOL_FORBIDDEN', 'Server access is turned off for this tool.', { reason: 'server_access_disabled' })
@@ -165,12 +187,15 @@ async function serverToolGate(c: Context<AppEnv>, next: Next, route: RouteMeta |
   const allowed = scopeAllows(route.toolAccess, stored.scopes)
   if (!allowed.ok) return failure(c, 403, 'TOOL_FORBIDDEN', 'The access token lacks the permission this route needs.', { reason: allowed.reason, needs: route.toolAccess })
 
+  const checked = await checkToolCalls(c, queries, tool, 'server')
+  if (checked.refused) return checked.refused
+
   const caller: ToolCaller = { toolId: tool.id, clientId: tool.clientId, label: tool.label, channel: 'server', scopes: stored.scopes }
   c.set('tool', caller)
   logLine('TOOL_GATE:server_allowed', requestId, { clientId: tool.clientId, path: c.req.path })
   await next()
   await auditToolCall(c, queries, caller, null)
-  watchTool(c, queries, tool)
+  checked.after()
 }
 
 /** The sentence for each reason a person may not use a tool (`toolRefusal`). */
@@ -218,15 +243,18 @@ async function frameToolGate(c: Context<AppEnv>, next: Next, route: RouteMeta, s
   const tool = await queries.findToolByClientId(clientId)
   if (!tool) return failure(c, 403, 'TOOL_FORBIDDEN', 'No such tool.', { reason: 'tool_unknown' })
   const refusal = toolRefusal(tool, await toolViewerFor(c, session, tool.developersOnly))
+  if (refusal === 'tool_disabled' && tool.stoppedAt) return failure(c, 403, 'TOOL_FORBIDDEN', TOOL_CHECK_WORDS.tool_stopped, { reason: 'tool_stopped' })
   if (refusal) return failure(c, 403, 'TOOL_FORBIDDEN', TOOL_REFUSAL_WORDS[refusal], { reason: refusal })
   const allowed = scopeAllows(route.toolAccess, tool.scopes)
   if (!allowed.ok) return failure(c, 403, 'TOOL_FORBIDDEN', 'This tool lacks the permission this route needs.', { reason: allowed.reason, needs: route.toolAccess ?? null })
+  const checked = await checkToolCalls(c, queries, tool, session.userId)
+  if (checked.refused) return checked.refused
 
   const caller: ToolCaller = { toolId: tool.id, clientId: tool.clientId, label: tool.label, channel: 'frame', scopes: tool.scopes }
   c.set('tool', caller)
   await next()
   await auditToolCall(c, queries, caller, session.userId)
-  watchTool(c, queries, tool)
+  checked.after()
 }
 
 /**

@@ -2063,6 +2063,69 @@
                               "updatedAt": {
                                 "type": "string",
                                 "description": "When the registration last changed (ISO time)."
+                              },
+                              "stoppedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "When KR Homebase shut the tool down because the calls it uses changed (ISO time), or null. Turning it back on clears it (stage 6, API patch 100)."
+                              },
+                              "stoppedBecause": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "problem": {
+                                      "type": "string",
+                                      "enum": [
+                                        "no_list",
+                                        "list_not_read",
+                                        "number_changed",
+                                        "call_closed",
+                                        "call_unknown",
+                                        "call_not_listed"
+                                      ],
+                                      "description": "no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list."
+                                    },
+                                    "call": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list."
+                                    },
+                                    "listed": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "description": "The number on the list of the tool, or null."
+                                    },
+                                    "current": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "description": "The number of the call now, or null when it is not open to tools."
+                                    },
+                                    "what": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "description": "What changed, or why the list was not read, in plain words."
+                                    }
+                                  },
+                                  "required": [
+                                    "problem",
+                                    "call",
+                                    "listed",
+                                    "current",
+                                    "what"
+                                  ]
+                                },
+                                "description": "Why KR Homebase shut it down; empty when it did not."
                               }
                             },
                             "required": [
@@ -2089,7 +2152,9 @@
                               "secretCreatedAt",
                               "previousSecretValidUntil",
                               "createdAt",
-                              "updatedAt"
+                              "updatedAt",
+                              "stoppedAt",
+                              "stoppedBecause"
                             ]
                           },
                           "description": "Every registered tool, in menu order."
@@ -2633,6 +2698,69 @@
                             "updatedAt": {
                               "type": "string",
                               "description": "When the registration last changed (ISO time)."
+                            },
+                            "stoppedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When KR Homebase shut the tool down because the calls it uses changed (ISO time), or null. Turning it back on clears it (stage 6, API patch 100)."
+                            },
+                            "stoppedBecause": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                      "no_list",
+                                      "list_not_read",
+                                      "number_changed",
+                                      "call_closed",
+                                      "call_unknown",
+                                      "call_not_listed"
+                                    ],
+                                    "description": "no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list."
+                                  },
+                                  "call": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list."
+                                  },
+                                  "listed": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number on the list of the tool, or null."
+                                  },
+                                  "current": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number of the call now, or null when it is not open to tools."
+                                  },
+                                  "what": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What changed, or why the list was not read, in plain words."
+                                  }
+                                },
+                                "required": [
+                                  "problem",
+                                  "call",
+                                  "listed",
+                                  "current",
+                                  "what"
+                                ]
+                              },
+                              "description": "Why KR Homebase shut it down; empty when it did not."
                             }
                           },
                           "required": [
@@ -2659,7 +2787,9 @@
                             "secretCreatedAt",
                             "previousSecretValidUntil",
                             "createdAt",
-                            "updatedAt"
+                            "updatedAt",
+                            "stoppedAt",
+                            "stoppedBecause"
                           ],
                           "description": "The new registration."
                         },
@@ -3148,6 +3278,69 @@
                             "updatedAt": {
                               "type": "string",
                               "description": "When the registration last changed (ISO time)."
+                            },
+                            "stoppedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When KR Homebase shut the tool down because the calls it uses changed (ISO time), or null. Turning it back on clears it (stage 6, API patch 100)."
+                            },
+                            "stoppedBecause": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                      "no_list",
+                                      "list_not_read",
+                                      "number_changed",
+                                      "call_closed",
+                                      "call_unknown",
+                                      "call_not_listed"
+                                    ],
+                                    "description": "no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list."
+                                  },
+                                  "call": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list."
+                                  },
+                                  "listed": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number on the list of the tool, or null."
+                                  },
+                                  "current": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number of the call now, or null when it is not open to tools."
+                                  },
+                                  "what": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What changed, or why the list was not read, in plain words."
+                                  }
+                                },
+                                "required": [
+                                  "problem",
+                                  "call",
+                                  "listed",
+                                  "current",
+                                  "what"
+                                ]
+                              },
+                              "description": "Why KR Homebase shut it down; empty when it did not."
                             }
                           },
                           "required": [
@@ -3174,7 +3367,9 @@
                             "secretCreatedAt",
                             "previousSecretValidUntil",
                             "createdAt",
-                            "updatedAt"
+                            "updatedAt",
+                            "stoppedAt",
+                            "stoppedBecause"
                           ],
                           "description": "The registration."
                         }
@@ -3808,6 +4003,69 @@
                             "updatedAt": {
                               "type": "string",
                               "description": "When the registration last changed (ISO time)."
+                            },
+                            "stoppedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When KR Homebase shut the tool down because the calls it uses changed (ISO time), or null. Turning it back on clears it (stage 6, API patch 100)."
+                            },
+                            "stoppedBecause": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                      "no_list",
+                                      "list_not_read",
+                                      "number_changed",
+                                      "call_closed",
+                                      "call_unknown",
+                                      "call_not_listed"
+                                    ],
+                                    "description": "no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list."
+                                  },
+                                  "call": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list."
+                                  },
+                                  "listed": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number on the list of the tool, or null."
+                                  },
+                                  "current": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number of the call now, or null when it is not open to tools."
+                                  },
+                                  "what": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What changed, or why the list was not read, in plain words."
+                                  }
+                                },
+                                "required": [
+                                  "problem",
+                                  "call",
+                                  "listed",
+                                  "current",
+                                  "what"
+                                ]
+                              },
+                              "description": "Why KR Homebase shut it down; empty when it did not."
                             }
                           },
                           "required": [
@@ -3834,7 +4092,9 @@
                             "secretCreatedAt",
                             "previousSecretValidUntil",
                             "createdAt",
-                            "updatedAt"
+                            "updatedAt",
+                            "stoppedAt",
+                            "stoppedBecause"
                           ],
                           "description": "The registration."
                         }
@@ -5570,6 +5830,18 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "watch",
+                            "stop"
+                          ],
+                          "description": "watch: record only, stop nothing. stop: pause or shut down a plugin whose calls changed."
+                        },
+                        "checkReady": {
+                          "type": "boolean",
+                          "description": "False while migration 115 is not applied: Stop plugins cannot be chosen yet."
+                        },
                         "tools": {
                           "type": "array",
                           "items": {
@@ -5767,6 +6039,8 @@
                         }
                       },
                       "required": [
+                        "mode",
+                        "checkReady",
                         "tools",
                         "recording",
                         "checkedAt"
@@ -5956,6 +6230,335 @@
         }
       }
     },
+    "/v1/tools/call-check": {
+      "put": {
+        "summary": "Choose whether KR Homebase stops outside tools whose calls changed (stop) or only records what it would do (watch), for the super admin.",
+        "description": "Roles: super_admin.\n\nSide effects: Writes the lookup settings row lk_kr_tool_call_check; Writes audit_log (resource tools).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOLS_UNAVAILABLE, TOOL_CALL_CHECK_NOT_READY, INTERNAL_ERROR.",
+        "tags": [
+          "tools"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "watch",
+                      "stop"
+                    ],
+                    "description": "watch: record only, stop nothing. stop: pause or shut down a plugin whose calls changed."
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The switch now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "watch",
+                            "stop"
+                          ],
+                          "description": "watch: record only, stop nothing. stop: pause or shut down a plugin whose calls changed."
+                        }
+                      },
+                      "required": [
+                        "mode"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stop was chosen before migration 115 is applied (TOOL_CALL_CHECK_NOT_READY).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The tools tables or the lookup table cannot be reached (TOOLS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tools/registrations/health-check": {
       "post": {
         "summary": "Read the health route (GET <origin>/health-check) and the icon route (GET <origin>/tool-icon.svg) of a tool address and say whether they answer as the tool kit asks, with the raw answer, for the super admin.",
@@ -6058,6 +6661,83 @@
                             "contentType"
                           ],
                           "description": "The raw answer (super admin check only; null on the menu route or when nothing answered)."
+                        },
+                        "calls": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "paused",
+                                "stopped"
+                              ],
+                              "description": "paused: its list of calls could not be read, and no good list says it may run; it works again once the list is read. stopped: KR Homebase shut it down because the calls it uses changed."
+                            },
+                            "problems": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                      "no_list",
+                                      "list_not_read",
+                                      "number_changed",
+                                      "call_closed",
+                                      "call_unknown",
+                                      "call_not_listed"
+                                    ],
+                                    "description": "no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list."
+                                  },
+                                  "call": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list."
+                                  },
+                                  "listed": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number on the list of the tool, or null."
+                                  },
+                                  "current": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number of the call now, or null when it is not open to tools."
+                                  },
+                                  "what": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What changed, or why the list was not read, in plain words."
+                                  }
+                                },
+                                "required": [
+                                  "problem",
+                                  "call",
+                                  "listed",
+                                  "current",
+                                  "what"
+                                ]
+                              },
+                              "description": "Why."
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "problems"
+                          ],
+                          "description": "Menu route only, while KR Homebase stops plugins (stage 6): set when the plugin may not run now; null when it may. Left out elsewhere."
                         },
                         "icon": {
                           "type": [
@@ -6330,8 +7010,8 @@
     },
     "/v1/tools/menu/{clientId}/health": {
       "get": {
-        "summary": "Read the health route of an outside tool the signed-in person may open, so the frame can show a notice when the tool does not answer.",
-        "description": "Any signed-in user.\n\nSide effects: Calls the health route of the tool (https, no redirects, 5 seconds; a good answer is reused for 60 seconds).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_NOT_FOUND, TOOLS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Read the health route and the list of calls of an outside tool the signed-in person may open, so the frame can show a notice when the tool does not answer, is paused or was stopped.",
+        "description": "Any signed-in user.\n\nSide effects: Calls the health route of the tool (https, no redirects, 5 seconds; a good answer is reused for 60 seconds); Deployed API only: calls the list route of the tool (<origin>/tool-calls.json) and keeps the list as this person's (workspace_tool_open_list, workspace_tool_call_list); records what was found (workspace_tool_watch); while KR Homebase stops plugins, may shut the tool down (workspace_tool, workspace_tool_audit).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TOOL_NOT_FOUND, TOOLS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "tools"
         ],
@@ -6422,6 +7102,83 @@
                             "contentType"
                           ],
                           "description": "The raw answer (super admin check only; null on the menu route or when nothing answered)."
+                        },
+                        "calls": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "paused",
+                                "stopped"
+                              ],
+                              "description": "paused: its list of calls could not be read, and no good list says it may run; it works again once the list is read. stopped: KR Homebase shut it down because the calls it uses changed."
+                            },
+                            "problems": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                      "no_list",
+                                      "list_not_read",
+                                      "number_changed",
+                                      "call_closed",
+                                      "call_unknown",
+                                      "call_not_listed"
+                                    ],
+                                    "description": "no_list: the tool serves no list. list_not_read: it did not answer now. number_changed: a call has another number than the tool was built for. call_closed: a listed call is closed to tools. call_unknown: there is no such call. call_not_listed: the tool made a call that is not on its list."
+                                  },
+                                  "call": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The call, for example GET /v1/contacts/{contactId}; null when the problem is the whole list."
+                                  },
+                                  "listed": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number on the list of the tool, or null."
+                                  },
+                                  "current": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "description": "The number of the call now, or null when it is not open to tools."
+                                  },
+                                  "what": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "What changed, or why the list was not read, in plain words."
+                                  }
+                                },
+                                "required": [
+                                  "problem",
+                                  "call",
+                                  "listed",
+                                  "current",
+                                  "what"
+                                ]
+                              },
+                              "description": "Why."
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "problems"
+                          ],
+                          "description": "Menu route only, while KR Homebase stops plugins (stage 6): set when the plugin may not run now; null when it may. Left out elsewhere."
                         },
                         "icon": {
                           "type": [

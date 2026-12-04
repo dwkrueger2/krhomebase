@@ -32,6 +32,8 @@ const tool: ToolRegistration = {
   previousSecretValidUntil: null,
   createdAt: '2026-11-17T00:00:00Z',
   updatedAt: '2026-11-17T00:00:00Z',
+  stoppedAt: null,
+  stoppedBecause: [],
 }
 
 const render = (value: ToolRegistration | null) =>

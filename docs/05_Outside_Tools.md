@@ -1,6 +1,6 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.13</small><br>
-<small>Updated Dec 3, 2026 9:20pm</small>
+<small>Version 2.14</small><br>
+<small>Updated Dec 4, 2026 9:39am</small>
 
 **Names** (the requester, Dec 3, 2026): KR Homebase's screens call these **Plugins**, and the left menu lists them under **Tools**, a heading that folds and opens no screen. The code, the routes, the addresses and the technical documents keep "outside tool".
 
@@ -204,8 +204,8 @@ The requester's choice: a tool uses the same route a person's save uses, one cal
    | Tools would stop (named) | Refused: use the warn deploy | Asks the requester to type `STOP TOOLS` |
    | Not sure, or the check failed | Refused, unless `-DeployUnchecked` | The same |
 
-   Left out: tools that are turned off, sandbox only, or on a developer's computer. KR Homebase does not shut a tool down yet (stage 6): a super admin turns off the named tools by hand. After a deploy with `-AllowDirty` the next check is not sure, because the live code is not in git.
-5. **Watch first. Built (repository patch 114, API patch 99, web patch 646, migration 114); it starts when the requester applies the migration and deploys.** KR Homebase records which tools it would stop, and stops none.
+   Left out: tools that are turned off, sandbox only, or on a developer's computer. The deploy check shuts nothing down: a super admin turns off the named tools by hand, or stage 6 stops each one at its next call. After a deploy with `-AllowDirty` the next check is not sure, because the live code is not in git.
+5. **Watch first. Live (repository patch 114, API patch 99, web patch 646; migration 114 applied and deployed Dec 3, 2026).** KR Homebase records which tools it would stop, and stops none. Since stage 6 the list is no longer read after every call (below).
 
    | Part | What it does |
    |---|---|
@@ -223,7 +223,25 @@ The requester's choice: a tool uses the same route a person's save uses, one cal
    | `list_not_read`: the tool did not answer just then | Not by itself. The tool is judged by its last good list, if one is kept (the requester, Dec 3, 2026) |
 
    Not judged: a tool on a developer's computer, and calls under `pnpm dev`. The rule is one function, `judgeNowOrSaved` (`apps/api/src/platform/toolCallWatch.ts`); stage 6 uses the same one.
-6. **Turn it on.** Not built. Last, so a missing list cannot shut off a working tool. When a list cannot be read, KR Homebase uses the tool's last good list (the requester, Dec 3, 2026), which stage 5 keeps. Still to decide: a tool whose list was never read, and whether a kept list gets too old.
+6. **Turn it on. Built (repository patch 115, API patch 100, web patch 647, migration 115); it goes live as Watch only.** The requester's decisions (Dec 4, 2026):
+
+   | When | What KR Homebase does |
+   |---|---|
+   | A person opens a tool (the frame's health check) | Reads its list fresh and keeps it as that person's list (`workspace_tool_open_list`), so their calls are judged by the version their browser loaded |
+   | A tool's server gets a token | The same, kept as the list of `server` |
+   | A tool makes a call | Judges it by the opener's kept list (else the last good list). No list is read while that list is fine |
+   | The kept list says stop, or nothing is kept | Reads the list fresh once before acting, so a tool updated a moment ago is not stopped by its old list |
+
+   | Found after that fresh read | Verdict |
+   |---|---|
+   | The fresh list is fine | Allowed; the fresh list is kept |
+   | The fresh list says stop (a changed, closed or unknown call, a call not on it, or no list) | **Stopped**: status disabled, its tokens deleted, the reason saved (`workspace_tool.stopped_at`, `stopped_because`) and an audit row. Only a super admin turns it back on; the screen warns first but does not block |
+   | The list cannot be read, and the kept list says stop, or nothing is kept | **Paused**: its calls are refused until the list can be read again. No super admin is needed |
+
+   - **The switch** (Plugins screen, "Plugin calls"; `PUT /v1/tools/call-check`, super admin, saved in the `lookup` row `lk_kr_tool_call_check`): **Watch only** records the verdicts and refuses nothing, as stage 5; **Stop plugins** acts on them. No row means Watch only. Stop plugins is refused (409) until migration 115 is applied.
+   - **What a person sees:** the plugin window says "{plugin} is stopped" or "{plugin} is paused" (with Check again) instead of the plugin; the Plugins screen shows "stopped by KR Homebase" with the reason. A refused call answers 403 `TOOL_FORBIDDEN` with reason `tool_stopped` or `tool_calls_not_read`.
+   - **Not judged:** a tool on a developer's computer, and anything under `pnpm dev`.
+   - The code: `apps/api/src/platform/toolCallCheck.ts` (`verdictOf`, `decideToolCall`, `decideToolOpening`, `actOnDecision`), called from `authGuard.ts` and the menu health and token routes.
 
 **What no check can see:** a field whose meaning changed, or a rule made stricter in code. A person raises that number. The deploy check also does not see changed rows (for example a `lookup` row), tables reached through another Worker, a change to the page that frames a tool, or `pnpm --dir apps/api run deploy`, which skips it.
 
@@ -236,21 +254,23 @@ The requester's choice: a tool uses the same route a person's save uses, one cal
 | Registration, menu, token, context and permitted-user routes | `apps/api/src/features/tools/` (`routes.ts`, `rules.ts`, `queries.ts`, `tools.test.ts`) |
 | Tool checks on every request | `apps/api/src/platform/authGuard.ts` |
 | Watching which tools would stop (stage 5) | `apps/api/src/platform/toolCallWatch.ts`, `toolCallList.ts`; `apps/web/features/tools/components/ToolCallWatchList.client.tsx` |
+| Stopping and pausing tools, the switch (stage 6) | `apps/api/src/platform/toolCallCheck.ts`; the switch and notices in `OutsideToolsAdmin.client.tsx` and `ExternalToolFrame.client.tsx` |
 | `toolAccess` field | `apps/api/src/platform/defineRoute.ts` |
 | Server-path door | `apps/external-api/` (`src/gateway.ts`, `kr-external-api-wrangler.jsonc`) |
 | Menu, frame, host bridge | `apps/web/components/shell/` (`navigation.ts`, `ExternalToolFrame.client.tsx`, `toolHost.ts`, `ApplicationShell.client.tsx`) and `apps/web/lib/toolRelay.ts` |
 | Super-admin screen | `apps/web/features/tools/components/OutsideToolsAdmin.client.tsx` (under Settings, Application Settings) |
-| Tables | `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`, Shown options: `Migration_Patch058_11_17_tool_visibility.sql`, `Migration_Patch080_11_23_tool_sandbox_only.sql` and `Migration_Patch105_12_03_tool_show_in_menu.sql`, permitted users: `Migration_Patch073_11_21_tool_permitted_users.sql`, watching: `Migration_Patch114_12_03_tool_watch.sql` |
+| Tables | `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`, Shown options: `Migration_Patch058_11_17_tool_visibility.sql`, `Migration_Patch080_11_23_tool_sandbox_only.sql` and `Migration_Patch105_12_03_tool_show_in_menu.sql`, permitted users: `Migration_Patch073_11_21_tool_permitted_users.sql`, watching: `Migration_Patch114_12_03_tool_watch.sql`, stopping: `Migration_Patch115_12_04_tool_call_check.sql` |
 
 ## 6. Tables
 
 | Table | Holds |
 |---|---|
-| `workspace_tool` | One row per tool: client id, menu text, origin and address, roles and permissions (JSON lists), the Shown options `local_only` and `developers_only` (0 or 1, migration 058), `sandbox_only` (0 or 1, migration 080) and `show_in_menu` (0 or 1, migration 105), the permitted users (JSON list of emails, migration 073), status, server access, IP list, secret hashes. |
+| `workspace_tool` | One row per tool: client id, menu text, origin and address, roles and permissions (JSON lists), the Shown options `local_only` and `developers_only` (0 or 1, migration 058), `sandbox_only` (0 or 1, migration 080) and `show_in_menu` (0 or 1, migration 105), the permitted users (JSON list of emails, migration 073), status, server access, IP list, secret hashes, and when and why KR Homebase stopped it (`stopped_at`, `stopped_because`, migration 115). |
 | `workspace_tool_token` | Server-path tokens: hash, tool, permissions, end time. Old rows are deleted when a new token is issued. |
 | `workspace_tool_audit` | Calls and changes, no bodies. No foreign key, so rows outlive a removed tool. |
 | `workspace_tool_watch` | What watching found (migration 114, section 4a, stage 5): tool, finding, call, the two numbers, first and last time seen. Rows go with a removed tool. |
 | `workspace_tool_call_list` | The last good list of calls (migration 114): tool, address, kit version, the calls (JSON), when read. The row goes with a removed tool. |
+| `workspace_tool_open_list` | The list read when each person opened the tool, or its server got a token (migration 115): tool, opener (user id or `server`), address, kit version, the calls (JSON), when read. Rows go with a removed tool. |
 
 The API reads and writes these tables directly through its `krhomebase` D1 binding (`queries.ts`), not through the crud Worker. The crud Worker's table registry knows only the baseline tables. The API tests run the real migration file against an in-memory SQLite database (`apps/api/test/fakes.ts`).
 

@@ -9,6 +9,8 @@
  *  - `workspace_tool_audit`  every tool call and every super-admin change (no bodies)
  *  - `workspace_tool_watch`  what watching found about a tool's list of calls (migration 114; `platform/toolCallWatch.ts`)
  *  - `workspace_tool_call_list`  the last list of calls read from each tool (migration 114)
+ *  - `workspace_tool_open_list`  the list read when a person opened a tool, or its server got a token (migration 115)
+ *  - `lookup` row `lk_kr_tool_call_check`  whether KR Homebase stops plugins (stage 6; no row means watch only)
  *
  * The tables are created by `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`,
  * which the requester applies. Columns are snake_case; this file maps them to the camelCase records the
@@ -19,9 +21,10 @@
  * check and the registration form's choices (`listPermittedUserChoices`, repository patch 80): read only, no write.
  */
 
-import type { ToolAuditEntry, ToolCallProblemKind, ToolCallWatchRecord, ToolPermittedUserChoice, ToolScope } from '@krhomebase/contracts'
+import type { ToolAuditEntry, ToolCallProblem, ToolCallProblemKind, ToolCallWatchRecord, ToolPermittedUserChoice, ToolScope } from '@krhomebase/contracts'
 import { ToolScopes } from '@krhomebase/contracts'
 import type { ToolRecord } from './rules.ts'
+import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
 
 /** A row of `workspace_tool`, as D1 returns it. */
 interface ToolRow {
@@ -43,6 +46,9 @@ interface ToolRow {
   sandbox_only?: number | null
   /** Migration 105; missing on a database before it, read as 1. */
   show_in_menu?: number | null
+  /** Migration 115; missing on a database before it, read as not stopped. */
+  stopped_at?: string | null
+  stopped_because?: string | null
   scopes: string
   status: string
   server_access_enabled: number
@@ -100,6 +106,16 @@ export interface SavedToolCallList {
   readAt: string
 }
 
+/** The lists a tool's call is judged by: the one read when this person (or the server) opened it, and the last good one. */
+export interface ToolCallLists {
+  opened: SavedToolCallList | null
+  lastGood: SavedToolCallList | null
+}
+
+/** See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table"). */
+export const TOOL_CALL_CHECK_LOOKUP_ID = 'lk_kr_tool_call_check'
+const TOOL_CALL_CHECK_CATEGORY = 'kr_tool_call_check'
+
 /** Everything the tools area reads or writes. Tests supply the same interface over an in-memory database. */
 export interface ToolQueries {
   listTools(): Promise<ToolRecord[]>
@@ -123,6 +139,20 @@ export interface ToolQueries {
   saveCallList(toolId: string, list: SavedToolCallList): Promise<void>
   /** The last list read from each tool, by tool id: every tool, or only `toolId`. Throws `ToolsUnavailableError` before migration 114. */
   listSavedCallLists(toolId?: string): Promise<Map<string, SavedToolCallList>>
+  /** The opener's list and the last good list (stage 6). Before migration 115 `opened` is always null. */
+  findCallLists(toolId: string, openedBy: string): Promise<ToolCallLists>
+  /** Keeps the list read when someone opened the tool ('server' for its server), unless a newer one is kept. */
+  saveOpenList(toolId: string, openedBy: string, list: SavedToolCallList): Promise<void>
+  /** Shuts a tool down: status disabled, when and why. True when this call did it (false when it was already off). */
+  stopTool(toolId: string, problems: readonly ToolCallProblem[], at: string, requestId: string): Promise<boolean>
+  /** Clears when and why KR Homebase shut the tool down (a super admin turned it back on). */
+  clearStopped(toolId: string): Promise<void>
+  /** The stored text of the switch (`lk_kr_tool_call_check`), or null. Throws without the lookup table. */
+  readCallCheckSetting(): Promise<string | null>
+  /** Saves the switch, with its `audit_log` row, in one batch. */
+  saveCallCheckSetting(json: string, now: string, audit: AuditEntry): Promise<void>
+  /** True when migration 115 is applied (the stopped columns and the opened lists exist). */
+  callCheckReady(): Promise<boolean>
   /** The active KR Homebase accounts (`user.is_active = 1`, `account_status = 'active'`), by name. */
   listPermittedUserChoices(): Promise<ToolPermittedUserChoice[]>
 }
@@ -153,6 +183,17 @@ function stringList(text: string | null | undefined): string[] {
   try {
     const value: unknown = JSON.parse(text ?? '[]')
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Parses the stored reasons a tool was shut down; anything that is not a list reads as none. */
+function problemList(text: string | null | undefined): ToolCallProblem[] {
+  if (!text) return []
+  try {
+    const value: unknown = JSON.parse(text)
+    return Array.isArray(value) ? (value as ToolCallProblem[]) : []
   } catch {
     return []
   }
@@ -229,6 +270,8 @@ function toRecord(row: ToolRow): ToolRecord {
     previousSecretValidUntil: row.previous_secret_valid_until,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    stoppedAt: row.stopped_at ?? null,
+    stoppedBecause: problemList(row.stopped_because),
   }
 }
 
@@ -437,6 +480,78 @@ export function createToolQueries(db: D1Database): ToolQueries {
         .bind(toolId ?? null)
         .all<{ tool_id: string; origin: string; kit: string; calls_json: string; read_at: string }>()
       return new Map(results.map((row) => [row.tool_id, { origin: row.origin, kit: row.kit, calls: JSON.parse(row.calls_json) as Record<string, number>, readAt: row.read_at }]))
+    },
+
+    async findCallLists(toolId, openedBy) {
+      const read = (row: { origin: string; kit: string; calls_json: string; read_at: string } | null): SavedToolCallList | null =>
+        row ? { origin: row.origin, kit: row.kit, calls: JSON.parse(row.calls_json) as Record<string, number>, readAt: row.read_at } : null
+      type ListRow = { origin: string; kit: string; calls_json: string; read_at: string }
+      const lastGood = db.prepare('SELECT origin, kit, calls_json, read_at FROM workspace_tool_call_list WHERE tool_id = ?').bind(toolId)
+      try {
+        const [last, opened] = await db.batch<ListRow>([lastGood, db.prepare('SELECT origin, kit, calls_json, read_at FROM workspace_tool_open_list WHERE tool_id = ? AND opened_by = ?').bind(toolId, openedBy)])
+        return { lastGood: read(last?.results[0] ?? null), opened: read(opened?.results[0] ?? null) }
+      } catch (error) {
+        // Before migration 115 only the last good list exists.
+        if (!(error instanceof Error && /no such table: workspace_tool_open_list/i.test(error.message))) throw error
+        return { lastGood: read(await lastGood.first<ListRow>()), opened: null }
+      }
+    },
+
+    async saveOpenList(toolId, openedBy, list) {
+      await db
+        .prepare(
+          `INSERT INTO workspace_tool_open_list (tool_id, opened_by, origin, kit, calls_json, read_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (tool_id, opened_by) DO UPDATE SET origin = excluded.origin, kit = excluded.kit, calls_json = excluded.calls_json, read_at = excluded.read_at
+           WHERE excluded.read_at >= workspace_tool_open_list.read_at`,
+        )
+        .bind(toolId, openedBy, list.origin, list.kit, JSON.stringify(list.calls), list.readAt)
+        .run()
+    },
+
+    async stopTool(toolId, problems, at, requestId) {
+      const result = await db
+        .prepare("UPDATE workspace_tool SET status = 'disabled', stopped_at = ?, stopped_because = ?, updated_at = ? WHERE id = ? AND status = 'active'")
+        .bind(at, JSON.stringify(problems), at, toolId)
+        .run()
+      const stopped = Number(result.meta?.changes ?? 0) > 0
+      if (stopped) {
+        await queries.deleteTokensForTool(toolId)
+        await queries.insertAudit({ id: crypto.randomUUID(), toolId, channel: 'admin', userId: null, method: 'STOPPED_BY_KR_HOMEBASE', path: '/v1/tools/call-check', status: 403, requestId, createdAt: at })
+      }
+      return stopped
+    },
+
+    async clearStopped(toolId) {
+      await db.prepare('UPDATE workspace_tool SET stopped_at = NULL, stopped_because = NULL WHERE id = ?').bind(toolId).run()
+    },
+
+    async readCallCheckSetting() {
+      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      const row = await db.prepare('SELECT description FROM lookup WHERE id = ?1 AND category = ?2 AND is_active = 1 LIMIT 1').bind(TOOL_CALL_CHECK_LOOKUP_ID, TOOL_CALL_CHECK_CATEGORY).first<{ description: string | null }>()
+      return row?.description ?? null
+    },
+
+    async saveCallCheckSetting(json, now, audit) {
+      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO lookup (id, category, value, label, description, sort_order, is_active, created_at, updated_at)
+             VALUES (?1, ?2, 'tool_call_check', 'Plugin Call Check', ?3, 42, 1, ?4, ?4)
+             ON CONFLICT (id) DO UPDATE SET description = excluded.description, is_active = 1, updated_at = excluded.updated_at`,
+          )
+          .bind(TOOL_CALL_CHECK_LOOKUP_ID, TOOL_CALL_CHECK_CATEGORY, json, now),
+        auditStatement(db, audit),
+      ])
+    },
+
+    async callCheckReady() {
+      try {
+        await db.batch([db.prepare('SELECT stopped_at, stopped_because FROM workspace_tool LIMIT 1'), db.prepare('SELECT tool_id FROM workspace_tool_open_list LIMIT 1')])
+        return true
+      } catch {
+        return false
+      }
     },
 
     async listPermittedUserChoices() {
