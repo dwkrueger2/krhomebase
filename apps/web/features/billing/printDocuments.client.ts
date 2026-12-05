@@ -72,7 +72,8 @@ export function printInvoiceFromBilling(options: PrintInvoiceFromBillingOptions)
   const envelope: InvoicePrintHandoff<InvoiceReportData> = { report: reportData, send: sendContext }
   const key = writePrintHandoff(envelope)
   if (!key) return 'The invoice could not be handed to the print view (browser storage unavailable).'
-  const opened = openPrintView({ document: 'invoice', source: 'handoff', key, option: 'option-1' })
+  // Office state (web patch 654): the print view opens with the invoice's office (its own, else the client's).
+  const opened = openPrintView({ document: 'invoice', source: 'handoff', key, option: 'option-1', office: invoice.letterheadOfficeId ?? undefined })
   const rVal = opened ? null : PRINT_VIEW_BLOCKED
   return rVal
 }
@@ -83,11 +84,13 @@ export interface PrintStatementFromBillingOptions extends Omit<BuildStatementOpt
   matters: readonly { id: string; matterNumber: string; title: string }[]
   /** Billing part 7f: false for a billing reader, so the print view gets no send context and shows no Send. Default true. */
   canSend?: boolean
+  /** Office state (web patch 654): the client's office, the letterhead the print view opens with; null: the primary. */
+  office?: string | null
 }
 
 /** Builds the Statement of Account from the Billing Overview's records. */
 export function statementReportFromBilling(options: PrintStatementFromBillingOptions): StatementOfAccountData {
-  const { canSend: _canSend, ...buildOptions } = options
+  const { canSend: _canSend, office: _office, ...buildOptions } = options
   const rVal = buildStatementOfAccountData({ ...buildOptions, letterhead: STAND_IN_LETTERHEAD })
   return rVal
 }
@@ -106,7 +109,7 @@ export function printStatementFromBilling(options: PrintStatementFromBillingOpti
   }
   const key = writePrintHandoff(envelope)
   if (!key) return 'The statement could not be handed to the print view (browser storage unavailable).'
-  const opened = openPrintView({ document: 'statement', source: 'handoff', key })
+  const opened = openPrintView({ document: 'statement', source: 'handoff', key, office: options.office ?? undefined })
   const rVal = opened ? null : PRINT_VIEW_BLOCKED
   return rVal
 }
@@ -124,10 +127,11 @@ export function receiptFromBilling(payment: BillingPayment, record: Pick<Billing
  *
  * @returns null on success, otherwise a user-facing message explaining why the view did not open.
  */
-export function printReceiptFromBilling(receipt: PaymentReceiptData): string | null {
+export function printReceiptFromBilling(receipt: PaymentReceiptData, office?: string | null): string | null {
   const key = writePrintHandoff(receipt)
   if (!key) return 'The receipt could not be handed to the print view (browser storage unavailable).'
-  const opened = openPrintView({ document: 'receipt', source: 'handoff', key })
+  // Office state (web patch 654): the receipt opens with the office of the payment's invoice, else the client's.
+  const opened = openPrintView({ document: 'receipt', source: 'handoff', key, office: office ?? undefined })
   const rVal = opened ? null : PRINT_VIEW_BLOCKED
   return rVal
 }

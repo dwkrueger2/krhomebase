@@ -33,11 +33,15 @@
  * Billing plans (the requester, Dec 4, 2026; web patch 651): a seventh tab, Billing Plans (`BillingPlansTab`), after
  * Invoices; an invoice save sends the editor's plan parts (`planParts`, line and amount) when the invoice has any, and
  * the Invoices tab gets the plans for the printed progress table.
+ * Plan invoices and office state (web patch 654, API patch 103): the save also sends the editor's amounts toward a
+ * plan as a whole (`planAmounts`) and the invoice's own office ("Preferred Invoice State", `officeId`; null follows the
+ * client's), each only when the editor gives it.
  */
 
 import type { PaymentVoidData } from '@krhomebase/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOpenItem, useShellNavigation } from '@/components/shell/shellNavigation'
+import ClientOfficeSelect from './ClientOfficeSelect.client'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
@@ -244,6 +248,10 @@ export default function BillingClientPanel() {
       ...(invoice.billTo !== undefined ? { billTo: invoice.billTo } : {}),
       // Billing plans: the parts the editor holds (empty removes them); left out, the API keeps the saved parts.
       ...(invoice.planParts ? { planParts: invoice.planParts.map((part) => ({ planLineId: part.planLineId, amount: part.amount })) } : {}),
+      // Plan invoices (web patch 654): amounts toward a plan as a whole, as the parts above.
+      ...(invoice.planAmounts ? { planAmounts: invoice.planAmounts.map((item) => ({ planId: item.planId, amount: item.amount })) } : {}),
+      // Office state (web patch 654): the invoice's own office; null follows the client's.
+      ...(invoice.officeId !== undefined ? { officeId: invoice.officeId } : {}),
     }
     if (billing.invoices.some((current) => current.id === invoice.id)) await updateInvoice(clientId, invoice.id, body)
     else {
@@ -335,7 +343,8 @@ export default function BillingClientPanel() {
                 }}
                 onSave={canWrite ? saveLedgerEntry : undefined}
                 canSendStatement={canWrite}
-                statementSource={{ clientId: billing.client.id, matters: billing.matters, invoices: billing.invoices, trustEntries: billing.trustEntries }}
+                officeRow={billing.offices?.length ? <ClientOfficeSelect canWrite={canWrite} client={billing.client} clientId={billing.client.id} offices={billing.offices} /> : null}
+                statementSource={{ clientId: billing.client.id, matters: billing.matters, invoices: billing.invoices, trustEntries: billing.trustEntries, officeId: billing.client.defaultOfficeId ?? null }}
               />
             ),
           },
@@ -391,6 +400,8 @@ export default function BillingClientPanel() {
                   setActiveTab('payments')
                 }}
                 billingPlans={billing.billingPlans}
+                clientOfficeId={billing.client.defaultOfficeId ?? null}
+                offices={billing.offices}
               />
             ),
           },

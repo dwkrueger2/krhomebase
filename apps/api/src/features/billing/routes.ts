@@ -44,6 +44,7 @@
  */
 
 import {
+  BillingClientOfficeBody,
   BillingClientParams,
   BillingRecord,
   BillingRecordQuery,
@@ -103,6 +104,7 @@ import {
   loadBillingRecord,
   lockInvoice,
   refreshPaymentRefund,
+  setClientOffice,
   unlockInvoice,
   updateInvoice,
   updateLedgerEntry,
@@ -263,9 +265,9 @@ export const readToolBatchRoute = defineRoute({
 export const createInvoiceRoute = writeRoute({
   method: 'post',
   path: '/v1/billing/clients/{clientId}/invoices',
-  summary: 'Create a draft invoice from unbilled entries of one matter and parts of its billing plan lines, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.',
-  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH', 'VALIDATION_INVOICE_NUMBER_TAKEN', 'VALIDATION_INVOICE_ENTRY_ON_PLAN', 'VALIDATION_INVOICE_PLAN_PART_DUPLICATE', 'VALIDATION_INVOICE_PLAN_PART_MISMATCH', 'VALIDATION_INVOICE_PLAN_PART_OVER'],
-  sideEffects: ['Writes invoice, invoice_line_item, ledger_entry', 'Marks the entries billed (time_entry; a plan entry once its line is fully billed)'],
+  summary: 'Create a draft invoice from unbilled entries of one matter, parts of its billing plan lines and amounts toward its plans as a whole, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.',
+  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH', 'VALIDATION_INVOICE_NUMBER_TAKEN', 'VALIDATION_INVOICE_ENTRY_ON_PLAN', 'VALIDATION_INVOICE_PLAN_PART_DUPLICATE', 'VALIDATION_INVOICE_PLAN_PART_MISMATCH', 'VALIDATION_INVOICE_PLAN_PART_OVER', 'VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE', 'VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH', 'VALIDATION_INVOICE_PLAN_AMOUNT_OVER', 'VALIDATION_OFFICE_UNKNOWN'],
+  sideEffects: ['Writes invoice, invoice_line_item, ledger_entry', 'Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed)'],
   params: BillingClientParams,
   body: InvoiceBody,
   status: 201,
@@ -274,11 +276,23 @@ export const createInvoiceRoute = writeRoute({
 export const updateInvoiceRoute = writeRoute({
   method: 'patch',
   path: '/v1/billing/clients/{clientId}/invoices/{invoiceId}',
-  summary: 'Save a draft invoice: dates, write-off, entries and billing plan parts. Removed entries become billable again. Refused when locked.',
-  errors: ['VALIDATION_INVOICE_NOT_FOUND', 'VALIDATION_LOCKED_INVOICE', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH', 'VALIDATION_INVOICE_ENTRY_ON_PLAN', 'VALIDATION_INVOICE_PLAN_PART_DUPLICATE', 'VALIDATION_INVOICE_PLAN_PART_MISMATCH', 'VALIDATION_INVOICE_PLAN_PART_OVER'],
+  summary: 'Save a draft invoice: dates, write-off, office, entries, billing plan parts and amounts toward plans. Removed entries become billable again. Refused when locked.',
+  errors: ['VALIDATION_INVOICE_NOT_FOUND', 'VALIDATION_LOCKED_INVOICE', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_INVOICE_ENTRY_MISMATCH', 'VALIDATION_INVOICE_ENTRY_ON_PLAN', 'VALIDATION_INVOICE_PLAN_PART_DUPLICATE', 'VALIDATION_INVOICE_PLAN_PART_MISMATCH', 'VALIDATION_INVOICE_PLAN_PART_OVER', 'VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE', 'VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH', 'VALIDATION_INVOICE_PLAN_AMOUNT_OVER', 'VALIDATION_OFFICE_UNKNOWN'],
   sideEffects: ['Writes invoice, invoice_line_item, ledger_entry, time_entry'],
   params: InvoiceParams,
   body: InvoiceBody,
+  status: 200,
+  data: BillingWriteData,
+})
+/** Office state (migration 118): the office a client's documents carry. */
+export const setClientOfficeRoute = writeRoute({
+  method: 'patch',
+  path: '/v1/billing/clients/{clientId}/office',
+  summary: "Choose the firm office (state) a client's invoices, statements and receipts carry, or null to follow the client's address state. An invoice's own choice still wins.",
+  errors: ['VALIDATION_OFFICE_UNKNOWN'],
+  sideEffects: ['Writes client'],
+  params: BillingClientParams,
+  body: BillingClientOfficeBody,
   status: 200,
   data: BillingWriteData,
 })
@@ -615,6 +629,11 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
       if (payLinks) await revokeInvoicePayLinks(payLinks, p.invoiceId, 'Bill to changed').catch(() => 0)
     }
     return { id: p.invoiceId }
+  })
+  handleWrite(app, setClientOfficeRoute, 200, 'client_office_set', async (q, c, a) => {
+    const p = valid<ClientP>(c, 'param')
+    await setClientOffice(q, p.clientId, valid<{ officeId: string | null }>(c, 'json').officeId, a)
+    return { id: p.clientId }
   })
   handleWrite(app, lockInvoiceRoute, 200, 'invoice_locked', async (q, c, a) => {
     const p = valid<ClientP & { invoiceId: string }>(c, 'param')

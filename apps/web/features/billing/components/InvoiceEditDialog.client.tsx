@@ -31,6 +31,14 @@
 //    after the entries (`InvoicePlanPartRows`): amounts may change and parts be removed while it is a draft, and
 //    the save sends them as `planParts`. Plan entries are never offered in Add Open Time & Fees (their invoice is
 //    made from the Billing Plans tab), and the total includes the parts.
+//  - Web patch 653 (the requester, Dec 4, 2026): Invoice date is the one Billing date field (`AccountingDatePicker`:
+//    T, M, H, Y, R keys; read and written as MM/DD/YYYY when left; a save waits for a real date), and the close X
+//    stands 12px apart from Print and Send (`closeButton` margin), so the two buttons sit further left.
+//  - Web patch 654 (the requester, Dec 4, 2026): an amount toward a plan as a whole shows as its own row
+//    (`InvoicePlanAmountRows`; changed or removed while a draft) and is saved as `planAmounts`. **Preferred Invoice
+//    State** (`data-kr-element="invoice-office"`, fifth in the details row) chooses the office the invoice prints and
+//    emails with: "Client's office (Kansas)" follows the client (sent as null), or one office; it may change only while
+//    the invoice is a draft. Print opens with that office's letterhead.
 
 import { sameBillTo, type BillingPlan } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
@@ -39,6 +47,7 @@ import { addShellLeaveGuard } from '@/components/shell/shellHistory'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import EditTimeAndFeeDialog from './EditTimeAndFeeDialog.client'
 import AddOpenTimeFeesDialog from './AddOpenTimeFeesDialog.client'
+import AccountingDatePicker, { formatAccountingDate, parseAccountingDate } from './AccountingDatePicker.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import InvoiceLockConfirm, { type InvoiceConfirmMode } from './InvoiceLockConfirm.client'
 import InvoicePrintIntent from './InvoicePrintIntent.client'
@@ -47,9 +56,9 @@ import { printInvoiceFromBilling } from '../printDocuments.client'
 import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import BillToField from './BillToField.client'
-import InvoicePlanPartRows, { planPartProblem } from './InvoicePlanPartRows.client'
+import InvoicePlanPartRows, { InvoicePlanAmountRows, editorPlanAmounts, planAmountProblem, planPartProblem } from './InvoicePlanPartRows.client'
 import type { InvoiceRecordAction } from '../api.client'
-import type { BillingInvoice, BillingPayment, BillingTimeEntry } from '../types'
+import type { BillingInvoice, BillingPayment, BillingRecord, BillingTimeEntry } from '../types'
 import type { BillingRatesForEntry } from './EditTimeAndFeeDialog.client'
 
 const STYLES = {
@@ -112,9 +121,12 @@ const LAYOUT_STYLES = {
   header:
     'px-2 py-1 flex shrink-0 items-start justify-between gap-2 border-b border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] cursor-grab active:cursor-grabbing select-none',
   headerActions: 'gap-1 flex shrink-0',
+  // Room between Send and the X, so a press meant for Send never closes the editor (web patch 653).
+  closeButton: 'ml-3 px-1',
   headerIdentity: 'min-w-0',
   clientIdentity: 'gap-1 flex items-center',
-  headerGrid: 'p-2 gap-2 grid shrink-0 sm:grid-cols-4',
+  // Five details: date, amount due, days past due, status, Preferred Invoice State (web patch 654).
+  headerGrid: 'p-2 gap-2 grid shrink-0 sm:grid-cols-5',
   billToRow: 'px-2 pb-2 shrink-0',
   middle: 'px-2 pb-2 gap-2 grid min-h-0 flex-1 overflow-y-auto',
   middleToolbar: 'gap-2 flex items-center justify-between',
@@ -164,6 +176,10 @@ export interface InvoiceEditDialogProps {
   readOnly?: boolean
   /** Billing plans: the record's plans, for the printed invoice's plan progress table. */
   billingPlans?: readonly BillingPlan[]
+  /** Office state (web patch 654): the firm offices, for Preferred Invoice State; left out, the field is not shown. */
+  offices?: BillingRecord['offices']
+  /** The office the client's documents carry (null: the primary office), named in "Client's office (...)". */
+  clientOfficeId?: string | null
 }
 
 /** Shows whether the current invoice can be changed, with the accessible reason on its parent. */
@@ -212,6 +228,8 @@ export default function InvoiceEditDialog({
   accountInvoices,
   readOnly = false,
   billingPlans,
+  offices,
+  clientOfficeId = null,
 }: InvoiceEditDialogProps) {
   const [draft, setDraft] = useState(invoice)
   const [entries, setEntries] = useState(() =>
@@ -219,6 +237,7 @@ export default function InvoiceEditDialog({
   )
   /** Billing plans: the parts of plan lines this invoice bills (amounts change while it is a draft). */
   const [planParts, setPlanParts] = useState(() => invoice.planParts ?? [])
+  const [planAmounts, setPlanAmounts] = useState(() => editorPlanAmounts(invoice.planAmounts))
   const [expanded, setExpanded] = useState(false)
   const [openTimeFees, setOpenTimeFees] = useState(false)
   const [editingEntry, setEditingEntry] = useState<BillingTimeEntry | null>(null)
@@ -322,13 +341,19 @@ export default function InvoiceEditDialog({
     })
     return Array.from(grouped.values())
   }, [entries, staffOptions])
-  const planTotal = planParts.reduce((sum, part) => sum + part.amount, 0)
+  const planTotal = planParts.reduce((sum, part) => sum + part.amount, 0) + planAmounts.reduce((sum, item) => sum + item.amount, 0)
   const entriesTotal = entries.reduce((sum, entry) => sum + entry.amount, 0) + planTotal
   /** A part billing nothing, or more than is left of its line: the save waits. */
-  const planPartsInvalid = planParts.some(planPartProblem)
+  const planPartsInvalid = planParts.some(planPartProblem) || planAmounts.some(planAmountProblem)
   /** The parts as the print view and the save carry them (left after this invoice worked out again). */
   const planPartsNow = planParts.map((part) => ({ ...part, remainingAfter: Math.max(0, Math.round((part.fee - part.billedBefore - part.amount) * 100) / 100) }))
   const planPartsKey = (parts: readonly { planLineId: string; amount: number }[]) => parts.map((part) => `${part.planLineId}:${part.amount}`).join()
+  const planAmountsKey = (items: readonly { planId: string; amount: number }[]) => items.map((item) => `${item.planId}:${item.amount}`).join()
+  /** The whole-plan amounts as the print view and the save carry them (left after worked out again). */
+  const planAmountsNow = planAmounts.map(({ maximum, ...item }) => ({ ...item, remainingAfter: Math.max(0, Math.round((maximum - item.amount) * 100) / 100) }))
+  /** Office state: the office the invoice prints with now (its own, else the client's). */
+  const officeNow = draft.officeId ?? clientOfficeId ?? null
+  const clientOfficeLabel = offices?.find((office) => office.id === clientOfficeId)?.label ?? offices?.find((office) => office.isPrimary)?.label ?? 'primary'
   const totalDue = Math.max(0, entriesTotal + Math.max(0, taxAmount || 0) - Math.abs(writeOff || 0))
   // Tax line: carried on the save, print and send copies. Left out when the record has no tax field and nothing was
   // typed, so a save never clears a tax the API kept but did not send.
@@ -351,6 +376,8 @@ export default function InvoiceEditDialog({
       writeOff !== Math.abs(invoice.writeOff || 0) ||
       taxAmount !== Math.max(0, invoice.taxAmount ?? 0) ||
       planPartsKey(planParts) !== planPartsKey(invoice.planParts ?? []) ||
+      planAmountsKey(planAmounts) !== planAmountsKey(invoice.planAmounts ?? []) ||
+      (draft.officeId ?? null) !== (invoice.officeId ?? null) ||
       [...savedEntryIds].sort().join() !== entries.map((entry) => entry.id).sort().join())
   useReportUnsavedChanges('invoice-edit', dirty)
   /** Cancel, Close, Back or a link out: at once when nothing changed, else after "Leave without saving?". */
@@ -403,7 +430,7 @@ export default function InvoiceEditDialog({
   /** Opens the print view for the current draft (no prompt). */
   function openPrintView(): void {
     const problem = printInvoiceFromBilling({
-      invoice: { ...draft, ...taxField, writeOff: -Math.abs(writeOff || 0), amountDue: totalDue, entryIds: entries.map((entry) => entry.id), planParts: planPartsNow },
+      invoice: { ...draft, ...taxField, writeOff: -Math.abs(writeOff || 0), amountDue: totalDue, entryIds: entries.map((entry) => entry.id), planParts: planPartsNow, planAmounts: planAmountsNow, letterheadOfficeId: officeNow },
       entries,
       clientNumber,
       staffOptions,
@@ -430,7 +457,7 @@ export default function InvoiceEditDialog({
 
   async function saveInvoice(): Promise<void> {
     // An existing invoice with every entry removed has nothing to bill: offer to void it instead of saving an empty record.
-    if (!isNew && entries.length === 0 && planParts.length === 0) {
+    if (!isNew && entries.length === 0 && planParts.length === 0 && planAmounts.length === 0) {
       if (canUnlock && onInvoiceAction) {
         setLockPrompt('void')
       } else {
@@ -438,8 +465,13 @@ export default function InvoiceEditDialog({
       }
       return
     }
+    const invoiceDate = parseAccountingDate(draft.dateInvoiced)
+    if (!invoiceDate) {
+      setSaveError('The invoice date is not a date. Type it as MM/DD/YYYY, or press T for today.')
+      return
+    }
     if (planPartsInvalid) {
-      setSaveError('A plan part bills nothing or more than is left of its line. Fix the amount marked in red.')
+      setSaveError('A plan amount bills nothing or more than the plan has left. Fix the amount marked in red.')
       return
     }
     setBusy(true)
@@ -447,7 +479,9 @@ export default function InvoiceEditDialog({
     try {
       await onSave({
         ...(invoice.planParts?.length || planParts.length ? { planParts: planPartsNow } : {}),
+        ...(invoice.planAmounts?.length || planAmounts.length ? { planAmounts: planAmountsNow } : {}),
         ...draft,
+        dateInvoiced: formatAccountingDate(invoiceDate),
         ...taxField,
         writeOff: -Math.abs(writeOff || 0),
         amountDue: totalDue,
@@ -572,7 +606,7 @@ export default function InvoiceEditDialog({
             )}
             <button
               aria-label="Close"
-              className={STYLES.closeButton}
+              className={`${LAYOUT_STYLES.closeButton} ${STYLES.closeButton}`}
               type="button"
               onClick={() => leave(onCancel)}
             >
@@ -585,11 +619,13 @@ export default function InvoiceEditDialog({
         <div className={LAYOUT_STYLES.headerGrid} data-kr-element="invoice-details-row">
           <label className={STYLES.label}>
             Invoice date
-            <input
+            {/* The one Billing date field (web patch 653): T, M, H, Y, R keys; written as MM/DD/YYYY when left. */}
+            <AccountingDatePicker
               className={STYLES.field}
-              disabled={reviewOnly}
+              dataKrElement="invoice-date"
+              readOnly={reviewOnly}
               value={draft.dateInvoiced}
-              onChange={(event) => setDraft({ ...draft, dateInvoiced: event.target.value })}
+              onChange={(value) => setDraft((current) => ({ ...current, dateInvoiced: value }))}
             />
           </label>
           <label className={STYLES.label}>
@@ -617,6 +653,27 @@ export default function InvoiceEditDialog({
             Status
             <input className={STYLES.field} data-kr-element="invoice-status" readOnly value={draft.status} />
           </label>
+          {/* Office state (web patch 654): the office the invoice prints and emails with; a draft only. */}
+          {offices?.length ? (
+            <label className={STYLES.label}>
+              Preferred Invoice State
+              <select
+                className={STYLES.field}
+                data-kr-element="invoice-office"
+                disabled={reviewOnly || isVoid || busy}
+                title={reviewOnly ? 'The office of a locked invoice cannot change.' : "The letterhead this invoice prints and emails with. Client's office follows the client."}
+                value={draft.officeId ?? ''}
+                onChange={(event) => setDraft((current) => ({ ...current, officeId: event.target.value || null }))}
+              >
+                <option value="">Client&apos;s office ({clientOfficeLabel})</option>
+                {offices.map((office) => (
+                  <option key={office.id} value={office.id}>
+                    {office.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
 
         {/* Bill to row: who the bill is titled to and who pays it; the client unless someone else is named. */}
@@ -715,6 +772,15 @@ export default function InvoiceEditDialog({
               showActions={!readOnly}
               onChange={(planLineId, amount) => setPlanParts((current) => current.map((part) => (part.planLineId === planLineId ? { ...part, amount } : part)))}
               onRemove={(planLineId) => setPlanParts((current) => current.filter((part) => part.planLineId !== planLineId))}
+            />
+            {/* Plan invoices (web patch 654): amounts toward a plan as a whole. */}
+            <InvoicePlanAmountRows
+              amounts={planAmounts}
+              date={draft.dateInvoiced}
+              editable={!reviewOnly && !isVoid}
+              showActions={!readOnly}
+              onChange={(planId, amount) => setPlanAmounts((current) => current.map((item) => (item.planId === planId ? { ...item, amount } : item)))}
+              onRemove={(planId) => setPlanAmounts((current) => current.filter((item) => item.planId !== planId))}
             />
             <div className="min-h-1.5"></div>
             <div className={`${LAYOUT_STYLES.entryGrid} ${STYLES.entryHeader}`}>

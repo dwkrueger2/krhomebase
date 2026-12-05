@@ -17,8 +17,8 @@
  *    notice wait for Billing part 7e, so the `kind` prop is gone (`data-kr-id` stays `payment-receipt-dialog`).
  *  - Calls go through this feature's `api.client.ts`: `fetchReceiptEmailInfo`, `previewReceiptEmail` and
  *    `sendReceiptEmail` (the old dialog used `payment-notice` for all three). The bodies carry only to, cc, subject,
- *    message, `includePdf` (always on, as the old receipt always attached its PDF) and `officeId` (null, the primary
- *    office). The receipt's "pay the rest" link waits for part 7d.
+ *    message, `includePdf` (always on, as the old receipt always attached its PDF) and `officeId` (null: the office of the
+ *    payment's invoice, else the client's, since web patch 654). The receipt's "pay the rest" link waits for part 7d.
  *  - A failed lookup is shown as the API's sentence (the old one showed the code), and the dialog still opens with no
  *    addresses and an empty subject, as before. Send failures are `BillingApiError` sentences with the request id; the
  *    old code-to-sentence mapping is gone.
@@ -79,7 +79,7 @@ export interface PaymentNoticeDialogProps {
   clientId: string
   clientNumber: string
   clientDisplayName: string
-  /** The letterhead office (a firm location id); null or left out: the primary office. */
+  /** The letterhead office (a firm location id); null or left out: the payment's invoice's office, else the client's (web patch 654). */
   officeId?: string | null
   onClose: () => void
   /** For server-render tests: draw in place instead of a portal. */

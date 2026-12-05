@@ -14,7 +14,7 @@
 import type { BillingPlan, BillingRecord } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { billFromPlanParts, billFromPlanProblem, emptyPlanDraft, moveDraftLine, planDraftChanged, planDraftProblem, planEntryChoices, planNextStep } from './billingPlanDraft'
+import { billFromPlanParts, billFromPlanProblem, billFromPlanWhole, emptyPlanDraft, moveDraftLine, planAllotmentOf, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, planNextStep } from './billingPlanDraft'
 import BillingHelp from './components/BillingHelp.client'
 import BillingPlansTab from './components/BillingPlansTab.client'
 import InvoiceEditDialog from './components/InvoiceEditDialog.client'
@@ -113,6 +113,34 @@ describe('bill from plan', () => {
     expect(billFromPlanProblem(later, 'byLine', 0, { a: 900 }, billFromPlanParts(later, 'byLine', 0, { a: 900 }))).toMatch(/Phase I/)
     expect(billFromPlanProblem(PLAN, 'percent', 0, {}, [])).toMatch(/percent/)
     expect(billFromPlanProblem(later, 'byLine', 0, {}, [])).toBe('Type the amount to bill on at least one line.')
+  })
+
+  // Web patch 654 (the requester, Dec 4, 2026: "3A is my preferred and default method").
+  it('bills toward the plan as a whole, never past what the plan has left', () => {
+    expect(billFromPlanWhole(PLAN, 'percent', 50)).toEqual([{ planId: 'bpl-1', amount: 3925 }])
+    expect(billFromPlanWhole(PLAN, 'amount', 3000)).toEqual([{ planId: 'bpl-1', amount: 3000 }])
+    const mostly = { ...PLAN, totals: { ...PLAN.totals, billed: 6000, remaining: 1850 } }
+    expect(billFromPlanWhole(mostly, 'amount', 3000)).toEqual([{ planId: 'bpl-1', amount: 1850 }])
+    expect(billFromPlanWhole(PLAN, 'amount', 0)).toEqual([])
+    expect(billFromPlanProblem(PLAN, 'amount', 0, {}, [])).toMatch(/amount/)
+  })
+
+  it('divides an amount over each phase in proportion when chosen', () => {
+    const parts = billFromPlanParts(PLAN, 'amount', 785, {}, 'proportional')
+    expect(parts.reduce((sum, part) => sum + part.amount, 0)).toBeCloseTo(785, 2)
+    expect(parts.find((part) => part.planLineId === 'a')?.amount).toBeCloseTo(450, 2)
+  })
+
+  it('a new plan divides as a whole; a saved plan without the field keeps each phase in order', () => {
+    expect(emptyPlanDraft('m-1').allotment).toBe('whole')
+    expect(planAllotmentOf({})).toBe('in_order')
+    expect(planDraftOf({ ...PLAN, allotment: 'proportional' }).allotment).toBe('proportional')
+    expect(planDraftChanged({ ...planDraftOf(PLAN), allotment: 'whole' }, planDraftOf(PLAN))).toBe(true)
+  })
+
+  it('a whole-plan draft invoice is the next step', () => {
+    const drafted = { ...PLAN, totals: { ...PLAN.totals, billed: 3000, remaining: 4850 }, wholeParts: [{ invoiceId: 'inv-9', invoiceNumber: '9', dateInvoiced: '01/10/2026', amount: 3000, locked: false }] }
+    expect(planNextStep(drafted)).toMatchObject({ kind: 'draft', invoiceId: 'inv-9' })
   })
 })
 

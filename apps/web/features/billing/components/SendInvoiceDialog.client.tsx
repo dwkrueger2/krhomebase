@@ -20,8 +20,8 @@
  * Ported from the old `hb-components/KR-Billing/Invoicing/SendInvoiceDialog.client.tsx` (Billing part 7c of
  * docs/API/Billing_Audit.md). Changed:
  *  - The browser no longer builds or sends the report: the send and preview bodies carry only to, cc, subject,
- *    message, `includePdf`, `includeInvoiceBody` and `officeId` (the print view's letterhead; null elsewhere, the
- *    primary office). The report built here (`invoiceReportFromBilling`) is for the default message only.
+ *    message, `includePdf`, `includeInvoiceBody` and `officeId` (the print view's letterhead; null elsewhere, which
+ *    since web patch 654 means the invoice's own office, else the client's). The report built here (`invoiceReportFromBilling`) is for the default message only.
  *  - Calls go through this feature's `api.client.ts`: `fetchInvoiceEmailInfo` (GET `.../invoices/{id}/email`),
  *    `previewInvoiceEmail` (POST `.../email/preview`), `sendInvoiceEmail` (POST `.../email`, which reloads the Billing
  *    record because the API stamps the invoice sent and locks it) and `resendBillingDocument` (POST
@@ -106,7 +106,7 @@ export interface SendInvoiceDialogProps {
   clientId: string
   clientNumber: string
   clientDisplayName: string
-  /** The letterhead office (a firm location id) the document carries; null or left out: the primary office. */
+  /** The letterhead office (a firm location id) the document carries; null or left out: the invoice's office (web patch 654). */
   officeId?: string | null
   onCancel: () => void
   /** Runs after a delivered email, once the person presses Done. The API already marked the invoice sent and locked. */

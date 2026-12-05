@@ -1,7 +1,7 @@
 # Documents Agent Guide
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 4, 2026 1:07pm</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 4, 2026 9:24pm</small>
 
 ## Purpose
 
@@ -34,6 +34,8 @@ Bill to (the requester, Dec 2, 2026, repository patch 96): a bill with `billTo` 
 ## Billing plans
 
 Billing plans (the requester, Dec 4, 2026, repository patch 116): `invoiceReportFromRecord` takes the invoice's `planParts` and the record's `billingPlans`. Each part prints as a Flat Fee line of the part's amount ("Phase I - Exhibit A: Estate plan (part of 4,500.00)"), and `InvoiceReportData.planProgress` holds each plan's progress as of this invoice (every line: fee, billed before, this invoice, not yet billed; a part on a later invoice does not count). Both invoice options draw it after the totals (`planProgress.tsx`, `InvoicePlanProgressBlocks`), and the invoice email adds it after its totals (HTML and plain text). It explains the balance due and adds nothing to it. Tests: `planProgress.test.tsx`.
+
+**Billing Plan invoices (repository patch 118, the requester, Dec 4, 2026: separate printed and emailed patterns).** An invoice with plan parts or `planAmounts` (an amount toward a plan as a whole, a `Billing plan: <title>` line) gets `InvoiceReportData.planInvoice` (`planInvoiceOf` in `invoiceData.ts`). Both invoice options and the email then show the opening sentences (`PLAN_INVOICE_INTRO`, the requester's words), one table per plan (`planInvoice.tsx`: phases and fees, engagement total, billed on earlier invoices, this invoice, remaining after it), the invoice's other lines itemized as "Other services" (left out when there are none), and the closing note `PLAN_INVOICE_NOTE` in place of the progress table. The totals do not change. Tests: `planInvoice.test.tsx`.
 
 ## Completion checklist
 

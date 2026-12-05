@@ -13,9 +13,25 @@
  *    `planPercentAmount`, shared with the API's tests.
  *
  * The discount is not here: it stays the invoice's Write Off (the requester, Dec 4, 2026).
+ *
+ * How an amount is divided (web patch 654; the requester, Dec 4, 2026: "3A is my preferred and default method"): each
+ * plan keeps its way (`allotment`), chosen on the plan form and changeable in Bill from plan:
+ *  - `whole` (the default for a new plan): the amount goes toward the plan as a whole, one line on the invoice, not
+ *    toward any phase (`billFromPlanWhole`);
+ *  - `in_order`: each phase in order, the first first (plans made before patch 654 keep this);
+ *  - `proportional`: each phase in proportion to what it has left (contracts `proportionalPlanAmount`).
+ * Whichever way, the amount is never more than the plan has left (`planRemaining`).
  */
 
-import { allotPlanAmount, planPercentAmount, type BillingPlan, type InvoicePlanPart } from '@krhomebase/contracts'
+import {
+  allotPlanAmount,
+  planPercentAmount,
+  proportionalPlanAmount,
+  type BillingPlan,
+  type BillingPlanAllotment,
+  type InvoicePlanAmount,
+  type InvoicePlanPart,
+} from '@krhomebase/contracts'
 import { formatAccountingAmount } from './formatAccountingAmount'
 import type { BillingTimeEntry } from './types'
 
@@ -30,6 +46,8 @@ export interface PlanDraft {
   matterId: string
   title: string
   notes: string
+  /** How Bill from plan divides an amount (web patch 654). */
+  allotment: BillingPlanAllotment
   lines: PlanDraftLine[]
 }
 
@@ -37,12 +55,23 @@ const cents = (value: number) => Math.round(value * 100)
 
 /** An empty draft for a new plan on a matter. */
 export function emptyPlanDraft(matterId: string): PlanDraft {
-  return { matterId, title: '', notes: '', lines: [] }
+  return { matterId, title: '', notes: '', allotment: 'whole', lines: [] }
 }
 
 /** The draft of a saved plan, to change it. */
-export function planDraftOf(plan: Pick<BillingPlan, 'matterId' | 'title' | 'notes' | 'lines'>): PlanDraft {
-  return { matterId: plan.matterId, title: plan.title, notes: plan.notes ?? '', lines: plan.lines.map((line) => ({ timeEntryId: line.timeEntryId, label: line.label })) }
+export function planDraftOf(plan: Pick<BillingPlan, 'matterId' | 'title' | 'notes' | 'lines'> & Partial<Pick<BillingPlan, 'allotment'>>): PlanDraft {
+  return {
+    matterId: plan.matterId,
+    title: plan.title,
+    notes: plan.notes ?? '',
+    allotment: planAllotmentOf(plan),
+    lines: plan.lines.map((line) => ({ timeEntryId: line.timeEntryId, label: line.label })),
+  }
+}
+
+/** A saved plan's way; an older API leaves it out, which is each phase in order (the API's own default for them). */
+export function planAllotmentOf(plan: Partial<Pick<BillingPlan, 'allotment'>>): BillingPlanAllotment {
+  return plan.allotment ?? 'in_order'
 }
 
 /**
@@ -73,7 +102,7 @@ export function planDraftProblem(draft: PlanDraft): string | null {
 
 /** True when the draft differs from the saved one (Unsaved Changes Standard). */
 export function planDraftChanged(draft: PlanDraft, saved: PlanDraft): boolean {
-  const key = (value: PlanDraft) => JSON.stringify([value.matterId, value.title.trim(), value.notes.trim(), value.lines.map((line) => [line.timeEntryId, line.label.trim()])])
+  const key = (value: PlanDraft) => JSON.stringify([value.matterId, value.title.trim(), value.notes.trim(), value.allotment, value.lines.map((line) => [line.timeEntryId, line.label.trim()])])
   return key(draft) !== key(saved)
 }
 
@@ -98,19 +127,45 @@ export type BillFromPlanMode = 'percent' | 'amount' | 'byLine'
  * @param value The percent (0 to 100) or the amount; ignored for `byLine`.
  * @param byLine Amounts by plan line id, for `byLine`.
  */
-export function billFromPlanParts(plan: Pick<BillingPlan, 'lines' | 'totals'>, mode: BillFromPlanMode, value: number, byLine: Readonly<Record<string, number>> = {}): InvoicePlanPart[] {
+export function billFromPlanParts(
+  plan: Pick<BillingPlan, 'lines' | 'totals'>,
+  mode: BillFromPlanMode,
+  value: number,
+  byLine: Readonly<Record<string, number>> = {},
+  allotment: Exclude<BillingPlanAllotment, 'whole'> = 'in_order',
+): InvoicePlanPart[] {
   const open = plan.lines.map((line) => ({ planLineId: line.id, remaining: line.remaining }))
   if (mode === 'byLine') {
     return plan.lines
       .map((line) => ({ planLineId: line.id, amount: Math.min(cents(byLine[line.id] ?? 0), cents(line.remaining)) / 100 }))
       .filter((part) => part.amount > 0)
   }
-  const amount = mode === 'percent' ? planPercentAmount(plan.totals.fee, plan.totals.remaining, value) : value
-  return allotPlanAmount(open, amount)
+  const amount = billFromPlanAmount(plan, mode, value)
+  return allotment === 'proportional' ? proportionalPlanAmount(open, amount) : allotPlanAmount(open, amount)
+}
+
+/** What the plan has left, worked out from its totals (whole amounts included). */
+export function planRemaining(plan: Pick<BillingPlan, 'totals'>): number {
+  return Math.max(0, plan.totals.remaining)
+}
+
+/** The amount a percent or a typed amount bills, never more than the plan has left. */
+export function billFromPlanAmount(plan: Pick<BillingPlan, 'totals'>, mode: Exclude<BillFromPlanMode, 'byLine'>, value: number): number {
+  const asked = mode === 'percent' ? planPercentAmount(plan.totals.fee, plan.totals.remaining, value) : value
+  return Math.min(cents(Math.max(0, asked)), cents(planRemaining(plan))) / 100
+}
+
+/**
+ * Bill from plan toward the plan as a whole (web patch 654, the requester's default): one amount, sent as the
+ * invoice's `planAmounts`; none when it is zero.
+ */
+export function billFromPlanWhole(plan: Pick<BillingPlan, 'id' | 'totals'>, mode: Exclude<BillFromPlanMode, 'byLine'>, value: number): InvoicePlanAmount[] {
+  const amount = billFromPlanAmount(plan, mode, value)
+  return amount > 0 ? [{ planId: plan.id, amount }] : []
 }
 
 /** The sentence that stops "Create invoice", or null. */
-export function billFromPlanProblem(plan: Pick<BillingPlan, 'lines'>, mode: BillFromPlanMode, value: number, byLine: Readonly<Record<string, number>>, parts: readonly InvoicePlanPart[]): string | null {
+export function billFromPlanProblem(plan: Pick<BillingPlan, 'lines'>, mode: BillFromPlanMode, value: number, byLine: Readonly<Record<string, number>>, parts: readonly { amount: number }[]): string | null {
   if (mode === 'percent' && !(value > 0 && value <= 100)) return 'Enter a percent above 0 and at most 100.'
   if (mode === 'amount' && !(value > 0)) return 'Enter the amount to bill.'
   if (mode === 'byLine') {
@@ -141,8 +196,8 @@ export interface PlanNextStep {
 }
 
 /** @returns The next step on the plan, worked out from the API's figures only. */
-export function planNextStep(plan: Pick<BillingPlan, 'lines' | 'totals'>): PlanNextStep {
-  const draft = plan.lines.flatMap((line) => line.parts).find((part) => !part.locked)
+export function planNextStep(plan: Pick<BillingPlan, 'lines' | 'totals'> & Partial<Pick<BillingPlan, 'wholeParts'>>): PlanNextStep {
+  const draft = [...(plan.wholeParts ?? []), ...plan.lines.flatMap((line) => line.parts)].find((part) => !part.locked)
   if (draft) {
     return {
       kind: 'draft',

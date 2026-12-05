@@ -3,6 +3,8 @@
  * Help tour of the Bill from plan window (web patch 652; the requester, Dec 4, 2026). A window the person opens on
  * purpose, so it goes before the tab's tour (`opensFirst`). It ends with what comes after the draft: lock it, then post
  * the payment (payments go only to locked invoices). How to write a tour: `components/trainer/Readme-trainer.md`.
+ * Web patch 654: the first step's words name **Divide** (the plan invoice); the version was not raised (the requester
+ * decides when a tour shows again).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -20,7 +22,7 @@ export const billFromPlanTour: TrainerTour = {
       id: 'modes',
       target: ['bill-from-plan-modes'],
       title: 'How much to bill',
-      body: '**Percent of plan fee** and **Amount** fill the lines in order, the first line first: right for a deposit. **By line** lets you type each line’s part.',
+      body: '**Percent of plan fee** and **Amount** bill part of the plan; **Divide** says how: **The invoice as a whole** (the usual way), each phase in order, or in proportion. **By line** types each line’s part.',
       summary: { text: 'Percent or Amount fills lines in order.', place: 'below' },
     },
     {

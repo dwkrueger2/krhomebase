@@ -29,6 +29,8 @@ export interface ClientAccountingStatementSource {
   matters: readonly BillingMatter[]
   invoices: readonly BillingInvoice[]
   trustEntries: readonly BillingTrustEntry[]
+  /** Office state (web patch 654): the client's office; the statement's print view opens with it. */
+  officeId?: string | null
 }
 
 export interface ClientAccountingLedgerProps {
@@ -160,7 +162,7 @@ export default function ClientAccountingLedger({ entries, clientDisplayName, cli
   function printStatement(): void {
     if (!statementSource) return
     setStatementNotice(
-      printStatementFromBilling({ clientId: statementSource.clientId, clientNumber, clientDisplayName, matters: statementSource.matters, ledgerEntries: entries, trustEntries: statementSource.trustEntries, invoices: statementSource.invoices, matterFilter: selectedMatter, canSend: canSendStatement }),
+      printStatementFromBilling({ clientId: statementSource.clientId, clientNumber, clientDisplayName, matters: statementSource.matters, ledgerEntries: entries, trustEntries: statementSource.trustEntries, invoices: statementSource.invoices, matterFilter: selectedMatter, canSend: canSendStatement, office: statementSource.officeId }),
     )
   }
 

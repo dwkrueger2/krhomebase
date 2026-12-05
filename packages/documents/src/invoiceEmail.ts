@@ -26,10 +26,14 @@
  *    costs" when the invoice carries tax, matching the printed invoice; "Total amount" already includes it.
  *  - Billing plans (the requester, Dec 4, 2026; repository patch 116): an invoice that bills part of a plan adds the
  *    plan's progress after the totals (HTML and plain text), as on the printed invoice.
+ *  - Billing Plan invoices (the requester, Dec 4, 2026; repository patch 118): when `report.planInvoice` is set the
+ *    email follows the printed plan invoice: "Billing plan invoice" under INVOICE, the opening sentences and each
+ *    plan's phases and figures before the itemized lines, only the lines not on a plan itemized ("Other services",
+ *    left out when there are none), and the plan's closing note after the totals in place of the progress table.
  */
 
 import { payOnlineHref as sharedPayOnlineHref } from './invoiceData.ts'
-import type { InvoiceReportData, InvoiceReportLine } from './types.ts'
+import type { InvoicePlanSection, InvoiceReportData, InvoiceReportLine } from './types.ts'
 
 const NAVY = '#384757'
 const NAVY_FILL = '#374657'
@@ -141,8 +145,11 @@ export function buildInvoiceEmailHtml({ report, message, footerHtml, includeInvo
     .split(/\n{2,}/)
     .map((paragraph) => `<p style="font-size:15px;line-height:1.65;margin:0 0 14px;color:${TEXT};">${paragraph.split('\n').map(payLine).join('<br>')}</p>`)
     .join('')
-  const rows = report.lines.map(lineRow).join('')
-  const planProgress = planProgressHtml(report)
+  const plan = report.planInvoice
+  // A plan invoice itemizes only the lines not on a plan; its plans come first and its note follows the totals.
+  const itemizedLines = plan ? plan.otherLines : report.lines
+  const rows = itemizedLines.map(lineRow).join('')
+  const planProgress = plan ? planInvoiceNoteHtml(plan) : planProgressHtml(report)
   const otherBalances = typeof report.otherOutstandingBalances === 'number' ? money(report.otherOutstandingBalances) : '—'
   // Tax line: a row only when the invoice carries tax (as on the printed invoice).
   const taxAmount = report.taxAmount ?? 0
@@ -151,7 +158,7 @@ export function buildInvoiceEmailHtml({ report, message, footerHtml, includeInvo
           <!-- Invoice identity -->
           <tr>
             <td style="padding:18px 28px 0;">
-              <div style="font-size:22px;letter-spacing:0.06em;text-transform:uppercase;color:${NAVY};font-weight:700;border-bottom:1px solid ${CAMEL};padding-bottom:6px;">Invoice</div>
+              <div style="font-size:22px;letter-spacing:0.06em;text-transform:uppercase;color:${NAVY};font-weight:700;border-bottom:1px solid ${CAMEL};padding-bottom:6px;">Invoice${plan ? ` <span style="font-size:11px;letter-spacing:0.2em;color:${MUTED};font-weight:400;">Billing plan invoice</span>` : ''}</div>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:10px;">
                 <tr>
                   <td style="font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:${MUTED};padding:2px 0;">Invoice no.</td>
@@ -182,10 +189,11 @@ export function buildInvoiceEmailHtml({ report, message, footerHtml, includeInvo
               </table>
             </td>
           </tr>
+          ${plan ? planInvoiceHtml(plan) : ''}${!plan || plan.otherLines.length ? `
           <!-- Itemized details -->
           <tr>
             <td style="padding:16px 28px 0;">
-              <div style="font-size:10px;letter-spacing:0.24em;text-transform:uppercase;color:${CAMEL};font-weight:600;margin-bottom:6px;">Itemized details</div>
+              <div style="font-size:10px;letter-spacing:0.24em;text-transform:uppercase;color:${CAMEL};font-weight:600;margin-bottom:6px;">${plan ? 'Other services' : 'Itemized details'}</div>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">
                 <thead>
                   <tr style="background:${CREAM};">
@@ -199,7 +207,7 @@ export function buildInvoiceEmailHtml({ report, message, footerHtml, includeInvo
                 <tbody>${rows}</tbody>
               </table>
             </td>
-          </tr>
+          </tr>` : ''}
           <!-- Totals -->
           <tr>
             <td style="padding:12px 28px 0;">
@@ -319,9 +327,58 @@ function planProgressHtml(report: InvoiceReportData): string {
   return rVal
 }
 
+/**
+ * Billing Plan invoices (repository patch 118): the opening sentences and each plan's phases and figures, as on the
+ * printed plan invoice (`planInvoice.tsx`). Placed before the itemized lines.
+ */
+function planInvoiceHtml(section: InvoicePlanSection): string {
+  const cell = `font-size:12px;color:${TEXT};padding:5px 6px;border-bottom:1px solid ${LINE};`
+  const num = `${cell}text-align:right;white-space:nowrap;`
+  const head = `font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:${NAVY};padding:5px 6px;border-bottom:1px solid ${CAMEL};`
+  const sum = `font-size:12px;color:${TEXT};padding:4px 6px;text-align:right;white-space:nowrap;`
+  const plans = section.plans
+    .map((plan) => {
+      const span = plan.byPhase ? 2 : 1
+      const phases = plan.phases
+        .map((phase) => `<tr><td style="${cell}"><strong style="color:${NAVY};">${escapeHtml(phase.label)}</strong>${phase.description ? `: ${escapeHtml(phase.description)}` : ''}</td><td style="${num}">${money(phase.fee)}</td>${plan.byPhase ? `<td style="${num}${phase.thisInvoice > 0 ? `font-weight:700;color:${NAVY};` : ''}">${phase.thisInvoice > 0 ? money(phase.thisInvoice) : '—'}</td>` : ''}</tr>`)
+        .join('')
+      const sumRow = (label: string, value: number, strong = false) =>
+        `<tr><td colspan="${span}" style="${sum}${strong ? `font-weight:700;color:${NAVY};` : ''}">${label}</td><td style="${sum}${strong ? `font-weight:700;color:${NAVY};` : ''}">${money(value)}</td></tr>`
+      return `
+          <tr>
+            <td style="padding:16px 28px 0;">
+              <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:${CAMEL};font-weight:600;">Billing plan · <span style="color:${NAVY};letter-spacing:0;text-transform:none;font-size:13px;">${escapeHtml(plan.title)}</span></div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:6px;border-collapse:collapse;">
+                <tr><td style="${head}">Phase</td><td style="${head}text-align:right;">Fee</td>${plan.byPhase ? `<td style="${head}text-align:right;">This invoice</td>` : ''}</tr>
+                ${phases}
+                ${sumRow('Engagement total', plan.fee)}
+                ${sumRow('Billed on earlier invoices', plan.billedBefore)}
+                ${sumRow('This invoice', plan.thisInvoice, true)}
+                ${sumRow('Remaining on the plan after this invoice', plan.remainingAfter)}
+              </table>
+            </td>
+          </tr>`
+    })
+    .join('')
+  return `
+          <!-- Billing plan invoice -->
+          <tr>
+            <td style="padding:16px 28px 0;font-size:14px;line-height:1.6;color:${TEXT};">${escapeHtml(section.intro)}</td>
+          </tr>${plans}`
+}
+
+/** Billing Plan invoices (repository patch 118): the closing note after the totals. */
+function planInvoiceNoteHtml(section: InvoicePlanSection): string {
+  return `
+          <tr>
+            <td style="padding:12px 28px 0;font-size:11px;line-height:1.6;color:${MUTED};">${escapeHtml(section.note)}</td>
+          </tr>`
+}
+
 /** Plain-text alternative with the same figures. */
 export function buildInvoiceEmailText({ report, message, footerText, includeInvoiceBody = true }: InvoiceEmailContentInput): string {
-  const lines = report.lines
+  const plan = report.planInvoice
+  const lines = (plan ? plan.otherLines : report.lines)
     .map((line) => {
       const hours = typeof line.hours === 'number' && line.hours > 0 ? ` (${line.hours.toFixed(2)} hrs)` : ''
       return `${line.date}  ${line.staff ?? ''}  ${line.description}${hours}  ${money(line.amount)}`
@@ -332,18 +389,18 @@ export function buildInvoiceEmailText({ report, message, footerText, includeInvo
   const taxLine = (report.taxAmount ?? 0) > 0 ? `Tax: ${money(report.taxAmount ?? 0)}\n` : ''
   const body = includeInvoiceBody
     ? `
-INVOICE ${report.invoiceNumber} — ${report.firm.legalName} (${report.firm.stateName})
+INVOICE ${report.invoiceNumber}${plan ? ' (Billing plan invoice)' : ''} — ${report.firm.legalName} (${report.firm.stateName})
 Invoice date: ${report.invoiceDate}   Due: ${report.dueDate}   Terms: ${report.terms}
 Bill to: ${report.billTo.name}
 ${report.forClient ? `For: ${report.forClient}\n` : ''}Matter: ${report.matterNumber} ${report.matterTitle}
-
-${lines}
+${plan ? planInvoiceText(plan) : ''}
+${plan && lines ? 'OTHER SERVICES\n' : ''}${lines}
 
 Professional fees and costs: ${money(report.professionalFeesAndCosts)}
 ${taxLine}Total amount: ${money(report.totalAmount)}
 Less amount received: ${money(-report.amountReceived)}
 BALANCE DUE: ${money(report.balanceDue)}
-${planProgressText(report)}`
+${plan ? `\n${plan.note}\n` : planProgressText(report)}`
     : `
 Invoice ${report.invoiceNumber} · Balance due ${money(report.balanceDue)} · due ${report.dueDate}
 `
@@ -352,6 +409,23 @@ ${body}
 ${payHref ? `Pay online by card: ${payHref} (${report.payOnline.urlNote}). ${report.forClient ? 'The page shows this invoice only' : 'The page lists every open invoice on your account'}; pay the full balance or part of it. Processed by Stripe; we do not keep your card details.` : 'To pay by card, call the office.'}
 ${report.finePrint} ${report.firm.licensedIn}
 ${footerText ? `\n${footerText}\n` : ''}`
+}
+
+/** Billing Plan invoices (repository patch 118): the opening sentences and each plan's figures, in plain text. */
+function planInvoiceText(section: InvoicePlanSection): string {
+  const plans = section.plans
+    .map((plan) => `
+BILLING PLAN: ${plan.title}
+${plan.phases.map((phase) => `${phase.label}: fee ${money(phase.fee)}${plan.byPhase && phase.thisInvoice > 0 ? `, this invoice ${money(phase.thisInvoice)}` : ''}`).join('\n')}
+Engagement total: ${money(plan.fee)}
+Billed on earlier invoices: ${money(plan.billedBefore)}
+This invoice: ${money(plan.thisInvoice)}
+Remaining on the plan after this invoice: ${money(plan.remainingAfter)}
+`)
+    .join('')
+  return `
+${section.intro}
+${plans}`
 }
 
 /** Billing plans (Dec 4, 2026): the plan progress for the plain-text email; '' when the invoice bills no plan. */

@@ -22,6 +22,8 @@
 //  - Unsaved Changes Standard (root AGENTS.md): Save Changes keeps its place but shows, in Signal Orange, only while
 //    the entry differs from what it started as (or a move or copy is open); Cancel, and the browser's Back or Forward,
 //    ask "Leave without saving?" (Leave, Stay) while it does.
+//  - Flat fees (the requester, Dec 4, 2026; web patch 653): a flat fee is saved with rate 0 and with hours only when its
+//    time is tracked, and changing a Time entry to Flat Fee Service starts the Flat Fee Amount at 0 (`chooseKind`).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { billingRateClassLabel, type BillingRateClass } from '@krhomebase/contracts'
@@ -284,6 +286,16 @@ export default function EditTimeAndFeeDialog({
   function update(patch: Partial<BillingTimeEntry>): void {
     setDraft((current) => ({ ...current, ...patch }))
   }
+  /**
+   * Entry type. Changing a Time entry to Flat Fee Service starts the Flat Fee Amount at 0: the time entry's amount
+   * (hours × rate) is not a flat fee, and before web patch 653 it stayed in the box and digits typed there were added to
+   * it (the requester, Dec 4, 2026: "the Rate ... had been added to the flat fee"). The rate stays in the draft only so
+   * that changing back to Time keeps it; a flat fee is saved with no rate.
+   */
+  function chooseKind(kind: BillingEntryKind): void {
+    if (kind === draft.kind) return
+    update(kind === 'Flat Fee Service' ? { kind, amount: 0 } : { kind })
+  }
   /** FB-0007: a category chosen from the list, or "Type your own" (the typed words are the category). */
   function chooseCategory(choice: CategoryChoice): void {
     setCategoryChoice(choice)
@@ -332,6 +344,10 @@ export default function EditTimeAndFeeDialog({
         ...draft,
         id: action === 'copy' ? `${draft.id}-copy-${Date.now()}` : draft.id,
         matterNumber: action === 'move' ? destinationMatter : draft.matterNumber,
+        // A flat fee carries no rate, and no hours unless its time is tracked (web patch 653): a rate left over from
+        // the person's default class used to reach the invoice.
+        hours: effectiveHours,
+        rate: isFlatFee ? 0 : draft.rate,
         amount: total,
       })
     } finally {
@@ -377,7 +393,7 @@ export default function EditTimeAndFeeDialog({
               <select
                 className={STYLES.field}
                 value={draft.kind}
-                onChange={(event) => update({ kind: event.target.value as BillingEntryKind })}
+                onChange={(event) => chooseKind(event.target.value as BillingEntryKind)}
               >
                 <option>Time</option>
                 <option>Flat Fee Service</option>

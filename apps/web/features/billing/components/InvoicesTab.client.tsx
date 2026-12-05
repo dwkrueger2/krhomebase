@@ -18,6 +18,7 @@
 // whose bill is titled to someone else says so under the matter number (`data-kr-element="invoice-row-bill-to"`).
 // Billing plans (the requester, Dec 4, 2026; web patch 651): `billingPlans` (the record's plans) reaches the printed
 // invoice's plan progress table; an invoice made from a plan opens here like any other.
+// Office state (web patch 654): `offices` and `clientOfficeId` reach the editor's Preferred Invoice State.
 
 import type { BillingPlan, BillTo } from '@krhomebase/contracts'
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
@@ -30,7 +31,7 @@ import { printInvoiceFromBilling } from '../printDocuments.client'
 import type { InvoiceRecordAction } from '../api.client'
 import BillingTabHeader from './BillingTabHeader.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
-import type { BillingInvoice, BillingPayment, BillingTimeEntry } from '../types'
+import type { BillingInvoice, BillingPayment, BillingRecord, BillingTimeEntry } from '../types'
 import type { BillingRatesForEntry } from './EditTimeAndFeeDialog.client'
 
 const STYLES = {
@@ -153,6 +154,9 @@ export interface InvoicesTabProps {
   canWrite?: boolean
   /** Billing plans: the record's plans, for the printed invoice's plan progress table. */
   billingPlans?: readonly BillingPlan[]
+  /** Office state (web patch 654): the firm offices and the client's office, for Preferred Invoice State. */
+  offices?: BillingRecord['offices']
+  clientOfficeId?: string | null
 }
 
 /** Displays persisted client invoices and opens the production invoice editor. */
@@ -178,6 +182,8 @@ export default function InvoicesTab({
   onOpenPayment,
   canWrite = true,
   billingPlans,
+  offices,
+  clientOfficeId = null,
 }: InvoicesTabProps) {
   const [editing, setEditing] = useState<BillingInvoice | null>(null)
   const [lockPrompt, setLockPrompt] = useState<{
@@ -473,6 +479,8 @@ export default function InvoicesTab({
           accountInvoices={invoices}
           billingPlans={billingPlans}
           clientId={clientId}
+          clientOfficeId={clientOfficeId}
+          offices={offices}
           readOnly={!canWrite}
           onCancel={() => setEditing(null)}
           onOpenPayment={onOpenPayment}

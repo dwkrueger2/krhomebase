@@ -8,9 +8,14 @@
  * invoice. While the invoice is a draft the amount may be changed (never more than what is left of the line before
  * this invoice) and the part removed (the wastebasket gives the amount back to the plan). A locked invoice, or a billing
  * reader, sees the rows only. The parent owns the parts and saves them with the invoice.
+ *
+ * Plan invoices (web patch 654; the requester, Dec 4, 2026): `InvoicePlanAmountRows` draws an amount toward a plan as
+ * a whole ("Billing plan: Estate planning engagement · toward the plan as a whole"), in the same row look. Its amount
+ * may change while the invoice is a draft (never more than the plan had left before this invoice) and the wastebasket
+ * takes it off. The parent owns the amounts and saves them as `planAmounts`.
  */
 
-import type { BillingInvoicePlanPart } from '@krhomebase/contracts'
+import type { BillingInvoicePlanAmount, BillingInvoicePlanPart } from '@krhomebase/contracts'
 import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 
@@ -94,6 +99,78 @@ export default function InvoicePlanPartRows({ parts, editable, showActions, onCh
               />
             ) : (
               <span className={`${LAYOUT_STYLES.right} font-semibold tabular-nums`}>{formatAccountingAmount(part.amount)}</span>
+            )}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+
+/** An amount toward a plan as a whole, with the most this invoice may bill of the plan (worked out when it opened). */
+export type EditorPlanAmount = BillingInvoicePlanAmount & { maximum: number }
+
+/** The editor's copy of an invoice's whole-plan amounts: each may grow back to what the plan had left before it. */
+export function editorPlanAmounts(amounts: readonly BillingInvoicePlanAmount[] | undefined): EditorPlanAmount[] {
+  return (amounts ?? []).map((item) => ({ ...item, maximum: Math.max(0, Math.round((item.remainingAfter + item.amount) * 100) / 100) }))
+}
+
+/** True when an amount bills nothing or more than the plan had left (the save waits until it is fixed). */
+export function planAmountProblem(item: Pick<EditorPlanAmount, 'amount' | 'maximum'>): boolean {
+  return !(item.amount > 0) || item.amount > item.maximum + 0.0001
+}
+
+export interface InvoicePlanAmountRowsProps {
+  amounts: readonly EditorPlanAmount[]
+  /** Invoice date, shown in the date column. */
+  date: string
+  editable: boolean
+  showActions: boolean
+  onChange: (planId: string, amount: number) => void
+  onRemove: (planId: string) => void
+}
+
+/** The whole-plan rows of an invoice; nothing when it bills no plan as a whole. */
+export function InvoicePlanAmountRows({ amounts, date, editable, showActions, onChange, onRemove }: InvoicePlanAmountRowsProps) {
+  if (!amounts.length) return null
+  return (
+    <>
+      {amounts.map((item) => {
+        const over = planAmountProblem(item)
+        const left = Math.max(0, Math.round((item.maximum - item.amount) * 100) / 100)
+        return (
+          <div className={`${LAYOUT_STYLES.grid} ${STYLES.row}`} data-kr-element="invoice-plan-amount-row" data-kr-plan-id={item.planId} key={item.planId} title={`${item.planTitle} · toward the plan as a whole`}>
+            {showActions ? (
+              <button aria-label={`Remove the amount toward ${item.planTitle} from this invoice`} className={STYLES.trashButton} disabled={!editable} title="Take this amount off the invoice (it goes back to the plan)" type="button" onClick={() => onRemove(item.planId)}>
+                🗑️
+              </button>
+            ) : (
+              <span />
+            )}
+            <span className={STYLES.cell}>{date}</span>
+            <span className={`${STYLES.cell} ${LAYOUT_STYLES.description}`}>
+              <span className={STYLES.label}>Billing plan: {item.planTitle}</span>
+              <span className={STYLES.meta}>
+                · toward the plan as a whole · fee {formatAccountingAmount(item.fee)} · billed before {formatAccountingAmount(item.billedBefore)} · left after {formatAccountingAmount(left)}
+              </span>
+            </span>
+            <span className={LAYOUT_STYLES.right}>
+              <span className={STYLES.chip} title={`The billing plan "${item.planTitle}"; see the Billing Plans tab.`}>
+                Plan
+              </span>
+            </span>
+            {editable ? (
+              <U6CurrencyInput
+                aria-label={`Amount toward ${item.planTitle} on this invoice`}
+                className={over ? STYLES.amountOver : STYLES.amount}
+                data-kr-element="invoice-plan-amount"
+                title={over ? `Enter more than $0 and at most ${formatAccountingAmount(item.maximum)} (what the plan has left).` : `At most ${formatAccountingAmount(item.maximum)}`}
+                value={item.amount}
+                onChange={(dollars) => onChange(item.planId, Math.max(0, dollars))}
+              />
+            ) : (
+              <span className={`${LAYOUT_STYLES.right} font-semibold tabular-nums`}>{formatAccountingAmount(item.amount)}</span>
             )}
           </div>
         )

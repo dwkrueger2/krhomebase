@@ -34,7 +34,7 @@ export const billingPlanFormTour: TrainerTour = {
       id: 'lines',
       target: ['billing-plan-lines'],
       title: 'Labels and order',
-      body: 'Give each line a label, such as **Phase I - Exhibit A**; it prints on the invoice. The arrows set the order a deposit fills the lines.',
+      body: 'Give each line a label, such as **Phase I - Exhibit A**; it prints on the invoice. The arrows set their order, which is the order a deposit fills them when the plan divides each phase in order.',
       summary: { text: 'Labels print; the order decides the deposit.', place: 'below' },
     },
     {

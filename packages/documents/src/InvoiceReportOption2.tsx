@@ -27,6 +27,11 @@
  *
  * Billing plans (the requester, Dec 4, 2026; repository patch 116): an invoice that bills part of a plan prints each
  * part as a flat-fee line of the part's amount, and under the totals the plan's progress (`planProgress.tsx`).
+ *
+ * Billing Plan invoices (the requester, Dec 4, 2026; repository patch 118): as in Option 1, when `data.planInvoice`
+ * is set "Billing plan invoice" is printed under INVOICE, the opening sentences and each plan's phases and figures
+ * (`planInvoice.tsx`) follow the matter row, only the lines not on a plan are itemized (no table when there are none),
+ * the plan progress table is not drawn, and the plan's closing note follows the totals.
  */
 
 import { PrintBleed, PrintDocument, PrintTable } from './printDocument.tsx'
@@ -42,6 +47,7 @@ import {
   formatRateOrDash,
 } from './reportParts.tsx'
 import { InvoicePlanProgressBlocks } from './planProgress.tsx'
+import { PlanInvoiceBlocks, PlanInvoiceIntro, PlanInvoiceNote } from './planInvoice.tsx'
 
 const STYLES = {
   topBar: 'bg-[var(--kr-print-navy-fill)]',
@@ -182,6 +188,11 @@ function InvoicePartiesRow({ data }: InvoiceReportOption2Props) {
       </div>
       <div className={LAYOUT_STYLES.metaBlock} data-kr-element="invoice-identity">
         <span className={STYLES.title}>Invoice</span>
+        {data.planInvoice ? (
+          <span className={STYLES.metaLabel} data-kr-element="invoice-plan-kind">
+            Billing plan invoice
+          </span>
+        ) : null}
         <dl className={LAYOUT_STYLES.metaGrid}>
           <dt className={STYLES.metaLabel}>Invoice no.</dt>
           <dd className={STYLES.metaValue}>{data.invoiceNumber}</dd>
@@ -355,6 +366,9 @@ function InvoiceFinePrint({ data }: InvoiceReportOption2Props) {
 
 /** Option 2 invoice page; only the itemized table may break across pages. */
 export default function InvoiceReportOption2({ data }: InvoiceReportOption2Props) {
+  const plan = data.planInvoice
+  // A plan invoice itemizes only the lines that are not on a plan; the plan's own amounts are in its blocks.
+  const itemized = plan ? { ...data, lines: plan.otherLines, professionalFeesAndCosts: plan.otherTotal } : data
   return (
     <PrintDocument
       aria-label={`Invoice ${data.invoiceNumber}`}
@@ -372,12 +386,15 @@ export default function InvoiceReportOption2({ data }: InvoiceReportOption2Props
       <InvoicePartiesRow data={data} />
       {/* 5. Matter and attorney */}
       <InvoiceMatterRow data={data} />
-      {/* 6. Line items with repeating header */}
-      <InvoiceDetailsTable data={data} />
+      {/* 5a. Billing Plan invoice (repository patch 118): the opening sentences and each plan */}
+      <PlanInvoiceIntro section={plan} />
+      <PlanInvoiceBlocks section={plan} />
+      {/* 6. Line items with repeating header (a plan invoice: other services, only when there are any) */}
+      {!plan || plan.otherLines.length ? <InvoiceDetailsTable data={itemized} /> : null}
       {/* 7. Totals and balance due */}
       <InvoiceTotals data={data} />
-      {/* 7a. Billing plan progress (Dec 4, 2026): only when the invoice bills part of a plan */}
-      <InvoicePlanProgressBlocks plans={data.planProgress} />
+      {/* 7a. Billing plan progress (Dec 4, 2026): only when the invoice bills part of a plan, and not a plan invoice */}
+      {plan ? <PlanInvoiceNote section={plan} /> : <InvoicePlanProgressBlocks plans={data.planProgress} />}
       {/* 8. Online payment */}
       <InvoicePayStrip data={data} />
       {/* 9. Fine print */}

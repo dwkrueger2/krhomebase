@@ -96,7 +96,7 @@ describe('the billing record', () => {
   it('lists the client\'s matters (by party and by number) and names staff from the person', async () => {
     await send('POST', `${base}/time-entries`, entry())
     const result = await record()
-    expect(result.client).toEqual({ id: 'cl-pat', clientNumber: '501', displayName: 'Pat Sample' })
+    expect(result.client).toEqual({ id: 'cl-pat', clientNumber: '501', displayName: 'Pat Sample', officeId: null, defaultOfficeId: null, addressState: null })
     expect(result.matters.map((matter) => matter.matterNumber)).toEqual(['501.0'])
     expect(result.timeEntries[0]).toMatchObject({ staff: 'SS - Sam Staffer', staffCode: 'SS', amount: 300, billingStatus: 'Bill Next Invoice', date: '03/02/2026' })
     expect(result.timeEntries[0]!.bcid).toMatch(/^[A-Z0-9]{7}$/)
@@ -149,6 +149,19 @@ describe('time entries', () => {
   it('zeroes the hours of a flat fee that is not tracked', async () => {
     const { id } = await data<{ id: string }>(await send('POST', `${base}/time-entries`, entry({ kind: 'Flat Fee Service', hours: 3, amount: 900 })))
     expect(row('SELECT hours, billing_mode FROM time_entry WHERE id = ?1', id)).toEqual({ hours: 0, billing_mode: 'flat_fee_billable' })
+  })
+
+  // The requester, Dec 4, 2026 (API patch 102): a flat fee with a leftover hourly rate put the rate on the invoice.
+  it('keeps no rate on a flat fee, and never bills a tracked flat fee as hours × rate', async () => {
+    const { id } = await data<{ id: string }>(await send('POST', `${base}/time-entries`, entry({ kind: 'Flat Fee Service', internalTimeTracked: true, hours: 2, rate: 380, amount: 0 })))
+    expect(row('SELECT hours, rate, billing_mode, amount_inc_tax FROM time_entry WHERE id = ?1', id)).toEqual({ hours: 2, rate: 0, billing_mode: 'flat_fee_tracked', amount_inc_tax: 0 })
+    // An entry saved before the fix still holds its rate: it reads as 0, not 760.
+    env.sqlite.prepare("UPDATE time_entry SET rate = 380 WHERE id = ?1").run(id)
+    expect((await record()).timeEntries.find((item) => item.id === id)).toMatchObject({ amount: 0 })
+    const fee = await data<{ id: string }>(await send('POST', `${base}/time-entries`, entry({ kind: 'Flat Fee Service', hours: 0, rate: 380, amount: 1500 })))
+    const created = await data<{ id: string }>(await send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds: [id, fee.id] }))
+    expect((await record()).invoices.find((item) => item.id === created.id)).toMatchObject({ amountDue: 1500 })
+    expect(row('SELECT quantity, unit_rate, total_amount FROM invoice_line_item WHERE time_entry_id = ?1', fee.id)).toEqual({ quantity: 1, unit_rate: 1500, total_amount: 1500 })
   })
 })
 

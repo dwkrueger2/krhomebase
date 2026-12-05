@@ -69,6 +69,7 @@ import {
   RefundNoticeEmailBody,
   StatementEmailBody,
   successEnvelope,
+  type BillingClientOfficeBody,
   type BillingPayLink,
   type BillingPlanBody,
   type BillingStripeEnvironment,
@@ -277,6 +278,14 @@ export function createInvoice(clientId: string, body: InvoiceBody) {
 }
 export function updateInvoice(clientId: string, invoiceId: string, body: InvoiceBody) {
   return write(clientId, 'update invoice', () => call(`${client(clientId)}/invoices/${item(invoiceId)}`, BillingWriteData, { method: 'PATCH', body }))
+}
+
+/**
+ * Office state (web patch 654, API patch 103): the firm office a client's documents carry, or null to follow the
+ * client's address state. An invoice's own choice ("Preferred Invoice State") still wins.
+ */
+export function setClientOffice(clientId: string, body: BillingClientOfficeBody) {
+  return write(clientId, 'set client office', () => call(`${client(clientId)}/office`, BillingWriteData, { method: 'PATCH', body }))
 }
 
 /** Billing plans (Dec 4, 2026): create, save whole, or remove a plan (removing is refused once anything is billed). */

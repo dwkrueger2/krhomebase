@@ -30,6 +30,10 @@
  *    `plan`, and an invoice its `planParts` (part of a flat fee billed). An invoice body may send `planParts`. All
  *    optional: an older reply still parses, and an invoice without plan parts works as before. A plan entry is never in
  *    an invoice's `entryIds`; its part is in `planParts`.
+ *  - Plan invoices and the office state (repository patch 118, migration 118; the requester, Dec 4, 2026): an invoice may
+ *    bill a plan as a whole (`planAmounts`), and carries the office it prints with (`officeId`, its own choice, and
+ *    `letterheadOfficeId`, the one in use). The record's client carries its chosen office and the one in use. All
+ *    optional, as above.
  *
  * Dates go out as `MM/DD/YYYY` (as the old projection did) and come in as `MM/DD/YYYY` or `YYYY-MM-DD`.
  */
@@ -37,7 +41,7 @@
 import { z } from 'zod'
 import { BillingRateClass } from './billingRates.ts'
 import { BillTo } from './billTo.ts'
-import { BillingInvoicePlanPart, BillingPlan, BillingTimeEntryPlan, InvoicePlanPart } from './billingPlans.ts'
+import { BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingPlan, BillingTimeEntryPlan, InvoicePlanAmount, InvoicePlanPart } from './billingPlans.ts'
 
 const text = (max: number) => z.string().trim().max(max)
 const id = z.string().trim().min(1).max(120)
@@ -119,6 +123,22 @@ export const BillingInvoice = z.object({
     .array(BillingInvoicePlanPart)
     .optional()
     .describe('The parts of billing plan lines this invoice bills (part of a flat fee), with what was billed before and what is left. Left out or empty: none.'),
+  /** Plan invoices (migration 118). */
+  planAmounts: z
+    .array(BillingInvoicePlanAmount)
+    .optional()
+    .describe('The amounts this invoice bills toward billing plans as a whole (toward no one phase). Left out or empty: none.'),
+  /** Office state (migration 118, the requester, Dec 4, 2026: "Preferred Invoice State"). */
+  officeId: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("The firm office chosen for this invoice (a firm profile location id). Null or left out: the client's office."),
+  letterheadOfficeId: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("The office the invoice prints and is emailed with: its own, else the client's, else the office in the client's address state. Null: the primary office."),
 })
 export type BillingInvoice = z.infer<typeof BillingInvoice>
 
@@ -215,7 +235,19 @@ export const BillingAccountTotals = z.object({
 export type BillingAccountTotals = z.infer<typeof BillingAccountTotals>
 
 export const BillingRecord = z.object({
-  client: z.object({ id: z.string(), clientNumber: z.string(), displayName: z.string() }),
+  client: z.object({
+    id: z.string(),
+    clientNumber: z.string(),
+    displayName: z.string(),
+    /** Office state (migration 118). */
+    officeId: z.string().nullable().optional().describe("The firm office chosen for the client's documents (a firm profile location id); null, none chosen."),
+    defaultOfficeId: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("The office the client's documents carry: the chosen one, else the office in the client's address state. Null: the primary office."),
+    addressState: z.string().nullable().optional().describe("The two-letter state of the client's billing (or main) address, when it has one."),
+  }),
   matters: z.array(
     z.object({
       id: z.string(),
@@ -239,6 +271,18 @@ export const BillingRecord = z.object({
   ),
   /** FB-0008: the firm's active billing rate classes, for the time entry's Rate class choice. */
   rateClasses: z.array(BillingRateClass).optional(),
+  /** Office state (repository patch 118): the firm's offices a document may carry, for the office choices. */
+  offices: z
+    .array(
+      z.object({
+        id: z.string().describe('The firm profile location id.'),
+        label: z.string().describe("What the screens call it: the letterhead badge, else the location's state, else its name."),
+        state: z.string().describe('Its two-letter state ("" when not set).'),
+        isPrimary: z.boolean().describe('The primary office: the one a document carries when nothing else applies.'),
+      }),
+    )
+    .optional()
+    .describe('The firm offices, in the firm profile order. Left out by an older API.'),
   /** Billing plans (Dec 4, 2026). */
   billingPlans: z.array(BillingPlan).optional().describe('The billing plans of the client (or of the chosen matter), newest first. Left out by an older API.'),
   accountTotals: BillingAccountTotals,
@@ -297,6 +341,21 @@ export const InvoiceBody = z
       .max(50)
       .optional()
       .describe('Parts of billing plan lines to bill on this invoice, one per line. Left out on a save: the saved parts stay; empty removes them.'),
+    /** Plan invoices (migration 118). */
+    planAmounts: z
+      .array(InvoicePlanAmount)
+      .max(20)
+      .optional()
+      .describe('Amounts to bill toward billing plans as a whole, one per plan. Left out on a save: the saved amounts stay; empty removes them.'),
+    /** Office state (migration 118). */
+    officeId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .nullable()
+      .optional()
+      .describe("The firm office the invoice carries (a firm profile location id). Null: the client's office. Left out: none on create, the saved one on a save."),
     /** Billing part 7f (audit 5, item 1): the old create and save took these two again. */
     taxAmount: money
       .min(0)
@@ -313,6 +372,13 @@ export const InvoiceBody = z
   .strict()
 export type InvoiceBody = z.infer<typeof InvoiceBody>
 export const InvoiceCreateData = z.object({ id: z.string(), invoiceNumber: z.string() })
+/** Office state (migration 118): the office a client's documents carry. */
+export const BillingClientOfficeBody = z
+  .object({
+    officeId: z.string().trim().min(1).max(80).nullable().describe("A firm profile location id, or null to follow the client's address state."),
+  })
+  .strict()
+export type BillingClientOfficeBody = z.infer<typeof BillingClientOfficeBody>
 export type InvoiceCreateData = z.infer<typeof InvoiceCreateData>
 export const InvoiceVoidBody = z.object({ reason: text(500).optional() }).strict()
 

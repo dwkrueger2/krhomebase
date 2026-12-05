@@ -88,6 +88,50 @@ export interface InvoicePlanProgress {
   notYetBilled: number
 }
 
+/**
+ * Plan invoices (repository patch 118; the requester, Dec 4, 2026): one phase of a billing plan as a plan invoice lists
+ * it, with its fee and, when this invoice bills phases, what it bills of this one.
+ */
+export interface InvoicePlanPhase {
+  id: string
+  /** The phase label ("Phase I - Exhibit A"). */
+  label: string
+  description: string
+  fee: number
+  /** What this invoice bills of this phase; 0 when it bills the plan as a whole. */
+  thisInvoice: number
+}
+
+/** One billing plan on a plan invoice: its phases and where the engagement stands with this invoice. */
+export interface InvoicePlanSummary {
+  planId: string
+  title: string
+  phases: InvoicePlanPhase[]
+  /** True when this invoice bills the plan phase by phase (the "This invoice" column is printed). */
+  byPhase: boolean
+  /** The engagement's whole fee. */
+  fee: number
+  /** Billed on earlier invoices. */
+  billedBefore: number
+  /** Billed toward the plan on this invoice. */
+  thisInvoice: number
+  /** Left on the plan after this invoice (not part of the balance due). */
+  remainingAfter: number
+}
+
+/** The plan invoice's own parts (`InvoiceReportData.planInvoice`): printed and emailed instead of the plan lines. */
+export interface InvoicePlanSection {
+  /** The opening sentences, the requester's words (`PLAN_INVOICE_INTRO`). */
+  intro: string
+  plans: InvoicePlanSummary[]
+  /** The invoice's other lines (ordinary entries), itemized after the plans; empty when there are none. */
+  otherLines: InvoiceReportLine[]
+  /** The sum of `otherLines`. */
+  otherTotal: number
+  /** The closing note under the totals. */
+  note: string
+}
+
 /** One detail row on the invoice. */
 export interface InvoiceReportLine {
   id: string
@@ -131,6 +175,12 @@ export interface InvoiceReportData {
   lines: InvoiceReportLine[]
   /** Billing plans (Dec 4, 2026): the progress of each plan this invoice bills part of. Left out: none. */
   planProgress?: InvoicePlanProgress[]
+  /**
+   * Plan invoices (repository patch 118): present when the invoice bills a billing plan (a part of a phase or an amount
+   * toward the plan as a whole). The templates then print the plan invoice: the opening sentences, each plan with its
+   * phases and figures, the other lines itemized after it, and a closing note. `lines` still holds every line.
+   */
+  planInvoice?: InvoicePlanSection
   /** Sum of every line (fees and costs). */
   professionalFeesAndCosts: number
   /** Tax charged on this invoice (zero or more). Omitted or 0: no "Tax" row is printed. */

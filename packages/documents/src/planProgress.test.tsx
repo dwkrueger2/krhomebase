@@ -97,14 +97,17 @@ describe('billing plan on the invoice', () => {
     expect(plain.planProgress).toBeUndefined()
   })
 
-  it('prints the progress on both invoice options and in the email', () => {
+  // Repository patch 118: an invoice that bills a plan prints as the Billing Plan invoice (planInvoice.test.tsx), which
+  // lists every phase with the plan's figures in place of the progress table.
+  it('prints the plan on both invoice options and in the email, as the plan invoice', () => {
     for (const Template of [InvoiceReportOption1, InvoiceReportOption2]) {
       const html = renderToStaticMarkup(<Template data={report} />)
-      expect(html).toContain('data-kr-element="invoice-plan-progress-table"')
+      expect(html).toContain('data-kr-element="plan-invoice-table"')
+      expect(html).not.toContain('data-kr-element="invoice-plan-progress-table"')
       expect(html).toContain('Phase III - Exhibit C')
       expect(html).toContain('not part of the balance due')
     }
-    expect(buildInvoiceEmailHtml({ report, message: 'Hello' })).toContain('Not yet billed')
+    expect(buildInvoiceEmailHtml({ report, message: 'Hello' })).toContain('Remaining on the plan after this invoice')
     expect(buildInvoiceEmailText({ report, message: 'Hello' })).toContain('BILLING PLAN: Estate plan and LLC work')
     const plain = invoiceReportFromRecord({ invoice: { ...INVOICE, planParts: [] }, entries: [], clientNumber: '120', staffOptions: [], letterhead: TX })
     expect(renderToStaticMarkup(<InvoiceReportOption1 data={plain} />)).not.toContain('invoice-plan-progress')

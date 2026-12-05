@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.50</small><br>
-<small>Updated Dec 3, 2026 5:08pm</small>
+<small>Version 2.51</small><br>
+<small>Updated Dec 4, 2026 8:36pm</small>
 
 ## Agent Guide Index
 
@@ -279,7 +279,7 @@ pnpm documents:css    # rewrite the PDF stylesheet (packages/documents/src/gener
 pnpm build:web        # build the web app (apps/web)
 pnpm deploy:hot       # API and web as Worker versions, live at once (nobody else working); the requester runs it
 pnpm deploy:warn 5 -Estimate 3  # warn 5 minutes, sign everyone out, deploy API and web, open again (needs migration 034)
-pnpm deploy:hotDelay3   # the same warn deploy with 3 minutes of warning (deploy:hotDelay5: 5 minutes)
+pnpm deploy:hotDelay3   # the same warn deploy with 3 minutes of warning (deploy:hotDelay5: 5 minutes); nobody signed in (-Me you@firm.com, or KR_DEPLOY_ME, not counted): live at once
 pnpm deploy:status    # pending deploy, deploy window, live versions (deploy:finish and deploy:cancel: docs/11_Deployment_PromptStart.md 6.2)
 pnpm deploy:check-tools  # read-only: which outside tools would a deploy, or a waiting migration, stop? (deploy:hot, deploy:warn and deploy:api run it first)
 pnpm deploy:api       # the same as deploy:hot -Only api; the requester runs it
@@ -330,7 +330,7 @@ pnpm listScripts      # show the root scripts
 | `dev:feedback-viewer:worker` | `workers/feedback-viewer` | `vite build`, `scripts/allow-local-frame.mjs` (lets `localhost:3011` frame the local build: `dist/_headers` only), then `wrangler dev --config feedback-viewer.jsonc --port 5174 --inspector-port 9343` (the real screenshots bucket, `remote: true`; the ticket secret from `.dev.vars`, written by `Write-DevVars.ps1`) |
 | `deploy:feedback-viewer` | `workers/feedback-viewer` | `vite build`, then `wrangler deploy --config feedback-viewer.jsonc` |
 | `deploy:public-article` | root | `wrangler deploy --config workers/r2-workers/public-article-worker/public-article-worker.jsonc` |
-| `deploy:hot`, `deploy:warn`, `deploy:status`, `deploy:finish`, `deploy:cancel` | root | `scripts/Deploy-Krhomebase.ps1 -Mode <mode>` (`hot`, `warn`, `status`, `finish` or `cancel`; `deploy:hotDelay3` and `deploy:hotDelay5` are `-Mode warn 3` and `-Mode warn 5`, repository patch 50): Worker versions uploaded (`wrangler versions upload`, `vinext-cloudflare deploy --no-promote`), then made live (`wrangler versions deploy`), API first; `warn` writes and clears the deploy window on `kr_maintenance_gate` (repository patch 34). Pending and last deploy in the git-ignored `deploy-state/`. |
+| `deploy:hot`, `deploy:warn`, `deploy:status`, `deploy:finish`, `deploy:cancel` | root | `scripts/Deploy-Krhomebase.ps1 -Mode <mode>` (`hot`, `warn`, `status`, `finish` or `cancel`; `deploy:hotDelay3` and `deploy:hotDelay5` are `-Mode warn 3` and `-Mode warn 5`, repository patch 50): Worker versions uploaded (`wrangler versions upload`, `vinext-cloudflare deploy --no-promote`), then made live (`wrangler versions deploy`), API first; `warn` writes and clears the deploy window on `kr_maintenance_gate` (repository patch 34). Since repository patch 117 `warn` first lists who is signed in (`apps/api/scripts/check-active-sessions.ts`, read-only) and, with nobody, makes the versions live at once (`-Me`, `-AlwaysWarn`). Pending and last deploy in the git-ignored `deploy-state/`. |
 | `pack:tool-sdk` | `packages/tool-sdk` | build, then `pnpm pack` into `dist/tool-sdk` |
 | `release:tool-sdk` | root | `scripts/Release-ToolSdk.ps1`: builds the kit and release zip with the tools-only API reference (`scripts/write-tool-sdk-api-reference.mjs`), checks for secrets, and prints (does not run) R2 upload commands for `krhomebase-media-dev/tool-sdk/krhomebase-sdk-<version>.zip` and `tool-sdk/latest.json`; `-PublishTo <clone>` copies the release into the private GitHub repository clone (nothing committed) |
 | `openapi` | `apps/api` | `tsx scripts/write-openapi.ts` |

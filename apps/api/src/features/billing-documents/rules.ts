@@ -437,7 +437,8 @@ async function prepareInvoice(ctx: DocumentContext, clientId: string, invoiceId:
   const invoice = record.invoices.find((row) => row.id === invoiceId)
   if (!invoice) throw new BillingDocumentError('VALIDATION_INVOICE_NOT_FOUND', 404, 'No such invoice on this client.')
   if (invoice.status === 'Void') throw new BillingDocumentError('VALIDATION_INVOICE_VOID', 422, 'A voided invoice cannot be emailed.')
-  const letterhead = await letterheadFor(ctx, body.officeId)
+  // Office state (migration 118): left out or null, the invoice's own office, else its client's.
+  const letterhead = await letterheadFor(ctx, body.officeId ?? invoice.letterheadOfficeId)
   const base = invoiceReportFromRecord({ invoice, entries: record.timeEntries, clientNumber: record.client.clientNumber, staffOptions: record.staffOptions, accountInvoices: record.invoices, letterhead, billingPlans: record.billingPlans })
   let payOnline: { url: string; urlNote: string; qrDataUri?: string } = { url: '', urlNote: '' }
   let payLink: IssuedPayLink | null = null
@@ -550,7 +551,7 @@ async function prepareStatement(ctx: DocumentContext, clientId: string, body: Pi
   const record = await recordOf(ctx, clientId)
   const matter = body.matterId ? record.matters.find((row) => row.id === body.matterId) : null
   if (body.matterId && !matter) throw new BillingDocumentError('VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 422, 'That matter is not this client\'s.')
-  const letterhead = await letterheadFor(ctx, body.officeId)
+  const letterhead = await letterheadFor(ctx, body.officeId ?? record.client.defaultOfficeId)
   const report = buildStatementOfAccountData({ clientNumber: record.client.clientNumber, clientDisplayName: record.client.displayName, matters: record.matters, ledgerEntries: record.ledgerEntries, trustEntries: record.trustEntries, invoices: record.invoices, matterFilter: matter?.matterNumber ?? 'ALL', letterhead, statementDate: ctx.now(), payOnline: { url: '', urlNote: '' } })
   const footer = emailFooter()
   const html = buildStatementEmailHtml({ report, message: body.message, footerHtml: footer.html, includeStatementBody: body.includeStatementBody })
@@ -614,7 +615,7 @@ async function prepareReceipt(ctx: DocumentContext, clientId: string, paymentId:
   const payment = record.payments.find((row) => row.id === paymentId)
   if (!payment) throw new BillingDocumentError('VALIDATION_PAYMENT_NOT_FOUND', 404, 'No such payment on this client.')
   if (payment.voided) throw new BillingDocumentError('VALIDATION_PAYMENT_VOIDED', 422, 'A voided payment has no receipt.')
-  const letterhead = await letterheadFor(ctx, officeId)
+  const letterhead = await letterheadFor(ctx, officeId ?? paymentOffice(payment, record))
   const receipt = receiptFromRecord(payment, record, letterhead, ctx.now())
   return { record, payment, letterhead, receipt }
 }
@@ -735,11 +736,17 @@ export async function sendReceiptEmail(ctx: DocumentContext, clientId: string, p
 // Refund notice (Billing part 7e)
 
 /** The voided payment, its refund notice and the letterhead; a payment with no recorded refund is refused. */
+/** Office state (migration 118): a payment's documents carry its invoice's office, else the client's. */
+function paymentOffice(payment: { invoiceId?: string | null }, record: Omit<BillingRecord, 'viewer'>): string | null {
+  const invoice = payment.invoiceId ? record.invoices.find((row) => row.id === payment.invoiceId) : null
+  return invoice?.letterheadOfficeId ?? record.client.defaultOfficeId ?? null
+}
+
 async function prepareRefundNotice(ctx: DocumentContext, clientId: string, paymentId: string, officeId: string | null | undefined) {
   const record = await recordOf(ctx, clientId)
   const payment = record.payments.find((row) => row.id === paymentId)
   if (!payment) throw new BillingDocumentError('VALIDATION_PAYMENT_NOT_FOUND', 404, 'No such payment on this client.')
-  const letterhead = await letterheadFor(ctx, officeId)
+  const letterhead = await letterheadFor(ctx, officeId ?? paymentOffice(payment, record))
   const notice = refundNoticeFromRecord(payment, record, letterhead)
   if (!notice || !payment.refund) throw new BillingDocumentError('VALIDATION_PAYMENT_HAS_NO_REFUND', 422, 'This payment was not refunded through Stripe, so there is no refund notice.')
   return { record, payment, refund: payment.refund, letterhead, notice }

@@ -22,13 +22,18 @@
  *  - **Next step** on each plan (`planNextStep`): one sentence and the button that does it: open the draft invoice
  *    (a payment can be posted only to a locked invoice), Bill from plan, or go to Payments.
  *  - The help tour `billing-plans` (`features/billing/trainer/billingPlansTour.tsx`) greys only this tab.
+ *
+ * Plan invoices (web patch 654; the requester, Dec 4, 2026): each plan names how Bill from plan divides an amount
+ * (`billing-plan-allotment`: The invoice as a whole, the default; Each phase in order; Each phase in proportion), and the
+ * amounts billed toward the plan as a whole are listed under its lines ("Toward the plan as a whole", each invoice
+ * opening it). The plan's Billed and Not yet billed include them; a line's Billed and Left count only its own parts.
  */
 
-import type { BillingPlan } from '@krhomebase/contracts'
+import { BILLING_PLAN_ALLOTMENT_LABELS, type BillingPlan } from '@krhomebase/contracts'
 import { Fragment, useState, type ReactNode } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { deleteBillingPlan } from '../api.client'
-import { planNextStep, type PlanNextStep } from '../billingPlanDraft'
+import { planAllotmentOf, planNextStep, type PlanNextStep } from '../billingPlanDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingMatter, BillingTimeEntry } from '../types'
 import BillFromPlanDialog from './BillFromPlanDialog.client'
@@ -95,7 +100,8 @@ const LAYOUT_STYLES = {
 const GUIDE_STEPS = [
   { title: 'Enter the work', text: 'Each piece whole in Time & Fees, as a Flat Fee Service.' },
   { title: 'Make the plan', text: 'New plan: choose the matter and add those entries as lines.' },
-  { title: 'Bill a part', text: 'Bill from plan: a deposit by percent or amount, later by line.' },
+  // Step 3 reworded by the requester (Dec 4, 2026, web patch 653): the earlier words were vague.
+  { title: 'Activate Billing Plan', text: 'Clicking the button “Bill from plan” generates an invoice from the plan with the partial payment amount desired.' },
   { title: 'Lock and collect', text: 'Lock the draft invoice in Invoices, then post the payment.' },
 ] as const
 
@@ -236,13 +242,16 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
                 <div className={LAYOUT_STYLES.identity}>
                   <span className={STYLES.planTitle}>{plan.title}</span>
                   <span className={STYLES.meta}>Matter {plan.matterNumber}</span>
+                  <span className={STYLES.meta} data-kr-element="billing-plan-allotment" title="How Bill from plan divides an amount (Edit changes it)">
+                    · {BILLING_PLAN_ALLOTMENT_LABELS[planAllotmentOf(plan)]}
+                  </span>
                   <span className={`${STYLES.status} ${STATUS_STYLE[plan.status]}`} data-kr-element="billing-plan-status">
                     {plan.status}
                   </span>
                 </div>
                 {canWrite ? (
                   <div className={LAYOUT_STYLES.actions} data-kr-element="billing-plan-actions">
-                    <button className={STYLES.primaryButton} data-kr-action="billing-plan-bill" disabled={plan.totals.remaining <= 0} title={plan.totals.remaining <= 0 ? 'Every line is fully billed.' : 'Make a draft invoice for part of this plan'} type="button" onClick={() => setBilling(plan)}>
+                    <button className={STYLES.primaryButton} data-kr-action="billing-plan-bill" disabled={plan.totals.remaining <= 0} title={plan.totals.remaining <= 0 ? 'The whole plan is billed.' : 'Make a draft invoice for part of this plan'} type="button" onClick={() => setBilling(plan)}>
                       Bill from plan
                     </button>
                     <button className={STYLES.button} data-kr-action="billing-plan-edit" title={plan.locked ? 'Change the title, notes, labels and order. Part is billed, so the matter and entries are fixed.' : 'Change the matter, title, notes and lines'} type="button" onClick={() => setEditing(plan)}>
@@ -303,6 +312,25 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
                     </span>
                   </div>
                 ))}
+                {/* Plan invoices (web patch 654): amounts billed toward the plan as a whole, not toward a line. */}
+                {plan.wholeParts?.length ? (
+                  <div className={LAYOUT_STYLES.row} data-kr-element="billing-plan-whole">
+                    <span className={`${STYLES.cell} truncate`}>
+                      <span className={STYLES.label}>Toward the plan as a whole</span>
+                    </span>
+                    <span className={`${STYLES.cell} ${STYLES.amount}`} />
+                    <span className={`${STYLES.cell} ${STYLES.amount}`}>{formatAccountingAmount(plan.wholeParts.reduce((sum, part) => sum + part.amount, 0))}</span>
+                    <span className={`${STYLES.cell} ${STYLES.amount}`} />
+                    <span className={STYLES.cell}>
+                      {plan.wholeParts.map((part) => (
+                        <button className={STYLES.invoiceLink} data-kr-action="billing-plan-open-invoice" key={part.invoiceId} title={`Invoice #${part.invoiceNumber}, ${part.dateInvoiced}${part.locked ? '' : ' (draft)'}: ${formatAccountingAmount(part.amount)}`} type="button" onClick={() => onOpenInvoice(part.invoiceId)}>
+                          #{part.invoiceNumber} {formatAccountingAmount(part.amount)}
+                          {part.locked ? '' : ' draft'}
+                        </button>
+                      ))}
+                    </span>
+                  </div>
+                ) : null}
               </div>
               {plan.notes ? <p className={`${LAYOUT_STYLES.notes} ${STYLES.notes}`}>{plan.notes}</p> : null}
             </article>

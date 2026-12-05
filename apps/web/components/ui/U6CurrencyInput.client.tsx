@@ -12,11 +12,15 @@
  * - Blur: the text is parsed, the parent gets the number, and the field
  *   re-formats as currency. `onChange` also fires on every valid keystroke.
  *
+ * Web patch 653 (the requester, Dec 4, 2026: a flat fee "had been added to" an amount already in the box): a click
+ * into the field kept the selection only until the mouse button came up, so the first digits typed went after the old
+ * amount. The first mouse-up after focus now keeps the whole amount selected.
+ *
  * Controlled: the parent owns `value` (dollars as a number) and receives
  * `onChange(dollars)`.
  */
 
-import { useEffect, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes, type MouseEvent } from 'react'
 
 /** Formats dollars as US currency. */
 export function formatCurrencyValue(dollars: number): string {
@@ -60,8 +64,10 @@ export interface U6CurrencyInputProps
 }
 
 /** Renders the currency input; `className` styles the underlying `<input>`. */
-export default function U6CurrencyInput({ value, onChange, onFocus, onBlur, displayNegative = false, ...rest }: U6CurrencyInputProps) {
+export default function U6CurrencyInput({ value, onChange, onFocus, onBlur, onMouseUp, displayNegative = false, ...rest }: U6CurrencyInputProps) {
   const [editing, setEditing] = useState(false)
+  /** True from focus until the next mouse-up: that mouse-up would otherwise put the caret in place of the selection. */
+  const justFocused = useRef(false)
   /** Unfocused display text: currency, with a leading minus for `displayNegative` amounts above zero. */
   const display = (dollars: number): string => (displayNegative && dollars > 0 ? `-${formatCurrencyValue(dollars)}` : formatCurrencyValue(dollars))
   const [text, setText] = useState(() => display(value))
@@ -78,8 +84,18 @@ export default function U6CurrencyInput({ value, onChange, onFocus, onBlur, disp
     setEditing(true)
     const bare = value ? String(Math.round(value * 100) / 100) : ''
     setText(bare)
+    justFocused.current = true
     // Select everything so typing replaces the current amount.
     window.requestAnimationFrame(() => event.target.select())
+  }
+
+  /** Keeps the selection the focus made: the first mouse-up after focus selects everything again. */
+  function handleMouseUp(event: MouseEvent<HTMLInputElement>): void {
+    onMouseUp?.(event)
+    if (!justFocused.current) return
+    justFocused.current = false
+    event.preventDefault()
+    event.currentTarget.select()
   }
 
   function handleChange(event: ChangeEvent<HTMLInputElement>): void {
@@ -90,6 +106,7 @@ export default function U6CurrencyInput({ value, onChange, onFocus, onBlur, disp
 
   function handleBlur(event: FocusEvent<HTMLInputElement>): void {
     onBlur?.(event)
+    justFocused.current = false
     const dollars = parseCurrencyText(text)
     onChange(dollars)
     setEditing(false)
@@ -107,6 +124,12 @@ export default function U6CurrencyInput({ value, onChange, onFocus, onBlur, disp
       onBlur={handleBlur}
       onChange={handleChange}
       onFocus={handleFocus}
+      onKeyDown={(event) => {
+        // Typing first (focus by Tab) ends the wait for a mouse-up.
+        justFocused.current = false
+        rest.onKeyDown?.(event)
+      }}
+      onMouseUp={handleMouseUp}
     />
   )
 }

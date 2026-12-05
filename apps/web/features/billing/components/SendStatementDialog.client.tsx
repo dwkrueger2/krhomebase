@@ -16,7 +16,7 @@
  * Ported from the old `hb-components/KR-Billing/Invoicing/SendStatementDialog.client.tsx` (Billing part 7c of
  * docs/API/Billing_Audit.md). Changed:
  *  - The browser no longer sends the statement model: the bodies carry only to, cc, subject, message, `includePdf`,
- *    `includeStatementBody`, `officeId` (the print view's letterhead; null elsewhere) and `matterId` (null for the
+ *    `includeStatementBody`, `officeId` (the print view's letterhead; null elsewhere: the client's office since web patch 654) and `matterId` (null for the
  *    whole client). The API builds the statement from the record. The `report` prop still fills the default message
  *    (period and balance) and the "Includes" line.
  *  - Calls go through this feature's `api.client.ts`: `fetchStatementEmailInfo` (GET `.../statement/email?matterId=`,
@@ -70,7 +70,7 @@ export interface SendStatementDialogProps {
   /** Set when the statement covers one matter; null for the whole client. */
   matterId: string | null
   matterNumber: string | null
-  /** The letterhead office (a firm location id); null or left out: the primary office. */
+  /** The letterhead office (a firm location id); null or left out: the client's office (web patch 654). */
   officeId?: string | null
   onCancel: () => void
   onSent?: () => void

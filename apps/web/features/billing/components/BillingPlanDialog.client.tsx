@@ -19,9 +19,13 @@
  * Help tour (web patch 652; the requester, Dec 4, 2026): `billing-plan-form` (`features/billing/trainer/
  * billingPlanFormTour.tsx`) greys only this window; its tour flag sits beside the title. It does not open by itself
  * while the form holds changes.
+ *
+ * **Divide** (web patch 654; the requester, Dec 4, 2026): how Bill from plan divides an amount, kept on the plan (The
+ * invoice as a whole, the default for a new plan; Each phase in order; Each phase in proportion). It may change at
+ * any time; Bill from plan starts with it and may choose another for one invoice.
  */
 
-import type { BillingPlan } from '@krhomebase/contracts'
+import { BILLING_PLAN_ALLOTMENT_LABELS, BillingPlanAllotment, type BillingPlan } from '@krhomebase/contracts'
 import { useEffect, useMemo, useState } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -122,7 +126,13 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
     if (problem || busy) return
     setBusy(true)
     setError('')
-    const body = { matterId: draft.matterId, title: draft.title.trim(), notes: draft.notes.trim(), lines: draft.lines.map((line) => ({ timeEntryId: line.timeEntryId, label: line.label.trim() })) }
+    const body = {
+      matterId: draft.matterId,
+      title: draft.title.trim(),
+      notes: draft.notes.trim(),
+      allotment: draft.allotment,
+      lines: draft.lines.map((line) => ({ timeEntryId: line.timeEntryId, label: line.label.trim() })),
+    }
     try {
       const result = plan ? await updateBillingPlan(clientId, plan.id, body) : await createBillingPlan(clientId, body)
       onSaved(result.id)
@@ -153,6 +163,22 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
           </select>
           <label className={STYLES.label} htmlFor="billing-plan-title">Title</label>
           <input className={STYLES.field} disabled={busy} id="billing-plan-title" maxLength={200} placeholder="Estate plan and LLC work" value={draft.title} onChange={(event) => update({ title: event.target.value })} />
+          <label className={STYLES.label} htmlFor="billing-plan-allotment">Divide</label>
+          <select
+            className={STYLES.field}
+            data-kr-element="billing-plan-allotment"
+            disabled={busy}
+            id="billing-plan-allotment"
+            title="How Bill from plan divides an amount. The invoice as a whole bills toward the plan, not toward any phase."
+            value={draft.allotment}
+            onChange={(event) => update({ allotment: BillingPlanAllotment.parse(event.target.value) })}
+          >
+            {BillingPlanAllotment.options.map((id) => (
+              <option key={id} value={id}>
+                {BILLING_PLAN_ALLOTMENT_LABELS[id]}
+              </option>
+            ))}
+          </select>
           <label className={STYLES.label} htmlFor="billing-plan-notes">Notes</label>
           <textarea className={STYLES.notes} disabled={busy} id="billing-plan-notes" maxLength={4000} placeholder="Engagement terms, the agreed deposit (staff only; never printed)" rows={2} value={draft.notes} onChange={(event) => update({ notes: event.target.value })} />
         </div>

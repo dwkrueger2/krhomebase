@@ -36,15 +36,20 @@
  *  - Billing plans (the requester, Dec 4, 2026; migration 116): progress billing of flat fees. The plan rules live in
  *    `billingPlans.ts`; here the record carries the plans, an invoice may bill part of a plan line (`planParts`), and a
  *    plan entry is guarded against changes (see that file's header for the rules).
+ *  - Plan invoices and the office state (repository patch 118, API patch 103, migration 118; the requester, Dec 4,
+ *    2026): an invoice may bill a plan as a whole (`planAmounts`, one line with the plan and no time entry), and each
+ *    invoice and client carries the office its documents print with (`office.ts` has the order).
  */
 
-import type { BillingInvoice, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
+import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
 import { billToJson, parseBillTo, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
 import { sha256Hex } from '../../platform/crypto.ts'
-import { guardPlanEntry, invoicePlanParts, loadPlanView, refusePlanEntries, type PlannedPart } from './billingPlans.ts'
+import { guardPlanEntry, invoicePlanAmounts, invoicePlanParts, loadPlanView, refusePlanEntries, type PlannedAmount, type PlannedPart } from './billingPlans.ts'
+import { builtInProfile, readFirmProfile } from '../firm/rules.ts'
+import { clientOffice, invoiceOffice, isFirmOffice } from './office.ts'
 import type { ApplyAllocation, ApplyPlan, BillingQueries, ClientRow, EntryBatchRow, InvoiceLineRow, InvoiceRow, LedgerEntryRow, MatterRow, PaymentRow, StaffRow, TimeEntryRow, TrustRequestRow } from './queries.ts'
 
 /** A write refused for a reason the person can fix, with the old error code. */
@@ -172,8 +177,13 @@ export function paymentTypeLabel(lookupId: string | null): string {
   return found ? found[0] : lookupId || 'Other'
 }
 
-/** A time entry's amount: tax-inclusive, else ex-tax, else hours × rate (old rule). */
-export const entryAmount = (row: Pick<TimeEntryRow, 'amount_inc_tax' | 'amount_ex_tax' | 'hours' | 'rate'>) => num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
+/**
+ * A time entry's amount: tax-inclusive, else ex-tax, else hours × rate (old rule). A flat fee is its stored amount only
+ * (API patch 102, the requester, Dec 4, 2026): a flat fee saved with tracked hours and the person's leftover hourly rate
+ * used to fall through to hours × rate, and that figure reached the invoice as a charge.
+ */
+export const entryAmount = (row: Pick<TimeEntryRow, 'amount_inc_tax' | 'amount_ex_tax' | 'hours' | 'rate' | 'billing_mode'>) =>
+  row.billing_mode?.startsWith('flat_fee') ? num(row.amount_inc_tax || row.amount_ex_tax) : num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
 
 function staffLabel(row: StaffRow | undefined, fallback: string): string {
   const name = row?.person_name?.trim() || row?.email?.trim() || fallback
@@ -246,7 +256,16 @@ function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, st
   }
 }
 
-function projectInvoice(row: InvoiceRow, client: ClientRow, matters: Map<string, MatterRow>, lines: InvoiceLineRow[], planEntryIds: ReadonlySet<string> = new Set(), planParts: BillingInvoicePlanPart[] = []): BillingInvoice {
+function projectInvoice(
+  row: InvoiceRow,
+  client: ClientRow,
+  matters: Map<string, MatterRow>,
+  lines: InvoiceLineRow[],
+  planEntryIds: ReadonlySet<string> = new Set(),
+  planParts: BillingInvoicePlanPart[] = [],
+  planAmounts: BillingInvoicePlanAmount[] = [],
+  letterheadOfficeId: string | null = null,
+): BillingInvoice {
   const locked = invoiceLocked(row.status)
   return {
     id: row.id,
@@ -271,6 +290,10 @@ function projectInvoice(row: InvoiceRow, client: ClientRow, matters: Map<string,
     // Bill to (Dec 2, 2026): the payer the bill is titled to; null, the client.
     billTo: parseBillTo(row.bill_to_json),
     ...(planParts.length ? { planParts } : {}),
+    // Plan invoices and the office state (migration 118).
+    ...(planAmounts.length ? { planAmounts } : {}),
+    officeId: row.office_location_id || null,
+    letterheadOfficeId,
   }
 }
 
@@ -445,7 +468,7 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
   const client = await requireClient(queries, clientId)
   const matters = await loadMatters(queries, client, matterId)
   const matterIds = matters.map((matter) => matter.id)
-  const [timeEntries, allInvoices, allPayments, ledger, trustRequests, staff, totals, ratesJson] = await Promise.all([
+  const [timeEntries, allInvoices, allPayments, ledger, trustRequests, staff, totals, ratesJson, profileJson, addressState] = await Promise.all([
     queries.timeEntriesOfMatters(matterIds),
     queries.invoicesOfClient(client.id),
     queries.paymentsOfClient(client.id),
@@ -454,7 +477,12 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
     queries.staff(),
     queries.accountTotals(client.id),
     queries.billingRates(),
+    queries.firmProfile(),
+    queries.clientAddressState(client.id).catch(() => null),
   ])
+  // Office state (migration 118): the client's office, and each invoice's (office.ts).
+  const profile = readFirmProfile(profileJson) ?? builtInProfile()
+  const defaultOfficeId = clientOffice(profile, client.office_location_id, addressState)
   // FB-0008: the active rate classes, and each person's default, for a new time entry's rate.
   const rates = readBillingRateSchedule(ratesJson)
   const inScope = (id: string | null) => !matterId || id === matterId
@@ -477,14 +505,28 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
   }
 
   return {
-    client: { id: client.id, clientNumber: client.client_number, displayName: client.display_name },
+    client: {
+      id: client.id,
+      clientNumber: client.client_number,
+      displayName: client.display_name,
+      officeId: client.office_location_id || null,
+      defaultOfficeId,
+      addressState: addressState || null,
+    },
     matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title, billTo: parseBillTo(matter.bill_to_json) })),
     timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry, planView.entryPlans.get(row.id) ?? null)),
     invoices: invoices.map((row) => {
       const own = lines.filter((line) => line.invoice_id === row.id)
-      return projectInvoice(row, client, matterMap, own, planView.planEntryIds, planView.partsOf(row, own))
+      return projectInvoice(row, client, matterMap, own, planView.planEntryIds, planView.partsOf(row, own), planView.amountsOf(row, own), invoiceOffice(profile, row.office_location_id, defaultOfficeId))
     }),
     billingPlans: planView.plans,
+    // Office state (repository patch 118): the offices a document may carry, for the screens' office choices.
+    offices: profile.locations.map((location) => ({
+      id: location.id,
+      label: location.badgeLabel.trim() || location.state.trim().toUpperCase() || location.name,
+      state: location.state.trim().toUpperCase(),
+      isPrimary: location.isPrimary,
+    })),
     payments: payments.map((payment) => projectPayment(payment, allLedger, invoiceMap, matterMap)),
     ledgerEntries: projectLedger(allLedger, matterMap, invoiceMap),
     trustEntries: projectTrust(trustRequests.filter((row) => inScope(row.matter_id)), allLedger, matterMap),
@@ -543,7 +585,8 @@ function timeEntryValues(body: TimeEntryBody, actor: Actor, now: string, current
   const flatFee = body.kind === 'Flat Fee Service'
   const tracked = Boolean(body.internalTimeTracked)
   const hours = Math.max(0, body.hours)
-  const rate = Math.max(0, body.rate)
+  // A flat fee keeps no hourly rate (API patch 102): the rate the editor started with is not a charge.
+  const rate = flatFee ? 0 : Math.max(0, body.rate)
   // Old rule: a time entry's amount is what the editor computed (hours × rate there), never negative.
   const amount = Math.max(0, num(body.amount, flatFee ? 0 : hours * rate))
   return {
@@ -776,6 +819,7 @@ async function invoiceLineStatements(
   client: ClientRow,
   entries: TimeEntryRow[],
   parts: PlannedPart[],
+  amounts: PlannedAmount[],
   total: number,
   subtotal: number,
   actor: Actor,
@@ -786,8 +830,40 @@ async function invoiceLineStatements(
   const statements: D1PreparedStatement[] = []
   const existingLines = isNew ? [] : await queries.linesOfInvoice(invoiceId)
   const keep = new Set([...entries.map((entry) => entry.id), ...parts.map((part) => part.entry.id)])
-  const hide = existingLines.filter((line) => !line.time_entry_id || !keep.has(line.time_entry_id)).map((line) => line.id)
+  const keepPlans = new Set(amounts.map((item) => item.plan.id))
+  // A line with no time entry stays only when it bills a plan as a whole that this save keeps (migration 118).
+  const hide = existingLines.filter((line) => (line.time_entry_id ? !keep.has(line.time_entry_id) : !(line.billing_plan_id && keepPlans.has(line.billing_plan_id)))).map((line) => line.id)
   if (hide.length) statements.push(queries.hideInvoiceLines(hide, true, now), audit('UPDATE', 'invoice_line_item', invoiceId, matterId, { hidden: hide }))
+  // Plan invoices (migration 118): an amount toward a plan as a whole is one line of its own, first on the invoice. When
+  // it finishes the plan, the plan's entries not billed elsewhere are marked Billed here; when it no longer does, the
+  // entries this invoice marked are released (an entry a part here finishes stays with its part).
+  const finishedByPart = new Set(parts.filter((part) => part.fullyBilled).map((part) => part.entry.id))
+  amounts.forEach((item, index) => {
+    const values = {
+      invoiceId,
+      matterId,
+      timeEntryId: null,
+      billingPlanId: item.plan.id,
+      lineType: 'flat_fee' as const,
+      activityCode: null,
+      description: `Billing plan: ${item.plan.title}`,
+      quantity: 1,
+      unitRate: item.amount,
+      amount: item.amount,
+      sortOrder: index,
+      now,
+    }
+    const existing = existingLines.find((line) => !line.time_entry_id && line.billing_plan_id === item.plan.id)
+    const lineId = existing?.id ?? newId('invl')
+    statements.push(existing ? queries.updateInvoiceLine(lineId, values) : queries.insertInvoiceLine(lineId, values))
+    const open = item.entries.filter((entry) => !finishedByPart.has(entry.id) && (!entry.invoice_id || entry.invoice_id === invoiceId))
+    if (item.completes) open.forEach((entry) => statements.push(queries.markTimeEntryBilled(entry.id, invoiceId, now)))
+    else {
+      const marked = open.filter((entry) => entry.invoice_id === invoiceId).map((entry) => entry.id)
+      if (marked.length) statements.push(queries.releaseTimeEntries(marked, now))
+    }
+  })
+  if (amounts.length) statements.push(audit('UPDATE', 'billing_plan', invoiceId, matterId, { planAmounts: amounts.map((item) => ({ planId: item.plan.id, amount: item.amount, completes: item.completes })) }))
   // Billing plans (Dec 4, 2026): a plan part is the line item of its time entry with the part's amount. The entry is
   // marked Billed here only when the part finishes its line; a part made smaller releases an entry this invoice finished.
   parts.forEach((part, index) => {
@@ -795,13 +871,14 @@ async function invoiceLineStatements(
       invoiceId,
       matterId,
       timeEntryId: part.entry.id,
+      billingPlanId: null,
       lineType: 'flat_fee' as const,
       activityCode: part.entry.activity_code || null,
       description: `${part.line.label}: ${part.entry.description}`,
       quantity: 1,
       unitRate: part.amount,
       amount: part.amount,
-      sortOrder: index,
+      sortOrder: amounts.length + index,
       now,
     }
     const existing = existingLines.find((line) => line.time_entry_id === part.entry.id)
@@ -812,18 +889,20 @@ async function invoiceLineStatements(
   })
   if (parts.length) statements.push(audit('UPDATE', 'billing_plan_line', invoiceId, matterId, { planParts: parts.map((part) => ({ planLineId: part.line.id, timeEntryId: part.entry.id, amount: part.amount, fullyBilled: part.fullyBilled })) }))
   entries.forEach((entry, entryIndex) => {
-    const index = parts.length + entryIndex
+    const index = amounts.length + parts.length + entryIndex
     const flatFee = entry.billing_mode.startsWith('flat_fee')
     const amount = entryAmount(entry)
     const values = {
       invoiceId,
       matterId,
       timeEntryId: entry.id,
+      billingPlanId: null,
       lineType: flatFee ? ('flat_fee' as const) : ('time' as const),
       activityCode: entry.activity_code || null,
       description: entry.description,
       quantity: flatFee ? 1 : num(entry.hours),
-      unitRate: num(entry.rate),
+      // A flat-fee line is one of its amount, so the line's own figures agree (API patch 102).
+      unitRate: flatFee ? amount : num(entry.rate),
       amount,
       sortOrder: index,
       now,
@@ -876,14 +955,40 @@ async function invoiceEntries(queries: BillingQueries, body: InvoiceBody, invoic
   return [...new Set(body.entryIds)].map((id) => byId.get(id)!)
 }
 
+/**
+ * Office state (migration 118): an office id sent by the screens must be an office of the firm profile; null stays null.
+ *
+ * @throws BillingError `VALIDATION_OFFICE_UNKNOWN` (422).
+ */
+async function checkedOffice(queries: BillingQueries, officeId: string | null): Promise<string | null> {
+  if (officeId === null) return null
+  const profile = readFirmProfile(await queries.firmProfile()) ?? builtInProfile()
+  if (!isFirmOffice(profile, officeId)) throw new BillingError('VALIDATION_OFFICE_UNKNOWN', 422, 'That office is not one of the firm\'s offices (Firm Settings, Firm Profile).')
+  return officeId
+}
+
+/**
+ * Sets the office a client's documents carry (the Billing Overview's office choice; migration 118). Null: follow the
+ * client's address state, else the primary office. Invoices with their own choice keep it.
+ */
+export async function setClientOffice(queries: BillingQueries, clientId: string, officeId: string | null, actor: Actor): Promise<void> {
+  const client = await requireClient(queries, clientId)
+  const checked = await checkedOffice(queries, officeId)
+  if (checked === (client.office_location_id || null)) return
+  const now = new Date().toISOString()
+  await queries.run([queries.setClientOffice(client.id, checked, now), auditor(queries, actor, client.id)('UPDATE', 'client', client.id, null, { officeId: checked })])
+}
+
 /** Creates a draft invoice with its lines and ledger posting. Two saves racing to one number: the second steps forward. */
 export async function createInvoice(queries: BillingQueries, clientId: string, body: InvoiceBody, actor: Actor): Promise<{ id: string; invoiceNumber: string }> {
   const client = await requireClient(queries, clientId)
   await requireClientMatter(queries, body.matterId, client)
   const entries = await invoiceEntries(queries, body, null)
   const parts = await invoicePlanParts(queries, client.id, body.matterId, null, body.planParts)
-  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0) + parts.reduce((sum, part) => sum + part.amount, 0))
+  const amounts = await invoicePlanAmounts(queries, client.id, body.matterId, null, body.planAmounts, parts)
+  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0) + parts.reduce((sum, part) => sum + part.amount, 0) + amounts.reduce((sum, item) => sum + item.amount, 0))
   const writeOff = Math.abs(Math.min(0, body.writeOff))
+  const officeId = await checkedOffice(queries, body.officeId ?? null)
   // Part 7f (audit 5, item 1): tax and notes are taken again, as the old create did (tax 0 and no notes when left out).
   const tax = round(body.taxAmount ?? 0)
   const notes = body.notes?.trim() || null
@@ -895,14 +1000,26 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   const billTo = body.billTo === undefined ? parseBillTo((await queries.matterById(body.matterId))?.bill_to_json) : body.billTo
   const requested = body.invoiceNumber?.trim()
   let invoiceNumber = requested || String((await queries.highestInvoiceNumber()) + 1)
-  const lineStatements = await invoiceLineStatements(queries, id, body.matterId, client, entries, parts, total, subtotal, actor, now, true)
+  const lineStatements = await invoiceLineStatements(queries, id, body.matterId, client, entries, parts, amounts, total, subtotal, actor, now, true)
   const audit = auditor(queries, actor, client.id)
 
   for (let attempt = 1; ; attempt += 1) {
     try {
       await runWithPublicCode(queries, 'invoice', 'ivid', (ivid) => [
-        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), now }),
-        audit('CREATE', 'invoice', id, body.matterId, { invoiceNumber, ivid, subtotal, writeOff, tax, total, ...(billTo ? { billTo: billTo.name } : {}), entryIds: entries.map((entry) => entry.id), ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}) }),
+        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), officeId, now }),
+        audit('CREATE', 'invoice', id, body.matterId, {
+          invoiceNumber,
+          ivid,
+          subtotal,
+          writeOff,
+          tax,
+          total,
+          ...(billTo ? { billTo: billTo.name } : {}),
+          ...(officeId ? { officeId } : {}),
+          entryIds: entries.map((entry) => entry.id),
+          ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}),
+          ...(amounts.length ? { planAmounts: amounts.map((item) => ({ planId: item.plan.id, amount: item.amount })) } : {}),
+        }),
         ...lineStatements,
       ])
       return { id, invoiceNumber }
@@ -934,8 +1051,12 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
   await requireClientMatter(queries, body.matterId, client)
   const entries = await invoiceEntries(queries, body, invoiceId)
   const parts = await invoicePlanParts(queries, client.id, body.matterId, invoiceId, body.planParts)
-  const partEntryIds = new Set(parts.map((part) => part.entry.id))
-  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0) + parts.reduce((sum, part) => sum + part.amount, 0))
+  const amounts = await invoicePlanAmounts(queries, client.id, body.matterId, invoiceId, body.planAmounts, parts)
+  // The entries of a plan billed here as a whole are marked or released with their amount (invoiceLineStatements).
+  const partEntryIds = new Set([...parts.map((part) => part.entry.id), ...amounts.flatMap((item) => item.entries.map((entry) => entry.id))])
+  const subtotal = round(entries.reduce((sum, entry) => sum + entryAmount(entry), 0) + parts.reduce((sum, part) => sum + part.amount, 0) + amounts.reduce((sum, item) => sum + item.amount, 0))
+  const officeId = body.officeId === undefined ? current.office_location_id || null : await checkedOffice(queries, body.officeId)
+  const officeChanged = officeId !== (current.office_location_id || null)
   const writeOff = Math.abs(Math.min(0, body.writeOff))
   // Part 7f (audit 5, item 1): a save may change the tax and the notes; left out, the saved ones stay. The old save
   // counted a new tax in the total but never stored it; it is stored now. An empty notes text clears them.
@@ -962,11 +1083,23 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
       balance: Math.max(0, round(total - num(current.amount_paid))),
       notes,
       billToJson: billToJson(billTo),
+      officeId,
       now,
     }),
-    audit('UPDATE', 'invoice', invoiceId, body.matterId, { subtotal, writeOff, tax, total, ...(billToChanged ? { billTo: billTo?.name ?? null } : {}), ...(body.notes !== undefined ? { notesChanged: true } : {}), entryIds: entries.map((entry) => entry.id), ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}) }),
+    audit('UPDATE', 'invoice', invoiceId, body.matterId, {
+      subtotal,
+      writeOff,
+      tax,
+      total,
+      ...(billToChanged ? { billTo: billTo?.name ?? null } : {}),
+      ...(officeChanged ? { officeId } : {}),
+      ...(body.notes !== undefined ? { notesChanged: true } : {}),
+      entryIds: entries.map((entry) => entry.id),
+      ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}),
+      ...(amounts.length ? { planAmounts: amounts.map((item) => ({ planId: item.plan.id, amount: item.amount })) } : {}),
+    }),
     ...(released.length ? [queries.releaseTimeEntries(released, now), audit('UPDATE', 'time_entry', invoiceId, body.matterId, { releasedFromInvoice: released })] : []),
-    ...(await invoiceLineStatements(queries, invoiceId, body.matterId, client, entries, parts, total, subtotal, actor, now, false)),
+    ...(await invoiceLineStatements(queries, invoiceId, body.matterId, client, entries, parts, amounts, total, subtotal, actor, now, false)),
   ]
   await queries.run(statements)
   return billToChanged

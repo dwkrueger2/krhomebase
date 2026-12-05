@@ -15,7 +15,9 @@
 # Options (after the command): -Only api|web (one Worker), -Restart (a new warn deploy restarts the countdown),
 # -Force (a hot deploy while a warn deploy is pending: cancels the warning first), -AllowDirty (deploy with
 # uncommitted files; the build takes the working folder as it is), -Verbose (also list the uncommitted files; PowerShell's
-# own common parameter), -DeployUnchecked (deploy although the tool check gave no answer). Uncommitted files matching scripts\Deploy-Krhomebase-ps1-ignore.txt (documents, tests, scripts,
+# own common parameter), -DeployUnchecked (deploy although the tool check gave no answer), -Me you@firm.com (warn only: your
+# own sign-in is not counted as "someone signed in"; or set the environment variable KR_DEPLOY_ME), -AlwaysWarn (warn
+# only: count down even when nobody is signed in). Uncommitted files matching scripts\Deploy-Krhomebase-ps1-ignore.txt (documents, tests, scripts,
 # other Workers) never stop a deploy; they are not part of the build.
 #
 # How it works:
@@ -27,6 +29,10 @@
 #     version without making it live. The build is taken at upload, so the working folder may change right after.
 #     The version ids, the commit and the versions live before (the rollback targets) go to deploy-state\pending.json
 #     (git-ignored).
+#  1a. Warn only (repository patch 117, the requester, Dec 4, 2026): who is signed in? (apps/api/scripts/
+#     check-active-sessions.ts; one read-only SELECT of kr_session: not revoked, not expired, seen within the person's
+#     idle limit.) The people are listed. Nobody, before and again after the upload: the versions go live at once, as
+#     pnpm deploy:hot does, with no countdown and no deploy window. Someone, or no answer: the warning below as always.
 #  2. Warn only: one `wrangler d1 execute` writes the deploy window on the maintenance gate row (migration 034:
 #     deploy_notice_at, deploy_logout_at, deploy_expires_at = logout + estimate + 15 minutes, deploy_estimate_minutes)
 #     with an audit_log row. The API reports it in GET /v1/health; the banner counts down and signs people out at
@@ -59,7 +65,11 @@ param(
     [switch]$Restart,
     [switch]$Force,
     [switch]$AllowDirty,
-    [switch]$DeployUnchecked
+    [switch]$DeployUnchecked,
+    # Warn only: the deploying person's sign-in email(s), comma-separated, not counted as someone signed in.
+    [string]$Me = $env:KR_DEPLOY_ME,
+    # Warn only: count down even when nobody is signed in.
+    [switch]$AlwaysWarn
 )
 
 $ErrorActionPreference = "Stop"
@@ -345,6 +355,32 @@ function Assert-ToolsChecked {
     exit 1
 }
 
+<#
+.SYNOPSIS
+Lists who is signed in to KR Homebase and returns $true only when nobody is (repository patch 117).
+.DESCRIPTION
+Runs apps/api/scripts/check-active-sessions.ts (one read-only SELECT): exit 0 nobody, 10 someone, 20 not readable.
+Anything but 0 is $false, so a check that fails keeps the warning.
+#>
+function Test-NobodySignedIn {
+    Write-Host ""
+    Write-Host "== Who is signed in ==" -ForegroundColor Cyan
+    $arguments = @("exec", "tsx", "scripts/check-active-sessions.ts")
+    if ($Me) { $arguments += @("--me", $Me) }
+    Push-Location $Api
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & pnpm.cmd @arguments 2>&1 | ForEach-Object { Write-Host "$_" }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+        Pop-Location
+    }
+    if ($code -eq 20) { Write-Host "Could not tell who is signed in, so everyone gets the warning." -ForegroundColor Yellow }
+    return ($code -eq 0)
+}
+
 <# Uploads the chosen Workers and returns @{ api; web; commit; previousApi; previousWeb } (ids of what was uploaded and what was live). #>
 function Send-Release {
     $commit = Get-CommitLabel
@@ -462,7 +498,16 @@ switch ($Mode) {
             return
         }
         Assert-DeployWindowColumns
+        # Nobody signed in: no countdown (repository patch 117). Asked again after the upload, which takes minutes.
+        $nobody = (-not $AlwaysWarn) -and (Test-NobodySignedIn)
         $release = Send-Release
+        if ($nobody -and (Test-NobodySignedIn)) {
+            Write-Host ""
+            Write-Host "Nobody is signed in: making the versions live now, without the warning." -ForegroundColor Green
+            Publish-Release $release
+            return
+        }
+        if ($nobody) { Write-Host "Someone signed in during the upload: warning everyone first." -ForegroundColor Yellow }
         $logoutAt = [DateTime]::UtcNow.AddMinutes($Minutes)
         $release.logoutAt = $logoutAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
         $release.estimateMinutes = $Estimate

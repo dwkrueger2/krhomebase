@@ -36,6 +36,11 @@
  *
  * Billing plans (the requester, Dec 4, 2026; repository patch 116): an invoice that bills part of a plan prints each
  * part as a flat-fee line of the part's amount, and under the totals the plan's progress (`planProgress.tsx`).
+ *
+ * Billing Plan invoices (the requester, Dec 4, 2026; repository patch 118): when `data.planInvoice` is set the invoice
+ * is the plan invoice pattern: the subtitle reads "Billing plan invoice", the opening sentences and each plan's phases
+ * and figures (`planInvoice.tsx`) follow the summary, only the lines not on a plan are itemized ("Other services",
+ * left out when there are none), the plan progress table is not drawn, and the plan's closing note follows the totals.
  */
 
 import { PrintBleed, PrintDocument, PrintTable } from './printDocument.tsx'
@@ -52,6 +57,7 @@ import {
   formatRateOrDash,
 } from './reportParts.tsx'
 import { InvoicePlanProgressBlocks } from './planProgress.tsx'
+import { PlanInvoiceBlocks, PlanInvoiceIntro, PlanInvoiceNote } from './planInvoice.tsx'
 
 const STYLES = {
   banner: 'bg-[var(--kr-print-navy-fill)]',
@@ -217,11 +223,11 @@ function InvoiceBalanceAndPayRow({ data }: InvoiceReportOption1Props) {
 }
 
 /** 4. Document title with tracked subtitle and the camel rule beneath. */
-function InvoiceTitleRow() {
+function InvoiceTitleRow({ planInvoice = false }: { planInvoice?: boolean }) {
   return (
     <div className={`${LAYOUT_STYLES.titleRow} ${STYLES.titleRule}`} data-kr-element="invoice-title-row">
       <span className={STYLES.title}>Invoice</span>
-      <span className={STYLES.subtitle}>Statement of professional fees and costs</span>
+      <span className={STYLES.subtitle}>{planInvoice ? 'Billing plan invoice' : 'Statement of professional fees and costs'}</span>
     </div>
   )
 }
@@ -274,10 +280,10 @@ function InvoiceSummaryGrid({ data }: InvoiceReportOption1Props) {
 }
 
 /** 6. "ITEMIZED DETAILS" label with the rule running to the right margin. */
-function InvoiceDetailsLabel() {
+function InvoiceDetailsLabel({ label = 'Itemized details' }: { label?: string }) {
   return (
     <div className={LAYOUT_STYLES.detailsLabel} data-kr-element="invoice-details-label">
-      <span className={STYLES.sectionLabel}>Itemized details</span>
+      <span className={STYLES.sectionLabel}>{label}</span>
       <span className={`${LAYOUT_STYLES.detailsRule} ${STYLES.sectionRule}`} />
     </div>
   )
@@ -409,6 +415,9 @@ function InvoiceFinePrint({ data }: InvoiceReportOption1Props) {
 
 /** Option 1 invoice page; only the itemized table may break across pages. */
 export default function InvoiceReportOption1({ data }: InvoiceReportOption1Props) {
+  const plan = data.planInvoice
+  // A plan invoice itemizes only the lines that are not on a plan; the plan's own amounts are in its blocks.
+  const itemized = plan ? { ...data, lines: plan.otherLines, professionalFeesAndCosts: plan.otherTotal } : data
   return (
     <PrintDocument
       aria-label={`Invoice ${data.invoiceNumber}`}
@@ -423,17 +432,20 @@ export default function InvoiceReportOption1({ data }: InvoiceReportOption1Props
       {/* 3. Balance due and online payment */}
       <InvoiceBalanceAndPayRow data={data} />
       {/* 4. Title row */}
-      <InvoiceTitleRow />
+      <InvoiceTitleRow planInvoice={Boolean(plan)} />
       {/* 5. Invoice identity, recipient, matter */}
       <InvoiceSummaryGrid data={data} />
-      {/* 6. Itemized details label */}
-      <InvoiceDetailsLabel />
+      {/* 5a. Billing Plan invoice (repository patch 118): the opening sentences and each plan */}
+      <PlanInvoiceIntro section={plan} />
+      <PlanInvoiceBlocks section={plan} />
+      {/* 6. Itemized details label (a plan invoice: other services, only when there are any) */}
+      {!plan || plan.otherLines.length ? <InvoiceDetailsLabel label={plan ? 'Other services' : undefined} /> : null}
       {/* 7. Line items with repeating header */}
-      <InvoiceDetailsTable data={data} />
+      {!plan || plan.otherLines.length ? <InvoiceDetailsTable data={itemized} /> : null}
       {/* 8. Totals and balance due */}
       <InvoiceTotals data={data} />
-      {/* 8a. Billing plan progress (Dec 4, 2026): only when the invoice bills part of a plan */}
-      <InvoicePlanProgressBlocks plans={data.planProgress} />
+      {/* 8a. Billing plan progress (Dec 4, 2026): only when the invoice bills part of a plan, and not a plan invoice */}
+      {plan ? <PlanInvoiceNote section={plan} /> : <InvoicePlanProgressBlocks plans={data.planProgress} />}
       {/* 9. Fine print */}
       <InvoiceFinePrint data={data} />
     </PrintDocument>

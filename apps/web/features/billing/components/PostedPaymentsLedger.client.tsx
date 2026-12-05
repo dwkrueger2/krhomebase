@@ -308,7 +308,9 @@ export default function PostedPaymentsLedger({ payments, canVoid, onVoid, openPa
   /** Opens one payment's receipt in the print view. */
   function printReceipt(payment: BillingPayment): string | null {
     if (!receiptSource) return null
-    const problem = printReceiptFromBilling(receiptFromBilling(payment, receiptSource))
+    // Office state (web patch 654): the office of the payment's invoice, else the client's.
+    const office = receiptSource.invoices.find((invoice) => invoice.id === payment.invoiceId)?.letterheadOfficeId ?? receiptSource.client.defaultOfficeId ?? null
+    const problem = printReceiptFromBilling(receiptFromBilling(payment, receiptSource), office)
     setReceiptProblem(problem)
     return problem
   }

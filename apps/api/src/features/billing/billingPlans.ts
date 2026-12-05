@@ -17,10 +17,21 @@
  *    changed or deleted, and its lines and matter cannot change. Its title, notes, labels and order still may.
  *  - A plan entry never goes on an invoice as an ordinary entry (`entryIds`).
  *  - The discount stays on the invoice (its Write Off), not on the plan (the requester, Dec 4, 2026).
+ *
+ * Plan invoices (repository patch 118, API patch 103, migration 118; the requester, Dec 4, 2026):
+ *  - A plan has a way of dividing an amount (`allotment`): `whole` (new plans), `in_order` or `proportional`. The way is
+ *    the screens' default for Bill from plan; the API takes whatever the invoice sends.
+ *  - An invoice may bill a plan as a whole (`InvoiceBody.planAmounts`): one line with `billing_plan_id` and no time
+ *    entry. What a plan has billed is its lines' parts plus these lines (`wholePartsOfPlans`), on invoices that are not
+ *    void, so nothing else stores it either.
+ *  - A plan is never billed past its fee: this invoice's parts and amount for a plan together are at most what the
+ *    plan has left (`checkPlanTotals`), as each part is at most what its line has left.
+ *  - When a whole amount finishes the plan, every entry of the plan not already billed elsewhere is marked Billed on
+ *    that invoice; a later save that no longer finishes it releases them. A void releases them as it releases any entry.
  */
 
-import type { BillingInvoicePlanPart, BillingPlan, BillingPlanBody, BillingTimeEntryPlan, InvoicePlanPart } from '@krhomebase/contracts'
-import type { BilledPartRow, BillingPlanLineRow, BillingPlanLineWithPlanRow, BillingPlanRow, BillingQueries, InvoiceLineRow, InvoiceRow, MatterRow, TimeEntryRow } from './queries.ts'
+import { BillingPlanAllotment, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingPlanBody, type BillingTimeEntryPlan, type InvoicePlanAmount, type InvoicePlanPart } from '@krhomebase/contracts'
+import type { BilledPartRow, BillingPlanLineRow, BillingPlanLineWithPlanRow, BillingPlanRow, BillingQueries, InvoiceLineRow, InvoiceRow, MatterRow, TimeEntryRow, WholePartRow } from './queries.ts'
 import { auditor, BillingError, dateForDisplay, entryAmount, invoiceLocked, matterBelongsToClient, requireClient, type Actor } from './rules.ts'
 
 const cents = (value: number) => Math.round(value * 100)
@@ -42,7 +53,31 @@ function partsByEntry(parts: BilledPartRow[]): Map<string, BilledPartRow[]> {
   return rVal
 }
 
-const sumParts = (parts: readonly BilledPartRow[]) => round(parts.reduce((sum, part) => sum + num(part.amount), 0))
+const sumParts = (parts: ReadonlyArray<{ amount: number }>) => round(parts.reduce((sum, part) => sum + num(part.amount), 0))
+
+/** The plan's way of dividing an amount; anything unknown reads as the old way (each phase in order). */
+export function planAllotment(plan: Pick<BillingPlanRow, 'allotment'>): BillingPlanAllotment {
+  const parsed = BillingPlanAllotment.safeParse(plan.allotment)
+  return parsed.success ? parsed.data : 'in_order'
+}
+
+/** Orders billed items by their invoice: date, then when it was made, then id (as the queries order them). */
+const invoiceKey = (row: { invoice_date: string; invoice_created_at: string; invoice_id: string }) => `${row.invoice_date}|${row.invoice_created_at}|${row.invoice_id}`
+
+/** The whole amounts of each plan, oldest invoice first. */
+function wholeByPlan(rows: WholePartRow[]): Map<string, WholePartRow[]> {
+  const rVal = new Map<string, WholePartRow[]>()
+  for (const row of rows) rVal.set(row.billing_plan_id, [...(rVal.get(row.billing_plan_id) ?? []), row])
+  return rVal
+}
+
+const partView = (part: BilledPartRow | WholePartRow) => ({
+  invoiceId: part.invoice_id,
+  invoiceNumber: part.invoice_number,
+  dateInvoiced: dateForDisplay(part.invoice_date),
+  amount: round(num(part.amount)),
+  locked: invoiceLocked(part.status),
+})
 
 // ----------------------------------------------------------------------------------------------------------
 // The record
@@ -56,6 +91,8 @@ export interface PlanView {
   planEntryIds: Set<string>
   /** The plan parts an invoice bills, from its line items. */
   partsOf(invoice: InvoiceRow, lines: InvoiceLineRow[]): BillingInvoicePlanPart[]
+  /** The amounts an invoice bills toward plans as a whole, from its line items (migration 118). */
+  amountsOf(invoice: InvoiceRow, lines: InvoiceLineRow[]): BillingInvoicePlanAmount[]
 }
 
 /**
@@ -74,7 +111,11 @@ export async function loadPlanView(
 ): Promise<PlanView> {
   const planRows = (await queries.plansOfClient(clientId)).filter((plan) => inScope(plan.matter_id))
   const lineRows = await queries.linesOfPlans(planRows.map((plan) => plan.id))
-  const billed = partsByEntry(await queries.billedPartsOfEntries(lineRows.map((line) => line.time_entry_id)))
+  const partRows = await queries.billedPartsOfEntries(lineRows.map((line) => line.time_entry_id))
+  const billed = partsByEntry(partRows)
+  const wholeRows = await queries.wholePartsOfPlans(planRows.map((plan) => plan.id))
+  const whole = wholeByPlan(wholeRows)
+  const planOfEntry = new Map(lineRows.map((line) => [line.time_entry_id, line.billing_plan_id]))
   const entryById = new Map(entries.map((entry) => [entry.id, entry]))
   const invoiceById = new Map(invoices.map((invoice) => [invoice.id, invoice]))
   const lineByEntry = new Map(lineRows.map((line) => [line.time_entry_id, line]))
@@ -97,20 +138,18 @@ export async function loadPlanView(
         fee,
         billed: done,
         remaining: round(Math.max(0, fee - done)),
-        parts: parts.map((part) => ({
-          invoiceId: part.invoice_id,
-          invoiceNumber: part.invoice_number,
-          dateInvoiced: dateForDisplay(part.invoice_date),
-          amount: round(num(part.amount)),
-          locked: invoiceLocked(part.status),
-        })),
+        parts: parts.map(partView),
       }
     })
-    const locked = projected.some((line) => line.parts.length > 0)
+    const wholeParts = (whole.get(plan.id) ?? []).map(partView)
+    const locked = projected.some((line) => line.parts.length > 0) || wholeParts.length > 0
     const fee = round(projected.reduce((sum, line) => sum + line.fee, 0))
-    const billedTotal = round(projected.reduce((sum, line) => sum + line.billed, 0))
-    const remaining = round(projected.reduce((sum, line) => sum + line.remaining, 0))
-    const planInvoices = [...new Set(projected.flatMap((line) => line.parts.map((part) => part.invoiceId)))].map((id) => invoiceById.get(id)).filter((row): row is InvoiceRow => Boolean(row))
+    const billedTotal = round(projected.reduce((sum, line) => sum + line.billed, 0) + sumParts(wholeParts))
+    // A whole amount belongs to no one line, so the plan's remaining is its fee less everything billed.
+    const remaining = round(Math.max(0, fee - billedTotal))
+    const planInvoices = [...new Set([...projected.flatMap((line) => line.parts.map((part) => part.invoiceId)), ...wholeParts.map((part) => part.invoiceId)])]
+      .map((id) => invoiceById.get(id))
+      .filter((row): row is InvoiceRow => Boolean(row))
     for (const line of projected) entryPlans.set(line.timeEntryId, { planId: plan.id, planLineId: line.id, label: line.label, billed: line.billed, remaining: line.remaining, locked })
     return {
       id: plan.id,
@@ -119,6 +158,8 @@ export async function loadPlanView(
       title: plan.title,
       notes: plan.notes,
       status: !locked ? 'Draft' : remaining <= 0 ? 'Completed' : 'Active',
+      allotment: planAllotment(plan),
+      ...(wholeParts.length ? { wholeParts } : {}),
       locked,
       totals: {
         fee,
@@ -162,7 +203,31 @@ export async function loadPlanView(
         }
       })
 
-  return { plans, entryPlans, planEntryIds: new Set(lineRows.map((line) => line.time_entry_id)), partsOf }
+  // Everything a plan billed, in invoice order, for "billed before" on a whole amount.
+  const billedItems = [
+    ...partRows.map((row) => ({ planId: planOfEntry.get(row.time_entry_id) ?? '', key: invoiceKey(row), invoiceId: row.invoice_id, date: row.invoice_date, amount: num(row.amount) })),
+    ...wholeRows.map((row) => ({ planId: row.billing_plan_id, key: invoiceKey(row), invoiceId: row.invoice_id, date: row.invoice_date, amount: num(row.amount) })),
+  ]
+  const planView = new Map(plans.map((plan) => [plan.id, plan]))
+
+  const amountsOf = (invoice: InvoiceRow, lines: InvoiceLineRow[]): BillingInvoicePlanAmount[] =>
+    lines
+      .filter((line) => visible(line) && !line.time_entry_id && line.billing_plan_id && planById.has(line.billing_plan_id))
+      .map((line) => {
+        const planId = line.billing_plan_id!
+        const plan = planView.get(planId)
+        const own = billedItems.find((item) => item.planId === planId && item.invoiceId === invoice.id)
+        // A void invoice is not among the billed items: it counts what was billed up to its own date.
+        const before = billedItems.filter((item) => item.planId === planId && item.invoiceId !== invoice.id && (own ? item.key < own.key : item.date <= invoice.invoice_date))
+        const fee = plan?.totals.fee ?? 0
+        const amount = round(num(line.total_amount))
+        const billedBefore = sumParts(before)
+        // This invoice's parts of the plan's lines count too (an invoice may bill a phase and the whole plan).
+        const here = own ? sumParts(billedItems.filter((item) => item.planId === planId && item.invoiceId === invoice.id)) : amount
+        return { planId, planTitle: plan?.title ?? '', amount, fee, billedBefore, remainingAfter: round(Math.max(0, fee - billedBefore - here)) }
+      })
+
+  return { plans, entryPlans, planEntryIds: new Set(lineRows.map((line) => line.time_entry_id)), partsOf, amountsOf }
 }
 
 // ----------------------------------------------------------------------------------------------------------
@@ -230,6 +295,71 @@ export async function invoicePlanParts(
   })
 }
 
+/** A whole amount checked and ready for the invoice's line items (migration 118). */
+export interface PlannedAmount {
+  plan: BillingPlanRow
+  amount: number
+  /** The plan's time entries, for marking them Billed when this amount finishes the plan. */
+  entries: TimeEntryRow[]
+  /** True when, with this invoice, the whole plan is billed. */
+  completes: boolean
+}
+
+/**
+ * Checks the whole-plan amounts of an invoice save, and that this invoice bills no plan past its fee (its parts and
+ * its amount together). Left out on a save, the amounts the invoice has keep their values; left out on create, none.
+ *
+ * @param parts This invoice's checked plan parts (they count against what each plan has left).
+ * @throws BillingError `VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE`, `_MISMATCH`, `_OVER`.
+ */
+export async function invoicePlanAmounts(
+  queries: BillingQueries,
+  clientId: string,
+  matterId: string,
+  invoiceId: string | null,
+  requested: readonly InvoicePlanAmount[] | undefined,
+  parts: readonly PlannedPart[],
+): Promise<PlannedAmount[]> {
+  let wanted = requested
+  if (wanted === undefined) {
+    wanted = invoiceId
+      ? (await queries.linesOfInvoice(invoiceId)).filter((line) => visible(line) && !line.time_entry_id && line.billing_plan_id).map((line) => ({ planId: line.billing_plan_id!, amount: round(num(line.total_amount)) }))
+      : []
+  }
+  const planIds = [...new Set([...wanted.map((item) => item.planId), ...parts.map((part) => part.line.billing_plan_id)])]
+  if (!planIds.length) return []
+  if (new Set(wanted.map((item) => item.planId)).size !== wanted.length) throw new BillingError('VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE', 422, 'A billing plan may be billed as a whole once on an invoice.')
+  const plans = new Map<string, BillingPlanRow>()
+  for (const planId of planIds) {
+    const plan = await queries.planById(planId)
+    if (!plan || plan.client_id !== clientId) throw new BillingError('VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH', 422, 'A billing plan on the invoice was not found for this client.')
+    if (plan.matter_id !== matterId) throw new BillingError('VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH', 422, "Every billing plan on the invoice must belong to the invoice's matter.")
+    plans.set(planId, plan)
+  }
+  const lines = await queries.linesOfPlans(planIds)
+  const entries = await queries.timeEntriesByIds(lines.map((line) => line.time_entry_id))
+  const otherParts = (await queries.billedPartsOfEntries(entries.map((entry) => entry.id))).filter((part) => part.invoice_id !== invoiceId)
+  const otherWhole = (await queries.wholePartsOfPlans(planIds)).filter((part) => part.invoice_id !== invoiceId)
+  const planOfEntry = new Map(lines.map((line) => [line.time_entry_id, line.billing_plan_id]))
+  const rVal: PlannedAmount[] = []
+  for (const planId of planIds) {
+    const plan = plans.get(planId)!
+    const own = entries.filter((entry) => planOfEntry.get(entry.id) === planId)
+    const feeCents = own.reduce((sum, entry) => sum + cents(entryAmount(entry)), 0)
+    const otherCents = cents(sumParts(otherParts.filter((part) => planOfEntry.get(part.time_entry_id) === planId))) + cents(sumParts(otherWhole.filter((part) => part.billing_plan_id === planId)))
+    const leftCents = Math.max(0, feeCents - otherCents)
+    const partsCents = parts.filter((part) => part.line.billing_plan_id === planId).reduce((sum, part) => sum + cents(part.amount), 0)
+    const item = wanted.find((candidate) => candidate.planId === planId)
+    const amountCents = item ? cents(item.amount) : 0
+    if (item && amountCents <= 0) throw new BillingError('VALIDATION_INVOICE_PLAN_AMOUNT_OVER', 422, 'An amount toward a billing plan must be at least one cent.')
+    if (amountCents + partsCents > leftCents) {
+      throw new BillingError('VALIDATION_INVOICE_PLAN_AMOUNT_OVER', 422, `"${plan.title}" has ${(leftCents / 100).toFixed(2)} left to bill.`, { planId, remaining: (leftCents / 100).toFixed(2) })
+    }
+    if (item) rVal.push({ plan, amount: amountCents / 100, entries: own, completes: otherCents + partsCents + amountCents >= feeCents })
+  }
+  return rVal
+}
+
 // ----------------------------------------------------------------------------------------------------------
 // Time entries on a plan
 
@@ -249,7 +379,8 @@ export async function guardPlanEntry(queries: BillingQueries, entry: TimeEntryRo
 
 async function planIsLocked(queries: BillingQueries, planId: string): Promise<boolean> {
   const lines = await queries.linesOfPlans([planId])
-  return (await queries.billedPartsOfEntries(lines.map((line) => line.time_entry_id))).length > 0
+  if ((await queries.billedPartsOfEntries(lines.map((line) => line.time_entry_id))).length > 0) return true
+  return (await queries.wholePartsOfPlans([planId])).length > 0
 }
 
 // ----------------------------------------------------------------------------------------------------------
@@ -295,9 +426,10 @@ export async function createBillingPlan(queries: BillingQueries, clientId: strin
   const audit = auditor(queries, actor, client.id)
   const lines = body.lines.map((line, index) => ({ id: newId('bpln'), planId: id, timeEntryId: line.timeEntryId, label: line.label, sortOrder: index, now }))
   await queries.run([
-    queries.insertPlan({ id, clientId: client.id, matterId: body.matterId, title: body.title, notes: body.notes?.trim() || null, userId: actor.userId, now }),
+    // Plan invoices (migration 118): a new plan bills the invoice as a whole unless told otherwise (the requester's 3A).
+    queries.insertPlan({ id, clientId: client.id, matterId: body.matterId, title: body.title, notes: body.notes?.trim() || null, allotment: body.allotment ?? 'whole', userId: actor.userId, now }),
     ...lines.map((line) => queries.insertPlanLine(line)),
-    audit('CREATE', 'billing_plan', id, body.matterId, { title: body.title, lines: lines.map((line) => ({ id: line.id, timeEntryId: line.timeEntryId, label: line.label })) }),
+    audit('CREATE', 'billing_plan', id, body.matterId, { title: body.title, allotment: body.allotment ?? 'whole', lines: lines.map((line) => ({ id: line.id, timeEntryId: line.timeEntryId, label: line.label })) }),
   ])
   return id
 }
@@ -323,13 +455,13 @@ export async function updateBillingPlan(queries: BillingQueries, clientId: strin
   const removed = existing.filter((line) => !wanted.has(line.time_entry_id)).map((line) => line.id)
   const statements: D1PreparedStatement[] = [
     ...(removed.length ? [queries.deletePlanLines(removed)] : []),
-    queries.updatePlan(plan.id, { matterId: body.matterId, title: body.title, notes: body.notes === undefined ? plan.notes : body.notes.trim() || null, userId: actor.userId, now }),
+    queries.updatePlan(plan.id, { matterId: body.matterId, title: body.title, notes: body.notes === undefined ? plan.notes : body.notes.trim() || null, allotment: body.allotment ?? planAllotment(plan), userId: actor.userId, now }),
   ]
   body.lines.forEach((line, index) => {
     const saved = existing.find((row) => row.time_entry_id === line.timeEntryId)
     statements.push(saved ? queries.updatePlanLine(saved.id, { label: line.label, sortOrder: index, now }) : queries.insertPlanLine({ id: newId('bpln'), planId: plan.id, timeEntryId: line.timeEntryId, label: line.label, sortOrder: index, now }))
   })
-  statements.push(auditor(queries, actor, client.id)('UPDATE', 'billing_plan', plan.id, body.matterId, { title: body.title, removedLines: removed, lines: body.lines }))
+  statements.push(auditor(queries, actor, client.id)('UPDATE', 'billing_plan', plan.id, body.matterId, { title: body.title, allotment: body.allotment ?? planAllotment(plan), removedLines: removed, lines: body.lines }))
   await queries.run(statements)
 }
 
@@ -341,6 +473,8 @@ export async function deleteBillingPlan(queries: BillingQueries, clientId: strin
   const lines = await queries.linesOfPlans([plan.id])
   await queries.run([
     ...(lines.length ? [queries.deletePlanLines(lines.map((line) => line.id))] : []),
+    // Lines of void invoices (and hidden lines) may still name the plan (migration 118): let go of it first.
+    queries.releasePlanFromInvoiceLines(plan.id),
     queries.deletePlan(plan.id),
     auditor(queries, actor, client.id)('DELETE', 'billing_plan', plan.id, plan.matter_id, { title: plan.title, entries: lines.map((line) => line.time_entry_id) }),
   ])

@@ -18611,6 +18611,27 @@
                             },
                             "displayName": {
                               "type": "string"
+                            },
+                            "officeId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The firm office chosen for the client's documents (a firm profile location id); null, none chosen."
+                            },
+                            "defaultOfficeId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The office the client's documents carry: the chosen one, else the office in the client's address state. Null: the primary office."
+                            },
+                            "addressState": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The two-letter state of the client's billing (or main) address, when it has one."
                             }
                           },
                           "required": [
@@ -19038,6 +19059,61 @@
                                   ]
                                 },
                                 "description": "The parts of billing plan lines this invoice bills (part of a flat fee), with what was billed before and what is left. Left out or empty: none."
+                              },
+                              "planAmounts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "planId": {
+                                      "type": "string",
+                                      "description": "The plan."
+                                    },
+                                    "planTitle": {
+                                      "type": "string",
+                                      "description": "The plan title."
+                                    },
+                                    "amount": {
+                                      "type": "number",
+                                      "description": "What this invoice bills toward the plan."
+                                    },
+                                    "fee": {
+                                      "type": "number",
+                                      "description": "The plan's whole fee."
+                                    },
+                                    "billedBefore": {
+                                      "type": "number",
+                                      "description": "Billed of the plan by earlier invoices that are not void (parts and whole amounts)."
+                                    },
+                                    "remainingAfter": {
+                                      "type": "number",
+                                      "description": "Left to bill on the plan after this invoice."
+                                    }
+                                  },
+                                  "required": [
+                                    "planId",
+                                    "planTitle",
+                                    "amount",
+                                    "fee",
+                                    "billedBefore",
+                                    "remainingAfter"
+                                  ]
+                                },
+                                "description": "The amounts this invoice bills toward billing plans as a whole (toward no one phase). Left out or empty: none."
+                              },
+                              "officeId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The firm office chosen for this invoice (a firm profile location id). Null or left out: the client's office."
+                              },
+                              "letterheadOfficeId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The office the invoice prints and is emailed with: its own, else the client's, else the office in the client's address state. Null: the primary office."
                               }
                             },
                             "required": [
@@ -19421,6 +19497,37 @@
                             ]
                           }
                         },
+                        "offices": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "The firm profile location id."
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "What the screens call it: the letterhead badge, else the location's state, else its name."
+                              },
+                              "state": {
+                                "type": "string",
+                                "description": "Its two-letter state (\"\" when not set)."
+                              },
+                              "isPrimary": {
+                                "type": "boolean",
+                                "description": "The primary office: the one a document carries when nothing else applies."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "state",
+                              "isPrimary"
+                            ]
+                          },
+                          "description": "The firm offices, in the firm profile order. Left out by an older API."
+                        },
                         "billingPlans": {
                           "type": "array",
                           "items": {
@@ -19456,7 +19563,52 @@
                                   "Active",
                                   "Completed"
                                 ],
-                                "description": "Draft: nothing billed yet. Active: part billed. Completed: every line fully billed."
+                                "description": "Draft: nothing billed yet. Active: part billed. Completed: the whole fee is billed."
+                              },
+                              "allotment": {
+                                "type": "string",
+                                "enum": [
+                                  "whole",
+                                  "in_order",
+                                  "proportional"
+                                ],
+                                "description": "How Bill from plan divides an amount. Left out by an older API: 'in_order'."
+                              },
+                              "wholeParts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "invoiceId": {
+                                      "type": "string",
+                                      "description": "The invoice that billed this part."
+                                    },
+                                    "invoiceNumber": {
+                                      "type": "string",
+                                      "description": "Its number."
+                                    },
+                                    "dateInvoiced": {
+                                      "type": "string",
+                                      "description": "Its date, MM/DD/YYYY."
+                                    },
+                                    "amount": {
+                                      "type": "number",
+                                      "description": "The amount of the line this invoice billed."
+                                    },
+                                    "locked": {
+                                      "type": "boolean",
+                                      "description": "True once the invoice is finalized (sent to the client)."
+                                    }
+                                  },
+                                  "required": [
+                                    "invoiceId",
+                                    "invoiceNumber",
+                                    "dateInvoiced",
+                                    "amount",
+                                    "locked"
+                                  ]
+                                },
+                                "description": "The invoices that billed the plan as a whole (toward no one phase), oldest first. Left out or empty: none."
                               },
                               "locked": {
                                 "type": "boolean",
@@ -19471,7 +19623,7 @@
                                   },
                                   "billed": {
                                     "type": "number",
-                                    "description": "Billed so far, on invoices that are not void."
+                                    "description": "Billed so far, on invoices that are not void: the lines' parts and the whole amounts."
                                   },
                                   "remaining": {
                                     "type": "number",
@@ -22114,8 +22266,8 @@
     },
     "/v1/billing/clients/{clientId}/invoices": {
       "post": {
-        "summary": "Create a draft invoice from unbilled entries of one matter and parts of its billing plan lines, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Create a draft invoice from unbilled entries of one matter, parts of its billing plan lines and amounts toward its plans as a whole, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -22195,6 +22347,41 @@
                     },
                     "maxItems": 50,
                     "description": "Parts of billing plan lines to bill on this invoice, one per line. Left out on a save: the saved parts stay; empty removes them."
+                  },
+                  "planAmounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "planId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The plan to bill."
+                        },
+                        "amount": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "What this invoice bills toward the plan; at most what is left of the plan's fee."
+                        }
+                      },
+                      "required": [
+                        "planId",
+                        "amount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20,
+                    "description": "Amounts to bill toward billing plans as a whole, one per plan. Left out on a save: the saved amounts stay; empty removes them."
+                  },
+                  "officeId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The firm office the invoice carries (a firm profile location id). Null: the client's office. Left out: none on create, the saved one on a save."
                   },
                   "taxAmount": {
                     "type": "number",
@@ -22622,8 +22809,8 @@
     },
     "/v1/billing/clients/{clientId}/invoices/{invoiceId}": {
       "patch": {
-        "summary": "Save a draft invoice: dates, write-off, entries and billing plan parts. Removed entries become billable again. Refused when locked.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Save a draft invoice: dates, write-off, office, entries, billing plan parts and amounts toward plans. Removed entries become billable again. Refused when locked.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -22714,6 +22901,41 @@
                     "maxItems": 50,
                     "description": "Parts of billing plan lines to bill on this invoice, one per line. Left out on a save: the saved parts stay; empty removes them."
                   },
+                  "planAmounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "planId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The plan to bill."
+                        },
+                        "amount": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "description": "What this invoice bills toward the plan; at most what is left of the plan's fee."
+                        }
+                      },
+                      "required": [
+                        "planId",
+                        "amount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20,
+                    "description": "Amounts to bill toward billing plans as a whole, one per plan. Left out on a save: the saved amounts stay; empty removes them."
+                  },
+                  "officeId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "The firm office the invoice carries (a firm profile location id). Null: the client's office. Left out: none on create, the saved one on a save."
+                  },
                   "taxAmount": {
                     "type": "number",
                     "minimum": 0,
@@ -22793,6 +23015,387 @@
                   "invoiceDate",
                   "writeOff",
                   "entryIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client, or the record is not this client's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is locked or already in that state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A rule refused the write (VALIDATION_… code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE), or Stripe is not configured (STRIPE_<ENV>_NOT_CONFIGURED, PAYMENT_PROVIDER_…).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/clients/{clientId}/office": {
+      "patch": {
+        "summary": "Choose the firm office (state) a client's invoices, statements and receipts carry, or null to follow the client's address state. An invoice's own choice still wins.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes client; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The client account id."
+            },
+            "required": true,
+            "description": "The client account id.",
+            "name": "clientId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "officeId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "A firm profile location id, or null to follow the client's address state."
+                  }
+                },
+                "required": [
+                  "officeId"
                 ],
                 "additionalProperties": false
               }
@@ -24673,6 +25276,15 @@
                     "maxLength": 4000,
                     "description": "Staff notes, never printed. Empty clears them; left out keeps them on a save."
                   },
+                  "allotment": {
+                    "type": "string",
+                    "enum": [
+                      "whole",
+                      "in_order",
+                      "proportional"
+                    ],
+                    "description": "How Bill from plan divides an amount. Left out: 'whole' on create, the saved way on a save."
+                  },
                   "lines": {
                     "type": "array",
                     "items": {
@@ -25104,6 +25716,15 @@
                     "type": "string",
                     "maxLength": 4000,
                     "description": "Staff notes, never printed. Empty clears them; left out keeps them on a save."
+                  },
+                  "allotment": {
+                    "type": "string",
+                    "enum": [
+                      "whole",
+                      "in_order",
+                      "proportional"
+                    ],
+                    "description": "How Bill from plan divides an amount. Left out: 'whole' on create, the saved way on a save."
                   },
                   "lines": {
                     "type": "array",

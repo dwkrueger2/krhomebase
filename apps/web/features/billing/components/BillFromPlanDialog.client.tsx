@@ -21,14 +21,20 @@
  * Help tour (web patch 652; the requester, Dec 4, 2026): `bill-from-plan` (`features/billing/trainer/billFromPlanTour.tsx`)
  * greys only this window; its tour flag sits beside the title. The note under the preview says what comes after the
  * draft: lock it, then post the payment (payments go only to locked invoices).
+ *
+ * How the amount is divided (web patch 654; the requester, Dec 4, 2026, "3A is my preferred and default method"): for
+ * Percent and Amount, **Divide** chooses The invoice as a whole (one line toward the plan, not toward any phase; sent as
+ * `planAmounts`), Each phase in order, or Each phase in proportion (sent as `planParts`). It starts at the plan's own
+ * way (the plan form's choice). By line is always by phase. The amount is never more than the plan has left.
  */
 
-import type { BillingPlan } from '@krhomebase/contracts'
+import { BILLING_PLAN_ALLOTMENT_LABELS, type BillingPlan, type BillingPlanAllotment } from '@krhomebase/contracts'
 import { useEffect, useMemo, useState } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
 import { createInvoice } from '../api.client'
-import { billFromPlanParts, billFromPlanProblem, type BillFromPlanMode } from '../billingPlanDraft'
+import AccountingDatePicker, { formatAccountingDate, parseAccountingDate } from './AccountingDatePicker.client'
+import { billFromPlanParts, billFromPlanProblem, billFromPlanWhole, planAllotmentOf, planRemaining, type BillFromPlanMode } from '../billingPlanDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { BILL_FROM_PLAN_TOUR_ID } from '../trainer/billFromPlanTour'
 import { useBillingTour } from '../useBillingTour.client'
@@ -40,7 +46,7 @@ const STYLES = {
   label: 'text-[9pt] font-semibold text-(color:--kr-theme-text-muted)',
   radio: 'gap-[3px] inline-flex items-center text-[9pt] text-(color:--kr-theme-text)',
   field: 'px-1 py-[2px] w-[110px] rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-right text-[9pt] tabular-nums text-(color:--kr-theme-text)',
-  dateField: 'px-1 py-[2px] w-[110px] rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[9pt] text-(color:--kr-theme-text)',
+  dateField: 'px-1 py-[2px] w-full rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[9pt] text-(color:--kr-theme-text)',
   muted: 'text-[9pt] leading-tight text-(color:--kr-theme-text-muted)',
   headerCell: 'px-1 py-[1px] border-b border-(--kr-theme-line) bg-(--kr-theme-muted-surface) text-[9pt] font-semibold text-(color:--kr-theme-text)',
   cell: 'px-1 py-[1px] border-b border-(--kr-theme-line) text-[9pt] leading-tight text-(color:--kr-theme-text)',
@@ -63,6 +69,8 @@ const LAYOUT_STYLES = {
   table: 'grid grid-cols-[minmax(0,1fr)_max-content_max-content_max-content_max-content]',
   row: 'contents',
   footer: 'gap-[6px] flex items-center justify-between',
+  // The date field's box: the picker fills it (its calendar button sits inside the field).
+  dateBox: 'w-[124px]',
   actions: 'gap-[6px] flex justify-end',
 } as const
 
@@ -89,7 +97,9 @@ export interface BillFromPlanDialogProps {
 /** The "Bill from plan" form. */
 export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated }: BillFromPlanDialogProps) {
   // A plan with nothing billed starts at half (the usual deposit); after that, by line.
-  const [mode, setMode] = useState<BillFromPlanMode>(plan.totals.billed > 0 ? 'byLine' : 'percent')
+  // A plan billed as a whole stays on Percent or Amount; By line is phases only.
+  const [allotment, setAllotment] = useState<BillingPlanAllotment>(() => planAllotmentOf(plan))
+  const [mode, setMode] = useState<BillFromPlanMode>(plan.totals.billed > 0 && planAllotmentOf(plan) !== 'whole' ? 'byLine' : 'percent')
   const [percent, setPercent] = useState(50)
   const [amount, setAmount] = useState(0)
   const [byLine, setByLine] = useState<Record<string, number>>({})
@@ -100,9 +110,15 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
   const tour = useBillingTour(BILL_FROM_PLAN_TOUR_ID, tourHost)
 
   const value = mode === 'percent' ? percent : amount
-  const parts = useMemo(() => billFromPlanParts(plan, mode, value, byLine), [plan, mode, value, byLine])
-  const problem = billFromPlanProblem(plan, mode, value, byLine, parts)
-  const total = parts.reduce((sum, part) => sum + part.amount, 0)
+  const whole = mode !== 'byLine' && allotment === 'whole'
+  const parts = useMemo(
+    () => (whole ? [] : billFromPlanParts(plan, mode, value, byLine, allotment === 'proportional' ? 'proportional' : 'in_order')),
+    [plan, mode, value, byLine, allotment, whole],
+  )
+  const amounts = useMemo(() => (mode !== 'byLine' && allotment === 'whole' ? billFromPlanWhole(plan, mode, value) : []), [plan, mode, value, allotment])
+  const invoiceDateParsed = parseAccountingDate(invoiceDate)
+  const problem = billFromPlanProblem(plan, mode, value, byLine, whole ? amounts : parts) ?? (invoiceDateParsed ? null : 'The invoice date is not a date. Type it as MM/DD/YYYY, or press T for today.')
+  const total = [...parts, ...amounts].reduce((sum, part) => sum + part.amount, 0)
   const partOf = (lineId: string) => parts.find((part) => part.planLineId === lineId)?.amount ?? 0
 
   useEffect(() => {
@@ -118,7 +134,8 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
     setBusy(true)
     setError('')
     try {
-      const created = await createInvoice(clientId, { matterId: plan.matterId, invoiceDate: apiDate(invoiceDate), writeOff: 0, entryIds: [], planParts: parts })
+      const date = apiDate(invoiceDateParsed ? formatAccountingDate(invoiceDateParsed) : invoiceDate)
+      const created = await createInvoice(clientId, { matterId: plan.matterId, invoiceDate: date, writeOff: 0, entryIds: [], ...(whole ? { planAmounts: amounts } : { planParts: parts }) })
       onCreated(created)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The invoice could not be made.')
@@ -168,9 +185,21 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
             </>
           ) : null}
           <label className={STYLES.label} htmlFor="bill-from-plan-date">Invoice date</label>
-          <input className={STYLES.dateField} disabled={busy} id="bill-from-plan-date" placeholder="MM/DD/YYYY" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} />
-          {mode !== 'byLine' ? <span className={STYLES.muted}>Filled in plan order: the first line first.</span> : null}
+          {/* The one Billing date field (web patch 653). */}
+          <span className={LAYOUT_STYLES.dateBox}><AccountingDatePicker className={STYLES.dateField} dataKrElement="bill-from-plan-date" disabled={busy} id="bill-from-plan-date" value={invoiceDate} onChange={setInvoiceDate} /></span>
         </div>
+        {/* How the amount is divided (web patch 654): the plan's own way first. */}
+        {mode !== 'byLine' ? (
+          <div className={LAYOUT_STYLES.modes} data-kr-element="bill-from-plan-allotment" role="radiogroup" aria-label="Divide the amount">
+            <span className={STYLES.label}>Divide</span>
+            {(['whole', 'in_order', 'proportional'] as const).map((id) => (
+              <label className={STYLES.radio} key={id}>
+                <input checked={allotment === id} disabled={busy} name="bill-from-plan-allotment" type="radio" onChange={() => setAllotment(id)} />
+                {BILLING_PLAN_ALLOTMENT_LABELS[id]}
+              </label>
+            ))}
+          </div>
+        ) : null}
 
         {/* Preview: what this invoice bills of each line. */}
         <div className={LAYOUT_STYLES.table} data-kr-element="bill-from-plan-preview">
@@ -199,15 +228,17 @@ export default function BillFromPlanDialog({ clientId, plan, onClose, onCreated 
               </div>
             )
           })}
-          <span className={STYLES.totalCell}>This invoice bills</span>
+          <span className={STYLES.totalCell}>{whole ? 'This invoice bills toward the plan as a whole' : 'This invoice bills'}</span>
           <span />
-          <span />
+          <span className={`${STYLES.totalCell} ${STYLES.amount}`}>{formatAccountingAmount(planRemaining(plan))}</span>
           <span className={`${STYLES.totalCell} ${STYLES.amount}`} data-kr-element="bill-from-plan-total">
             {formatAccountingAmount(total)}
           </span>
-          <span />
+          <span className={`${STYLES.totalCell} ${STYLES.amount}`} data-kr-element="bill-from-plan-left-after">
+            {formatAccountingAmount(Math.max(0, planRemaining(plan) - total))}
+          </span>
         </div>
-        <p className={STYLES.muted}>A draft invoice is made with these parts and opens in the Invoices tab. Add a discount as its Write Off, or other entries, then lock it. A payment can be posted only to a locked invoice.</p>
+        <p className={STYLES.muted}>{whole ? 'The invoice shows the amount as one line toward the plan, with each phase and what is left on the plan. ' : ''}A draft invoice is made with these parts and opens in the Invoices tab. Add a discount as its Write Off, or other entries, then lock it. A payment can be posted only to a locked invoice.</p>
 
         {error ? <p className={STYLES.error} role="alert">{error}</p> : null}
         <footer className={LAYOUT_STYLES.footer} data-kr-element="bill-from-plan-footer">
