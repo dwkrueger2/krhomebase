@@ -147,6 +147,8 @@ describe('invoice builder', () => {
       ['XY', 'Time', 1, 300],
     ])
     expect(report).toMatchObject({ invoiceNumber: '42', invoiceDate: 'January 15, 2026', dueDate: 'February 14, 2026', terms: 'Net 30', clientNumber: '120' })
+    // Invoice terms (repository patch 119): due on the invoice date reads "Due upon receipt".
+    expect(buildInvoiceReportData({ invoice: invoice({ dueDate: '01/15/2026' }), entries: [entry({})], clientNumber: '120', letterhead: TX }).terms).toBe('Due upon receipt')
     expect(report.billTo).toEqual({ name: 'Ellison, Margaret', addressLines: [], email: 'client@example.com' })
     expect(report.professionalFeesAndCosts).toBe(850.01)
     // The draft write-off prints inside "Less amount received".

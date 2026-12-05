@@ -9,6 +9,9 @@
  * Dec 2, 2026 (web patch 635, the requester): the duplicate check is New contact's (`findDuplicatesOf`): every contact, not
  * only active clients. The same email, phone or name shows first and the button says **Anyway**; the API checks again at
  * the save. Closing a changed form asks "Leave without saving?", and the create button is orange while it is changed.
+ *
+ * Dec 5, 2026 (web patch 657, the requester): a new contact starts as **Contact only**, not as a client account; the
+ * person turns "Client account: create" on, or makes the contact a client later in its editor (`initialDraft`).
  */
 
 import { createPortal } from 'react-dom'
@@ -180,7 +183,8 @@ const LAYOUT_STYLES = {
   primaryButton: 'min-h-[24px] px-[6px] py-[2px]',
 } as const
 
-function initialDraft(): ContactCreateDraft {
+/** A new form: a person, contact only (web patch 657: a client account is never the default). */
+export function initialDraft(): ContactCreateDraft {
   return {
     kind: 'individual',
     displayName: '',
@@ -193,7 +197,7 @@ function initialDraft(): ContactCreateDraft {
     email: '',
     phone: '',
     notes: '',
-    createClient: true,
+    createClient: false,
   }
 }
 

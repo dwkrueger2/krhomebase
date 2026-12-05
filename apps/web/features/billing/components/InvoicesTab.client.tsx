@@ -276,7 +276,8 @@ export default function InvoicesTab({
       matterNumber,
       invoiceNumber: '',
       dateInvoiced: displayDate(),
-      dueDate: displayDate(30),
+      // Web patch 656: a new invoice is due upon receipt (the requester, Dec 4, 2026); Terms in the editor may make it Net 30.
+      dueDate: displayDate(),
       clientLabel: clientDisplayName,
       amountDue: 0,
       writeOff: 0,

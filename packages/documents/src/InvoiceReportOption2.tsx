@@ -202,6 +202,9 @@ function InvoicePartiesRow({ data }: InvoiceReportOption2Props) {
           <dd className={STYLES.metaValue}>{data.invoiceDate}</dd>
           <dt className={STYLES.metaLabel}>Due</dt>
           <dd className={STYLES.metaValue}>{data.dueDate}</dd>
+          {/* Invoice terms (repository patch 119): Due upon receipt or Net 30. */}
+          <dt className={STYLES.metaLabel}>Terms</dt>
+          <dd className={STYLES.metaValue} data-kr-element="invoice-terms">{data.terms}</dd>
         </dl>
       </div>
     </div>

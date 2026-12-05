@@ -6,6 +6,9 @@
  *
  * Changed Nov 17, 2026 (FB-0015): the state of formation is marked in red when a save is refused for it
  * (`useContactFieldMarks`); four businesses were seeded with "Texas" there.
+ *
+ * Changed Dec 5, 2026 (web patch 657): `EntityIdentityFields` takes `hideNameAndEmail`, for the editor's Paste & fill
+ * design, which draws the business name and email in its own rows (with their paste marks). Otherwise unchanged.
  */
 
 import { useState } from 'react'
@@ -93,6 +96,8 @@ interface EntityEditSectionProps {
   draft: KRContactDraft
   onDraftChange: (draft: KRContactDraft) => void
   savingContact?: boolean
+  /** Web patch 657: leave out the email and legal name, which the Paste & fill design draws in its own rows. */
+  hideNameAndEmail?: boolean
 }
 
 /** Renders entity type, legal identity, and company email fields. */
@@ -101,6 +106,7 @@ export function EntityIdentityFields({
   draft,
   onDraftChange,
   savingContact = false,
+  hideNameAndEmail = false,
 }: EntityEditSectionProps) {
   const [selectedPointOfContactName, setSelectedPointOfContactName] = useState<string | null>(null)
   const [selectedRegisteredAgentName, setSelectedRegisteredAgentName] = useState<string | null>(null)
@@ -112,6 +118,8 @@ export function EntityIdentityFields({
   return (
     <section className={LAYOUT_STYLES.section} data-kr-id="Entity-Edit-EntityIdentityFields">
       <div className={LAYOUT_STYLES.twoColumn} data-kr-id="contact-edit-identity-grid">
+        {hideNameAndEmail ? null : (
+        <>
         <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`}>
           <span>Company email</span>
           <input
@@ -131,6 +139,8 @@ export function EntityIdentityFields({
             onChange={(event) => onDraftChange({ ...draft, displayName: event.target.value })}
           />
         </label>
+        </>
+        )}
         <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`}>
           <span>Point of contact</span>
           <div className={LAYOUT_STYLES.readOnlyList}>

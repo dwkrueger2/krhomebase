@@ -14,6 +14,12 @@
  *  - **Help tour** (web patch 650; the requester, Dec 4, 2026): the box has a tour of its own
  *    (`trainer/workstreamNewContactTour.tsx`), opened the first time the box shows and from its tour flag. It greys only
  *    the box.
+ *  - **Several people in one paste** (web patch 657; the requester, Dec 5, 2026: "Lets put in both places and inject all 3
+ *    contacts created ... limit it to 5 discoverable contacts"): Read with AI may name up to four more people or businesses.
+ *    Each is a step (`newContactSteps.ts`), moved through with `‹ 2 of 3 ›`, each starting as Non-client or Business.
+ *    Create (or Use) finishes a step and moves to the next open one; when none is left, every chip goes into the note in
+ *    order. Closing with some made puts theirs in. The paste box and Read with AI are on step 1 only. Saving is shared
+ *    with the contact editor (`useNewContactSave`).
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from 'react'
@@ -28,13 +34,14 @@ import { useWorkspaceLeaveGuard } from '@/components/shell/workspaceLeave.client
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import NewContactBox from '@/features/contacts/components/NewContactBox.client'
-import { ContactApiError, createContact, fetchContactDetail } from '@/features/contacts/contactEdits.client'
+import NewContactStepper from '@/features/contacts/components/NewContactStepper.client'
 import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
-import { joinDuplicates, refusedDuplicates, refusedDuplicateWords, withoutPrivateNumbers } from '@/features/contacts/duplicateMatches.client'
-import { findPossibleDuplicates, newContactBody, newContactDirty, newContactForm, newContactProblem, newLeadBody, pasteCount, readingWords, withField, withPaste, withReading, type NewContactForm, type PossibleDuplicate } from '@/features/contacts/newContactForm'
+import { joinDuplicates } from '@/features/contacts/duplicateMatches.client'
+import { findPossibleDuplicates, newContactDirty, newContactForm, pasteCount, readingWords, withField, withPaste, withReading, type NewContactForm } from '@/features/contacts/newContactForm'
+import { mainStep, MAX_DISCOVERED_CONTACTS, nextOpenStep, otherSteps, stepResults, type NewContactStep } from '@/features/contacts/newContactSteps'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { useNewContactSave } from '@/features/contacts/useNewContactSave.client'
 import { ContactReadingApiError, readTextWithAi, useContactReadingOn } from '@/features/contact-reading/api.client'
-import { createLead, LeadsApiError } from '@/features/leads/api.client'
 import { L } from '@/lib/KRUtilities'
 import type { NewContactRequest } from '../workstreamChipInsert.client'
 import { WORKSTREAM_NEW_CONTACT_TOUR_ID } from '../trainer/workstreamNewContactTour'
@@ -51,10 +58,18 @@ interface WorkstreamNewContactProps {
   /** False where the form around the note asks before leaving (its own dialog covers this box too). */
   guardLeave: boolean
   onDirtyChange: (dirty: boolean) => void
-  /** The contact's chip goes into the note: one just created, or an existing one chosen. */
-  onDone: (candidate: WorkstreamTagCandidate, created: boolean) => void
+  /** The chips go into the note, in order: each contact just created, or an existing one chosen (web patch 657: several). */
+  onDone: (results: readonly NewContactResult[]) => void
   onClose: () => void
 }
+
+/** One step's chip: a contact just created, or an existing one chosen. */
+export interface NewContactResult {
+  candidate: WorkstreamTagCandidate
+  created: boolean
+}
+
+type Step = NewContactStep<NewContactResult>
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
@@ -79,7 +94,6 @@ const LAYOUT_STYLES = {
 } as const
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
-const NO_MATCHES: readonly PossibleDuplicate[] = []
 
 /** True while the slot is drawn (Entry Context is hidden on narrow screens). */
 function isShown(slot: HTMLElement | null): boolean {
@@ -90,14 +104,17 @@ function isShown(slot: HTMLElement | null): boolean {
 export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDirtyChange, onDone, page, request, slot }: WorkstreamNewContactProps) {
   const store = useOptionalDataStore()
   const contacts = store?.contacts ?? NO_CONTACTS
-  const [start] = useState<NewContactForm>(() => newContactForm(request.query))
-  const [form, setForm] = useState<NewContactForm>(start)
+  // Step 1 is the box's own form; Read with AI may add the other people in the text (web patch 657).
+  const [steps, setSteps] = useState<readonly Step[]>(() => [mainStep(newContactForm(request.query))])
+  const [current, setCurrent] = useState(0)
+  const stepsRef = useRef(steps)
+  stepsRef.current = steps
+  const step = steps[current] ?? steps[0]!
+  const form = step.form
   const [pasteText, setPasteText] = useState('')
   const [pasteFound, setPasteFound] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  // Matches the API found at the save that the browser's list did not have.
-  const [apiMatches, setApiMatches] = useState<readonly PossibleDuplicate[]>(NO_MATCHES)
+  const saver = useNewContactSave('WORKSTREAM_NEW_CONTACT')
+  const { apiMatches, busy, error, savingRef } = saver
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [inSlot, setInSlot] = useState(() => isShown(slot))
   // The help tour (web patch 650): the box's own element is its host.
@@ -112,7 +129,6 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
     ready: true,
     onOpenSettings: () => openSection('user-settings', 'user-settings'),
   })
-  const savingRef = useRef(false)
   // Read with AI: the request out now, whether one is, and what the last one said.
   const aiOn = useContactReadingOn()
   const readingRef = useRef<AbortController | null>(null)
@@ -124,7 +140,8 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
   const formRef = useRef(form)
   formRef.current = form
 
-  const dirty = newContactDirty(form, start) || Boolean(pasteText.trim())
+  // Unsaved: a step not yet created that differs from where it started, or pasted text.
+  const dirty = steps.some((item) => !item.result && newContactDirty(item.form, item.start)) || Boolean(pasteText.trim())
   const onDirtyChangeRef = useRef(onDirtyChange)
   onDirtyChangeRef.current = onDirtyChange
   useEffect(() => {
@@ -147,11 +164,39 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
   const found = useMemo(() => findPossibleDuplicates(form, contacts, indexes), [contacts, form, indexes])
   const exact = useMemo(() => joinDuplicates(found.exact, apiMatches), [apiMatches, found.exact])
 
-  /** Every change: the last refusal is out of date. */
+  /** Every change to the step on screen: the last refusal is out of date. */
   const change = (next: NewContactForm): void => {
-    setForm(next)
-    setError('')
-    setApiMatches(NO_MATCHES)
+    const at = current
+    setSteps((list) => list.map((item, index) => (index === at ? { ...item, form: next } : item)))
+    saver.clear()
+  }
+
+  /** Another step on screen. */
+  const goTo = (index: number): void => {
+    if (index < 0 || index >= steps.length) return
+    setCurrent(index)
+    saver.clear()
+  }
+
+  /** The chips made so far go into the note, or the box just closes when there are none. */
+  const finish = (list: readonly Step[] = stepsRef.current): void => {
+    const results = stepResults(list)
+    if (results.length) onDone(results)
+    else onClose()
+  }
+
+  /** The step on screen is done: the next open one shows, or, with none left, every chip goes in. */
+  const complete = (result: NewContactResult): void => {
+    const at = current
+    const list = stepsRef.current.map((item, index) => (index === at ? { ...item, result } : item))
+    const open = nextOpenStep(list, at)
+    if (open === null) {
+      onDone(stepResults(list))
+      return
+    }
+    stepsRef.current = list
+    setSteps(list)
+    setCurrent(open)
   }
 
   /** Ends the wait for the AI; a late answer is ignored. */
@@ -172,12 +217,20 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
     try {
       const reading = await readTextWithAi(pasteText.trim(), mine.signal)
       if (readingRef.current !== mine) return
-      // The form as it is now: the person may have typed while waiting.
-      const next = withReading(formRef.current, reading)
-      change(next.form)
+      // Step 1 as it is now: the person may have typed while waiting.
+      const main = stepsRef.current[0]!
+      const next = withReading(main.form, reading)
+      // Steps already made stay; the others are the new reading's (five contacts in all at most).
+      const made = stepsRef.current.slice(1).filter((item) => item.result)
+      const others = otherSteps<NewContactResult>(reading.others, MAX_DISCOVERED_CONTACTS - 1 - made.length)
+      const list: Step[] = [{ ...main, form: next.form, filled: next.filled }, ...made, ...others]
+      stepsRef.current = list
+      setSteps(list)
+      setCurrent(0)
+      saver.clear()
       aiReadRef.current = true
-      setAiStatus(readingWords(next.filled.length, reading.dropped.length))
-      L(`[WORKSTREAM_NEW_CONTACT:169] AI read fields=${next.filled.length} dropped=${reading.dropped.length} tokens=${reading.totalTokens}`)
+      setAiStatus(`${readingWords(next.filled.length, reading.dropped.length)}${others.length ? ` ${others.length} more ${others.length === 1 ? 'contact' : 'contacts'} in the text: use the arrows.` : ''}`)
+      L(`[WORKSTREAM_NEW_CONTACT:169] AI read fields=${next.filled.length} dropped=${reading.dropped.length} others=${others.length} tokens=${reading.totalTokens}`)
     } catch (failure) {
       if (readingRef.current !== mine) return
       L(`[WORKSTREAM_NEW_CONTACT:172] AI not read code=${failure instanceof ContactReadingApiError ? failure.code : 'unknown'}`)
@@ -212,56 +265,17 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
     else then()
   }
 
-  /** Puts the contact into the browser's list; a failure only delays it until the next refresh. */
-  const readBack = async (contactId: string): Promise<KRContactRecord | null> => {
-    try {
-      const contact = withoutPrivateNumbers(await fetchContactDetail(contactId))
-      await store?.upsertContact(contact).catch(() => undefined)
-      return contact
-    } catch {
-      L('[WORKSTREAM_NEW_CONTACT:150] created, not read back')
-      void store?.refresh()
-      return null
-    }
-  }
-
+  /** Creates the step on screen (the save is shared: `useNewContactSave`). */
   const create = async (): Promise<void> => {
     if (savingRef.current) return
-    const problem = newContactProblem(form)
-    if (problem) {
-      setError(problem)
-      return
-    }
     stopAi()
-    savingRef.current = true
-    setBusy(true)
-    setError('')
-    const approved = exact.map((match) => match.contact.id)
-    L(`[WORKSTREAM_NEW_CONTACT:184] create type=${form.type} approved=${approved.length}`)
-    try {
-      if (form.type === 'lead') {
-        const { lead } = await createLead(newLeadBody(form, approved))
-        await readBack(lead.individualId)
-        onDone(createdLeadCandidate(lead), true)
-      } else {
-        const saved = await createContact(newContactBody(form, approved))
-        onDone(createdContactCandidate(saved, await readBack(saved.contactId)), true)
-      }
-      L(`[WORKSTREAM_NEW_CONTACT:194] created type=${form.type}`)
-    } catch (failure) {
-      const refused = failure instanceof ContactApiError || failure instanceof LeadsApiError ? failure : null
-      L(`[WORKSTREAM_NEW_CONTACT:197] not created code=${refused?.code ?? 'NETWORK_ERROR'}`)
-      const matches = await refusedDuplicates(failure, contacts)
-      if (matches) {
-        setApiMatches(matches)
-        void store?.refresh()
-        setError(refusedDuplicateWords(matches.length))
-      } else setError(refused ? refused.message : 'KR Homebase could not be reached. Check the connection and try again.')
-    } finally {
-      savingRef.current = false
-      setBusy(false)
-    }
+    const saved = await saver.save(form, exact)
+    if (!saved) return
+    complete({ candidate: saved.kind === 'lead' ? createdLeadCandidate(saved.lead) : createdContactCandidate(saved.saved, saved.contact), created: true })
   }
+
+  const several = steps.length > 1
+  const stepper = several ? <NewContactStepper current={current} disabled={busy || aiReading} steps={steps.map((item) => ({ relation: item.relation, done: Boolean(item.result) }))} onStep={goTo} /> : null
 
   const box = (
     <div ref={setTourHost}>
@@ -274,8 +288,9 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       error={error}
       exact={exact}
       form={form}
-      onCancel={() => leave(onClose)}
-      onChecked={(fields) => setForm({ ...form, guessed: form.guessed.filter((name) => !fields.includes(name)) })}
+      doneText={step.result ? `${step.result.created ? 'Created' : 'Chosen'}: ${step.result.candidate.label}. Its chip goes into the note.` : undefined}
+      onCancel={() => leave(() => finish())}
+      onChecked={(fields) => change({ ...form, guessed: form.guessed.filter((name) => !fields.includes(name)) })}
       onClientKind={(clientKind) => change({ ...form, clientKind, typeChosen: true })}
       onCreate={() => void create()}
       onField={(field, value) => change(withField(form, field, value))}
@@ -283,10 +298,12 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       onReadWithAi={() => void readWithAi()}
       onStopAi={stopAi}
       onType={(type) => change({ ...form, type, typeChosen: true, clientKind: type === 'business' ? 'entity' : type === 'client' ? (form.type === 'business' ? 'entity' : form.clientKind) : 'individual' })}
-      onUse={(contact) => onDone(contactTagCandidate(contact, new Map(leads.map((lead) => [lead.individualId, lead]))), false)}
+      onUse={(contact) => complete({ candidate: contactTagCandidate(contact, new Map(leads.map((lead) => [lead.individualId, lead]))), created: false })}
       pasteFound={pasteFound}
       pasteText={pasteText}
+      showPaste={current === 0}
       similar={found.similar}
+      stepper={stepper}
       tourButton={tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null}
     />
     </div>
@@ -311,10 +328,10 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
     <>
       {/* The box: Entry Context's place, or a pop-out */}
       {inSlot && slot
-        ? createPortal(<div {...inside(() => leave(onClose))}>{box}</div>, slot)
+        ? createPortal(<div {...inside(() => leave(() => finish()))}>{box}</div>, slot)
         : createPortal(
-            <div className={LAYOUT_STYLES.layer} data-kr-element="new-contact-popout" {...inside(() => leave(onClose))}>
-              <PopOutWindow closeOnEscape={false} onClose={() => leave(onClose)} size="small" title="New contact">
+            <div className={LAYOUT_STYLES.layer} data-kr-element="new-contact-popout" {...inside(() => leave(() => finish()))}>
+              <PopOutWindow closeOnEscape={false} onClose={() => leave(() => finish())} size="small" title="New contact">
                 <div className={`${LAYOUT_STYLES.body} ${STYLES.body}`}>{box}</div>
               </PopOutWindow>
             </div>,
@@ -334,7 +351,7 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
                 onConfirm={() => {
                   const go = leaving
                   setLeaving(null)
-                  onClose()
+                  finish()
                   go()
                 }}
                 open

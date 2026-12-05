@@ -17,6 +17,14 @@
  * Fits Entry Context's 300px column and the 380px pop-out. Density Contract; Communication Colors.
  *
  * Web patch 650: `tourButton`, the New contact tour's flag, beside the title.
+ *
+ * Web patch 657 (the requester, Dec 5, 2026):
+ *  - **Client** shows one line under the type row: it opens a client account (a new contact is never a client unless the
+ *    person presses Client).
+ *  - **Several people in one paste:** `stepper` (the `‹ 2 of 3 ›` arrows, `NewContactStepper`) sits under the AI line;
+ *    `doneText` draws a step already created as one line instead of the form.
+ *  - `tone="page"` gives the box the light page colors, for the contact editor; `showPaste={false}` leaves out the paste
+ *    rows there (the editor has its own paste box); `title` and `createLabel` name the box and its Create there.
  */
 
 import { useEffect, useRef, type ChangeEvent, type ReactNode } from 'react'
@@ -50,6 +58,16 @@ export interface NewContactBoxProps {
   onCancel: () => void
   /** The tour flag of the box's help tour, beside its title (web patch 650). */
   tourButton?: ReactNode
+  /** Web patch 657: Communication Colors (the WorkStream, the default) or the light page colors (the contact editor). */
+  tone?: 'communication' | 'page'
+  /** The paste box and the AI rows; false where the screen has its own paste box. */
+  showPaste?: boolean
+  /** The `‹ 2 of 3 ›` arrows when the text named several people. */
+  stepper?: ReactNode
+  /** A step already created or chosen: this line is drawn instead of the form. */
+  doneText?: string
+  title?: string
+  createLabel?: string
 }
 
 /** Color, type, border, and general-esthetic utilities (Communication Colors). */
@@ -85,6 +103,32 @@ const STYLES = {
 // const b3 = STYLES.b3
 // const b4 = STYLES.b4
 
+const COMMUNICATION_STYLES: Record<keyof typeof STYLES, string> = STYLES
+
+/** The same looks in the light page colors (web patch 657: the box inside the contact editor). */
+const PAGE_STYLES: Record<keyof typeof STYLES, string> = {
+  box: 'rounded-[2px] border border-l-[3px] border-(--kr-theme-line) border-l-(--kr-theme-accent2) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text)',
+  eyebrow: 'text-[10px] font-black uppercase tracking-[.08em] text-(color:--kr-theme-accent-dark)',
+  label: 'text-[11px] text-(color:--kr-theme-text-muted)',
+  input: 'h-[22px] w-full min-w-0 px-[4px] rounded-[2px] border bg-(--kr-theme-muted-surface) text-[11px] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active)',
+  inputPlain: 'border-(--kr-theme-line)',
+  inputCheck: 'border-(--kr-theme-warning)',
+  textarea: 'w-full resize-y px-[4px] py-[2px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-muted-surface) text-[11px] leading-[1.3] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active)',
+  check: STYLES.check,
+  choice: STYLES.choice,
+  choiceOff: 'border-(--kr-theme-line) bg-transparent text-(color:--kr-theme-text-muted) hover:border-(--kr-theme-brand-primary-active)',
+  choiceOn: 'border-(--kr-theme-brand-primary) bg-(--kr-theme-brand-primary) text-(color:--kr-theme-text-inverse)',
+  button: 'h-[24px] px-[8px] cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-transparent text-[11px] font-bold text-(color:--kr-theme-text) hover:enabled:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-50',
+  create: STYLES.create,
+  matches: STYLES.matches,
+  matchesTitle: STYLES.matchesTitle,
+  matchName: STYLES.matchName,
+  matchMeta: 'min-w-0 truncate text-[10px] text-(color:--kr-theme-text-muted)',
+  use: 'h-[20px] px-[6px] shrink-0 cursor-pointer rounded-[2px] border border-(--kr-theme-brand-primary-active) bg-transparent text-[10.5px] font-bold text-(color:--kr-theme-text) disabled:cursor-not-allowed disabled:opacity-50',
+  status: 'm-0 text-[10px] text-(color:--kr-theme-text-muted)',
+  error: STYLES.error,
+}
+
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
   // 5px after the 3px bar: the text stays 8px from the edge
@@ -110,7 +154,8 @@ const LAYOUT_STYLES = {
 } as const
 
 /** The box (see the file comment). */
-export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, busy, dirty, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, similar }: NewContactBoxProps) {
+export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, busy, createLabel = 'Create', dirty, doneText, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, showPaste = true, similar, stepper, title = 'New contact', tone = 'communication' }: NewContactBoxProps) {
+  const STYLES = tone === 'page' ? PAGE_STYLES : COMMUNICATION_STYLES
   const pasteRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     pasteRef.current?.focus({ preventScroll: true })
@@ -141,11 +186,25 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
     <button aria-pressed={on} className={`${STYLES.choice} ${on ? STYLES.choiceOn : STYLES.choiceOff}`} disabled={busy} key={label} title={title} type="button" onClick={onClick}>{label}</button>
   )
 
+  if (doneText !== undefined) {
+    // A step already created or chosen (web patch 657)
+    return (
+      <section aria-label={title} className={`${LAYOUT_STYLES.box} ${STYLES.box}`} data-kr-id="new-contact-box">
+        <div className={LAYOUT_STYLES.titleRow}>
+          <span className={STYLES.eyebrow}>{title}</span>
+          {tourButton}
+        </div>
+        {stepper}
+        <p className={STYLES.status} data-kr-element="new-contact-step-done" role="status">{doneText}</p>
+      </section>
+    )
+  }
+
   return (
-    <section aria-label="New contact" className={`${LAYOUT_STYLES.box} ${STYLES.box}`} data-kr-id="new-contact-box">
+    <section aria-label={title} className={`${LAYOUT_STYLES.box} ${STYLES.box}`} data-kr-id="new-contact-box">
       {/* Title, and the tour flag (web patch 650) */}
       <div className={LAYOUT_STYLES.titleRow}>
-        <span className={STYLES.eyebrow}>New contact</span>
+        <span className={STYLES.eyebrow}>{title}</span>
         {tourButton}
       </div>
       {/* Type: what the new contact is */}
@@ -153,29 +212,39 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
         {NEW_CONTACT_TYPES.map((type) => choice(type.label, form.type === type.value, type.title, () => onType(type.value)))}
       </div>
       {form.type === 'client' ? (
-        // A client is a person or a business
-        <div aria-label="Kind of client" className={LAYOUT_STYLES.twoChoices} data-kr-element="new-contact-client-kind-row" role="group">
-          {choice('Person', form.clientKind === 'individual', 'The client is a person', () => onClientKind('individual'))}
-          {choice('Business', form.clientKind === 'entity', 'The client is a business', () => onClientKind('entity'))}
-        </div>
+        <>
+          {/* A client is a person or a business */}
+          <div aria-label="Kind of client" className={LAYOUT_STYLES.twoChoices} data-kr-element="new-contact-client-kind-row" role="group">
+            {choice('Person', form.clientKind === 'individual', 'The client is a person', () => onClientKind('individual'))}
+            {choice('Business', form.clientKind === 'entity', 'The client is a business', () => onClientKind('entity'))}
+          </div>
+          {/* What Client does (web patch 657) */}
+          <p className={STYLES.status} data-kr-element="new-contact-client-note">Opens a client account with the next client number and its General Matter (.0).</p>
+        </>
       ) : null}
-      {/* Paste: read at once; typed text is read when the person leaves the box */}
-      <textarea aria-label="Paste contact text" className={STYLES.textarea} data-kr-element="new-contact-paste" disabled={busy || aiReading} maxLength={5000} placeholder="Paste an email signature or address here. The fields fill in." ref={pasteRef} rows={2} value={pasteText} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onPasteText(event.target.value, /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? ''))} onBlur={() => onPasteText(pasteText, true)} />
-      {/* What the paste found */}
-      <div className={LAYOUT_STYLES.pasteLine} data-kr-element="new-contact-paste-row">
-        <p className={STYLES.status} role="status">{pasteFound === null ? 'This text is not saved.' : pasteFound ? `Found ${pasteFound} ${pasteFound === 1 ? 'field' : 'fields'}. The text is not saved.` : 'Nothing could be read from it.'}</p>
-        <span className={LAYOUT_STYLES.pasteButtons}>
-          {aiOn && !aiReading ? <button className={STYLES.use} data-kr-action="new-contact-read-ai" disabled={busy || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
-          {aiReading ? <button className={STYLES.use} data-kr-action="new-contact-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
-        </span>
-      </div>
-      {aiOn ? (
-        // Read with AI: what it does, the wait, or what it did
-        <div className={LAYOUT_STYLES.aiLine} data-kr-element="new-contact-ai-row">
-          {aiReading ? <RainbowBusySpinner ariaLabel="The AI is reading" busy size={12} /> : null}
-          <p className={STYLES.status} role="status">{aiReading ? 'The AI is reading...' : aiStatus || "Read with AI sends this text to the firm's AI model."}</p>
-        </div>
+      {showPaste ? (
+        <>
+          {/* Paste: read at once; typed text is read when the person leaves the box */}
+          <textarea aria-label="Paste contact text" className={STYLES.textarea} data-kr-element="new-contact-paste" disabled={busy || aiReading} maxLength={5000} placeholder="Paste an email signature or address here. The fields fill in." ref={pasteRef} rows={2} value={pasteText} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onPasteText(event.target.value, /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? ''))} onBlur={() => onPasteText(pasteText, true)} />
+          {/* What the paste found */}
+          <div className={LAYOUT_STYLES.pasteLine} data-kr-element="new-contact-paste-row">
+            <p className={STYLES.status} role="status">{pasteFound === null ? 'This text is not saved.' : pasteFound ? `Found ${pasteFound} ${pasteFound === 1 ? 'field' : 'fields'}. The text is not saved.` : 'Nothing could be read from it.'}</p>
+            <span className={LAYOUT_STYLES.pasteButtons}>
+              {aiOn && !aiReading ? <button className={STYLES.use} data-kr-action="new-contact-read-ai" disabled={busy || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
+              {aiReading ? <button className={STYLES.use} data-kr-action="new-contact-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
+            </span>
+          </div>
+          {aiOn ? (
+            // Read with AI: what it does, the wait, or what it did
+            <div className={LAYOUT_STYLES.aiLine} data-kr-element="new-contact-ai-row">
+              {aiReading ? <RainbowBusySpinner ariaLabel="The AI is reading" busy size={12} /> : null}
+              <p className={STYLES.status} role="status">{aiReading ? 'The AI is reading...' : aiStatus || "Read with AI sends this text to the firm's AI model."}</p>
+            </div>
+          ) : null}
+        </>
       ) : null}
+      {/* People in the text: ‹ 2 of 3 › (web patch 657) */}
+      {stepper}
       {business ? (
         <>
           {/* Business name */}
@@ -237,7 +306,7 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
         <button className={STYLES.button} disabled={busy} type="button" onClick={onCancel}>Cancel</button>
         <button className={`${LAYOUT_STYLES.create} ${dirty || exact.length ? STYLES.create : STYLES.button}`} data-kr-action="new-contact-create" disabled={busy} type="button" onClick={onCreate}>
           {busy ? <RainbowBusySpinner ariaLabel="Creating the contact" busy size={12} /> : null}
-          {busy ? 'Creating...' : exact.length ? 'Create anyway' : 'Create'}
+          {busy ? 'Creating...' : exact.length ? `${createLabel} anyway` : createLabel}
         </button>
       </div>
     </section>

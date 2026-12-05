@@ -10,8 +10,9 @@
  * editor). A choice saves at once (`setClientOffice`), shows the spinner while it saves and the reason when refused; the
  * record then reloads. A billing reader sees the office as text.
  *
- * Set here, in Billing, rather than in the contact editor: the office is a billing choice the record already carries,
- * and the contact editor's save has no place for it (the requester was told, Dec 4, 2026).
+ * Set here, in Billing, where the record already carries it. Since web patch 657 (the requester, Dec 4, 2026) the contact
+ * editor sets it too, as the client's **Default office** (`features/contacts/components/ContactOfficeField.client.tsx`,
+ * the same list and words), saved with the editor's Save Changes.
  */
 
 import { useState } from 'react'

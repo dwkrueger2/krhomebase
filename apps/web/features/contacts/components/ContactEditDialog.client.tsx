@@ -32,15 +32,46 @@
  * "Check the fields marked in red." with each field's reason. A field's mark clears when the person changes it. A state stored as a full
  * name ("Texas", from the seeded contacts) is shown and saved as its code (`stateForEditor`): before this every save
  * of such a contact was refused, whatever field was changed.
+ *
+ * Changed Dec 5, 2026 (web patch 657; the requester, Dec 4 and Dec 5, 2026):
+ *  - **Two designs:** **Paste & fill** (`ContactEditPasteCard`, the default) and **Legacy** (`ContactEditCard`), switched in
+ *    the title row and kept in this browser (`localStorage` `kr.contactEditor.design`). Both edit the one draft here.
+ *  - **Paste:** the patterns read pasted text at once; **Read with AI** sends it only when pressed (Stop, Save or closing
+ *    ignores a late answer). A read value replaces the saved one and is marked, with a revert per field and Revert all
+ *    (`contactEditPaste.ts`). The reading named most like this contact fills it (`readingForContact`).
+ *  - **People in the text:** the AI's other contacts (four at most) are steps behind `‹ 1 of 3 ›`; each is the New
+ *    contact form, starting as Non-client, and **Create and relate** (or Use) adds it to Related contacts in the draft.
+ *  - **Default office** of a client (`ContactOfficeField`): saved after the contact and the client account.
+ *  - **Leaving** with unsaved work asks "Leave without saving?" (Leave, Stay), and Log out asks too
+ *    (`useReportUnsavedChanges`); pasted text alone counts as unsaved work.
+ *  - **Help tour** of the Paste & fill design (`trainer/contactEditorTour.tsx`), from its tour flag; it opens by itself
+ *    the first time.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
+import { useDevViewAccess } from '@/components/dev-view/devViewAccess'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import { forcedLeave } from '@/components/shell/forcedLeave'
+import { useShellNavigation } from '@/components/shell/shellNavigation'
+import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
+import { useTrainerTour } from '@/components/trainer/useTrainerTour.client'
 import SaveDialog from '@/components/ui/SaveDialog.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import { ContactReadingApiError, readTextWithAi, useContactReadingOn } from '@/features/contact-reading/api.client'
 import { L } from '@/lib/KRUtilities'
+import { markedFields, pasteIntoDraft, pasteWords, revertAll, revertField, valuesFromText, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
+import { buildContactFuzzyIndexes } from '../contactSearchIndex'
+import { joinDuplicates } from '../duplicateMatches.client'
+import { findPossibleDuplicates, newContactDirty, readingWords, withField, type NewContactForm } from '../newContactForm'
+import { nextOpenStep, otherSteps, readingForContact, type NewContactStep } from '../newContactSteps'
+import { useNewContactSave } from '../useNewContactSave.client'
+import { CONTACT_EDITOR_TOUR_ID } from '../trainer/contactEditorTour'
+import ContactEditPasteCard, { CONTACT_EDIT_DESIGN_KEY, ContactEditDesignSwitch, type ContactEditDesign } from './ContactEditPasteCard.client'
+import ContactOfficeField, { useClientOfficeChoice } from './ContactOfficeField.client'
+import NewContactBox from './NewContactBox.client'
+import NewContactStepper from './NewContactStepper.client'
 import { ContactApiError, fetchContactDetail, lookupClientNumber, setClientStatus, suggestClientNumber, updateContact } from '../contactEdits.client'
 import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '../contactValidators'
 import { contactSaveProblems, problemsFromApiDetails, problemSummary, stateForEditor, type ContactFieldProblems } from '../contactSaveProblems'
@@ -174,6 +205,20 @@ interface RelatedContactWindow {
   popup: Window
 }
 
+/** Another person in the pasted text: the id of the contact made or chosen for them. */
+type PersonStep = NewContactStep<{ contactId: string; label: string; created: boolean }>
+
+/** The design this browser last used; Paste & fill by default. */
+function savedDesign(): ContactEditDesign {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(CONTACT_EDIT_DESIGN_KEY) === 'legacy' ? 'legacy' : 'paste'
+  } catch {
+    return 'paste'
+  }
+}
+
+const NO_CONTACTS: readonly KRContactRecord[] = []
+
 export default function ContactEditDialog({ contact: listContact, inline = false, open, onClose, onSaved }: ContactEditDialogProps) {
   const dataStore = useOptionalDataStore()
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -191,18 +236,155 @@ export default function ContactEditDialog({ contact: listContact, inline = false
   const [emailConfirmOpen, setEmailConfirmOpen] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
   const availabilityRequestRef = useRef(0)
+  // Web patch 657: the design, the paste and its marks, Read with AI, the other people in the text, and the office.
+  const [design, setDesign] = useState<ContactEditDesign>(savedDesign)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteStatus, setPasteStatus] = useState('')
+  const [marks, setMarks] = useState<PasteMarks>({})
+  const patternReadRef = useRef('')
+  const aiReadRef = useRef(false)
+  const aiOn = useContactReadingOn()
+  const readingRef = useRef<AbortController | null>(null)
+  const [aiReading, setAiReading] = useState(false)
+  const [aiStatus, setAiStatus] = useState('')
+  const [people, setPeople] = useState<readonly PersonStep[]>([])
+  const peopleRef = useRef(people)
+  peopleRef.current = people
+  // 0: this contact; 1 and on: the other people.
+  const [personAt, setPersonAt] = useState(0)
+  const personSaver = useNewContactSave('CONTACT_EDIT_PEOPLE')
+  const office = useClientOfficeChoice(contact.clientId, open && !detailsLoading && contact.detailsLoaded === true)
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
+  const { openSection } = useShellNavigation()
+  const draftRef = useRef(draft)
+  draftRef.current = draft
 
   const unchanged = draftsMatch(draft, draftFromContact(contact))
   const clientNumberChanged = (draft.clientNumber?.trim() ?? '') !== (contact.clientNumber?.trim() ?? '')
   const isSelf = Boolean(contact.isCurrentUser)
   const loginEmailChanged = Boolean(contact.linkedUserId && draft.email.trim().toLowerCase() !== (contact.email ?? '').trim().toLowerCase())
+  // Something to save: the draft or the office. Unsaved work also counts pasted text and another person's form.
+  const nothingToSave = unchanged && !office.changed
+  const unsavedWork = !nothingToSave || Boolean(pasteText.trim()) || people.some((step) => !step.result && newContactDirty(step.form, step.start))
+  useReportUnsavedChanges('contact-edit-dialog', open && unsavedWork)
 
-  /** Close, outside click or Escape: with changes, ask first ("Discard changes?"). */
+  const tour = useTrainerTour({
+    tourId: CONTACT_EDITOR_TOUR_ID,
+    host: design === 'paste' ? tourHost : null,
+    cover: 'host',
+    isDeveloper: useDevViewAccess(),
+    loaded: open && !detailsLoading,
+    ready: !unsavedWork,
+    onOpenSettings: () => openSection('user-settings', 'user-settings'),
+  })
+
+  /** Ends the wait for the AI; a late answer is ignored. */
+  const stopAi = useCallback((): void => {
+    readingRef.current?.abort()
+    readingRef.current = null
+    setAiReading(false)
+  }, [])
+  useEffect(() => () => readingRef.current?.abort(), [])
+
+  /** The paste, its marks and the other people are put away (after a save, a leave, or a reload). */
+  const clearPaste = useCallback((): void => {
+    stopAi()
+    setPasteText('')
+    setPasteStatus('')
+    setAiStatus('')
+    setMarks({})
+    setPeople([])
+    setPersonAt(0)
+    patternReadRef.current = ''
+    aiReadRef.current = false
+  }, [stopAi])
+
+  /** Close, outside click or Escape: with unsaved work, ask first ("Leave without saving?"). */
   const requestClose = useCallback((): void => {
     if (savingContact) return
-    if (unchanged) onClose()
-    else setDiscardOpen(true)
-  }, [onClose, savingContact, unchanged])
+    if (!unsavedWork) {
+      stopAi()
+      onClose()
+    } else setDiscardOpen(true)
+  }, [onClose, savingContact, stopAi, unsavedWork])
+
+  /** The other design; the choice is kept in this browser. */
+  function chooseDesign(next: ContactEditDesign): void {
+    setDesign(next)
+    try {
+      window.localStorage.setItem(CONTACT_EDIT_DESIGN_KEY, next)
+    } catch {
+      // A browser that keeps nothing still switches for this visit.
+    }
+  }
+
+  /** The paste box changed. `read`: it was pasted, dropped or left, so the patterns read it once. */
+  function takePasteText(text: string, read: boolean): void {
+    if (text !== pasteText) {
+      setPasteText(text)
+      setAiStatus('')
+      if (read) aiReadRef.current = false
+    }
+    if (!read || !text.trim() || aiReadRef.current || text === patternReadRef.current) return
+    patternReadRef.current = text
+    const { values, unsure } = valuesFromText(text)
+    const pasted = pasteIntoDraft(draft, contact.kind, values, unsure, marks)
+    setMarks(pasted.marks)
+    if (pasted.changed.length) changeDraft(pasted.draft)
+    setPasteStatus(pasteWords(pasted.changed.length))
+    L(`[CONTACT_EDIT:330] paste read contactId=${contact.id} changed=${pasted.changed.length}`)
+  }
+
+  /** Sends the pasted text to the firm's AI model; the reading named like this contact fills it, the rest are steps. */
+  async function readWithAi(): Promise<void> {
+    if (readingRef.current || savingContact || !pasteText.trim()) return
+    const mine = new AbortController()
+    readingRef.current = mine
+    setAiReading(true)
+    setAiStatus('')
+    L(`[CONTACT_EDIT:343] read with AI contactId=${contact.id} characters=${pasteText.length}`)
+    try {
+      const reading = await readTextWithAi(pasteText.trim(), mine.signal)
+      if (readingRef.current !== mine) return
+      const now = draftRef.current
+      const picked = readingForContact(reading, { kind: contact.kind, firstName: now.firstName ?? '', lastName: now.lastName ?? '', legalName: now.displayName ?? '' })
+      // Every AI value is shown as one to check.
+      const values = picked.self.fields
+      const pasted = pasteIntoDraft(now, contact.kind, values, Object.keys(values), marks)
+      setMarks(pasted.marks)
+      if (pasted.changed.length) changeDraft(pasted.draft)
+      const made = peopleRef.current.filter((step) => step.result)
+      const others = otherSteps<PersonStep['result'] & object>(picked.others, 4 - made.length)
+      setPeople([...made, ...others])
+      setPersonAt(0)
+      aiReadRef.current = true
+      setAiStatus(`${readingWords(pasted.changed.length, reading.dropped.length)}${others.length ? ` ${others.length} more ${others.length === 1 ? 'contact' : 'contacts'} in the text: use the arrows.` : ''}`)
+      L(`[CONTACT_EDIT:361] AI read contactId=${contact.id} changed=${pasted.changed.length} others=${others.length} tokens=${reading.totalTokens}`)
+    } catch (failure) {
+      if (readingRef.current !== mine) return
+      L(`[CONTACT_EDIT:364] AI not read code=${failure instanceof ContactReadingApiError ? failure.code : 'unknown'}`)
+      setAiStatus(failure instanceof Error ? failure.message : 'Read with AI did not complete.')
+    } finally {
+      if (readingRef.current === mine) {
+        readingRef.current = null
+        setAiReading(false)
+      }
+    }
+  }
+
+  /** One marked field back as it was saved. */
+  function revertOne(field: PasteDraftField): void {
+    const back = revertField(draft, marks, field)
+    setMarks(back.marks)
+    changeDraft(back.draft)
+  }
+
+  /** Every marked field back as it was saved. */
+  function revertEvery(): void {
+    changeDraft(revertAll(draft, marks))
+    setMarks({})
+    setPasteStatus('')
+  }
 
   /** A change from the card: the changed fields lose their red mark. */
   function changeDraft(next: KRContactDraft): void {
@@ -214,6 +396,80 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     })
     setDraft(next)
   }
+
+  // The other people in the text: the step on screen, its matches, and its save (web patch 657).
+  const contacts = dataStore?.contacts ?? NO_CONTACTS
+  const indexes = useMemo(() => buildContactFuzzyIndexes(contacts), [contacts])
+  const personStep = personAt > 0 ? (people[personAt - 1] ?? null) : null
+  const personFound = useMemo(() => (personStep && !personStep.result ? findPossibleDuplicates(personStep.form, contacts, indexes) : { exact: [], similar: [] }), [contacts, indexes, personStep])
+  const personExact = useMemo(() => joinDuplicates(personFound.exact, personSaver.apiMatches).filter((match) => match.contact.id !== contact.id), [contact.id, personFound.exact, personSaver.apiMatches])
+
+  /** The person on screen changed. */
+  function changePerson(form: NewContactForm): void {
+    const at = personAt - 1
+    setPeople((list) => list.map((step, index) => (index === at ? { ...step, form } : step)))
+    personSaver.clear()
+  }
+
+  /** The person on screen is made or chosen: they join Related contacts in the draft, and the next open one shows. */
+  function personDone(contactId: string, label: string, created: boolean): void {
+    const at = personAt - 1
+    const list = peopleRef.current.map((step, index) => (index === at ? { ...step, result: { contactId, label, created } } : step))
+    setPeople(list)
+    const related = draftRef.current.relatedContactIds ?? []
+    if (contactId !== contact.id && !related.includes(contactId)) changeDraft({ ...draftRef.current, relatedContactIds: [...related, contactId] })
+    const open = nextOpenStep(list, at)
+    setPersonAt(open === null ? 0 : open + 1)
+    L(`[CONTACT_EDIT:405] person in the text ${created ? 'created' : 'chosen'} contactId=${contact.id} related=${contactId}`)
+  }
+
+  async function createPerson(): Promise<void> {
+    if (!personStep || personSaver.savingRef.current) return
+    const saved = await personSaver.save(personStep.form, personExact)
+    if (!saved) return
+    if (saved.kind === 'lead') personDone(saved.lead.individualId, saved.contact?.displayName ?? saved.lead.displayName, true)
+    else personDone(saved.saved.contactId, saved.saved.displayName, true)
+  }
+
+  const peopleSteps = [{ relation: 'this contact', done: false }, ...people.map((step) => ({ relation: step.relation, done: Boolean(step.result) }))]
+  const peopleView: ReactNode = people.length ? (
+    <>
+      <NewContactStepper current={personAt} disabled={personSaver.busy || aiReading || savingContact} steps={peopleSteps} tone="page" onStep={(index) => {
+        setPersonAt(index)
+        personSaver.clear()
+      }} />
+      {personStep ? (
+        <NewContactBox
+          aiOn={false}
+          aiReading={false}
+          aiStatus=""
+          busy={personSaver.busy || savingContact}
+          createLabel="Create and relate"
+          dirty={newContactDirty(personStep.form, personStep.start)}
+          doneText={personStep.result ? `${personStep.result.created ? 'Created' : 'Chosen'}: ${personStep.result.label}. Added to Related contacts; saved with Save Changes.` : undefined}
+          error={personSaver.error}
+          exact={personExact}
+          form={personStep.form}
+          onCancel={() => setPersonAt(0)}
+          onChecked={(fields) => changePerson({ ...personStep.form, guessed: personStep.form.guessed.filter((name) => !fields.includes(name)) })}
+          onClientKind={(clientKind) => changePerson({ ...personStep.form, clientKind, typeChosen: true })}
+          onCreate={() => void createPerson()}
+          onField={(field, value) => changePerson(withField(personStep.form, field, value))}
+          onPasteText={() => undefined}
+          onReadWithAi={() => undefined}
+          onStopAi={() => undefined}
+          onType={(type) => changePerson({ ...personStep.form, type, typeChosen: true, clientKind: type === 'business' ? 'entity' : type === 'client' ? (personStep.form.type === 'business' ? 'entity' : personStep.form.clientKind) : 'individual' })}
+          onUse={(chosen) => personDone(chosen.id, chosen.displayName, false)}
+          pasteFound={null}
+          pasteText=""
+          showPaste={false}
+          similar={personFound.similar.filter((match) => match.contact.id !== contact.id)}
+          title="Person in the text"
+          tone="page"
+        />
+      ) : null}
+    </>
+  ) : null
 
   // Escape asks to close, as the other dialogs do.
   useEffect(() => {
@@ -283,6 +539,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
         L(`[CONTACT_EDIT:150] Edit Details loaded in ${Math.round(performance.now() - startedAt)} ms contactId=${listContact.id}`)
         setContact(loaded)
         setDraft(draftFromContact(loaded))
+        clearPaste()
       })
       .catch(() => {
         if (!cancelled) setError('Contact details could not be loaded. Close and reopen Edit Details to retry.')
@@ -293,6 +550,8 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     return () => {
       cancelled = true
     }
+    // clearPaste is stable; the load runs once per contact.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listContact.id, open])
 
   const checkClientNumberAvailability = useCallback(async (): Promise<void> => {
@@ -353,14 +612,48 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       setContact(latest)
       setDraft(draftFromContact(latest))
       setFieldProblems({})
+      clearPaste()
     } catch {
       // Keep the conflict message when the reload also fails.
+    }
+  }
+
+  /** Saves a changed Default office; a refusal is told, and the editor stays open. */
+  async function saveOffice(): Promise<boolean> {
+    if (!office.changed) return true
+    try {
+      await office.save()
+      return true
+    } catch (caught) {
+      L(`[CONTACT_EDIT:470] office not saved contactId=${contact.id}`)
+      setError(`The Default office was not saved: ${caught instanceof Error ? caught.message : 'Billing could not be reached.'}`)
+      return false
     }
   }
 
   async function save(confirmLoginEmailChange = false): Promise<void> {
     if (savingContact || detailsLoading) return
     if (contact.detailsLoaded !== true) return setError('Load the complete contact before saving.')
+    stopAi()
+    if (unchanged) {
+      // Only the office changed (web patch 657).
+      if (!office.changed) return
+      setSavingContact(true)
+      setSavePhase('saving')
+      setError('')
+      const saved = await saveOffice()
+      if (saved) {
+        setSavePhase('saved')
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 650))
+      }
+      setSavingContact(false)
+      setSavePhase('idle')
+      if (saved) {
+        clearPaste()
+        onClose()
+      }
+      return
+    }
     if (loginEmailChanged && contact.canEditLoginEmail !== true) return setError('Only Super Admin or this user can change the login email.')
     if (isSelf && loginEmailChanged && (draft.isClient !== contact.isClient || clientNumberChanged)) return setError('Save client account changes before changing your login email.')
     if (isSelf && loginEmailChanged && !confirmLoginEmailChange) return setEmailConfirmOpen(true)
@@ -486,11 +779,15 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       }
       setContact(savedContact)
       setDraft(draftFromContact(savedContact))
+      setMarks({})
       await onSaved(savedContact)
       // FB-0023: a related contact added or removed also changes the other person's list; read the changes since the
       // last sync so their card shows it too (the API marks both people changed).
       const relatedBefore = contact.relatedContacts.map((related) => related.id).sort().join(',')
       if (relatedBefore !== [...(draft.relatedContactIds ?? [])].sort().join(',')) void dataStore?.refresh()
+      // The Default office last (web patch 657): the contact is saved even when the office is refused.
+      if (!(await saveOffice())) return
+      clearPaste()
       setSavePhase('saved')
       await new Promise<void>((resolve) => window.setTimeout(resolve, 650))
       onClose()
@@ -518,6 +815,15 @@ export default function ContactEditDialog({ contact: listContact, inline = false
 
   if (!open || typeof document === 'undefined') return relatedWindowContent
 
+  // The design switch and the tour flag (web patch 657), and the Default office row, for both designs.
+  const headerControls = (
+    <>
+      <ContactEditDesignSwitch design={design} disabled={savingContact} onChange={chooseDesign} />
+      {design === 'paste' && tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null}
+    </>
+  )
+  const officeField = <ContactOfficeField choice={office} disabled={savingContact} />
+
   const dialog = (
         <div
           className={inline ? `${LAYOUT_STYLES.backdropInline} ${STYLES.backdropInline}` : `${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`}
@@ -538,13 +844,51 @@ export default function ContactEditDialog({ contact: listContact, inline = false
               aria-modal="true"
               className={inline ? `${LAYOUT_STYLES.dialogInline} ${STYLES.dialogInline}` : `${LAYOUT_STYLES.dialog} ${STYLES.dialog}`}
               data-kr-id="ContactDetailEditDialog"
-              ref={dialogRef}
+              ref={(element) => {
+                dialogRef.current = element
+                setTourHost(element)
+              }}
               role="dialog"
             >
               {detailsLoading ? (
                 <p className={`${LAYOUT_STYLES.status} ${STYLES.status}`} role="status">
                   Loading contact details…
                 </p>
+              ) : design === 'paste' ? (
+                <ContactEditPasteCard
+                  aiOn={aiOn}
+                  aiReading={aiReading}
+                  aiStatus={aiStatus}
+                  canSave={!detailsLoading && contact.detailsLoaded === true}
+                  clientNumberAssignedTo={availability.assignedTo}
+                  clientNumberAvailability={availability.state}
+                  clientNumberAvailabilityNumber={availability.number}
+                  clientNumberChanged={clientNumberChanged}
+                  clientNumberSuggestionLoading={suggestionLoading}
+                  contact={contact}
+                  dirty={!nothingToSave}
+                  draft={draft}
+                  errorMessage={error || problemSummary(fieldProblems)}
+                  fieldProblems={fieldProblems}
+                  headerControls={headerControls}
+                  marks={marks}
+                  officeField={officeField}
+                  onCheckClientNumberAvailability={checkClientNumberAvailability}
+                  onClose={requestClose}
+                  onDraftChange={changeDraft}
+                  onEditRelatedContact={openRelatedWindow}
+                  onPasteText={takePasteText}
+                  onReadWithAi={() => void readWithAi()}
+                  onRevert={revertOne}
+                  onRevertAll={revertEvery}
+                  onSave={() => void save()}
+                  onStopAi={stopAi}
+                  pasteStatus={pasteStatus}
+                  pasteText={pasteText}
+                  people={peopleView}
+                  plain={inline}
+                  savingContact={savingContact}
+                />
               ) : (
                 <ContactEditCard
                   clientNumberAssignedTo={availability.assignedTo}
@@ -558,7 +902,9 @@ export default function ContactEditDialog({ contact: listContact, inline = false
                   fieldProblems={fieldProblems}
                   open
                   savingContact={savingContact}
-                  saveState={savingContact ? 'Saving' : detailsLoading || contact.detailsLoaded !== true || unchanged ? 'Disabled' : 'Can Save'}
+                  saveState={savingContact ? 'Saving' : detailsLoading || contact.detailsLoaded !== true || nothingToSave ? 'Disabled' : 'Can Save'}
+                  headerControls={headerControls}
+                  officeField={officeField}
                   onCheckClientNumberAvailability={checkClientNumberAvailability}
                   onClose={requestClose}
                   onDraftChange={changeDraft}
@@ -577,19 +923,24 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     <>
       {inline ? dialog : createPortal(dialog, document.body)}
       {relatedWindowContent}
+      {/* The open help tour of the Paste & fill design (web patch 657) */}
+      {tour.overlay}
       {discardOpen
         ? createPortal(
             <div data-kr-theme-scope="krhomebase">
               <U6ConfirmationDialog
-                confirmLabel="Discard changes"
-                description="This contact has changes that are not saved. Close the editor and lose them?"
+                cancelLabel="Stay"
+                confirmLabel="Leave"
+                description="This contact has changes that are not saved. Leave the editor and lose them?"
                 open
-                title="Discard changes?"
+                title="Leave without saving?"
                 onCancel={() => setDiscardOpen(false)}
                 onConfirm={() => {
                   setDiscardOpen(false)
                   setDraft(draftFromContact(contact))
                   setFieldProblems({})
+                  clearPaste()
+                  office.setValue(office.record?.client.officeId ?? '')
                   onClose()
                 }}
               />

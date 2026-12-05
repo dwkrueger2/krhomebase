@@ -294,3 +294,10 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
     expect(card).toContain('data-kr-element="contact-edit-close"')
   })
 })
+
+describe('Add contact (web patch 657, item 5)', () => {
+  it('starts as Contact only: a client account is never the default', async () => {
+    const { initialDraft } = await import('./components/ContactCreateDialog.client')
+    expect(initialDraft().createClient).toBe(false)
+  })
+})

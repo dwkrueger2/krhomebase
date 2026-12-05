@@ -23,7 +23,7 @@
  *    the other lines and a closing note. Every line, a whole amount too, stays in `lines`, so the totals are unchanged.
  */
 
-import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingPlan, BillingTimeEntry } from '@krhomebase/contracts'
+import { invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry } from '@krhomebase/contracts'
 import { addDaysLong, formatLongDate, formatShortDate, readCalendarDate, isoDateOf, roundMoney } from './format.ts'
 import type { InvoiceLineKind, InvoicePlanProgress, InvoicePlanSection, InvoicePlanSummary, InvoiceReportData, InvoiceReportLine, LetterheadProfile, PayOnlineInfo } from './types.ts'
 
@@ -396,7 +396,8 @@ export function buildInvoiceReportData({
     invoiceNumber: invoice.invoiceNumber || 'Draft',
     invoiceDate: formatLongDate(invoice.dateInvoiced),
     dueDate: invoice.dueDate ? formatLongDate(invoice.dueDate) : addDaysLong(invoice.dateInvoiced, 30),
-    terms: 'Net 30',
+    // Invoice terms (repository patch 119): read from the gap between the dates; "Net 30" when there is no due date.
+    terms: invoiceTermsLabel(invoice.dateInvoiced, invoice.dueDate),
     // Bill to (Dec 2, 2026): the payer the bill is titled to, and "For" the client; otherwise the client, as before.
     billTo: invoice.billTo
       ? { name: invoice.billTo.name, addressLines: invoice.billTo.addressLines, ...(invoice.billTo.email ? { email: invoice.billTo.email } : {}) }

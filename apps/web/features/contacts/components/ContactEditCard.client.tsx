@@ -34,10 +34,16 @@
  * (`RelatedContactRemoveDialog`): Both sides (recommended), or only this person's list (the other person keeps this
  * one; sent as `relatedContactsRemovedHereOnly`), or Cancel. A person added in this edit, or a business's related
  * contacts, are removed without asking.
+ *
+ * Changed Dec 5, 2026 (web patch 657, the requester): this card is now the editor's **Legacy** design, beside the new
+ * Paste & fill design (`ContactEditPasteCard`). It gains the design switch and tour flag beside Close
+ * (`headerControls`) and a client's Default office under the client account (`officeField`). The phones follow the
+ * draft, so a value pasted in the other design shows here. Its related contacts, current matters and client account
+ * parts are exported for the other design; they are unchanged.
  */
 
 import { createPortal } from 'react-dom'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import SaveButton, { type SaveButtonState } from '@/components/ui/SaveButton.client'
 import KRHomebaseIcon, { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
@@ -214,6 +220,10 @@ export interface ContactEditCardProps {
   plain?: boolean
   /** Fields a save was refused for, each with its reason; they are marked in red (FB-0015). */
   fieldProblems?: ContactFieldProblems
+  /** Web patch 657: the design switch and the tour flag, beside Close. */
+  headerControls?: ReactNode
+  /** Web patch 657: a client's Default office row (`ContactOfficeField`), under the client account. */
+  officeField?: ReactNode
 }
 
 /** No problems: the default, shared so the context value does not change on every draw. */
@@ -240,6 +250,8 @@ export default function ContactEditCard({
   onEditRelatedContact,
   plain = false,
   fieldProblems = NO_FIELD_PROBLEMS,
+  headerControls = null,
+  officeField = null,
 }: ContactEditCardProps) {
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [phoneNumbers, setPhoneNumbers] = useState<PhoneNumberFieldValue[]>(() =>
@@ -250,6 +262,16 @@ export default function ContactEditCard({
     if (!contact) return
     setPhoneNumbers(phoneNumbersFromContact(contact))
   }, [contact?.id, contact?.updatedAt])
+
+  // Web patch 657: the phones follow the draft, so a value pasted in the Paste & fill design shows here after the switch.
+  // The Home row and the descriptions are not saved and stay as typed.
+  useEffect(() => {
+    setPhoneNumbers((current) => {
+      const wanted: Partial<Record<PhoneNumberKind, string>> = { office: draft.phone ?? '', cell: draft.phoneSecondary ?? '', fax: draft.fax ?? '' }
+      if (current.every((field) => wanted[field.type] === undefined || field.number === wanted[field.type])) return current
+      return current.map((field) => (wanted[field.type] === undefined ? field : { ...field, number: wanted[field.type]! }))
+    })
+  }, [draft.phone, draft.phoneSecondary, draft.fax])
 
   function handlePhoneNumbersChange(nextPhoneNumbers: PhoneNumberFieldValue[]): void {
     setPhoneNumbers(nextPhoneNumbers)
@@ -279,15 +301,18 @@ export default function ContactEditCard({
       // className={STYLES.card}
       bodyClassName={LAYOUT_STYLES.cardBody}
       actions={
-        <button
-          className={STYLES.ghostButton}
-          data-kr-element="contact-edit-close"
-          disabled={savingContact}
-          type="button"
-          onClick={onClose}
-        >
-          Close
-        </button>
+        <>
+          {headerControls}
+          <button
+            className={STYLES.ghostButton}
+            data-kr-element="contact-edit-close"
+            disabled={savingContact}
+            type="button"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </>
       }
     >
       {/* Linked account checkpoint: person email edits also change the login identity. */}
@@ -362,6 +387,8 @@ export default function ContactEditCard({
 
             {/* // end contact-client-account-items-row1-col2 */}
           </div>
+          {/* A client's Default office (web patch 657) */}
+          {officeField}
         </div>
 
         {/* Row 2: email at left; primary/additional phone and fax at right. */}
@@ -581,7 +608,7 @@ type CurrentMatterSummary = {
   status: string
 }
 
-function ClientEditCardCurrentMatters({ contact }: ClientEditCardCurrentMattersProps) {
+export function ClientEditCardCurrentMatters({ contact }: ClientEditCardCurrentMattersProps) {
   const generalMatterNumber =
     contact.isClient && contact.clientNumber ? `${contact.clientNumber}.0` : null
   const hasGeneralMatter = Boolean(
@@ -642,7 +669,7 @@ interface RelatedContactHoverState {
 
 // relatedContactHoverRow moved to RelatedContactHover.client.tsx (Nov 16, 2026), shared with the identity header.
 
-function ClientEditCardRelatedContacts({ contact, draft, onDraftChange, onEditRelatedContact, savingContact = false, relatedContactsLoading = false, relatedContactsError = '' }: ClientEditCardRelatedContactsProps) {
+export function ClientEditCardRelatedContacts({ contact, draft, onDraftChange, onEditRelatedContact, savingContact = false, relatedContactsLoading = false, relatedContactsError = '' }: ClientEditCardRelatedContactsProps) {
   const dataStore = useOptionalDataStore()
   const [selectedDirectory, setSelectedDirectory] = useState<Record<string, KRRelatedContact>>({})
   const [hoverState, setHoverState] = useState<RelatedContactHoverState | null>(null)
@@ -651,7 +678,12 @@ function ClientEditCardRelatedContacts({ contact, draft, onDraftChange, onEditRe
   const hoverClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedIds = draft.relatedContactIds ?? contact.relatedContacts.map((related) => related.id)
   const removedHereOnly = draft.relatedContactsRemovedHereOnly ?? []
-  const relatedContacts = [...contact.relatedContacts, ...Object.values(selectedDirectory)]
+  // Web patch 657: a person added from pasted text (the Paste & fill design) is found in the browser's contact list.
+  const fromList: KRRelatedContact[] = selectedIds.flatMap((id) => {
+    const listed = dataStore?.contacts.find((candidate) => candidate.id === id)
+    return listed ? [{ id: listed.id, displayName: listed.displayName, icid: listed.icid ?? null }] : []
+  })
+  const relatedContacts = [...contact.relatedContacts, ...Object.values(selectedDirectory), ...fromList]
     .filter((related, index, all) => selectedIds.includes(related.id) && all.findIndex((candidate) => candidate.id === related.id) === index)
 
   function clearHoverTimer(): void {
@@ -809,7 +841,7 @@ interface ClientStatusAndNumberFieldsProps {
   clientNumberChanged?: boolean
 }
 
-function ClientStatusAndNumberFields({
+export function ClientStatusAndNumberFields({
   draft,
   savingContact,
   onDraftChange,

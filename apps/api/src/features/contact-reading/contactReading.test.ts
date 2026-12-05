@@ -110,6 +110,7 @@ describe('POST /v1/contacts/read-text', () => {
     expect(reading).toMatchObject({ kind: 'individual', dropped: [], model: { gptCode: connection.gptCode }, totalTokens: 820 })
     expect(reading.fields).toMatchObject({ firstName: 'Jordan', lastName: 'Sample', email: 'jordan.sample@sampleelectric.example', phone: '(972) 555-0142', phoneSecondary: '(214) 555-0187', website: 'https://sampleelectric.example', state: 'TX', notes: 'Ask for Riley' })
     expect(providerBodies.at(-1)).toContain('4120 Made Up Ln')
+    expect(reading.others).toEqual([])
 
     // Nothing of the text or the answer is kept or logged.
     const audit = api.sqlite.prepare("SELECT resource, new_json FROM audit_log WHERE action = 'CONTACT_TEXT_READ'").get() as { resource: string; new_json: string }
@@ -196,7 +197,7 @@ describe('the answer is checked against the text', () => {
 
   it("does not take part of a longer email or number, or an email's ending as a website", () => {
     const text = 'joann@x.example 5972555014299 in or me'
-    expect(reply({ email: 'ann@x.example', phone: '9725550142', website: 'x.example', state: 'IN', postalCode: '59725' }, text)).toEqual({ kind: null, fields: {}, dropped: ['email', 'phone', 'website', 'state', 'postalCode'] })
+    expect(reply({ email: 'ann@x.example', phone: '9725550142', website: 'x.example', state: 'IN', postalCode: '59725' }, text)).toEqual({ kind: null, fields: {}, dropped: ['email', 'phone', 'website', 'state', 'postalCode'], others: [] })
   })
 
   it('does not join a phone from two lines', () => {
@@ -205,7 +206,7 @@ describe('the answer is checked against the text', () => {
 
   it('reads written-out emails, accents, +1 numbers and a page after the host', () => {
     const text = 'Ana Núñez, ana (at) nunez [dot] example, +1 (972) 555-0142, https://nunez.example/law'
-    expect(reply({ kind: 'individual', firstName: 'Ana', lastName: 'Nunez', email: 'ana@nunez.example', phone: '+19725550142', website: 'https://nunez.example/other' }, text)).toEqual({ kind: 'individual', fields: { firstName: 'Ana', lastName: 'Nunez', email: 'ana@nunez.example', phone: '(972) 555-0142', website: 'https://nunez.example' }, dropped: [] })
+    expect(reply({ kind: 'individual', firstName: 'Ana', lastName: 'Nunez', email: 'ana@nunez.example', phone: '+19725550142', website: 'https://nunez.example/other' }, text)).toEqual({ kind: 'individual', fields: { firstName: 'Ana', lastName: 'Nunez', email: 'ana@nunez.example', phone: '(972) 555-0142', website: 'https://nunez.example' }, dropped: [], others: [] })
   })
 
   it('keeps no birth date or Social Security words in the notes', () => {
@@ -216,8 +217,38 @@ describe('the answer is checked against the text', () => {
   it('takes a person or a business only with its name, and no kind of business alone', () => {
     expect(reply({ kind: 'entity', firstName: 'Jordan' }).kind).toBe('individual')
     expect(reply({ kind: 'individual', legalName: 'Sample & Sons Electric', entitySubtype: 'llc' })).toMatchObject({ kind: 'entity', fields: { entitySubtype: 'llc' } })
-    expect(reply({ kind: 'entity', entitySubtype: 'llc' })).toEqual({ kind: null, fields: {}, dropped: [] })
+    expect(reply({ kind: 'entity', entitySubtype: 'llc' })).toEqual({ kind: null, fields: {}, dropped: [], others: [] })
     expect(reply({ legalName: 'Sample & Sons Electric', entitySubtype: 'spaceship' }).fields.entitySubtype).toBeUndefined()
+  })
+
+  it('reads up to four other contacts, each checked against the text, without repeats or nameless ones (API patch 105)', () => {
+    const text = `${TEXT}
+His wife Casey Sample, casey@sample.example, 469-555-0111
+Co-trustee Avery Example
+Pat Doe
+Lee Roe
+Kim Poe`
+    const others = [
+      { relation: 'wife', kind: 'individual', firstName: 'Casey', lastName: 'Sample', email: 'casey@sample.example', phone: '469-555-0111', city: 'Plano' },
+      { relation: 'co-trustee', firstName: 'Avery', lastName: 'Example', email: 'avery@made-up.example' },
+      { relation: 'the main one again', firstName: 'Jordan', lastName: 'Sample' },
+      { relation: 'no name', email: 'casey@sample.example' },
+      { relation: 'his company', kind: 'entity', legalName: 'Sample & Sons Electric' },
+      { firstName: 'Pat', lastName: 'Doe' },
+      { firstName: 'Lee', lastName: 'Roe' },
+      'not a contact',
+    ]
+    const result = reply({ ...ANSWER, legalName: '', entitySubtype: '', others }, text)
+    expect(result.others?.map((other) => [other.relation, other.kind, other.fields.firstName ?? other.fields.legalName])).toEqual([
+      ['wife', 'individual', 'Casey'],
+      ['co-trustee', 'individual', 'Avery'],
+      ['his company', 'entity', 'Sample & Sons Electric'],
+      ['', 'individual', 'Pat'],
+    ])
+    expect(result.others?.[0]).toMatchObject({ fields: { email: 'casey@sample.example', phone: '(469) 555-0111' }, dropped: ['city'] })
+    expect(result.others?.[1]).toMatchObject({ fields: { firstName: 'Avery', lastName: 'Example' }, dropped: ['email'] })
+    expect(reply({ ...ANSWER, others: [{ relation: 'x'.repeat(200), firstName: 'Riley' }] }).others?.[0]?.relation).toHaveLength(60)
+    expect(reply({ ...ANSWER, others: 'nobody' }).others).toEqual([])
   })
 
   it('reads JSON with words around it, and refuses none', () => {

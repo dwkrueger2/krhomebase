@@ -3,6 +3,9 @@
  * Help tour of the New contact box that +++ opens from a WorkStream note (web patch 650; the requester, Dec 4, 2026:
  * "give a special mention to the +++ create client quick entry panel. Show how that works separately"). It opens the
  * first time the box shows. How to write a tour: `components/trainer/Readme-trainer.md`.
+ *
+ * Web patch 657 (Dec 5, 2026): one more step, the `‹ 2 of 3 ›` arrows for several people in one paste; it shows only
+ * when the box has them. The version stays 1, so the tour does not open again by itself for people who saw it.
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -38,6 +41,13 @@ export const workstreamNewContactTour: TrainerTour = {
       title: 'Read with AI',
       body: '**Read with AI** sends the pasted text to the firm’s AI model, only when you press it. **Stop** ends the wait.',
       summary: { text: 'Only when pressed.', place: 'below' },
+    },
+    {
+      id: 'people',
+      target: ['new-contact-stepper'],
+      title: 'Several people in the text',
+      body: 'When the AI finds other people or businesses, step through them with the arrows. Create each one you want; every one created goes into the note.',
+      summary: { text: 'Arrows step through the other people.', place: 'below' },
     },
     {
       id: 'check',

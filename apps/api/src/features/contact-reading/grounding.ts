@@ -12,9 +12,13 @@
  *  - **kind of business:** kept only with a business name.
  *
  * Social Security numbers are covered before the text is sent (`coveredText`).
+ *
+ * **Other contacts (API patch 105; the requester, Dec 4, 2026):** the reply's `others` are read and checked the same way,
+ * one by one. One with no name, or with the main contact's name or an earlier one's, is left out; at most four are kept
+ * (`CONTACT_READING_MAX_OTHERS`). Their relation words are only a label: trimmed, shortened, never checked.
  */
 
-import { CONTACT_READING_BUSINESS_KINDS, CONTACT_READING_NOTES_MAX_CHARS, US_STATES, usStateCode, websiteAddress, type ContactReading, type ContactReadingField, type ContactReadingFields } from '@krhomebase/contracts'
+import { CONTACT_READING_BUSINESS_KINDS, CONTACT_READING_MAX_OTHERS, CONTACT_READING_NOTES_MAX_CHARS, CONTACT_READING_RELATION_MAX_CHARS, US_STATES, usStateCode, websiteAddress, type ContactReading, type ContactReadingField, type ContactReadingFields, type ContactReadingOther } from '@krhomebase/contracts'
 
 /** The text as sent: a number written as a Social Security number is covered. */
 export function coveredText(text: string): string {
@@ -135,18 +139,8 @@ function replyObject(reply: string): Record<string, unknown> | null {
   }
 }
 
-/**
- * Reads one reply.
- *
- * @param reply - The model's words.
- * @param text - The text as it was sent.
- * @returns The fields that are in the text, the kind, and the names of the fields left out; null when the reply holds no
- *   JSON object.
- */
-export function readContactReply(reply: string, text: string): ContactReading | null {
-  const raw = replyObject(reply)
-  if (!raw) return null
-  const source = sourceOf(text)
+/** One contact of the reply (the main one, or one of `others`) checked against the text. */
+function readOne(raw: Record<string, unknown>, source: Source, text: string): Omit<ContactReading, 'others'> {
   const fields: ContactReadingFields = {}
   const dropped: ContactReadingField[] = []
   const take = (name: Exclude<ContactReadingField, 'entitySubtype'>, check: (value: string) => string | null): void => {
@@ -180,4 +174,41 @@ export function readContactReply(reply: string, text: string): ContactReading | 
   const person = Boolean(fields.firstName || fields.lastName)
   const kind = raw.kind === 'entity' && fields.legalName ? 'entity' : person ? 'individual' : fields.legalName ? 'entity' : null
   return { kind, fields, dropped }
+}
+
+/** Who a reading names, to leave out the same contact twice; '' for none. */
+function nameKey({ fields, kind }: Pick<ContactReading, 'fields' | 'kind'>): string {
+  if (kind === 'entity') return `entity:${wordsOf(fields.legalName ?? '').join(' ')}`
+  if (kind === 'individual') return `person:${wordsOf(`${fields.firstName ?? ''} ${fields.lastName ?? ''}`).join(' ')}`
+  return ''
+}
+
+/** The relation words, as a short label. */
+const relationOf = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, CONTACT_READING_RELATION_MAX_CHARS) : '')
+
+/**
+ * Reads one reply.
+ *
+ * @param reply - The model's words.
+ * @param text - The text as it was sent.
+ * @returns The main contact's fields that are in the text, its kind, the names of the fields left out, and the other
+ *   contacts read the same way; null when the reply holds no JSON object.
+ */
+export function readContactReply(reply: string, text: string): ContactReading | null {
+  const raw = replyObject(reply)
+  if (!raw) return null
+  const source = sourceOf(text)
+  const main = readOne(raw, source, text)
+  const seen = new Set([nameKey(main)].filter(Boolean))
+  const others: ContactReadingOther[] = []
+  for (const given of Array.isArray(raw.others) ? raw.others : []) {
+    if (others.length >= CONTACT_READING_MAX_OTHERS) break
+    if (!given || typeof given !== 'object' || Array.isArray(given)) continue
+    const other = readOne(given as Record<string, unknown>, source, text)
+    const key = nameKey(other)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    others.push({ ...other, relation: relationOf((given as Record<string, unknown>).relation) })
+  }
+  return { ...main, others }
 }

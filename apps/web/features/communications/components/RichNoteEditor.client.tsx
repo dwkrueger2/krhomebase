@@ -22,13 +22,13 @@ import { useContactCapabilities } from '@/features/contacts/useContactCapabiliti
 import { noteIsRich } from '../noteLinks'
 import { useNoteLinks } from '../useNoteLinks.client'
 import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
-import { chipPlace, replaceWithChip, type NewContactRequest } from '../workstreamChipInsert.client'
+import { chipPlace, replaceWithChips, type NewContactRequest } from '../workstreamChipInsert.client'
 import { useFollowNoteTag } from '../workstreamFollow.client'
 import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
 import { WORKSTREAM_TAG_CHIP_PAGE_STYLES, WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
 import NoteLinkBox from './NoteLinkBox.client'
 import type { WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
-import WorkstreamNewContact from './WorkstreamNewContact.client'
+import WorkstreamNewContact, { type NewContactResult } from './WorkstreamNewContact.client'
 import WorkstreamTagList from './WorkstreamTagList.client'
 
 /** The note as it is now. */
@@ -307,16 +307,19 @@ export default function RichNoteEditor({
     if (!dirty) setNewContactNotice('')
   }
 
-  /** The New contact box is done: its chip takes the place of the typed `++name`. */
-  function finishNewContact(candidate: WorkstreamTagCandidate, created: boolean): void {
+  /**
+   * The New contact box is done: its chips take the place of the typed `++name`, in order (web patch 657: one paste may
+   * name several people, and every one created or chosen gets its chip).
+   */
+  function finishNewContact(results: readonly NewContactResult[]): void {
     const editor = editorRef.current
     const request = newContact
     setNewContact(null)
-    if (created) tagging.forgetLeads()
-    if (!editor || !request) return
+    if (results.some((result) => result.created)) tagging.forgetLeads()
+    if (!editor || !request || !results.length) return
     editor.focus()
-    replaceWithChip(editor, chipPlace(editor, request), candidate)
-    tagged(candidate)
+    replaceWithChips(editor, chipPlace(editor, request), results.map((result) => result.candidate))
+    for (const result of results) tagged(result.candidate)
   }
 
   function applyCommand(command: 'bold' | 'italic' | 'underline'): void {

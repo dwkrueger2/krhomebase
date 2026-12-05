@@ -3,6 +3,10 @@
  * Puts a tag chip into a WorkStream note (web patch 635; moved from `useWorkstreamTagging`, which uses it too), and finds
  * the place again for a New contact whose box was open for a while. Works on the editor's own page, so a note in a pop-out
  * window is fine.
+ *
+ * **Several contacts from one paste** (web patch 657; the requester, Dec 5, 2026: "inject all 3 contacts created"): the
+ * New contact box may hand back more than one chip; `replaceWithChips` puts the first in the typed `++name`'s place and
+ * each later one after it, in order.
  */
 
 import { workstreamTagChipAttributes, type WorkstreamTagCandidate } from './workstreamTags'
@@ -15,7 +19,7 @@ export interface NewContactRequest {
 }
 
 /** Replaces `range` with the chip and a space, and leaves the caret after them. A chip cannot be typed into. */
-export function replaceWithChip(editor: HTMLElement, range: Range, candidate: WorkstreamTagCandidate): void {
+export function replaceWithChip(editor: HTMLElement, range: Range, candidate: WorkstreamTagCandidate): Range {
   const page = editor.ownerDocument
   const chip = page.createElement('span')
   for (const [name, value] of Object.entries(workstreamTagChipAttributes(candidate))) chip.setAttribute(name, value)
@@ -31,6 +35,13 @@ export function replaceWithChip(editor: HTMLElement, range: Range, candidate: Wo
   after.collapse(true)
   selection?.removeAllRanges()
   selection?.addRange(after)
+  return after
+}
+
+/** Replaces `range` with every chip in order, each followed by a space; the caret ends after the last. */
+export function replaceWithChips(editor: HTMLElement, range: Range, candidates: readonly WorkstreamTagCandidate[]): void {
+  let place = range
+  for (const candidate of candidates) place = replaceWithChip(editor, place, candidate).cloneRange()
 }
 
 /**

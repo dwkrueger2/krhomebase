@@ -73,11 +73,36 @@ export const ContactReadingFields = z.object({
 export type ContactReadingFields = z.infer<typeof ContactReadingFields>
 export type ContactReadingField = keyof ContactReadingFields
 
+/**
+ * Other people and businesses in the same text (API patch 105; the requester, Dec 4, 2026: "Often we have 2 clients or
+ * contact information in the pasted info"; limit it to 5 discoverable contacts): the main contact and at most four more.
+ */
+export const CONTACT_READING_MAX_OTHERS = 4
+/** Longest relation words ("wife", "co-trustee") kept for another contact. */
+export const CONTACT_READING_RELATION_MAX_CHARS = 60
+
+const readingKind = z.enum(['individual', 'entity']).nullable().describe('A person or a business; null when the text does not say.')
+const readingDropped = z.array(z.string()).describe('Names of fields whose answer was not in the text, so it was left out.')
+
+/** Another contact in the text, checked against it as the main one is. */
+export const ContactReadingOther = z.object({
+  kind: readingKind,
+  fields: ContactReadingFields,
+  dropped: readingDropped,
+  relation: z.string().max(CONTACT_READING_RELATION_MAX_CHARS).describe('How the text links them to the main contact ("wife", "his company"); "" when it does not say.'),
+})
+export type ContactReadingOther = z.infer<typeof ContactReadingOther>
+
 /** One reading, after the values that are not in the text were dropped. */
 export const ContactReading = z.object({
-  kind: z.enum(['individual', 'entity']).nullable().describe('A person or a business; null when the text does not say.'),
+  kind: readingKind,
   fields: ContactReadingFields,
-  dropped: z.array(z.string()).describe('Names of fields whose answer was not in the text, so it was left out.'),
+  dropped: readingDropped,
+  others: z
+    .array(ContactReadingOther)
+    .max(CONTACT_READING_MAX_OTHERS)
+    .optional()
+    .describe('Other people or businesses the text gives details for, at most four, each with a name (API patch 105). Left out by an older API.'),
 })
 export type ContactReading = z.infer<typeof ContactReading>
 

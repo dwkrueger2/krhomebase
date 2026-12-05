@@ -39,8 +39,12 @@
 //    State** (`data-kr-element="invoice-office"`, fifth in the details row) chooses the office the invoice prints and
 //    emails with: "Client's office (Kansas)" follows the client (sent as null), or one office; it may change only while
 //    the invoice is a draft. Print opens with that office's letterhead.
+//  - Web patch 656 (the requester, Dec 4, 2026: "Invoice options should include Term Net 30 and Due upon Receipt.
+//    Default should be due on receipt."): **Terms** (`invoice-terms`) beside Invoice date sets the due date from the
+//    invoice date (`invoiceDueDateFor` in contracts): Due upon receipt (the same day) or Net 30. Changing the invoice
+//    date keeps the chosen terms. An older invoice with another gap shows "Net n (as saved)" until a term is chosen.
 
-import { sameBillTo, type BillingPlan } from '@krhomebase/contracts'
+import { INVOICE_TERMS, INVOICE_TERMS_LABELS, invoiceDueDateFor, invoiceTermsLabel, invoiceTermsOf, sameBillTo, type BillingPlan, type InvoiceTerms } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { addShellLeaveGuard } from '@/components/shell/shellHistory'
@@ -126,7 +130,7 @@ const LAYOUT_STYLES = {
   headerIdentity: 'min-w-0',
   clientIdentity: 'gap-1 flex items-center',
   // Five details: date, amount due, days past due, status, Preferred Invoice State (web patch 654).
-  headerGrid: 'p-2 gap-2 grid shrink-0 sm:grid-cols-5',
+  headerGrid: 'p-2 gap-2 grid shrink-0 sm:grid-cols-6',
   billToRow: 'px-2 pb-2 shrink-0',
   middle: 'px-2 pb-2 gap-2 grid min-h-0 flex-1 overflow-y-auto',
   middleToolbar: 'gap-2 flex items-center justify-between',
@@ -232,6 +236,8 @@ export default function InvoiceEditDialog({
   clientOfficeId = null,
 }: InvoiceEditDialogProps) {
   const [draft, setDraft] = useState(invoice)
+  /** The terms chosen (web patch 656): kept apart from the dates, so a date being typed does not lose them. Null: an older gap. */
+  const [terms, setTerms] = useState<InvoiceTerms | null>(() => invoiceTermsOf(invoice.dateInvoiced, invoice.dueDate))
   const [entries, setEntries] = useState(() =>
     allEntries.filter((entry) => invoice.entryIds.includes(entry.id)),
   )
@@ -373,6 +379,7 @@ export default function InvoiceEditDialog({
     !readOnly &&
     (billToUnsaved ||
       draft.dateInvoiced !== invoice.dateInvoiced ||
+      (draft.dueDate ?? '') !== (invoice.dueDate ?? '') ||
       writeOff !== Math.abs(invoice.writeOff || 0) ||
       taxAmount !== Math.max(0, invoice.taxAmount ?? 0) ||
       planPartsKey(planParts) !== planPartsKey(invoice.planParts ?? []) ||
@@ -625,8 +632,32 @@ export default function InvoiceEditDialog({
               dataKrElement="invoice-date"
               readOnly={reviewOnly}
               value={draft.dateInvoiced}
-              onChange={(value) => setDraft((current) => ({ ...current, dateInvoiced: value }))}
+              onChange={(value) => setDraft((current) => ({ ...current, dateInvoiced: value, dueDate: (terms && invoiceDueDateFor(value, terms)) || current.dueDate }))}
             />
+          </label>
+          {/* Terms (web patch 656): the due date follows the invoice date by the chosen terms. */}
+          <label className={STYLES.label}>
+            Terms
+            <select
+              className={STYLES.field}
+              data-kr-element="invoice-terms"
+              disabled={reviewOnly || busy}
+              title={draft.dueDate ? `Due ${draft.dueDate}` : 'Due upon receipt or Net 30'}
+              value={terms ?? 'saved'}
+              onChange={(event) => {
+                const chosen = INVOICE_TERMS.find((item) => item === event.target.value)
+                if (!chosen) return
+                setTerms(chosen)
+                setDraft((current) => ({ ...current, dueDate: invoiceDueDateFor(current.dateInvoiced, chosen) ?? current.dueDate }))
+              }}
+            >
+              {terms ? null : <option value="saved">{invoiceTermsLabel(invoice.dateInvoiced, invoice.dueDate)} (as saved)</option>}
+              {INVOICE_TERMS.map((item) => (
+                <option key={item} value={item}>
+                  {INVOICE_TERMS_LABELS[item]}
+                </option>
+              ))}
+            </select>
           </label>
           <label className={STYLES.label}>
             Amount due

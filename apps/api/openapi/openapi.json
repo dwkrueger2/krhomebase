@@ -95066,6 +95066,125 @@
                           },
                           "description": "Names of fields whose answer was not in the text, so it was left out."
                         },
+                        "others": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "individual",
+                                  "entity",
+                                  null
+                                ],
+                                "description": "A person or a business; null when the text does not say."
+                              },
+                              "fields": {
+                                "type": "object",
+                                "properties": {
+                                  "firstName": {
+                                    "type": "string",
+                                    "description": "First name."
+                                  },
+                                  "middleName": {
+                                    "type": "string",
+                                    "description": "Middle name."
+                                  },
+                                  "lastName": {
+                                    "type": "string",
+                                    "description": "Last name."
+                                  },
+                                  "suffix": {
+                                    "type": "string",
+                                    "description": "Suffix, for example Jr."
+                                  },
+                                  "legalName": {
+                                    "type": "string",
+                                    "description": "Business name."
+                                  },
+                                  "entitySubtype": {
+                                    "type": "string",
+                                    "enum": [
+                                      "llc",
+                                      "corporation",
+                                      "partnership",
+                                      "trust",
+                                      "estate",
+                                      "nonprofit",
+                                      "government",
+                                      "sole_prop"
+                                    ],
+                                    "description": "Kind of business."
+                                  },
+                                  "email": {
+                                    "type": "string",
+                                    "description": "Email address, lower-case."
+                                  },
+                                  "phone": {
+                                    "type": "string",
+                                    "description": "Phone, (555) 010-0000."
+                                  },
+                                  "phoneSecondary": {
+                                    "type": "string",
+                                    "description": "Second phone."
+                                  },
+                                  "website": {
+                                    "type": "string",
+                                    "description": "Web address with https://."
+                                  },
+                                  "addressLine1": {
+                                    "type": "string",
+                                    "description": "Street."
+                                  },
+                                  "addressLine2": {
+                                    "type": "string",
+                                    "description": "Suite or unit."
+                                  },
+                                  "city": {
+                                    "type": "string",
+                                    "description": "City."
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "description": "Two-letter state."
+                                  },
+                                  "postalCode": {
+                                    "type": "string",
+                                    "description": "ZIP."
+                                  },
+                                  "notes": {
+                                    "type": "string",
+                                    "description": "Other useful details from the text."
+                                  }
+                                }
+                              },
+                              "dropped": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Names of fields whose answer was not in the text, so it was left out."
+                              },
+                              "relation": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "description": "How the text links them to the main contact (\"wife\", \"his company\"); \"\" when it does not say."
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "fields",
+                              "dropped",
+                              "relation"
+                            ]
+                          },
+                          "maxItems": 4,
+                          "description": "Other people or businesses the text gives details for, at most four, each with a name (API patch 105). Left out by an older API."
+                        },
                         "model": {
                           "type": "object",
                           "properties": {
@@ -95623,6 +95742,125 @@
                                 "type": "string"
                               },
                               "description": "Names of fields whose answer was not in the text, so it was left out."
+                            },
+                            "others": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "individual",
+                                      "entity",
+                                      null
+                                    ],
+                                    "description": "A person or a business; null when the text does not say."
+                                  },
+                                  "fields": {
+                                    "type": "object",
+                                    "properties": {
+                                      "firstName": {
+                                        "type": "string",
+                                        "description": "First name."
+                                      },
+                                      "middleName": {
+                                        "type": "string",
+                                        "description": "Middle name."
+                                      },
+                                      "lastName": {
+                                        "type": "string",
+                                        "description": "Last name."
+                                      },
+                                      "suffix": {
+                                        "type": "string",
+                                        "description": "Suffix, for example Jr."
+                                      },
+                                      "legalName": {
+                                        "type": "string",
+                                        "description": "Business name."
+                                      },
+                                      "entitySubtype": {
+                                        "type": "string",
+                                        "enum": [
+                                          "llc",
+                                          "corporation",
+                                          "partnership",
+                                          "trust",
+                                          "estate",
+                                          "nonprofit",
+                                          "government",
+                                          "sole_prop"
+                                        ],
+                                        "description": "Kind of business."
+                                      },
+                                      "email": {
+                                        "type": "string",
+                                        "description": "Email address, lower-case."
+                                      },
+                                      "phone": {
+                                        "type": "string",
+                                        "description": "Phone, (555) 010-0000."
+                                      },
+                                      "phoneSecondary": {
+                                        "type": "string",
+                                        "description": "Second phone."
+                                      },
+                                      "website": {
+                                        "type": "string",
+                                        "description": "Web address with https://."
+                                      },
+                                      "addressLine1": {
+                                        "type": "string",
+                                        "description": "Street."
+                                      },
+                                      "addressLine2": {
+                                        "type": "string",
+                                        "description": "Suite or unit."
+                                      },
+                                      "city": {
+                                        "type": "string",
+                                        "description": "City."
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "description": "Two-letter state."
+                                      },
+                                      "postalCode": {
+                                        "type": "string",
+                                        "description": "ZIP."
+                                      },
+                                      "notes": {
+                                        "type": "string",
+                                        "description": "Other useful details from the text."
+                                      }
+                                    }
+                                  },
+                                  "dropped": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "Names of fields whose answer was not in the text, so it was left out."
+                                  },
+                                  "relation": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "description": "How the text links them to the main contact (\"wife\", \"his company\"); \"\" when it does not say."
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "fields",
+                                  "dropped",
+                                  "relation"
+                                ]
+                              },
+                              "maxItems": 4,
+                              "description": "Other people or businesses the text gives details for, at most four, each with a name (API patch 105). Left out by an older API."
                             }
                           },
                           "required": [
