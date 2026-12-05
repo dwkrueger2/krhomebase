@@ -1,7 +1,7 @@
 # Outstanding Task List: Repository Patch 118
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 4, 2026 9:20pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 4, 2026 11:01pm</small>
 
 **Track:** Repository  **Version:** 1.2.0  **Patch:** 118  **Patch date:** 12-04
 **Previous list:** `Outstanding Task List_Patch117_12_04.md`
@@ -32,5 +32,5 @@
 
 ## Open
 
-- **Posting date for payments (the requester, Dec 4, 2026; not built).** Posted Cash, Check, Wire and Other payments need a posting date that can be set. ACH and credit card dates depend on the Stripe response. The requester wrote that ACH and CC "should be adjustable", which most likely means they should **not** be. This needs to be confirmed before it is built. Listed in API patch 103 and web patch 654 too.
+- **Posting date for payments:** built in API patch 103 and web patch 654 (Check, Cash and Wire take the date chosen; ACH and credit card are fixed by Stripe). No database change.
 - The documents package guide (`packages/documents/AGENTS.md`) describes the plan invoice. The Billing plan progress table (`planProgress.tsx`) is no longer drawn on an invoice; it stays in the data (`planProgress`) and may be removed later.

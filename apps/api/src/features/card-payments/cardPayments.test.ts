@@ -84,7 +84,7 @@ const stripeFetch = (async (url: string, init?: RequestInit) => {
     for (const [key, value] of form) if (key.startsWith('metadata[')) metadata[key.slice(9, -1)] = value
     const paymentMethod = form.get('payment_method')
     const declined = paymentMethod === 'pm_card_visa_chargeDeclined'
-    const intent = { id, client_secret: `${id}_secret_madeUp`, amount: Number(form.get('amount')), amount_received: declined ? 0 : Number(form.get('amount')), livemode: false, metadata, status: declined ? 'requires_payment_method' : form.get('confirm') ? 'succeeded' : 'requires_payment_method', latest_charge: { payment_method_details: { card: { brand: 'visa', last4: '4242' } } } }
+    const intent = { id, client_secret: `${id}_secret_madeUp`, amount: Number(form.get('amount')), amount_received: declined ? 0 : Number(form.get('amount')), livemode: false, metadata, status: declined ? 'requires_payment_method' : form.get('confirm') ? 'succeeded' : 'requires_payment_method', latest_charge: { created: STRIPE_CHARGED_AT, payment_method_details: { card: { brand: 'visa', last4: '4242' } } } }
     intents.set(id, intent)
     if (declined) return Response.json({ error: { type: 'card_error', code: 'card_declined', decline_code: 'generic_decline', message: 'Your card was declined.', payment_intent: { id, client_secret: intent.client_secret, status: 'requires_payment_method' } } }, { status: 402 })
     return Response.json(intent)
@@ -138,6 +138,9 @@ async function lockedInvoice(amount: number, invoiceDate = '03/05/2026'): Promis
   await call('POST', `${base}/invoices/${invoice.id}/lock`)
   return invoice.id
 }
+
+/** When the made-up Stripe charge took the money: Nov 16, 2025 10:00am in Chicago (seconds since 1970). */
+const STRIPE_CHARGED_AT = 1763308800
 
 /** Charges a sandbox test card for the invoice and posts the payment; returns the intent and payment ids. */
 async function cardPayment(invoiceId: string, amount: number): Promise<{ intentId: string; paymentId: string }> {
@@ -276,6 +279,8 @@ describe('posting a card payment', () => {
     expect(payment).toEqual({ source_system: 'stripe_sandbox', source_record_id: intentId, reference_number: intentId, memo: 'Stripe sandbox · visa •••• 4242', payment_type_lookup_id: 'lk_payment_type_credit_card' })
     expect(one<{ source_system: string; source_record_id: string }>("SELECT source_system, source_record_id FROM ledger_entry WHERE payment_id = ? AND entry_type = 'payment'", paymentId)).toEqual({ source_system: 'stripe_sandbox', source_record_id: intentId })
     expect(one<{ balance_due: number; status: string }>('SELECT balance_due, status FROM invoice WHERE id = ?', invoiceId)).toEqual({ balance_due: 180, status: 'partially_paid' })
+    // The posting date is fixed by Stripe (the requester, Dec 4, 2026): the day of the charge, not the 11/16/2026 sent.
+    expect(one<{ received_date: string }>('SELECT received_date FROM payment WHERE id = ?', paymentId).received_date).toBe('2025-11-16')
     // "Record Charged Payment" after a lost answer: the same intent answers the same payment, never a second one.
     const again = await dataOf<{ id: string }>(await call('POST', `${base}/payments`, { invoiceAllocations: [{ invoiceId, amount: 120 }], amount: 120, receivedDate: '11/16/2026', paymentType: 'Credit card', stripePaymentIntentId: intentId }))
     expect(again.id).toBe(paymentId)

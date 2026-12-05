@@ -405,6 +405,8 @@ export const createPaymentRoute = writeRoute({
     'VALIDATION_PAYMENT_ALLOCATION_TOTAL',
     'VALIDATION_MISSING_MATTER_ID',
     'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT',
+    'VALIDATION_PAYMENT_DATE_INVALID',
+    'VALIDATION_PAYMENT_DATE_FUTURE',
   ],
   sideEffects: ['Writes payment, ledger_entry, payment_application', 'Writes invoice (paid amount, balance, status)', "Calls Stripe (re-reads a card payment's PaymentIntent)"],
   params: BillingClientParams,

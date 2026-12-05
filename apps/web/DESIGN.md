@@ -186,8 +186,8 @@ components:
 
 # Design System: KR Homebase
 
-<small>Version 1.26</small><br>
-<small>Updated Dec 2, 2026 1:39pm</small>
+<small>Version 1.27</small><br>
+<small>Updated Dec 4, 2026 11:34pm</small>
 
 This file records the visual system that is already in the code (`apps/web/styles/theme.css`, the component `STYLES` maps) and in the old app's reference pages (`/tests/krh/u/default-theme`, `/tests/krh/u5`, `/tests/krh/u1`). The YAML block above must stay at the very top of the file for design tools to read it, so this file's title and version sit below it. Product facts are in `PRODUCT.md`. Layout rules for code (widths, spacing, corners, label placement) are binding in `apps/web/AGENTS.md`; this file describes them and does not override them.
 
@@ -363,6 +363,12 @@ Compact and firm. Bold text on a solid fill, square corners.
 - **Toolbar actions:** 24px tall, 11px bold, padding 2px 7px. Main action in Firm Navy; quiet action in an 8% Ledger Slate tint; attention action in Signal Orange. Hover brightens slightly and the border turns Warm Camel.
 - **Dialog buttons:** Cancel is outlined (Cool Hairline, transparent); confirm is Ledger Slate; a secondary choice is outlined in Ledger Slate.
 - **Save Changes (unsaved work):** hidden with its place kept until the form differs from what was saved, then Signal Orange with white text, the brightest button on the form (root `AGENTS.md`, "Unsaved Changes Standard", the requester, Nov 16, 2026). Leaving a dirty form asks "Leave without saving?" (Leave, Stay) in a custom dialog.
+- **Hover (the requester, Dec 4, 2026: "Hovering over icons, and buttons should signify that they are clickable"):** every button and icon button changes under the pointer, with the pointer hand (`cursor-pointer`), in 100ms, and nothing moves or grows. Write it with `enabled:hover:` so a disabled button stays still. The looks by kind:
+  - **Outlined** (Cancel, a quiet button, an icon button): the background turns Shell Mist (`--kr-theme-muted-surface`) and the border Ledger Slate, or Warm Camel on a small icon button.
+  - **Outlined in a color** (Add): it fills with its color and the text turns Frost (`--kr-theme-text-inverse`).
+  - **Filled** (primary): Ledger Slate Light, as above. **Save Changes** (Signal Orange): brightens a little (`brightness-110`) and lifts with a 1px shadow.
+  - **An icon drawn without a box** (the tour flag): its shaded form (the help tours' `DESIGN.md`).
+  - Applies going forward: a new button has it; an existing one gets it when its screen is next worked on. First in the billing plan form (web patch 655).
 - **Disabled:** 52% to 65% opacity with a not-allowed (or, while busy, a wait) pointer.
 - **Focus:** a 2px outline, white on navy and Active Blue or Warm Camel on light.
 

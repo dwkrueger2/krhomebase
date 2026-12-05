@@ -61,7 +61,7 @@ export default function BillingHelp() {
       <WorkflowStep color="bg-[#dcecf1]" description="Record billable time or a flat-fee service against the correct Client 120 matter." number={1} title="Enter Time & Fees"><TimeFeeGraphic /></WorkflowStep>
       <WorkflowStep color="bg-[#fff7cf]" description="Review unbilled entries, select the work to include, and create an invoice." number={2} title="Build an Invoice"><InvoiceSelectionGraphic /></WorkflowStep>
       <WorkflowStep color="bg-[#e8e2f2]" description="Confirm and lock the invoice, then send it to the client through the approved delivery channel." number={3} title="Send Invoice"><SendInvoiceGraphic /></WorkflowStep>
-      <WorkflowStep color="bg-[#e6f1e8]" description="Post the received payment to a locked invoice, choose its payment type, and record any approved write-off." number={4} title="Receive Payment"><PaymentGraphic /></WorkflowStep>
+      <WorkflowStep color="bg-[#e6f1e8]" description="Post the received payment to a locked invoice, choose its payment type, and record any approved write-off. A check, cash or wire takes the posting date you choose; Stripe dates a card or ACH payment." number={4} title="Receive Payment"><PaymentGraphic /></WorkflowStep>
       <WorkflowStep color="bg-[#f2e9de]" description="Review the client’s posted activity, payments, write-offs, and ending balance." number={5} title="Review Statement"><StatementGraphic /></WorkflowStep>
     </div>
     {/* Billing plans (web patch 652): a flat fee billed in parts, in the same cards as the five steps above. */}

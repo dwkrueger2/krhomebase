@@ -38,8 +38,8 @@ rounded:
 
 # Design System: KR Homebase help tours
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 4, 2026 10:56am</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 4, 2026 11:34pm</small>
 
 This is the design of the help tours only (`apps/web/components/trainer/`). Impeccable loads one main design file for all of `apps/web`, so it reaches this file through the trainer's brief (`.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`), which it loads by itself for any file of this folder and which says to read this file first. Here this file comes before `apps/web/DESIGN.md`. Nothing here changes any other screen. The AGENTS files come first (root `AGENTS.md`, "Impeccable").
 
@@ -93,6 +93,7 @@ Sheet corners 4px. The tab's outer corner is 10px, which makes it read as a fold
   - `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />`: **the usual one**, teal outline.
   - `tour-flag-purple` and `tour-flag-green`: the other two colors; `tour-flag-<color>-shaded` fills the pennant at one third strength. `tour-flag` takes the color of the words around it.
   - The colors are `TOUR_FLAG_COLORS` in that file (teal `#23949e` from Received files, purple `#9b5de5` from Note, green `#3f9a5c` from Phone Call, each darkened to read on light and dark headers). They are the button's colors only; the cards keep the rule above (no green on a card).
+  - **Hover** (web patch 655, the requester, Dec 4, 2026): under the pointer or with keyboard focus the flag becomes `tour-flag-teal-shaded`, the same flag with its pennant filled, so it reads as a button. Nothing moves.
   - `TrainerHelpButton` draws `tour-flag-teal` (web patch 650; the **?** circle is gone). Place it at the top right of the part its tour teaches, beside that part's title: a card's header, a panel's header, a box's title line. The main overview's flag sits beside the application's name in the top bar.
 
 ## Motion

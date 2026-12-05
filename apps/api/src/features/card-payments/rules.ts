@@ -249,13 +249,16 @@ export async function verifyBillingCardPaymentIntent(
   if ((intent.livemode === true) !== (expected.environment === 'live')) throw new CardPaymentError('VALIDATION_STRIPE_PAYMENT_ENVIRONMENT_MISMATCH', 422, 'The Stripe payment was made in the other environment (sandbox or live).')
   const received = typeof intent.amount_received === 'number' ? intent.amount_received : 0
   if (received !== expected.amountCents) throw new CardPaymentError('VALIDATION_STRIPE_PAYMENT_AMOUNT_MISMATCH', 422, 'The Stripe payment amount does not match the amount being posted.')
-  const charge = intent.latest_charge && typeof intent.latest_charge === 'object' ? (intent.latest_charge as { payment_method_details?: { card?: { brand?: string; last4?: string } } }) : null
+  const charge = intent.latest_charge && typeof intent.latest_charge === 'object' ? (intent.latest_charge as { created?: number; payment_method_details?: { card?: { brand?: string; last4?: string } } }) : null
+  // When Stripe took the money (seconds since 1970): the charge's time, else the intent's. The payment is posted on that day.
+  const paidSeconds = typeof charge?.created === 'number' ? charge.created : typeof intent.created === 'number' ? intent.created : null
   const rVal: VerifiedCardIntent = {
     paymentIntentId,
     amountCents: received,
     cardBrand: charge?.payment_method_details?.card?.brand ?? null,
     cardLast4: charge?.payment_method_details?.card?.last4 ?? null,
     livemode: intent.livemode === true,
+    paidAt: paidSeconds === null ? null : new Date(paidSeconds * 1000).toISOString(),
   }
   logLine('CARD_PAYMENTS:verified', expected.requestId, { pi: paymentIntentId, amountCents: received, livemode: rVal.livemode })
   return rVal

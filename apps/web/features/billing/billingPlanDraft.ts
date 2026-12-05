@@ -106,14 +106,37 @@ export function planDraftChanged(draft: PlanDraft, saved: PlanDraft): boolean {
   return key(draft) !== key(saved)
 }
 
-/** Moves a line up (-1) or down (+1); the order is the order a deposit fills them. */
+/** The label a new line is given: "Phase 3" for the third line. */
+export function defaultPhaseLabel(position: number): string {
+  return `Phase ${position}`
+}
+
+/** True for a label still as KR Homebase wrote it ("Phase 2"), not one the person typed. */
+export function isDefaultPhaseLabel(label: string): boolean {
+  return /^Phase \d+$/.test(label.trim())
+}
+
+/**
+ * Numbers the default labels by their place again (the requester, Dec 4, 2026): after a move or a removal, the first
+ * line still labeled "Phase n" becomes "Phase 1" if it is first, and so on. A label the person typed is never changed.
+ */
+export function renumberDefaultLabels(lines: readonly PlanDraftLine[]): PlanDraftLine[] {
+  return lines.map((line, index) => (isDefaultPhaseLabel(line.label) ? { ...line, label: defaultPhaseLabel(index + 1) } : line))
+}
+
+/** Moves a line up (-1) or down (+1); the order is the order a deposit fills them. Default labels follow the order. */
 export function moveDraftLine(lines: readonly PlanDraftLine[], index: number, step: -1 | 1): PlanDraftLine[] {
   const target = index + step
   if (target < 0 || target >= lines.length) return [...lines]
   const next = [...lines]
   const [moved] = next.splice(index, 1)
   next.splice(target, 0, moved!)
-  return next
+  return renumberDefaultLabels(next)
+}
+
+/** Takes a line off the plan; the default labels after it move up a number. */
+export function removeDraftLine(lines: readonly PlanDraftLine[], index: number): PlanDraftLine[] {
+  return renumberDefaultLabels(lines.filter((_, at) => at !== index))
 }
 
 /** How "Bill from plan" works out what to bill. */

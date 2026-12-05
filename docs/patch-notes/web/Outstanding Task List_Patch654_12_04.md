@@ -1,7 +1,7 @@
 # Outstanding Task List: Web Patch 654
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 4, 2026 9:20pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 4, 2026 11:01pm</small>
 
 **Track:** Web  **Version:** 1.1.5  **Patch:** 654  **Patch date:** 12-04
 **Previous list:** `Outstanding Task List_Patch653_12_04.md`
@@ -41,6 +41,12 @@
   - the billing Help tab's Billing Plans step 3 says a deposit goes toward the plan as a whole;
   - no version was raised.
 - Tests: `billingPlans.test.tsx` (as a whole, capped by the plan; in proportion; the defaults; a whole-plan draft as the next step).
+- **Posting date for payments (the requester, Dec 4, 2026: "we need to be able to set the date for posting cash, Check, Wire, and other"; ACH and credit card "Fixed by Stripe"):**
+  - Post Payment's **Received from** row adds **Posting date** (`payment-posting-date`, `AccountingDatePicker`) for Check, Cash and Wire: today at first, never after today, red with a reason otherwise. It is sent as `receivedDate` (before, today was always sent).
+  - Credit card and ACH show **Set by Stripe** (`payment-posting-date-stripe`) in its place.
+  - The rules are in `paymentPostingDate.ts`, tested in `paymentPostingDate.test.ts`.
+  - The Payment Notes example no longer speaks of a payment posted later than it came in. The billing Help tab's Receive Payment step names the date.
+  - KR Homebase has no "Other" payment type; the types are Credit card, ACH, Check, Cash and Wire. An Other type would follow the Check rule.
 
 ## Immediate (the requester)
 
@@ -49,7 +55,6 @@
 
 ## Open (the requester's decisions)
 
-- **Posting date for payments (the requester, Dec 4, 2026; on the fix list, not built).** Post Payment needs a posting date that can be set for **Cash, Check, Wire and Other**. **ACH and credit card** dates come from the Stripe response. The requester's words were "ACH and CC should be adjustable because that is dependent on the Stripe Response". The reason given points to **not** adjustable. Confirm before building.
 - Raise the version of the three plan tours (so they show again)? Only when the requester says so.
 - Not checked in the browser: the new controls were type checked and tested, not opened in the app (`pnpm dev` writes the live database, and migration 118 is not applied yet).
 - Dark theme not looked at for the new rows.

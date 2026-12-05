@@ -87,6 +87,11 @@ export interface VerifiedCardIntent {
   cardBrand: string | null
   cardLast4: string | null
   livemode: boolean
+  /**
+   * When Stripe took the money (the charge's `created`, else the intent's), as an ISO time; null when Stripe gave none.
+   * A card payment is posted on this day (the requester, Dec 4, 2026: card and ACH dates are "Fixed by Stripe").
+   */
+  paidAt?: string | null
 }
 
 /**
@@ -136,6 +141,34 @@ export function dateForDisplay(value: string | null | undefined): string {
 }
 
 /** `MM/DD/YYYY` or `YYYY-MM-DD…` → `YYYY-MM-DD` (old `dateForDatabase`). */
+/** YYYY-MM-DD of an instant in the firm's time zone (America/Chicago): "today" for a payment's date. */
+export function firmDateOf(iso: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(iso))
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+/**
+ * The day a payment is posted on (API patch 103; the requester, Dec 4, 2026).
+ *  - **Card (and later ACH) through Stripe:** fixed by Stripe: the day Stripe took the money, else today. What the
+ *    browser sent is ignored ("Fixed by Stripe").
+ *  - **Check, Cash, Wire:** the date typed in Post Payment (`receivedDate`), never after today in the firm's time zone.
+ *
+ * @throws BillingError `VALIDATION_PAYMENT_DATE_INVALID` for a date that does not exist, `VALIDATION_PAYMENT_DATE_FUTURE` for a later day.
+ */
+export function paymentPostingDate(typed: string, stripePaidAt: string | null | undefined, viaStripe: boolean, now: string): string {
+  const today = firmDateOf(now)
+  if (viaStripe) return stripePaidAt && !Number.isNaN(Date.parse(stripePaidAt)) ? firmDateOf(stripePaidAt) : today
+  const date = dateForDatabase(typed, today)
+  const parsed = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  const real = parsed ? new Date(Date.UTC(Number(parsed[1]), Number(parsed[2]) - 1, Number(parsed[3]))) : null
+  if (!parsed || !real || real.getUTCMonth() !== Number(parsed[2]) - 1 || real.getUTCDate() !== Number(parsed[3])) {
+    throw new BillingError('VALIDATION_PAYMENT_DATE_INVALID', 422, 'The posting date is not a real date.')
+  }
+  if (date > today) throw new BillingError('VALIDATION_PAYMENT_DATE_FUTURE', 422, 'A payment cannot be posted on a day after today.')
+  return date
+}
+
 export function dateForDatabase(value: string | null | undefined, fallback: string): string {
   const raw = value?.trim() || fallback
   const match = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
@@ -1260,6 +1293,7 @@ export async function createPayment(queries: BillingQueries, clientId: string, b
   let sourceRecordId: string | null = null
   let referenceNumber = body.referenceNumber?.trim() || null
   let memo = body.memo?.trim() || null
+  let stripePaidAt: string | null = null
   if (stripePaymentIntentId) {
     if (!allocations.length) throw new BillingError('VALIDATION_STRIPE_PAYMENT_REQUIRES_INVOICE', 422, 'A card payment is applied to at least one invoice.')
     const recorded = await queries.activePaymentForIntent(stripePaymentIntentId)
@@ -1276,6 +1310,7 @@ export async function createPayment(queries: BillingQueries, clientId: string, b
     sourceSystem = `${STRIPE_SOURCE_PREFIX}${environment}`
     sourceRecordId = stripePaymentIntentId
     referenceNumber = stripePaymentIntentId
+    stripePaidAt = verified.paidAt ?? null
     const cardLabel = verified.cardBrand ? `${verified.cardBrand} •••• ${verified.cardLast4 ?? ''}`.trim() : 'Card'
     memo = [`Stripe ${environment} · ${cardLabel}`, memo].filter(Boolean).join(' · ')
   }
@@ -1285,7 +1320,8 @@ export async function createPayment(queries: BillingQueries, clientId: string, b
   const payerName = body.payerName?.trim() || (billToNames.length === 1 ? billToNames[0] || null : null)
 
   const now = new Date().toISOString()
-  const receivedDate = dateForDatabase(body.receivedDate, now)
+  // The posting date (the requester, Dec 4, 2026): typed for Check, Cash and Wire; fixed by Stripe for a card.
+  const receivedDate = paymentPostingDate(body.receivedDate, stripePaidAt, Boolean(stripePaymentIntentId), now)
   const paymentId = newId('pay')
   const paymentTypeLookupId = PAYMENT_TYPE_LOOKUP_IDS[body.paymentType]
   const audit = auditor(queries, actor, client.id)

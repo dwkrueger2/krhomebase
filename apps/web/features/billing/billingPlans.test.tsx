@@ -14,7 +14,7 @@
 import type { BillingPlan, BillingRecord } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { billFromPlanParts, billFromPlanProblem, billFromPlanWhole, emptyPlanDraft, moveDraftLine, planAllotmentOf, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, planNextStep } from './billingPlanDraft'
+import { billFromPlanParts, billFromPlanProblem, billFromPlanWhole, emptyPlanDraft, moveDraftLine, planAllotmentOf, removeDraftLine, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, planNextStep } from './billingPlanDraft'
 import BillingHelp from './components/BillingHelp.client'
 import BillingPlansTab from './components/BillingPlansTab.client'
 import InvoiceEditDialog from './components/InvoiceEditDialog.client'
@@ -90,6 +90,26 @@ describe('plan form rules', () => {
     const lines = [{ timeEntryId: 'a', label: 'A' }, { timeEntryId: 'b', label: 'B' }]
     expect(moveDraftLine(lines, 1, -1).map((item) => item.timeEntryId)).toEqual(['b', 'a'])
     expect(moveDraftLine(lines, 0, -1)).toEqual(lines)
+  })
+
+  it('numbers default Phase labels by their place again, and leaves typed labels alone (web patch 655)', () => {
+    const lines = [
+      { timeEntryId: 'a', label: 'Phase 1' },
+      { timeEntryId: 'b', label: 'Phase 2' },
+      { timeEntryId: 'c', label: 'Exhibit C: deed' },
+    ]
+    // The second line moves up: it is now "Phase 1", the old first "Phase 2"; the typed label stays.
+    expect(moveDraftLine(lines, 1, -1)).toEqual([
+      { timeEntryId: 'b', label: 'Phase 1' },
+      { timeEntryId: 'a', label: 'Phase 2' },
+      { timeEntryId: 'c', label: 'Exhibit C: deed' },
+    ])
+    // A typed line moving to the top keeps its words; the default labels below take their new places.
+    expect(moveDraftLine(moveDraftLine(lines, 2, -1), 1, -1).map((line) => line.label)).toEqual(['Exhibit C: deed', 'Phase 2', 'Phase 3'])
+    // Taking the first line off moves the next default label up a number.
+    expect(removeDraftLine(lines, 0).map((line) => line.label)).toEqual(['Phase 1', 'Exhibit C: deed'])
+    // "Phase I" or "Phase 1 - Exhibit A" was typed by the person, so it is never changed.
+    expect(moveDraftLine([{ timeEntryId: 'a', label: 'Phase I' }, { timeEntryId: 'b', label: 'Phase 1 - Exhibit A' }], 1, -1).map((line) => line.label)).toEqual(['Phase 1 - Exhibit A', 'Phase I'])
   })
 })
 

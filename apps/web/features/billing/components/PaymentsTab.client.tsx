@@ -46,6 +46,10 @@
  * are billed to, else the client, and can be typed over. "Email receipt to" follows it: the payer's address when the
  * payer is the one billed, the client's when the client paid, and empty for any other name, so a receipt of someone
  * else's payment never goes to the client by itself. Choosing invoices of another payer resets both.
+ * Posting date (web patch 654, API patch 103; the requester, Dec 4, 2026): Check, Cash and Wire have a **Posting date**
+ * beside Received from (`AccountingDatePicker`, today at first, never after today; rules in `../paymentPostingDate.ts`).
+ * Credit card and ACH show "Set by Stripe" instead: the API posts them on the day Stripe took the money ("Fixed by
+ * Stripe"). The Payment Notes example no longer speaks of a payment received earlier but posted today.
  *
  * @returns The Payments tab.
  */
@@ -62,6 +66,8 @@ import { formatAccountingAmount } from '../formatAccountingAmount'
 import { receiptFromBilling } from '../printDocuments.client'
 import type { BillingInvoice, BillingPayLink, BillingPayment } from '../types'
 import { payerNameToPost, sharedBillTo } from '../billToDraft'
+import { postingDateFixedByStripe, postingDateProblem, postingDateToSend, todayPostingDate } from '../paymentPostingDate'
+import AccountingDatePicker from './AccountingDatePicker.client'
 import { cardAllocationKey, friendlyCardError, useCardPayment } from '../useCardPayment.client'
 import BillingTabHeader from './BillingTabHeader.client'
 import InvoicePayLinkPanel from './InvoicePayLinkPanel.client'
@@ -90,6 +96,8 @@ const STYLES = {
   ivid: 'text-[8.5pt] font-normal text-[var(--kr-theme-text-muted,#526172)]',
   warningText: 'text-[9pt] font-semibold text-(color:--kr-theme-danger)',
   checkLabel: 'gap-1.5 inline-flex items-center text-[9pt] font-semibold text-[var(--kr-theme-text-muted,#526172)]',
+  /** "Set by Stripe" in place of the posting date for a card or ACH payment. */
+  stripeDate: 'text-[9pt] text-[var(--kr-theme-text-muted,#526172)]',
 } as const
 
 /** Layout in rendered order; the payment form keeps invoice allocations above payment details. */
@@ -108,6 +116,8 @@ const LAYOUT_STYLES = {
   fullRow: 'mt-1 col-span-3',
   notesRow: 'mt-1 col-span-3 gap-1 grid',
   receiptRow: 'mt-1 col-span-3 gap-2 grid grid-cols-[auto_minmax(0,1fr)] items-center',
+  /** Received from and Posting date share one row (save height before width). */
+  fromDateRow: 'mt-1 col-span-3 gap-x-2 gap-y-1 grid grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[auto_minmax(0,1fr)_auto_130px] items-center',
   actions: 'p-2 gap-2 flex items-start justify-between border-t border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#f7f9fb)]',
   messages: 'gap-0.5 grid',
   linkPanel: 'p-2',
@@ -150,12 +160,6 @@ export function friendlyPaymentError(code: string): string | null {
   if (code.includes('ALLOCATION_TOTAL')) return 'The invoice amounts do not add up to the payment.'
   if (code === 'FORBIDDEN') return 'Your role does not allow posting payments.'
   return null
-}
-
-/** Today as `MM/DD/YYYY`. */
-function today(): string {
-  const date = new Date()
-  return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/${date.getFullYear()}`
 }
 
 export default function PaymentsTab({
@@ -204,6 +208,8 @@ export default function PaymentsTab({
   // Credit card is the default again (part 7e), as in the old tab.
   const [paymentType, setPaymentType] = useState<PaymentTypeOption>('Credit card')
   const [notes, setNotes] = useState('')
+  /** The posting date typed for Check, Cash or Wire (MM/DD/YYYY); a card or ACH payment is dated by Stripe. */
+  const [postingDate, setPostingDate] = useState(() => todayPostingDate())
   const [touched, setTouched] = useState<Set<string>>(() => new Set())
   const [attempted, setAttempted] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -292,9 +298,12 @@ export default function PaymentsTab({
       ? 'Enter the receipt email address, or uncheck Email receipt.'
       : undefined
   const receivedFromError = receivedFrom.trim() ? undefined : 'Enter who the payment is from.'
+  const dateFixedByStripe = postingDateFixedByStripe(paymentType)
+  const postingDateError = dateFixedByStripe ? undefined : postingDateProblem(postingDate)
   const allErrors: Record<string, string | undefined> = {
     amount: amountError,
     receivedFrom: receivedFromError,
+    postingDate: postingDateError,
     ...bankingErrors,
     receiptTo: receiptError,
   }
@@ -310,6 +319,7 @@ export default function PaymentsTab({
   /** Resets the form after a successful post. */
   function resetForm(): void {
     setNotes('')
+    setPostingDate(todayPostingDate())
     setTypedReceivedFrom(null)
     setTypedReceiptTo(null)
     card.resetBanking()
@@ -371,7 +381,7 @@ export default function PaymentsTab({
         ...(matterIds.size === 1 ? { matterId: invoiceAllocations[0]!.matterId } : {}),
         invoiceAllocations: invoiceAllocations.map(({ invoiceId, amount: allocationAmount }) => ({ invoiceId, amount: allocationAmount })),
         amount,
-        receivedDate: today(),
+        receivedDate: postingDateToSend(paymentType, postingDate),
         paymentType,
         ...(notes.trim() ? { memo: notes.trim() } : {}),
         ...(payerName ? { payerName } : {}),
@@ -568,8 +578,9 @@ export default function PaymentsTab({
           />
         </div>
 
-        {/* Received from: who paid; the person billed (Bill to), else the client, unless another name is typed. */}
-        <div className={LAYOUT_STYLES.receiptRow} data-kr-element="payment-received-from-row">
+        {/* Received from: who paid; the person billed (Bill to), else the client, unless another name is typed.
+            Posting date (web patch 654): chosen for Check, Cash and Wire; set by Stripe for a card or ACH payment. */}
+        <div className={LAYOUT_STYLES.fromDateRow} data-kr-element="payment-received-from-row">
           <label className={STYLES.label} htmlFor="payment-received-from">
             Received from
           </label>
@@ -584,15 +595,35 @@ export default function PaymentsTab({
             onChange={(event) => setTypedReceivedFrom(event.target.value)}
             value={receivedFrom}
           />
+          <label className={STYLES.label} htmlFor="payment-posting-date">
+            Posting date
+          </label>
+          {dateFixedByStripe ? (
+            <span className={STYLES.stripeDate} data-kr-element="payment-posting-date-stripe" title="A card or ACH payment is posted on the day Stripe takes the money.">
+              Set by Stripe
+            </span>
+          ) : (
+            <span onBlur={() => touch('postingDate')}>
+              <AccountingDatePicker
+                aria-label="Posting date"
+                className={`${STYLES.field} ${(attempted || touched.has('postingDate')) && postingDateError ? STYLES.invalidField : ''}`}
+                dataKrElement="payment-posting-date"
+                disabled={busy}
+                id="payment-posting-date"
+                value={postingDate}
+                onChange={setPostingDate}
+              />
+            </span>
+          )}
         </div>
 
         {/* Payment Notes: free text from the person taking the payment (saved as the payment memo). The receipt shows the
-            posted date only (C1, the requester, Nov 16, 2026), so the prompt asks for the day it was really received. */}
+            posted date only (C1, the requester, Nov 16, 2026); since web patch 654 that date is chosen above. */}
         <div className={LAYOUT_STYLES.notesRow} data-kr-element="payment-notes-row">
           <label className={STYLES.label} htmlFor="payment-notes">
             Payment Notes
           </label>
-          <textarea className={`${STYLES.field} min-h-[52px]`} disabled={busy} id="payment-notes" maxLength={500} onChange={(event) => setNotes(event.target.value)} placeholder={'Notes from the person taking the payment. Example: "Received payment last Wednesday but posted today."'} rows={2} value={notes} />
+          <textarea className={`${STYLES.field} min-h-[52px]`} disabled={busy} id="payment-notes" maxLength={500} onChange={(event) => setNotes(event.target.value)} placeholder={'Notes from the person taking the payment. Example: "Check left at the front desk."'} rows={2} value={notes} />
         </div>
 
         {/* Receipt: email a Payment Receipt (PDF attached) to the client, or to whoever paid, after posting. */}

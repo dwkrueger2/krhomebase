@@ -392,7 +392,9 @@ export const PaymentBody = z
     amount: money.positive(),
     /** Positive: an approved write-off posted with the payment (one invoice only). */
     writeOff: money.min(0).optional(),
-    receivedDate: dateText,
+    receivedDate: dateText.describe(
+      'The posting date (the day the payment is posted on). Check, Cash and Wire: the date chosen, never after today in the firm time zone (`VALIDATION_PAYMENT_DATE_FUTURE`). A card payment through Stripe is posted on the day Stripe took the money; this value is then ignored.',
+    ),
     paymentType: BillingPaymentType,
     referenceNumber: text(120).optional(),
     memo: text(1000).optional(),

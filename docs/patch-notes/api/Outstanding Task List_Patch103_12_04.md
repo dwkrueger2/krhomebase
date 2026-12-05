@@ -1,7 +1,7 @@
 # Outstanding Task List: API Patch 103
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 4, 2026 9:20pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 4, 2026 11:01pm</small>
 
 **Track:** API  **Version:** 1.2.0  **Patch:** 103  **Patch date:** 12-04
 **Previous list:** `Outstanding Task List_Patch102_12_04.md`
@@ -40,6 +40,12 @@
     - the invoice uses its own office;
     - the statement uses the client's office;
     - the receipt and the refund notice use the office of the payment's invoice, else the client's.
+- **Posting date for payments (the requester, Dec 4, 2026; ACH and credit card "Fixed by Stripe"):**
+  - `paymentPostingDate` (`rules.ts`, pure) decides the day a payment is posted. Check, Cash and Wire use the `receivedDate` sent, never after today in Chicago (`VALIDATION_PAYMENT_DATE_FUTURE`; a date that does not exist: `VALIDATION_PAYMENT_DATE_INVALID`).
+  - A card payment through Stripe is posted on the day Stripe took the money: `VerifiedCardIntent.paidAt`, read from the charge's `created` (else the intent's). The date sent is ignored. Pay links already used Stripe's time.
+  - The register credit and the payment applications follow the posting date, as they followed `receivedDate` before.
+  - `PaymentBody.receivedDate` says so (no shape change); the payment route lists the two refusals. The route is not open to tools, so `tool-calls.json` did not change.
+  - Tests: `paymentDate.test.ts`; `cardPayments.test.ts` checks a card payment is posted on Stripe's day.
 - `pnpm openapi` and `pnpm tool-calls` were run (`tool-calls.json`: new optional record fields only; no call number raised).
 - Tests: `planInvoices.test.ts` (the whole-plan story, the refusals, completion and release, void, delete after void, allotment kept, the proportional rule, office resolution); `billing.test.ts` follows the new client fields.
 
@@ -50,5 +56,4 @@
 
 ## Open
 
-- **Posting date for payments (the requester, Dec 4, 2026; not built).** A posted Cash, Check, Wire or Other payment needs a posting date that can be set (today the post records the day received only). ACH and credit card are posted from Stripe's answer. The requester wrote that they "should be adjustable", which most likely means **not** adjustable. Confirm before building. The route change would be an optional `postedDate` on the payment post for those types, with the register credit dated by it.
 - The proportional rule rounds down and hands out the spare cents by the largest remainder (`proportionalPlanAmount`); a plan whose phases have nothing left bills nothing.

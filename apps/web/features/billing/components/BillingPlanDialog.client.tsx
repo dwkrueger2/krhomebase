@@ -23,6 +23,11 @@
  * **Divide** (web patch 654; the requester, Dec 4, 2026): how Bill from plan divides an amount, kept on the plan (The
  * invoice as a whole, the default for a new plan; Each phase in order; Each phase in proportion). It may change at
  * any time; Bill from plan starts with it and may choose another for one invoice.
+ *
+ * Web patch 655 (the requester, Dec 4, 2026):
+ *  - A label still as written by KR Homebase ("Phase 2") follows its place when lines move or one is taken off, so the
+ *    new first line reads "Phase 1". A label the person typed is never changed (`renumberDefaultLabels`).
+ *  - Add, the move and remove buttons, Cancel and Save Changes change on hover, so they read as buttons.
  */
 
 import { BILLING_PLAN_ALLOTMENT_LABELS, BillingPlanAllotment, type BillingPlan } from '@krhomebase/contracts'
@@ -34,7 +39,7 @@ import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { createBillingPlan, updateBillingPlan } from '../api.client'
 import { BILLING_PLAN_FORM_TOUR_ID } from '../trainer/billingPlanFormTour'
 import { useBillingTour } from '../useBillingTour.client'
-import { emptyPlanDraft, moveDraftLine, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, type PlanDraft } from '../billingPlanDraft'
+import { defaultPhaseLabel, emptyPlanDraft, moveDraftLine, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, removeDraftLine, type PlanDraft } from '../billingPlanDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingMatter, BillingTimeEntry } from '../types'
 
@@ -50,13 +55,18 @@ const STYLES = {
   headerCell: 'px-1 py-[1px] border-b border-(--kr-theme-line) bg-(--kr-theme-muted-surface) text-[9pt] font-semibold text-(color:--kr-theme-text)',
   cell: 'px-1 py-[1px] border-b border-(--kr-theme-line) text-[9pt] leading-tight text-(color:--kr-theme-text)',
   amount: 'text-right tabular-nums whitespace-nowrap',
-  iconButton: 'p-[2px] inline-flex items-center rounded-[2px] border border-(--kr-theme-line) text-[9pt] leading-none text-(color:--kr-theme-text) disabled:opacity-35',
-  addButton: 'px-1 rounded-[2px] border border-(--kr-theme-button-primary-background) text-[9pt] font-semibold text-(color:--kr-theme-button-primary-background) disabled:opacity-35',
+  // Hover shows a button can be pressed (DESIGN.md, Components, Buttons, "Hover"; the requester, Dec 4, 2026).
+  iconButton:
+    'p-[2px] inline-flex items-center rounded-[2px] border border-(--kr-theme-line) text-[9pt] leading-none text-(color:--kr-theme-text) cursor-pointer transition-colors duration-100 enabled:hover:border-(--kr-theme-accent) enabled:hover:bg-(--kr-theme-muted-surface) disabled:cursor-not-allowed disabled:opacity-35',
+  addButton:
+    'px-1 rounded-[2px] border border-(--kr-theme-button-primary-background) text-[9pt] font-semibold text-(color:--kr-theme-button-primary-background) cursor-pointer transition-colors duration-100 enabled:hover:bg-(--kr-theme-button-primary-background) enabled:hover:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-35',
   problem: 'text-[9pt] font-semibold text-(color:--kr-theme-danger)',
   error: 'px-1 py-[2px] border border-red-300 bg-red-50 text-[9pt] text-red-800',
-  cancelButton: 'px-2 py-1 rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[10pt] font-semibold text-(color:--kr-theme-text) disabled:opacity-50',
-  // Unsaved Changes Standard: the brightest button on the form while it holds changes.
-  saveButton: 'px-2 py-1 rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[10pt] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50',
+  cancelButton:
+    'px-2 py-1 rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[10pt] font-semibold text-(color:--kr-theme-text) cursor-pointer transition-colors duration-100 enabled:hover:border-(--kr-theme-button-primary-background) enabled:hover:bg-(--kr-theme-muted-surface) disabled:cursor-not-allowed disabled:opacity-50',
+  // Unsaved Changes Standard: the brightest button on the form while it holds changes; hover brightens it and lifts it a hair.
+  saveButton:
+    'px-2 py-1 rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[10pt] font-semibold text-white cursor-pointer transition-[filter,box-shadow] duration-100 enabled:hover:brightness-110 enabled:hover:shadow-[0_1px_4px_rgba(16,42,58,0.35)] disabled:cursor-not-allowed disabled:opacity-50',
 } as const
 
 const LAYOUT_STYLES = {
@@ -119,7 +129,7 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
     setDraft((current) => ({ ...current, ...change }))
   }
   function addLine(entry: BillingTimeEntry): void {
-    update({ lines: [...draft.lines, { timeEntryId: entry.id, label: `Phase ${draft.lines.length + 1}` }] })
+    update({ lines: [...draft.lines, { timeEntryId: entry.id, label: defaultPhaseLabel(draft.lines.length + 1) }] })
   }
 
   async function save(): Promise<void> {
@@ -214,7 +224,7 @@ export default function BillingPlanDialog({ clientId, matters, entries, plan, in
                   </span>
                   <span className={`${STYLES.cell} ${STYLES.amount}`}>{formatAccountingAmount(entry?.amount ?? 0)}</span>
                   <span className={STYLES.cell}>
-                    <button aria-label="Take this entry off the plan" className={STYLES.iconButton} disabled={busy || locked} title={locked ? 'Part of this plan is billed: lines can no longer be removed.' : 'Take this entry off the plan'} type="button" onClick={() => update({ lines: draft.lines.filter((_, at) => at !== index) })}>
+                    <button aria-label="Take this entry off the plan" className={STYLES.iconButton} disabled={busy || locked} title={locked ? 'Part of this plan is billed: lines can no longer be removed.' : 'Take this entry off the plan'} type="button" onClick={() => update({ lines: removeDraftLine(draft.lines, index) })}>
                       <KRHomebaseIcon className="size-[10px]" name="close" />
                     </button>
                   </span>
