@@ -3,7 +3,7 @@
  * The KR Homebase mark for the "sent using KR Homebase" email footer: the old app's
  * `public/brand/logos/krhomebase-logo-email.png` (512 px, rasterized from the dark logo, shown at 40 px), copied
  * byte for byte on Nov 13, 2026 as base64 because a Worker cannot read files from disk (plan 10, decision D13).
- * 22,744 bytes. Used by `emailFooter.ts`; replace the text below to change the logo.
+ * 22,744 bytes. Used by `emailFooter()` in `firmEmail.ts`; replace the text below to change the logo.
  */
 
 export const EMAIL_LOGO_PNG_BASE64 = [

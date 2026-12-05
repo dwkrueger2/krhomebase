@@ -20,6 +20,32 @@ import StatementOfAccountReport from './StatementOfAccountReport.tsx'
 const KS = buildLetterhead(SAMPLE_FIRM_PROFILE, 'sample-office-pratt')
 
 describe('templates', () => {
+  it('draw a real QR code with a pay link, the placeholder only on a sample, and nothing else (API patch 106)', () => {
+    const invoice = buildSampleInvoice(KS)
+    const statement = buildSampleStatement(KS)
+    const qrDataUri = 'data:image/svg+xml;base64,PHN2Zy8+'
+    // Samples keep the placeholder square in every template.
+    for (const html of [renderToStaticMarkup(<InvoiceReportOption1 data={invoice} />), renderToStaticMarkup(<InvoiceReportOption2 data={invoice} />), renderToStaticMarkup(<StatementOfAccountReport data={statement} />)]) {
+      expect(html).toContain('pay-online-qr-placeholder')
+    }
+    // A real document with no pay link: no square that cannot be scanned, and no empty "( )" on the statement.
+    const noLink = { url: '', urlNote: '' }
+    for (const html of [renderToStaticMarkup(<InvoiceReportOption1 data={{ ...invoice, payOnline: noLink }} />), renderToStaticMarkup(<InvoiceReportOption2 data={{ ...invoice, payOnline: noLink }} />)]) {
+      expect(html).not.toContain('pay-online-qr')
+      expect(html).not.toContain('Scan the code')
+    }
+    const sentStatement = renderToStaticMarkup(<StatementOfAccountReport data={{ ...statement, payOnline: noLink }} />)
+    expect(sentStatement).not.toContain('pay-online-qr')
+    expect(sentStatement).not.toContain('Scan the code')
+    expect(sentStatement).not.toContain('( )')
+    // With a link and its QR code, both invoice options draw the code itself.
+    const linked = { url: 'pay.example.com/p/abc', urlNote: '', qrDataUri }
+    for (const html of [renderToStaticMarkup(<InvoiceReportOption1 data={{ ...invoice, payOnline: linked }} />), renderToStaticMarkup(<InvoiceReportOption2 data={{ ...invoice, payOnline: linked }} />)]) {
+      expect(html).toContain(`src="${qrDataUri}"`)
+      expect(html).not.toContain('pay-online-qr-placeholder')
+    }
+  })
+
   it('render the sample invoice in both options with the letterhead given', () => {
     const invoice = buildSampleInvoice(KS)
     for (const html of [renderToStaticMarkup(<InvoiceReportOption1 data={invoice} />), renderToStaticMarkup(<InvoiceReportOption2 data={invoice} />)]) {

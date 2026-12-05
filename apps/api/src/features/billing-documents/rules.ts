@@ -875,7 +875,23 @@ export async function readDocumentFile(ctx: DocumentContext, clientId: string, n
   const html = files.find((file) => file.content_type.startsWith('text/html'))
   const chosen = format === 'html' ? html : format === 'pdf' ? pdf : (pdf ?? html)
   if (!chosen) throw new BillingDocumentError('BILLING_DOCUMENT_FILE_MISSING', 404, 'The stored document has no such file.')
-  return { body: await readStored(ctx, chosen.r2_key), contentType: chosen.content_type, filename: chosen.original_filename || `document.${format ?? 'pdf'}` }
+  const stored = await readStored(ctx, chosen.r2_key)
+  const filename = chosen.original_filename || `document.${format ?? 'pdf'}`
+  if (chosen !== html) return { body: stored, contentType: chosen.content_type, filename }
+  return { body: new TextEncoder().encode(await viewableEmailHtml(new TextDecoder().decode(stored))).buffer as ArrayBuffer, contentType: chosen.content_type, filename }
+}
+
+/**
+ * The stored email as a browser can show it (API patch 106). The stored copy is the email exactly as sent, so its
+ * footer logo and pay QR are `cid:` images that only a mail program can resolve; opened in KR Homebase (the sent
+ * copy's "email" link, Preview sent email, the WorkStream entry's stored copy) they showed as broken images. The
+ * logo and the QR (rebuilt from the link it wraps, as a re-send does) are put in as data addresses. The stored
+ * bytes never change, so a re-send still sends exactly what was sent.
+ */
+export async function viewableEmailHtml(html: string): Promise<string> {
+  const qrHref = findPayQrHref(html)
+  const qr = qrHref ? await buildPayQrImage(qrHref).catch(() => null) : null
+  return withImagesInline(html, [...emailFooter().inlineImages, ...(qr ? [qr] : [])])
 }
 
 // ---------------------------------------------------------------------------------------------------------------

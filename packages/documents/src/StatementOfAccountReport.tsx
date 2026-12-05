@@ -28,11 +28,13 @@
 
 import { PrintBleed, PrintDocument, PrintTable } from './printDocument.tsx'
 import type { StatementOfAccountData, StatementOfAccountRow, StatementTrustRow } from './types.ts'
+import { payOnlineHref } from './invoiceData.ts'
 import {
   FirmLogoMark,
   FirmWordmark,
   PayButton,
   PayMethodChips,
+  payQrOf,
   QrPlaceholder,
   formatMoney,
 } from './reportParts.tsx'
@@ -160,6 +162,9 @@ function StatementAddressRow({ data }: StatementOfAccountReportProps) {
 
 /** 3. Navy Balance Due box beside the Pay online box (pay any amount toward the balance). */
 function StatementBalanceAndPayRow({ data }: StatementOfAccountReportProps) {
+  // QR code: the real one with a pay link, the placeholder on a sample, else none (API patch 106).
+  const payHref = payOnlineHref(data.payOnline)
+  const qr = payQrOf(data.payOnline, payHref)
   return (
     <div className={LAYOUT_STYLES.balancePayRow} data-kr-element="statement-balance-pay-row">
       <div className={`${LAYOUT_STYLES.balanceBox} ${STYLES.balanceBox}`} data-kr-element="statement-balance-due">
@@ -172,20 +177,24 @@ function StatementBalanceAndPayRow({ data }: StatementOfAccountReportProps) {
         </div>
       </div>
       <div className={`${LAYOUT_STYLES.payBox} ${STYLES.payBox}`} data-kr-element="statement-pay-online">
-        <QrPlaceholder sizePt={82} />
+        {qr.show ? <QrPlaceholder imageSrc={qr.imageSrc} sizePt={82} /> : null}
         <div className={LAYOUT_STYLES.payText}>
           <span className={STYLES.payTitle}>Pay online</span>
           <span className={STYLES.payText}>
-            Scan the code or tap the button to pay any amount toward your balance by card, bank transfer (ACH),
+            {qr.show ? 'Scan the code or tap the button' : 'Tap the button'} to pay any amount toward your balance by card, bank transfer (ACH),
             Apple Pay or Google Pay.
           </span>
           <div className={LAYOUT_STYLES.payButtonRow}>
             <PayButton label={`Pay ${formatMoney(data.closingBalance)}`} />
           </div>
           <PayMethodChips />
-          <span className={STYLES.payLink}>
-            {data.payOnline.url} ({data.payOnline.urlNote})
-          </span>
+          {/* The link line only when there is a link (a statement sent today has none: it printed "( )") */}
+          {data.payOnline.url ? (
+            <span className={STYLES.payLink}>
+              {data.payOnline.url}
+              {data.payOnline.urlNote ? ` (${data.payOnline.urlNote})` : ''}
+            </span>
+          ) : null}
           <span className={STYLES.payFine}>
             Processed securely by Stripe; we never see or store your card number. Checks payable to{' '}
             {data.firm.legalName}, mailed to the {data.firm.checksOffice} office.

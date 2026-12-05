@@ -155,6 +155,12 @@ export interface PayOnlineInfo {
   urlNote: string
   /** QR code of the link as a data: URI (SVG), set by send-invoice for the PDF. */
   qrDataUri?: string
+  /**
+   * Sample documents only: draw the navy placeholder square where the QR code goes. A real document draws the QR
+   * code when it has one and nothing otherwise, so a client never gets a square that cannot be scanned (API patch
+   * 106; before, a statement and an invoice sent without a pay link printed the placeholder).
+   */
+  sampleQr?: boolean
 }
 
 /** Everything a rendered invoice needs. Totals are precomputed so templates only format. */

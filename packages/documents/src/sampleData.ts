@@ -143,7 +143,8 @@ export function buildSampleInvoice(letterhead: LetterheadProfile): InvoiceReport
     amountReceivedNote: 'Payment received September 23, 2026',
     balanceDue: totals.balanceDue,
     trustBalanceAfter: 0,
-    payOnline: DEFAULT_INVOICE_PAY_ONLINE,
+    // A sample shows the placeholder square where a real invoice's QR code goes.
+    payOnline: { ...DEFAULT_INVOICE_PAY_ONLINE, sampleQr: true },
     finePrint: DEFAULT_INVOICE_FINE_PRINT,
   }
   return rVal
@@ -235,7 +236,7 @@ export function buildSampleStatement(letterhead: LetterheadProfile): StatementOf
       { id: 'trust-2', date: '06/10/2025', activity: 'Transfer to operating - 120.1', applied: -1200, held: 0 },
     ],
     aging: { current: closingBalance, days1to30: 0, days31to60: 0, days60plus: 0, total: closingBalance },
-    payOnline: { url: 'buy.stripe.com/…', urlNote: "your account's payment link" },
+    payOnline: { url: 'buy.stripe.com/…', urlNote: "your account's payment link", sampleQr: true },
     finePrint: DEFAULT_STATEMENT_FINE_PRINT,
   }
   return rVal

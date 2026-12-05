@@ -36,10 +36,12 @@
 
 import { PrintBleed, PrintDocument, PrintTable } from './printDocument.tsx'
 import type { InvoiceReportData, InvoiceReportLine } from './types.ts'
+import { payOnlineHref } from './invoiceData.ts'
 import {
   FirmLogoMark,
   FirmWordmark,
   PayButton,
+  payQrOf,
   QrPlaceholder,
   formatHoursSuffix,
   formatMoney,
@@ -338,14 +340,20 @@ function InvoiceTotals({ data }: InvoiceReportOption2Props) {
   )
 }
 
-/** 8. Pay strip under a camel rule: QR placeholder, one-paragraph instructions, "Pay now" button. */
+/**
+ * 8. Pay strip under a camel rule: the pay link's QR code, one-paragraph instructions, "Pay now" button. The QR
+ * code is the real one when the invoice has a pay link (API patch 106; before, Option 2 always printed the
+ * placeholder), the placeholder on a sample, else left out with the words that named it.
+ */
 function InvoicePayStrip({ data }: InvoiceReportOption2Props) {
+  const payHref = payOnlineHref(data.payOnline)
+  const qr = payQrOf(data.payOnline, payHref)
   return (
     <div className={`${LAYOUT_STYLES.payStrip} ${STYLES.camelRule}`} data-kr-element="invoice-pay-online">
-      <QrPlaceholder sizePt={71} />
+      {qr.show ? <QrPlaceholder imageSrc={qr.imageSrc} sizePt={71} /> : null}
       <div className={LAYOUT_STYLES.payText}>
         <span className={STYLES.payText}>
-          <span className={STYLES.payLead}>Pay online in under a minute.</span> Scan the code or visit the link in
+          <span className={STYLES.payLead}>Pay online in under a minute.</span> {qr.show ? 'Scan the code or visit' : 'Visit'} the link in
           your email to pay {formatMoney(data.balanceDue)} by card, ACH bank transfer, Apple Pay or Google Pay —
           secured by Stripe. Or mail a check payable to {data.firm.legalName} to the {data.firm.checksOffice} office.
         </span>

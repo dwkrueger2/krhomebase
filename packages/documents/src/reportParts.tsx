@@ -99,6 +99,19 @@ export interface QrPlaceholderProps {
   imageSrc?: string
 }
 
+/**
+ * What the pay box draws for its QR code: the code itself when the document has a pay link with one, the
+ * placeholder square on a sample (`sampleQr`), else nothing (`show` false).
+ *
+ * @param payOnline - The document's pay-online block.
+ * @param payHref - Its link as an address (`payOnlineHref`), or '' when there is none.
+ * @returns Whether to draw the QR box, and the image for it.
+ */
+export function payQrOf(payOnline: { qrDataUri?: string; sampleQr?: boolean }, payHref: string): { show: boolean; imageSrc?: string } {
+  const imageSrc = payHref && payOnline.qrDataUri ? payOnline.qrDataUri : undefined
+  return imageSrc ? { show: true, imageSrc } : { show: Boolean(payOnline.sampleQr) }
+}
+
 /** Pay-link QR code (when `imageSrc` is given), or the placeholder square where it goes. */
 export function QrPlaceholder({ sizePt = 82, imageSrc }: QrPlaceholderProps) {
   const inner = sizePt - 10

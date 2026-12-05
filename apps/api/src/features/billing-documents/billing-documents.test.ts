@@ -22,7 +22,7 @@ import { createBillingQueries } from '../billing/queries.ts'
 import { createFirmQueries } from '../firm/queries.ts'
 import { createWorkstreamQueries } from '../workstream/queries.ts'
 import { createBillingDocumentQueries } from './queries.ts'
-import { invoiceEmailInfo, previewInvoiceEmail, readDocumentFile, receiptEmailInfo, resendDocument, sendInvoiceEmail, sendReceiptEmail, sendStatementEmail, type DocumentContext } from './rules.ts'
+import { invoiceEmailInfo, previewInvoiceEmail, readDocumentFile, receiptEmailInfo, resendDocument, sendInvoiceEmail, sendReceiptEmail, sendStatementEmail, viewableEmailHtml, type DocumentContext } from './rules.ts'
 
 const app = createApp()
 const OLD = '2026-01-01T00:00:00.000Z'
@@ -191,8 +191,27 @@ describe('statement, receipt, re-send and stored files', () => {
     const pdf = await readDocumentFile(context(), 'cl-pat', receipt.documentNumber!, undefined)
     expect(pdf.contentType).toBe('application/pdf')
     const html = await readDocumentFile(context(), 'cl-pat', receipt.documentNumber!, 'html')
-    expect(new TextDecoder().decode(html.body)).toContain('<html')
+    const viewed = new TextDecoder().decode(html.body)
+    expect(viewed).toContain('<html')
+    // The stored copy keeps the cid images it was sent with; opened in a browser they are data addresses (API patch 106).
+    expect(sent.at(-1)!.html).toContain('cid:krhomebase-logo@kruegerrichard.com')
+    expect(viewed).not.toContain('cid:')
+    expect(viewed).toContain('data:image/png;base64,')
     await expect(readDocumentFile(context(), 'cl-other', receipt.documentNumber!, undefined)).rejects.toMatchObject({ code: 'BILLING_DOCUMENT_NOT_FOUND' })
+  })
+})
+
+describe('viewing a stored email (API patch 106)', () => {
+  it('puts the footer logo and the pay QR in as data addresses, rebuilding the QR from the link it wraps', async () => {
+    const stored = '<p>Pay</p><a href="https://pay.example.com/p/abc?x=1&amp;y=2"><img alt="QR" src="cid:kr-pay-qr"></a><img src="cid:krhomebase-logo@kruegerrichard.com">'
+    const viewed = await viewableEmailHtml(stored)
+    expect(viewed).not.toContain('cid:')
+    expect(viewed.match(/src="data:image\/png;base64,/g)).toHaveLength(2)
+    expect(viewed).toContain('href="https://pay.example.com/p/abc?x=1&amp;y=2"')
+  })
+
+  it('leaves an email with no images as it was', async () => {
+    expect(await viewableEmailHtml('<p>No images</p>')).toBe('<p>No images</p>')
   })
 })
 

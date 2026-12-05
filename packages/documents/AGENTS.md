@@ -1,7 +1,7 @@
 # Documents Agent Guide
 
-<small>Version 1.6</small><br>
-<small>Updated Dec 4, 2026 9:24pm</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 5, 2026 1:29am</small>
 
 ## Purpose
 
@@ -26,6 +26,10 @@ The repository guides in the root (`AGENTS.md` and `AGENTS_01` to `AGENTS_06`) a
 ## Invoice tax
 
 Tax line (the requester, Nov 16, 2026, repository patch 54): `InvoiceReportData.taxAmount` (from `BillingInvoice.taxAmount`, missing = 0) is added to `totalAmount` by the builders and printed as a "Tax" row (both invoice options and the invoice email) only when above zero.
+
+## The pay QR code
+
+The requester's request (Dec 5, 2026: "proper and valid image links", repository patch 120): a pay box draws the QR code only when it can be scanned. `payQrOf` (`reportParts.tsx`) decides for both invoice options and the Statement of Account: the code itself when the document has a pay link with `qrDataUri`, the navy placeholder square only on a sample (`PayOnlineInfo.sampleQr`, set by `sampleData.ts`), else no QR box and no words that name one. Before, a statement (which has no pay link yet) and an invoice sent or printed without a link printed the square, and the statement printed an empty "( )"; Option 2 never drew the real code. Tests: `templates.test.tsx`.
 
 ## Bill to
 

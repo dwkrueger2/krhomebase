@@ -289,7 +289,7 @@ export function buildMime(
     mixed
       ? `Content-Type: multipart/mixed; boundary="${mixed}"`
       : related
-        ? `Content-Type: multipart/related; boundary="${related}"`
+        ? `Content-Type: multipart/related; type="multipart/alternative"; boundary="${related}"`
         : `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ].filter(Boolean)
   const alternative = [
@@ -315,7 +315,7 @@ export function buildMime(
     '',
     wrap76(image.base64),
   ])
-  const bodyHeader = related ? `Content-Type: multipart/related; boundary="${related}"` : `Content-Type: multipart/alternative; boundary="${boundary}"`
+  const bodyHeader = related ? `Content-Type: multipart/related; type="multipart/alternative"; boundary="${related}"` : `Content-Type: multipart/alternative; boundary="${boundary}"`
   const bodyParts = related ? [`--${related}`, `Content-Type: multipart/alternative; boundary="${boundary}"`, '', ...alternative, ...images, `--${related}--`] : alternative
   if (!mixed) return [...headers, '', ...bodyParts, ''].join('\r\n')
   // Billing part 7c: multipart/mixed holds the body, then each attached file.

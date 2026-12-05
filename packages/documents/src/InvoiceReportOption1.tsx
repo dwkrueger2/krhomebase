@@ -50,6 +50,7 @@ import {
   FirmLogoMark,
   FirmWordmark,
   PayButton,
+  payQrOf,
   QrPlaceholder,
   formatHoursSuffix,
   formatMoney,
@@ -184,6 +185,7 @@ function InvoiceAddressRow({ data }: InvoiceReportOption1Props) {
 /** 3. Navy Balance Due box with inner white outline beside the Pay online box. */
 function InvoiceBalanceAndPayRow({ data }: InvoiceReportOption1Props) {
   const payHref = payOnlineHref(data.payOnline)
+  const qr = payQrOf(data.payOnline, payHref)
   return (
     <div className={LAYOUT_STYLES.balancePayRow} data-kr-element="invoice-balance-pay-row">
       <div className={`${LAYOUT_STYLES.balanceBox} ${STYLES.balanceBox}`} data-kr-element="invoice-balance-due">
@@ -196,7 +198,7 @@ function InvoiceBalanceAndPayRow({ data }: InvoiceReportOption1Props) {
         </div>
       </div>
       <div className={`${LAYOUT_STYLES.payBox} ${STYLES.payBox}`} data-kr-element="invoice-pay-online">
-        <QrPlaceholder imageSrc={payHref ? data.payOnline.qrDataUri : undefined} sizePt={82} />
+        {qr.show ? <QrPlaceholder imageSrc={qr.imageSrc} sizePt={82} /> : null}
         <div className={LAYOUT_STYLES.payText}>
           <span className={STYLES.payTitle}>Pay online</span>
           <span className={STYLES.payText}>

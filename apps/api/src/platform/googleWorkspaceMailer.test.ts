@@ -73,7 +73,8 @@ describe('googleWorkspaceMailer', () => {
     const { env } = await envWithKey()
     const mime = buildMime(mailConfigFor(env)!, { to: ['a@example.com'], subject: 'Logo', text: 'T', html: '<img src="cid:logo@x">', inlineImages: [{ contentId: 'logo@x', contentType: 'image/png', filename: 'logo.png', base64: 'AAAA' }] })
     const [headers, ...rest] = mime.split('\r\n\r\n')
-    expect(headers).toMatch(/Content-Type: multipart\/related; boundary="kr-rel-/)
+    // RFC 2387: the related part names its root's type, or some mail programs list the logo as an attachment too.
+    expect(headers).toMatch(/Content-Type: multipart\/related; type="multipart\/alternative"; boundary="kr-rel-/)
     const body = rest.join('\r\n\r\n')
     expect(body).toMatch(/Content-Type: multipart\/alternative; boundary="kr-alt-/)
     expect(body).toContain('Content-ID: <logo@x>')
@@ -94,7 +95,7 @@ describe('googleWorkspaceMailer', () => {
     const [headers, ...rest] = mime.split('\r\n\r\n')
     expect(headers).toMatch(/Content-Type: multipart\/mixed; boundary="kr-mix-/)
     const body = rest.join('\r\n\r\n')
-    expect(body).toMatch(/Content-Type: multipart\/related; boundary="kr-rel-/)
+    expect(body).toMatch(/Content-Type: multipart\/related; type="multipart\/alternative"; boundary="kr-rel-/)
     expect(body).toContain(`Content-Disposition: attachment; filename="INV-0003 'sent'.pdf"`)
     expect(body.indexOf('Content-ID: <logo@x>')).toBeLessThan(body.indexOf('application/pdf'))
     expect(body.trimEnd()).toMatch(/--kr-mix-[0-9a-f-]+--$/)
