@@ -1,7 +1,7 @@
 # apps/test: screens being designed (development only)
 
-<small>Version 1.3</small><br>
-<small>Updated Dec 6, 2026 10:36am</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 6, 2026 1:51pm</small>
 
 The requester's rule (Dec 5, 2026, web patch 659): a screen that still needs many changes is built here, beside the working screen it will replace. The person working on it switches between the two under `pnpm dev`. Nothing here is ever built or deployed.
 
@@ -37,5 +37,5 @@ Under `pnpm dev`, `http://localhost:3011/test` draws `route/TestIndex.client.tsx
 
 | Folder | Replaces | Door | Status |
 |---|---|---|---|
-| `client-editor-dialog/` | The contact editor (`ContactEditCard`, the Legacy design) | **Test design** beside Close in `ContactEditDialog` (kept per browser, `kr.contactEditor.preview`) | Paste & fill design. Step 1 of the critique plan (the height, Dec 5, 2026) done. Web patch 660: boxes sized to what they hold (with the width check), the client account first, Save Changes in Active Blue, darker text, Re-apply after Revert all, the address folded behind one line. Next: the people in the text in a side column, the paste box as one row, named changes, polish. Its help tour (`contactEditorTour.tsx`) is parked, not listed. Pasted text alone does not yet count as unsaved work. |
+| `client-editor-dialog/` | The contact editor (`ContactEditCard`, the Legacy design) | **Test design** beside Close in `ContactEditDialog` (kept per browser, `kr.contactEditor.preview`) | Paste & fill design. Step 1 of the critique plan (the height, Dec 5, 2026) done. Web patch 660: boxes sized to what they hold (with the width check), the client account first, Save Changes in Active Blue, darker text, Re-apply after Revert all, the address folded behind one line. Next: the people in the text in a side column, the paste box as one row, named changes, polish. Its help tour (`contactEditorTour.tsx`, web patch 663) runs in the design: added with the trainer's `registerTour` while the design shows, never listed in `app/trainerTours.ts`. Web patch 663 also reads phone labels ("c", "ofc", "fx") into phone rows and the fax. Pasted text alone does not yet count as unsaved work. |
 | `components/date-time-pickers/` (was `date-time-pickers/` until web patch 661) | Every date and time entry (plan: `docs/16_Date_Time_Picker_Plan.md`) | `/test/components/date-time-pickers` | Web patch 661 built the family here. Since plan stages D4 to D6 (Dec 6, 2026) it lives in `apps/web/components/ui/date-time` (`KRDatePicker`, `KRDateTimePicker`, `KRTaskDuePicker`, with `dateTimeRules.ts`, `KRMonthGrid`, `KRTimeBox`, `KRDateTimePopup`, `KRPickerKeys`, `KRPickerLayer` and `pickerTones.ts`) and is used by the working screens; this folder keeps only the test page (`DateTimePickersPage`, `DateTimePickerGallery`), which imports the family from there and draws its key table (`KRPickerKeyTable`). The old pickers drawn beside it for comparison are gone. Central Time. The Attendance time card's picker is left alone. |

@@ -11,6 +11,13 @@
  *  - what cannot be told is left out. A blank field is better than a wrong one.
  *
  * Not read: relationships, dates of birth, tax numbers.
+ *
+ * **What each number is (web patch 663; the requester, Dec 6, 2026: "Often people will have number and list 'c' or "cell"
+ * or "o" or "ofc" or "office" ; or "f", "fax", "fx" ... fuzzy search should pick up on this as well as ai"):** the label
+ * beside a number (before it, or after it in brackets or at the end of the line) says what it is. A label may be shortened
+ * the way people shorten it: its first letter and then some of the word's letters in order ("ofc", "fx", "mob", "cel").
+ * The first office (or unlabeled) number is the phone, a cell number the second phone, the first fax the fax
+ * (`ContactPasteResult.fax`, kept apart because a fax is not a phone), and further numbers `extraPhones`.
  */
 
 import { US_STATES, usStateCode, websiteAddress, websiteLabel } from '@krhomebase/contracts'
@@ -36,11 +43,26 @@ export interface ContactPasteFields {
 
 export type ContactPasteField = keyof ContactPasteFields
 
+/** What a phone number is, from its label (null: no label). */
+export type ContactPhoneKind = 'office' | 'cell' | 'home' | 'fax' | 'other'
+
+/** One number found, with what its label says it is. */
+export interface ContactPastePhone {
+  phone: string
+  kind: ContactPhoneKind | null
+}
+
 /** What was read: the fields found, which are guesses, and whether it reads as a person or a business (null: cannot tell). */
 export interface ContactPasteResult {
   fields: Partial<ContactPasteFields>
   guessed: ContactPasteField[]
   kind: 'individual' | 'entity' | null
+  /** The first fax number (web patch 663); a fax is never `phone` or `phoneSecondary`. */
+  fax?: string
+  /** What `phone` and `phoneSecondary` are, when their labels say (web patch 663). */
+  phoneKinds?: Partial<Record<'phone' | 'phoneSecondary', ContactPhoneKind>>
+  /** Numbers found after the two phones and the fax, with their kinds (web patch 663). */
+  extraPhones?: ContactPastePhone[]
 }
 
 /** Text longer than this is cut: a contact is never longer, and a whole email thread would only confuse the patterns. */
@@ -48,11 +70,57 @@ const MAX_TEXT = 5000
 
 const EMAIL = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/
 const PHONE = /(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]{0,2}\d{3}[\s.-]?\d{4}(?!\d)/
-/** The words just before a number that say it is a fax ("Fax: ", "F: "), and those just after it ("(fax)"). */
-const FAX_BEFORE = /\b(?:fax|facsimile)\b[^\d]*$|(?:^|[\s,;|/])f\s*[:.]?\s*$/i
-const FAX_AFTER = /^\s*(?:\(\s*(?:fax|f)\s*\)|[-–]?\s*fax\s*$)/i
-/** The words just before a number that say it is a cell phone. */
-const CELL_BEFORE = /\b(?:cell(?:ular)?|mobile)\b[^\d]*$|(?:^|[\s,;|/])[cm]\s*[:.]?\s*$/i
+/**
+ * The words a label may shorten, by kind (web patch 663). One letter alone is a label only when it is in `ONE_LETTER`.
+ */
+const KIND_WORDS: ReadonlyArray<readonly [ContactPhoneKind, readonly string[]]> = [
+  ['fax', ['fax', 'facsimile', 'telefax']],
+  ['cell', ['cell', 'cellular', 'cellphone', 'mobile', 'text']],
+  ['home', ['home', 'house', 'residence']],
+  ['office', ['office', 'work', 'business', 'direct', 'main', 'desk', 'landline']],
+  ['other', ['other', 'alternate', 'alt']],
+]
+const ONE_LETTER: Readonly<Record<string, ContactPhoneKind>> = { f: 'fax', c: 'cell', m: 'cell', h: 'home', o: 'office', w: 'office', d: 'office' }
+/** Words beside a label that say nothing about the kind ("Cell phone:", "call my cell at"). Passed over. */
+const LABEL_FILLER = new Set(['phone', 'ph', 'tel', 'telephone', 'number', 'no', 'num', 'nbr', 'line', 'p', 't', 'at', 'on', 'my', 'is', 'or', 'the', 'and', 'call', 'me', 'her', 'his', 'their', 'of', 'to', 'by', 'via', 'a'])
+
+/** Whether `label` shortens `word`: the same first letter, then some of its letters in order ("ofc" office, "fx" fax). */
+function shortens(label: string, word: string): boolean {
+  if (label.length > word.length || label[0] !== word[0]) return false
+  let at = 1
+  for (const letter of label.slice(1)) {
+    at = word.indexOf(letter, at) + 1
+    if (!at) return false
+  }
+  return true
+}
+
+/** The kind one label word names, or null. */
+export function phoneKindOfWord(raw: string): ContactPhoneKind | null {
+  const word = raw.toLowerCase().replace(/[^a-z]/g, '')
+  if (!word) return null
+  if (word.length === 1) return ONE_LETTER[word] ?? null
+  for (const [kind, words] of KIND_WORDS) if (words.some((each) => shortens(word, each))) return kind
+  return null
+}
+
+/** The kind the words just before a number name: the last few words, passing over filler ("Cell phone #:"). */
+function kindBefore(text: string): ContactPhoneKind | null {
+  const words = text.replace(/[^A-Za-z\s]+/g, ' ').trim().split(/\s+/).filter(Boolean).slice(-3).reverse()
+  for (const word of words) {
+    if (LABEL_FILLER.has(word.toLowerCase())) continue
+    return phoneKindOfWord(word)
+  }
+  return null
+}
+
+/** The kind written just after a number: "(c)", "(fax)", or one word at the end of the line ("972-555-0199 fax"). */
+function kindAfter(text: string): ContactPhoneKind | null {
+  const bracket = /^\s*\(\s*([A-Za-z. ]{1,15}?)\s*\)/.exec(text)
+  if (bracket) return kindBefore(bracket[1]!)
+  const last = /^\s*[-–:]?\s*([A-Za-z]{1,10})\.?\s*(?:$|[,;|])/.exec(text)
+  return last ? phoneKindOfWord(last[1]!) : null
+}
 const WEBSITE_LABEL = /\b(?:website|web\s*site|web|site|url)\s*[:\-–]\s*(\S+)/i
 const WEBSITE = /(?:https?:\/\/|www\.)[^\s<>"'()|]+/gi
 /** "example.com" on its own: a guess. Not part of an email address. */
@@ -175,24 +243,38 @@ function readStreetAndCity(before: string, above: string[]): { fields: Partial<C
 }
 
 /**
- * The first two different phone numbers, as `(555) 010-0000`. Fax numbers are left out. A number marked as a cell phone
- * goes second when another number is there, because the second slot is the Cell phone of Edit contact.
+ * Every different phone number, as `(555) 010-0000`, with what its label says it is (see the file comment): the label
+ * before the number wins over one after it.
  */
-function readPhones(lines: readonly string[]): string[] {
-  const found: Array<{ phone: string; cell: boolean }> = []
+export function readPhoneNumbers(lines: readonly string[]): ContactPastePhone[] {
+  const found: ContactPastePhone[] = []
   for (const line of lines) {
     let from = 0
     for (const match of line.matchAll(new RegExp(PHONE, 'g'))) {
       const before = line.slice(from, match.index)
       from = match.index + match[0].length
-      if (FAX_BEFORE.test(before) || FAX_AFTER.test(line.slice(from))) continue
       const digits = match[0].replace(/\D/g, '').slice(-10)
       const phone = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
-      if (!found.some((other) => other.phone === phone)) found.push({ phone, cell: CELL_BEFORE.test(before) })
+      if (!found.some((other) => other.phone === phone)) found.push({ phone, kind: kindBefore(before) ?? kindAfter(line.slice(from)) })
     }
   }
-  if (found.length > 1 && found[0]!.cell && !found[1]!.cell) found.splice(0, 2, found[1]!, found[0]!)
-  return found.slice(0, 2).map((item) => item.phone)
+  return found
+}
+
+/**
+ * The numbers in their places: the first office or unlabeled number is the phone (else the first number), a cell number
+ * the second phone (else the next number), the first fax the fax; the rest are extra.
+ */
+function placePhones(found: readonly ContactPastePhone[]): { phone?: ContactPastePhone; phoneSecondary?: ContactPastePhone; fax?: ContactPastePhone; extra: ContactPastePhone[] } {
+  const left = [...found]
+  const take = (test: (item: ContactPastePhone) => boolean): ContactPastePhone | undefined => {
+    const at = left.findIndex(test)
+    return at < 0 ? undefined : left.splice(at, 1)[0]
+  }
+  const fax = take((item) => item.kind === 'fax')
+  const phone = take((item) => item.kind === null || item.kind === 'office') ?? take((item) => item.kind !== 'fax' && item.kind !== 'cell') ?? take((item) => item.kind !== 'fax')
+  const phoneSecondary = take((item) => item.kind === 'cell') ?? take((item) => item.kind !== 'fax')
+  return { phone, phoneSecondary, fax, extra: left }
 }
 
 /** The first website that is the contact's own: labeled or written in full (sure), else a bare name (a guess). */
@@ -230,12 +312,17 @@ export function readContactText(text: string): ContactPasteResult {
     .map((line) => line.replace(/ /g, ' ').trim())
     .filter(Boolean)
 
-  // Stage 1: email, two phones and the website, wherever they are. A fax number is not a phone.
+  // Stage 1: email, two phones, the fax and the website, wherever they are. A fax number is not a phone.
   const email = lines.map((line) => EMAIL.exec(line)?.[0]).find(Boolean)
   if (email) fields.email = email.toLowerCase()
-  const phones = readPhones(lines)
-  if (phones[0]) fields.phone = phones[0]
-  if (phones[1]) fields.phoneSecondary = phones[1]
+  const placed = placePhones(readPhoneNumbers(lines))
+  const phoneKinds: NonNullable<ContactPasteResult['phoneKinds']> = {}
+  for (const slot of ['phone', 'phoneSecondary'] as const) {
+    const item = placed[slot]
+    if (!item) continue
+    fields[slot] = item.phone
+    if (item.kind) phoneKinds[slot] = item.kind
+  }
   const website = readWebsite(lines)
   if (website) {
     fields.website = website.address
@@ -293,5 +380,12 @@ export function readContactText(text: string): ContactPasteResult {
     if (subtype !== 'unknown') guess({ entitySubtype: subtype })
   }
   const kind = found && (personFirst || !business) ? 'individual' : business ? 'entity' : null
-  return { fields, guessed: [...guessed], kind }
+  return {
+    fields,
+    guessed: [...guessed],
+    kind,
+    ...(placed.fax ? { fax: placed.fax.phone } : {}),
+    ...(Object.keys(phoneKinds).length ? { phoneKinds } : {}),
+    ...(placed.extra.length ? { extraPhones: placed.extra } : {}),
+  }
 }

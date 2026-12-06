@@ -127,6 +127,8 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
     isDeveloper: useDevViewAccess(),
     loaded: true,
     ready: true,
+    // Popped out, the box is on the dialogs' layer (1000): the tour is drawn over it (web patch 664).
+    layer: inSlot && slot ? 'page' : 'dialog',
     onOpenSettings: () => openSection('user-settings', 'user-settings'),
   })
   // Read with AI: the request out now, whether one is, and what the last one said.
@@ -250,6 +252,13 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       setPasteText(text)
       setAiStatus('')
       if (read) aiReadRef.current = false
+    }
+    // An empty box (Clear input, web patch 664): the next paste is read again, even the same text.
+    if (!text.trim()) {
+      patternReadRef.current = ''
+      aiReadRef.current = false
+      setPasteFound(null)
+      return
     }
     if (!read || !text.trim() || aiReadRef.current || text === patternReadRef.current) return
     patternReadRef.current = text

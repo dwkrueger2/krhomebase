@@ -95181,11 +95181,35 @@
                             },
                             "phone": {
                               "type": "string",
-                              "description": "Phone, (555) 010-0000."
+                              "description": "Phone, (555) 010-0000: an office, work or main number first."
+                            },
+                            "phoneKind": {
+                              "type": "string",
+                              "enum": [
+                                "office",
+                                "cell",
+                                "home",
+                                "other"
+                              ],
+                              "description": "What the phone is, from its label in the text (API patch 109)."
                             },
                             "phoneSecondary": {
                               "type": "string",
-                              "description": "Second phone."
+                              "description": "Second phone: a cell number when there is one."
+                            },
+                            "phoneSecondaryKind": {
+                              "type": "string",
+                              "enum": [
+                                "office",
+                                "cell",
+                                "home",
+                                "other"
+                              ],
+                              "description": "What the second phone is (API patch 109)."
+                            },
+                            "fax": {
+                              "type": "string",
+                              "description": "Fax number, (555) 010-0000 (API patch 109)."
                             },
                             "website": {
                               "type": "string",
@@ -95284,11 +95308,35 @@
                                   },
                                   "phone": {
                                     "type": "string",
-                                    "description": "Phone, (555) 010-0000."
+                                    "description": "Phone, (555) 010-0000: an office, work or main number first."
+                                  },
+                                  "phoneKind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "office",
+                                      "cell",
+                                      "home",
+                                      "other"
+                                    ],
+                                    "description": "What the phone is, from its label in the text (API patch 109)."
                                   },
                                   "phoneSecondary": {
                                     "type": "string",
-                                    "description": "Second phone."
+                                    "description": "Second phone: a cell number when there is one."
+                                  },
+                                  "phoneSecondaryKind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "office",
+                                      "cell",
+                                      "home",
+                                      "other"
+                                    ],
+                                    "description": "What the second phone is (API patch 109)."
+                                  },
+                                  "fax": {
+                                    "type": "string",
+                                    "description": "Fax number, (555) 010-0000 (API patch 109)."
                                   },
                                   "website": {
                                     "type": "string",
@@ -95858,11 +95906,35 @@
                                 },
                                 "phone": {
                                   "type": "string",
-                                  "description": "Phone, (555) 010-0000."
+                                  "description": "Phone, (555) 010-0000: an office, work or main number first."
+                                },
+                                "phoneKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "office",
+                                    "cell",
+                                    "home",
+                                    "other"
+                                  ],
+                                  "description": "What the phone is, from its label in the text (API patch 109)."
                                 },
                                 "phoneSecondary": {
                                   "type": "string",
-                                  "description": "Second phone."
+                                  "description": "Second phone: a cell number when there is one."
+                                },
+                                "phoneSecondaryKind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "office",
+                                    "cell",
+                                    "home",
+                                    "other"
+                                  ],
+                                  "description": "What the second phone is (API patch 109)."
+                                },
+                                "fax": {
+                                  "type": "string",
+                                  "description": "Fax number, (555) 010-0000 (API patch 109)."
                                 },
                                 "website": {
                                   "type": "string",
@@ -95961,11 +96033,35 @@
                                       },
                                       "phone": {
                                         "type": "string",
-                                        "description": "Phone, (555) 010-0000."
+                                        "description": "Phone, (555) 010-0000: an office, work or main number first."
+                                      },
+                                      "phoneKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "office",
+                                          "cell",
+                                          "home",
+                                          "other"
+                                        ],
+                                        "description": "What the phone is, from its label in the text (API patch 109)."
                                       },
                                       "phoneSecondary": {
                                         "type": "string",
-                                        "description": "Second phone."
+                                        "description": "Second phone: a cell number when there is one."
+                                      },
+                                      "phoneSecondaryKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "office",
+                                          "cell",
+                                          "home",
+                                          "other"
+                                        ],
+                                        "description": "What the second phone is (API patch 109)."
+                                      },
+                                      "fax": {
+                                        "type": "string",
+                                        "description": "Fax number, (555) 010-0000 (API patch 109)."
                                       },
                                       "website": {
                                         "type": "string",

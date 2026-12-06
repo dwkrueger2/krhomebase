@@ -25,9 +25,19 @@
  *    `doneText` draws a step already created as one line instead of the form.
  *  - `tone="page"` gives the box the light page colors, for the contact editor; `showPaste={false}` leaves out the paste
  *    rows there (the editor has its own paste box); `title` and `createLabel` name the box and its Create there.
+ *
+ * Web patch 664 (the requester, Dec 6, 2026: "modify the paste box to behave in a similar manner as the edit form box.
+ * Keep the same height. and put the buttons to the right of it."):
+ *  - The paste box keeps its two-line height (35px). Once text is pasted into it, it becomes the button
+ *    **Input received - click to view**, as in the contact editor's test design; typed text stays a text box until the
+ *    person leaves it.
+ *  - The button opens a small pop-up over the box with the text, **Clear input** and the X. Clear input empties the box
+ *    so the next paste is read again (the fields already filled stay). Escape closes the pop-up only.
+ *  - **Read with AI** and **Stop** sit to the right of the box; what the paste found is the line under it.
  */
 
-import { useEffect, useRef, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { BUSINESS_KINDS, duplicateMatchWords, isBusinessForm, NEW_CONTACT_TYPES, type NewContactField, type NewContactForm, type NewContactType, type PossibleDuplicate } from '../newContactForm'
 import type { KRContactRecord } from '../types'
@@ -79,6 +89,13 @@ const STYLES = {
   inputPlain: 'border-(--kr-theme-communication-line)',
   inputCheck: 'border-(--kr-theme-warning)',
   textarea: 'w-full resize-y px-[4px] py-[2px] rounded-[2px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text) outline-none focus:border-(--kr-theme-communication-accent-strong)',
+  // The paste box and what it becomes once text is in it (web patch 664)
+  pasteBox: 'resize-none px-[4px] py-[2px] rounded-[2px] border border-dashed border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-surface-raised) text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text) outline-none focus:border-solid disabled:cursor-not-allowed disabled:opacity-60',
+  pasteReceived: 'cursor-pointer rounded-[2px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-surface-raised) text-[11px] font-bold leading-[1.25] text-(color:--kr-theme-communication-text) transition-[border-color] duration-100 hover:enabled:border-(--kr-theme-communication-accent) disabled:cursor-not-allowed disabled:opacity-60',
+  popup: 'rounded-[2px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-surface-raised) shadow-[0_10px_28px_rgba(0,30,58,0.28)]',
+  popupTitle: 'text-[11px] font-bold text-(color:--kr-theme-communication-text)',
+  popupText: 'm-0 whitespace-pre-wrap break-words text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text)',
+  iconButton: 'cursor-pointer rounded-[2px] border border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:enabled:border-(--kr-theme-communication-accent-strong) hover:enabled:text-(color:--kr-theme-communication-text)',
   check: 'h-[16px] px-[3px] cursor-pointer rounded-[2px] border border-(--kr-theme-warning) bg-transparent text-[9.5px] font-bold leading-none text-(color:--kr-theme-warning)',
   choice: 'h-[22px] px-[2px] min-w-0 cursor-pointer rounded-[2px] border text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-50',
   choiceOff: 'border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong)',
@@ -114,6 +131,12 @@ const PAGE_STYLES: Record<keyof typeof STYLES, string> = {
   inputPlain: 'border-(--kr-theme-line)',
   inputCheck: 'border-(--kr-theme-warning)',
   textarea: 'w-full resize-y px-[4px] py-[2px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-muted-surface) text-[11px] leading-[1.3] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active)',
+  pasteBox: 'resize-none px-[4px] py-[2px] rounded-[2px] border border-dashed border-(--kr-theme-brand-primary-active) bg-(--kr-theme-muted-surface) text-[11px] leading-[1.3] text-(color:--kr-theme-text) outline-none focus:border-solid disabled:cursor-not-allowed disabled:opacity-60',
+  pasteReceived: 'cursor-pointer rounded-[2px] border border-(--kr-theme-brand-primary-active) bg-[color-mix(in_srgb,var(--kr-theme-brand-primary-active)_8%,var(--kr-theme-card-surface))] text-[11px] font-bold leading-[1.25] text-(color:--kr-theme-text) transition-[background-color,border-color] duration-100 hover:enabled:border-(--kr-theme-brand-primary) hover:enabled:bg-[color-mix(in_srgb,var(--kr-theme-brand-primary-active)_18%,var(--kr-theme-card-surface))] disabled:cursor-not-allowed disabled:opacity-60',
+  popup: 'rounded-[2px] border border-(--kr-theme-brand-primary-active) bg-(--kr-theme-card-surface) shadow-[0_10px_28px_rgba(0,30,58,0.28)]',
+  popupTitle: 'text-[11px] font-bold text-(color:--kr-theme-text)',
+  popupText: 'm-0 whitespace-pre-wrap break-words text-[11px] leading-[1.3] text-(color:--kr-theme-text)',
+  iconButton: 'cursor-pointer rounded-[2px] border border-(--kr-theme-line) bg-transparent text-(color:--kr-theme-text-muted) hover:enabled:border-(--kr-theme-brand-primary) hover:enabled:text-(color:--kr-theme-text)',
   check: STYLES.check,
   choice: STYLES.choice,
   choiceOff: 'border-(--kr-theme-line) bg-transparent text-(color:--kr-theme-text-muted) hover:border-(--kr-theme-brand-primary-active)',
@@ -132,7 +155,7 @@ const PAGE_STYLES: Record<keyof typeof STYLES, string> = {
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
   // 5px after the 3px bar: the text stays 8px from the edge
-  box: 'pr-[8px] pl-[5px] py-[4px] gap-[3px] grid',
+  box: 'pr-[8px] pl-[5px] py-[4px] gap-[3px] relative grid',
   titleRow: 'gap-[6px] flex items-center justify-between',
   row: 'gap-x-[3px] grid grid-cols-[50px_minmax(0,1fr)_auto] items-center',
   notesRow: 'items-start',
@@ -143,7 +166,17 @@ const LAYOUT_STYLES = {
   fourChoices: 'gap-[2px] grid grid-cols-4',
   twoChoices: 'gap-[2px] grid grid-cols-2',
   pasteLine: 'gap-[4px] flex items-center justify-between',
-  pasteButtons: 'gap-[3px] flex shrink-0 items-center',
+  // The paste box keeps its two-line height; its buttons stand to its right (web patch 664)
+  pasteRow: 'gap-[4px] flex min-w-0 items-start',
+  pasteBox: 'h-[35px] min-w-0 flex-1',
+  pasteSide: 'gap-[3px] flex shrink-0 flex-col items-stretch',
+  // The pasted text, over the box below its title row
+  popup: 'p-[6px] gap-[4px] absolute inset-x-[5px] top-[22px] z-[20] grid max-h-[240px] min-h-[120px] grid-rows-[auto_minmax(0,1fr)]',
+  popupHead: 'gap-[6px] flex items-center justify-between',
+  popupActions: 'gap-[4px] flex items-center',
+  popupText: 'min-h-0 overflow-y-auto',
+  iconButton: 'size-[20px] p-0 grid shrink-0 place-items-center',
+  icon: 'size-[12px]',
   // Always as tall as the spinner, so the fields do not move while the AI reads
   aiLine: 'gap-[4px] flex min-h-[15px] items-center',
   matches: 'p-[4px] gap-[2px] grid',
@@ -157,6 +190,9 @@ const LAYOUT_STYLES = {
 export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, busy, createLabel = 'Create', dirty, doneText, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, showPaste = true, similar, stepper, title = 'New contact', tone = 'communication' }: NewContactBoxProps) {
   const STYLES = tone === 'page' ? PAGE_STYLES : COMMUNICATION_STYLES
   const pasteRef = useRef<HTMLTextAreaElement>(null)
+  // Typing in the paste box keeps it a text box; the pop-up with the pasted text is open (web patch 664).
+  const [pasteTyping, setPasteTyping] = useState(false)
+  const [pasteViewOpen, setPasteViewOpen] = useState(false)
   useEffect(() => {
     pasteRef.current?.focus({ preventScroll: true })
     pasteRef.current?.closest('section')?.scrollIntoView({ block: 'nearest' })
@@ -185,6 +221,21 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
   const choice = (label: string, on: boolean, title: string, onClick: () => void): ReactNode => (
     <button aria-pressed={on} className={`${STYLES.choice} ${on ? STYLES.choiceOn : STYLES.choiceOff}`} disabled={busy} key={label} title={title} type="button" onClick={onClick}>{label}</button>
   )
+
+  /** Clear input: the text goes and the pop-up closes, so the next paste is read again (web patch 664). */
+  const clearPaste = (): void => {
+    setPasteViewOpen(false)
+    setPasteTyping(false)
+    onPasteText('', false)
+    requestAnimationFrame(() => pasteRef.current?.focus({ preventScroll: true }))
+  }
+  /** Escape closes the pop-up only, not the box. */
+  const popupKeys = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    event.preventDefault()
+    setPasteViewOpen(false)
+  }
 
   if (doneText !== undefined) {
     // A step already created or chosen (web patch 657)
@@ -224,16 +275,63 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
       ) : null}
       {showPaste ? (
         <>
-          {/* Paste: read at once; typed text is read when the person leaves the box */}
-          <textarea aria-label="Paste contact text" className={STYLES.textarea} data-kr-element="new-contact-paste" disabled={busy || aiReading} maxLength={5000} placeholder="Paste an email signature or address here. The fields fill in." ref={pasteRef} rows={2} value={pasteText} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onPasteText(event.target.value, /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? ''))} onBlur={() => onPasteText(pasteText, true)} />
+          {/* Paste: read at once; typed text is read when the person leaves the box. Once text is in, the box becomes a
+              button that shows it (web patch 664); Read with AI and Stop stand to its right */}
+          <div className={LAYOUT_STYLES.pasteRow}>
+            {pasteText && !pasteTyping ? (
+              <button aria-haspopup="dialog" className={`${LAYOUT_STYLES.pasteBox} ${STYLES.pasteReceived}`} data-kr-element="new-contact-paste" disabled={busy || aiReading} title="The pasted text is not saved. Click to see it or clear it." type="button" onClick={() => setPasteViewOpen(true)}>
+                Input received - click to view
+              </button>
+            ) : (
+              <textarea
+                aria-label="Paste contact text"
+                className={`${LAYOUT_STYLES.pasteBox} ${STYLES.pasteBox}`}
+                data-kr-element="new-contact-paste"
+                disabled={busy || aiReading}
+                maxLength={5000}
+                placeholder="Paste an email signature or address here. The fields fill in."
+                ref={pasteRef}
+                rows={2}
+                value={pasteText}
+                onBlur={() => {
+                  setPasteTyping(false)
+                  onPasteText(pasteText, true)
+                }}
+                onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
+                  const pasted = /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? '')
+                  setPasteTyping(!pasted)
+                  onPasteText(event.target.value, pasted)
+                }}
+              />
+            )}
+            {aiOn ? (
+              <span className={LAYOUT_STYLES.pasteSide}>
+                {!aiReading ? <button className={STYLES.use} data-kr-action="new-contact-read-ai" disabled={busy || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
+                {aiReading ? <button className={STYLES.use} data-kr-action="new-contact-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
+              </span>
+            ) : null}
+          </div>
           {/* What the paste found */}
           <div className={LAYOUT_STYLES.pasteLine} data-kr-element="new-contact-paste-row">
             <p className={STYLES.status} role="status">{pasteFound === null ? 'This text is not saved.' : pasteFound ? `Found ${pasteFound} ${pasteFound === 1 ? 'field' : 'fields'}. The text is not saved.` : 'Nothing could be read from it.'}</p>
-            <span className={LAYOUT_STYLES.pasteButtons}>
-              {aiOn && !aiReading ? <button className={STYLES.use} data-kr-action="new-contact-read-ai" disabled={busy || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
-              {aiReading ? <button className={STYLES.use} data-kr-action="new-contact-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
-            </span>
           </div>
+          {/* The pasted text, Clear input and the X (web patch 664) */}
+          {pasteViewOpen && pasteText ? (
+            <div aria-label="Pasted text" aria-modal="false" className={`${LAYOUT_STYLES.popup} ${STYLES.popup}`} data-kr-element="new-contact-paste-view" role="dialog" onKeyDown={popupKeys}>
+              <div className={LAYOUT_STYLES.popupHead}>
+                <span className={STYLES.popupTitle}>Pasted text</span>
+                <span className={LAYOUT_STYLES.popupActions}>
+                  <button autoFocus className={STYLES.use} data-kr-action="new-contact-paste-clear" disabled={busy || aiReading} title="Empty the paste box, so the next paste is read again. The fields stay as they are." type="button" onClick={clearPaste}>Clear input</button>
+                  <button aria-label="Close the pasted text" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="new-contact-paste-view-close" title="Close" type="button" onClick={() => setPasteViewOpen(false)}>
+                    <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="close" />
+                  </button>
+                </span>
+              </div>
+              <div className={LAYOUT_STYLES.popupText}>
+                <p className={STYLES.popupText}>{pasteText}</p>
+              </div>
+            </div>
+          ) : null}
           {aiOn ? (
             // Read with AI: what it does, the wait, or what it did
             <div className={LAYOUT_STYLES.aiLine} data-kr-element="new-contact-ai-row">

@@ -11,10 +11,13 @@
  *  - Notes are added under the notes already there, never in their place.
  *  - A person's text gives no business name, and a business's no person's name: those fields of the other kind are left
  *    out. The pasted text is never saved or logged.
+ *  - **Phones (web patch 663; the requester, Dec 6, 2026):** the label beside a number says what it is ("o", "ofc", "c",
+ *    "cell", "f", "fx"; `features/contacts/contactPaste.ts`, and the AI reading's `phoneKind`); the fax fills the fax
+ *    number, and the card shows each number in a phone row of its kind (`ContactEditPasteCard`).
  */
 
 import type { ContactReading } from '@krhomebase/contracts'
-import { readContactText } from '@/features/contacts/contactPaste'
+import { readContactText, type ContactPhoneKind } from '@/features/contacts/contactPaste'
 import type { KRContactDraft, KRContactKind } from '@/features/contacts/types'
 
 /** The draft fields a paste may change. A business name is the draft's `displayName`. */
@@ -44,14 +47,35 @@ export function draftText(draft: KRContactDraft, field: PasteDraftField): string
 
 /** The same phone whatever its punctuation; other fields by their letters. */
 function sameValue(field: PasteDraftField, left: string, right: string): boolean {
-  const key = (value: string) => (field === 'phone' || field === 'phoneSecondary' ? value.replace(/\D/g, '').slice(-10) : value.trim().toLowerCase())
+  const key = (value: string) => (field === 'phone' || field === 'phoneSecondary' || field === 'fax' ? value.replace(/\D/g, '').slice(-10) : value.trim().toLowerCase())
   return key(left) === key(right)
 }
 
-/** The fields the patterns read from the text, and the ones they only guessed. */
-export function valuesFromText(text: string): { values: PastedValues; unsure: string[] } {
+/** What the phone numbers a paste or a reading filled are, by draft field (web patch 663). */
+export type PastedPhoneKinds = Partial<Record<'phone' | 'phoneSecondary', ContactPhoneKind>>
+
+const KIND_WORDS: Readonly<Record<ContactPhoneKind, string>> = { office: 'office', cell: 'cell', home: 'home', fax: 'fax', other: 'other' }
+
+/**
+ * The fields the patterns read from the text, the ones they only guessed, and what each phone is (web patch 663): the fax
+ * goes to the fax number, and numbers past the two phones and the fax go under Notes ("Other number: ... (home)"),
+ * because the contact holds no more numbers yet.
+ */
+export function valuesFromText(text: string): { values: PastedValues; unsure: string[]; kinds: PastedPhoneKinds } {
   const found = readContactText(text)
-  return { values: { ...found.fields }, unsure: [...found.guessed] }
+  const values: PastedValues = { ...found.fields }
+  if (found.fax) values.fax = found.fax
+  if (found.extraPhones?.length) values.notes = found.extraPhones.map((item) => `Other number: ${item.phone}${item.kind ? ` (${KIND_WORDS[item.kind]})` : ''}`).join('\n')
+  return { values, unsure: [...found.guessed], kinds: { ...found.phoneKinds } }
+}
+
+/** A reading's values without the phone kinds, and the kinds apart (web patch 663; API patch 109). */
+export function splitReadingKinds(fields: ContactReading['fields']): { values: PastedValues; kinds: PastedPhoneKinds } {
+  const { phoneKind, phoneSecondaryKind, ...rest } = fields
+  const kinds: PastedPhoneKinds = {}
+  if (phoneKind) kinds.phone = phoneKind
+  if (phoneSecondaryKind) kinds.phoneSecondary = phoneSecondaryKind
+  return { values: rest as PastedValues, kinds }
 }
 
 /**

@@ -2,7 +2,7 @@
 /** The paste reader (New contact, web patch 635). Made-up people and 555 numbers only. */
 
 import { describe, expect, it } from 'vitest'
-import { businessSubtype, readContactText, readPersonName } from './contactPaste'
+import { businessSubtype, phoneKindOfWord, readContactText, readPersonName } from './contactPaste'
 
 describe('readContactText', () => {
   it('reads an email signature', () => {
@@ -32,6 +32,29 @@ describe('readContactText', () => {
     expect(readContactText('Cell: 972-555-0100\nOffice: 972-555-0111\nOffice: 972-555-0111').fields).toEqual({ phone: '(972) 555-0111', phoneSecondary: '(972) 555-0100' })
     expect(readContactText('Cell: 972-555-0100').fields).toEqual({ phone: '(972) 555-0100' })
     expect(readContactText('972-555-0100 (fax)\nP 972-555-0111 F 972-555-0199').fields).toEqual({ phone: '(972) 555-0111' })
+  })
+
+  it('reads the fax and what each number is from short labels (web patch 663)', () => {
+    const sample = readContactText('o 972.555.0142  c 214.555.0187  fx 972.555.0199')
+    expect(sample).toMatchObject({ fields: { phone: '(972) 555-0142', phoneSecondary: '(214) 555-0187' }, fax: '(972) 555-0199', phoneKinds: { phone: 'office', phoneSecondary: 'cell' } })
+    expect(sample.extraPhones).toBeUndefined()
+    // Shortened the way people shorten them, before the number or after it.
+    const short = readContactText('Ofc: 620-555-0100\nMob 620-555-0111\n620-555-0122 (h)\nF. 620-555-0133\n620-555-0144 fax')
+    expect(short).toMatchObject({ fields: { phone: '(620) 555-0100', phoneSecondary: '(620) 555-0111' }, fax: '(620) 555-0133', phoneKinds: { phone: 'office', phoneSecondary: 'cell' } })
+    expect(short.extraPhones).toEqual([{ phone: '(620) 555-0122', kind: 'home' }, { phone: '(620) 555-0144', kind: 'fax' }])
+    // "Cell phone #:" and "call my cell at": filler words are passed over; a name before a number is no label.
+    expect(readContactText('Cell phone #: 620-555-0100').phoneKinds).toEqual({ phone: 'cell' })
+    expect(readContactText('call my cell at 620-555-0100').phoneKinds).toEqual({ phone: 'cell' })
+    expect(readContactText('Ann Example 620-555-0100').phoneKinds).toBeUndefined()
+    // A home number alone is the phone, called Home.
+    expect(readContactText('Home: 620-555-0100')).toMatchObject({ fields: { phone: '(620) 555-0100' }, phoneKinds: { phone: 'home' } })
+  })
+
+  it('knows the shortened label words', () => {
+    expect(['ofc', 'off', 'o', 'w', 'wk', 'direct'].map(phoneKindOfWord)).toEqual(['office', 'office', 'office', 'office', 'office', 'office'])
+    expect(['c', 'cel', 'cell', 'm', 'mob', 'mobile'].map(phoneKindOfWord)).toEqual(['cell', 'cell', 'cell', 'cell', 'cell', 'cell'])
+    expect(['f', 'fx', 'fax', 'Fax.'].map(phoneKindOfWord)).toEqual(['fax', 'fax', 'fax', 'fax'])
+    expect(['ann', 'p', 'phone', 'x', 'example'].map(phoneKindOfWord)).toEqual([null, null, null, null, null])
   })
 
   it('reads a website, and not a social page or an email address', () => {

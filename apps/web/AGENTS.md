@@ -1,7 +1,7 @@
 # KR Homebase Web Agent Guide
 
-<small>Version 4.23</small><br>
-<small>Updated Dec 6, 2026 10:36am</small>
+<small>Version 4.25</small><br>
+<small>Updated Dec 6, 2026 2:19pm</small>
 
 ## Purpose
 
@@ -164,6 +164,10 @@ The requester's rule (Dec 2, 2026, web patch 623). The guide, with the decisions
 
 5. **Feedback about a tour (stage 4, web patch 624, Internal Developers):** Pick looks through the grey layer (`isPickedThrough`). The card and the summary have **Report** (closes the tour and puts its marker into a Feedback request) and, in the Feedback window, **Pick** (the tour stays open). The form has **Pick here** for the Feedback window itself (`FeedbackWindowPicker`, loaded when pressed); a marker of that window gets a live chip and its outline there (`findOwnElements`).
 6. **The tour flag and several tours on a screen (web patch 650, the requester, Dec 4, 2026):** `TrainerHelpButton` draws the teal tour flag, at the top right of the part a tour teaches. Each part of a screen has its own tour and flag; a tour's `next` (or any unseen tour showing) is offered at the end as **Next tour**. One tour opens by itself at a time, first in `app/trainerTours.ts` order (`opensFirst` for a window or box the person opened); see `Readme-trainer.md`, "Several tours on one screen". A tour on a menu screen names its `section`, and `TrainerSectionOpeners` (in `app/page.tsx`'s `overlays`) opens it from Preferences. The tours: the Workstream editor, feed and Entry Context (`features/communications/useWorkstreamTours.client.tsx`, Workstream section only), the New contact box (`WorkstreamNewContact`), and the main overview (`features/overview/MainOverviewTour`, the shell's `topBarTour`, beside the application's name).
+
+7. **A tour a screen adds itself (web patch 663, the requester, Dec 6, 2026):** `useTrainer().registerTour(tour)` puts a tour into the provider's list while that screen shows, for a design in `apps/test`, which `app/trainerTours.ts` must never import (the contact editor's test design does this with `contactEditorTour`). A finished screen lists its tour in `app/trainerTours.ts` instead.
+
+8. **A tour over a dialog (web patch 664, the requester, Dec 6, 2026):** a tour is drawn under the app's dialogs (layer 900), so a tour that teaches a dialog, or a box popped out on the dialogs' layer (1000), passes `layer: 'dialog'` to `useTrainerTour`; it is then drawn at 1005, over that dialog and under any dialog opened from it (which closes the tour). Without it the tour opens behind the dialog and its flag seems to do nothing (the contact editor's test design, and the New contact box when popped out).
 
 `features/trainer/tours.test.ts` checks the parts a test can: the list, the brief, the pictures, the markers, and the number of steps and words. Rules 1 and 2 depend on the person or agent doing the work.
 

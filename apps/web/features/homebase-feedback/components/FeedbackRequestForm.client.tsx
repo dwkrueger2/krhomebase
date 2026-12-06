@@ -104,7 +104,9 @@ const STYLES = {
   label: 'text-[12px] font-semibold text-(color:--kr-theme-text)',
   field:
     'h-[24px] min-w-0 px-[4px] py-[2px] rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text) focus:outline-2 focus:outline-(--kr-theme-brand-primary-active) disabled:opacity-60',
-  text: 'resize-none rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-[inherit] text-[12.5px] leading-[1.3] text-(color:--kr-theme-text) focus:outline-2 focus:outline-(--kr-theme-brand-primary-active) disabled:opacity-60',
+  // Web patch 664 (the requester, Dec 6, 2026: "Make text darker in the feedback text box"): weight 500, and the hint in
+  // the theme's muted text color in place of the browser's pale grey; both read darker in the light and dark themes.
+  text: 'resize-none rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-[inherit] text-[12.5px] font-[500] leading-[1.3] text-(color:--kr-theme-text) placeholder:font-normal placeholder:text-(color:--kr-theme-text-muted) focus:outline-2 focus:outline-(--kr-theme-brand-primary-active) disabled:opacity-60',
   pickButton: 'whitespace-nowrap',
   // Wraps instead of cutting off, so a narrow window still shows all of it.
   pickStatus: 'min-w-0 text-[12px] leading-[1.25] text-(color:--kr-theme-text-muted)',

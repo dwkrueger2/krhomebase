@@ -10,6 +10,8 @@
  * can start (`registerPresent`); the first in the list opens by itself first. A tour does not open by itself while
  * another is open, nor later on the same visit once another was shown: the summary's **Next tour** leads on instead,
  * and the rest open by themselves the next time the screen is opened.
+ *
+ * `layer: 'dialog'` (web patch 664): the screen is one of the app's dialogs, so the tour is drawn over it.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -31,10 +33,12 @@ export interface TrainerTourOptions {
   onPick?: () => void
   /** Pick is on in this window. */
   hold?: boolean
+  /** `dialog` when the screen is one of the app's dialogs (layer 1000): the tour is drawn over it (web patch 664). */
+  layer?: 'page' | 'dialog'
 }
 
 /** @returns Whether the tour exists, its name, how to start it, and the open tour to draw. */
-export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready, onOpenSettings, onPick, hold }: TrainerTourOptions): { available: boolean; name: string; start: () => void; overlay: ReactNode } {
+export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready, onOpenSettings, onPick, hold, layer }: TrainerTourOptions): { available: boolean; name: string; start: () => void; overlay: ReactNode } {
   const trainer = useTrainer()
   const { clearRequest, openTour, present, registerPresent, requested, setOpenTour, shouldOffer } = trainer
   const tour = trainer.tours.find((item) => item.id === tourId)
@@ -88,6 +92,7 @@ export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready
         onPick={onPick}
         onReport={trainer.report}
         hold={hold}
+        layer={layer}
         next={
           offerNext
             ? {

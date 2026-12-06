@@ -1,7 +1,7 @@
 # Date and Time Picker Plan
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 6, 2026 10:36am</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 6, 2026 1:51pm</small>
 
 **Status:** stages D1 to D6 built (Dec 6, 2026). The family lives in `apps/web/components/ui/date-time` and is used by every working screen that took a date, except the Attendance time card (D7, not started). The development page `/test/components/date-time-pickers` draws the family and its key table; the old pickers it showed beside them are gone. Section 7 holds the requester's second set of decisions (Dec 6, 2026), the keys as built now and the screens changed; it replaces section 6's key table where they differ.
 
@@ -209,10 +209,13 @@ Each stage is shown on `/test` beside the old pickers before any screen changes.
 
 **Removed:** `features/communications/components/WorkstreamWorkDate.client.tsx`, `features/communications/workstreamWorkDate.ts` and its test; Billing's QuickBooks key helpers (`accountingDateKey`, `shiftAccountingDate`, `ACCOUNTING_DATE_KEYS_TIP`, `toNativeDateValue`) and their tests; the `apps/test` copies of the family and the old-pickers gallery (`DatePickerGallery`).
 
-**Open, for the requester:**
+**Kept** (the requester, Dec 6, 2026: "Keep All three behaviors"):
 
-1. **Date of birth now refuses a date after today** (the browser box allowed one).
+1. **Date of birth refuses a date after today** (the browser box allowed one).
 2. **A task row's due button saves on each key** (T, N, + and −), one change at a time, as a choice from its menu does; the date pop-up behind "Pick a date..." saves once, on Done.
-3. **Escape in the WorkStream pop-up** now puts back the time it opened with (it only closed before).
-4. **D7, Attendance's typed times:** not started; the time card keeps its own picker.
+3. **Escape in the WorkStream pop-up** puts back the time it opened with (it only closed before).
+
+**Still open:** **D7, Attendance's typed times:** not started; the time card keeps its own picker.
+
+**Checked Dec 6, 2026 (repository patch 125):** no `<input type="date">`, `type="time"` or `datetime-local` is left in `apps/web` or `apps/test`; every date a person types in goes through the family except the Attendance time card (D7). The Holiday Calendar keeps its month and day lists on purpose (a holiday is a rule that repeats each year, not one date). Production code reaches `apps/test` only through the three development doors (`app/test/page.tsx`, `app/test/components/date-time-pickers/page.tsx`, and the contact editor's Test design); `apps/test` imports the family from `apps/web`, never the other way.
 

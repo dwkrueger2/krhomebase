@@ -2,7 +2,7 @@
 /** Paste into a saved contact (web patch 657). Made-up people only. */
 
 import { describe, expect, it } from 'vitest'
-import { markedFields, pasteIntoDraft, pasteTone, reapplyAll, revertAll, revertField, undoAll, valuesFromText } from './contactEditPaste'
+import { markedFields, pasteIntoDraft, pasteTone, reapplyAll, revertAll, revertField, splitReadingKinds, undoAll, valuesFromText } from './contactEditPaste'
 import type { KRContactDraft } from '@/features/contacts/types'
 
 const draft = (over: Partial<KRContactDraft> = {}): KRContactDraft =>
@@ -52,5 +52,18 @@ describe('paste into a saved contact', () => {
     const business = pasteIntoDraft(draft({ displayName: 'Zed', firstName: '', lastName: '' }), 'entity', { legalName: 'Zed Holdings LLC', entitySubtype: 'llc', firstName: 'Ann' }, [], {})
     expect(business.changed).toEqual(['displayName', 'entitySubtype'])
     expect(business.draft.displayName).toBe('Zed Holdings LLC')
+  })
+
+  it('puts the fax in the fax number, names each phone, and puts further numbers under Notes (web patch 663)', () => {
+    const { values, kinds } = valuesFromText('o 972.555.0142  c 214.555.0187  fx 972.555.0199\nh 972.555.0111')
+    expect(values).toMatchObject({ phone: '(972) 555-0142', phoneSecondary: '(214) 555-0187', fax: '(972) 555-0199', notes: 'Other number: (972) 555-0111 (home)' })
+    expect(kinds).toEqual({ phone: 'office', phoneSecondary: 'cell' })
+    const pasted = pasteIntoDraft(draft({ fax: '972-555-0199' }), 'individual', values, [], {})
+    // The same fax with other punctuation is no change.
+    expect(pasted.changed).not.toContain('fax')
+  })
+
+  it("keeps a reading's phone kinds apart from its values (API patch 109)", () => {
+    expect(splitReadingKinds({ phone: '(972) 555-0142', phoneKind: 'home', fax: '(972) 555-0199' })).toEqual({ values: { phone: '(972) 555-0142', fax: '(972) 555-0199' }, kinds: { phone: 'home' } })
   })
 })

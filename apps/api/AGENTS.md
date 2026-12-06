@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.3</small><br>
-<small>Updated Dec 6, 2026 12:45am</small>
+<small>Version 2.4</small><br>
+<small>Updated Dec 6, 2026 1:51pm</small>
 
 ## Purpose
 
@@ -319,6 +319,7 @@ Articles and answers (plan 10, stage 6; old `api/front-end-publishing` and its `
 - **Sent:** the built-in instructions and the pasted text (at most 5,000 characters), with Social Security numbers covered (`coveredText`). No client records, no note.
 - **The answer is checked** (`grounding.ts`): an email, phone, website, ZIP, state, name, city or street number that is not in the text is left out and named in `dropped`. The field names are fixed, so words hidden in the text can do no more than fill them. Never loosen this check without the requester.
 - **Other contacts (API patch 105; the requester, Dec 4, 2026):** the answer may hold `others`, up to four more people or businesses the text gives details for, each with its relation words. Each is checked against the text as the main one is; one with no name, or the same name as the main contact or an earlier one, is left out. An older web app ignores them.
+- **Fax and phone kinds (API patch 109; the requester, Dec 6, 2026):** the reading also answers `fax` and, for each phone, `phoneKind` and `phoneSecondaryKind` (office, cell, home, other; contracts `CONTACT_READING_PHONE_KINDS`), from labels beside the numbers ("o", "ofc", "c", "mob", "f", "fx"). A fax is checked against the text as a phone; one also given as a phone stays a phone; a kind is kept only with its number. The New contact box takes none of them (it has no fax); the contact editor's test design does.
 - **Never kept:** the text and the answer are not logged, audited or stored. The audit row (resource `contacts`, `CONTACT_TEXT_READ`) and the usage row hold the model, the number of characters and the tokens. The hourly limit counts the audit rows (429 `CONTACT_READING_LIMIT`).
 - **Settings:** the `lookup` row `lk_kr_contact_reading` (on, hourly limit; defaults on and 30). The instructions are built in; there is no file. The model is chosen as for the AI billing note; 4,096 output tokens, 60 seconds.
 - **Deploy order:** the GPT Worker first. An older one refuses the purpose (`VALIDATION_PURPOSE_NOT_ALLOWED`).

@@ -82,12 +82,12 @@ export const CONTACT_READING_FRAME = [
   'kind: "individual" when the contact is a named person (also when their company is named), "entity" when it is only a business or organization, or "" when you cannot tell.',
   'firstName, middleName, lastName, suffix: the person\'s name, with normal capital letters and without titles such as Mr. or Dr.',
   'legalName: the business name as written. entitySubtype: llc, corporation, partnership, trust, estate, nonprofit, government, sole_prop, or "".',
-  'phone: the best number to reach them. phoneSecondary: another number. Never a fax number.',
+  'phone: an office, work or main number (else the only number). phoneSecondary: a cell or mobile number, else another number. fax: a fax number. A label beside a number says what it is: o, ofc, off, office, w, work or direct is office; c, cell, m, mob or mobile is cell; h or home is home; f, fx or fax is fax. phoneKind and phoneSecondaryKind: office, cell, home or other, from that label, or "" when there is none. A fax number is never a phone.',
   'email: one address. Write "name [at] example [dot] com" as name@example.com. website: their own site, not a social media page.',
   'addressLine1: the street. addressLine2: the suite, unit or floor. Then city, state (two letters) and postalCode.',
   'notes: other useful facts in the text that fit no field, such as a job title, a person\'s company, hours or whom to ask for. One short fact on each line. Never an identification number, a birth date, an account number or a password. "" when there are none.',
   'Answer with one JSON object and nothing else:',
-  '{"kind":"","firstName":"","middleName":"","lastName":"","suffix":"","legalName":"","entitySubtype":"","email":"","phone":"","phoneSecondary":"","website":"","addressLine1":"","addressLine2":"","city":"","state":"","postalCode":"","notes":"","others":[{"relation":"","kind":"","firstName":"","lastName":"","legalName":"","email":"","phone":"","addressLine1":"","city":"","state":"","postalCode":"","notes":""}]}',
+  '{"kind":"","firstName":"","middleName":"","lastName":"","suffix":"","legalName":"","entitySubtype":"","email":"","phone":"","phoneKind":"","phoneSecondary":"","phoneSecondaryKind":"","fax":"","website":"","addressLine1":"","addressLine2":"","city":"","state":"","postalCode":"","notes":"","others":[{"relation":"","kind":"","firstName":"","lastName":"","legalName":"","email":"","phone":"","phoneKind":"","fax":"","addressLine1":"","city":"","state":"","postalCode":"","notes":""}]}',
   'Each entry of "others" may use every field the main contact has.',
 ].join('\n')
 

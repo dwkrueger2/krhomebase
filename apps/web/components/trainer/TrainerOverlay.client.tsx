@@ -10,6 +10,10 @@
  *
  * The grey layer covers the window, or only `host` (`cover="host"`, for a panel drawn inside the main window). The
  * layer sits under the app's dialogs, and the tour closes when one opens, so a warning is never hidden.
+ *
+ * Web patch 664 (the requester, Dec 6, 2026: the contact editor's tour flag was "unresponsive"): a tour that teaches a
+ * dialog (`layer="dialog"`) is drawn over that dialog's layer (1000) and still under any dialog opened from it (1010
+ * and up), which closes the tour anyway. Before, it opened behind the dialog and could not be seen.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
@@ -51,11 +55,15 @@ export interface TrainerOverlayProps {
   hold?: boolean
   /** The tour the summary offers next (web patch 650): this tour ends as done, then `start` opens that one. */
   next?: { name: string; start: () => void }
+  /** `dialog`: `host` is (or is in) one of the app's dialogs, so the tour is drawn over it (web patch 664). */
+  layer?: 'page' | 'dialog'
 }
 
 const LAYOUT_STYLES = {
   // Over pages and in-page pop-outs (300), under the app's dialogs (1000 and up).
   root: 'relative z-[900]',
+  // Over the dialog being taught (1000), under a dialog opened from it (1010 and up; web patch 664).
+  rootOverDialog: 'relative z-[1005]',
 } as const
 
 const STYLES = {
@@ -93,7 +101,7 @@ interface NoteSizes {
 }
 
 /** Draws the open tour. */
-export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeSeen, onNoticeShown, onEnd, onOpenSettings, onReport, onPick, hold = false, next: nextTour }: TrainerOverlayProps) {
+export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeSeen, onNoticeShown, onEnd, onOpenSettings, onReport, onPick, hold = false, next: nextTour, layer = 'page' }: TrainerOverlayProps) {
   const doc = host.ownerDocument
   const { theme } = useShellPreferences()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -200,7 +208,7 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
 
   return createPortal(
     <div
-      className={`${LAYOUT_STYLES.root} ${STYLES.root}`}
+      className={`${layer === 'dialog' ? LAYOUT_STYLES.rootOverDialog : LAYOUT_STYLES.root} ${STYLES.root}`}
       data-kr-id={TRAINER_ROOT_ID}
       data-kr-theme={theme}
       data-kr-theme-scope="krhomebase"

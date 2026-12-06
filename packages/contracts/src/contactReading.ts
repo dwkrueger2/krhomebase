@@ -27,6 +27,13 @@ export const CONTACT_READING_NOTES_MAX_CHARS = 1000
 /** The kinds of business the model may answer, as KR Homebase stores them. */
 export const CONTACT_READING_BUSINESS_KINDS = ['llc', 'corporation', 'partnership', 'trust', 'estate', 'nonprofit', 'government', 'sole_prop'] as const
 
+/**
+ * What a phone number is, from the label beside it in the text ("o", "ofc", "office"; "c", "cell", "mobile"; "h",
+ * "home"; API patch 109, the requester, Dec 6, 2026). A fax number has its own field.
+ */
+export const CONTACT_READING_PHONE_KINDS = ['office', 'cell', 'home', 'other'] as const
+export type ContactReadingPhoneKind = (typeof CONTACT_READING_PHONE_KINDS)[number]
+
 /** The firm's settings (lookup row `lk_kr_contact_reading`). */
 export const ContactReadingSettings = z.object({
   enabled: z.boolean().describe('Whether people may use Read with AI.'),
@@ -60,8 +67,11 @@ export const ContactReadingFields = z.object({
   legalName: field('Business name.'),
   entitySubtype: z.enum(CONTACT_READING_BUSINESS_KINDS).optional().describe('Kind of business.'),
   email: field('Email address, lower-case.'),
-  phone: field('Phone, (555) 010-0000.'),
-  phoneSecondary: field('Second phone.'),
+  phone: field('Phone, (555) 010-0000: an office, work or main number first.'),
+  phoneKind: z.enum(CONTACT_READING_PHONE_KINDS).optional().describe('What the phone is, from its label in the text (API patch 109).'),
+  phoneSecondary: field('Second phone: a cell number when there is one.'),
+  phoneSecondaryKind: z.enum(CONTACT_READING_PHONE_KINDS).optional().describe('What the second phone is (API patch 109).'),
+  fax: field('Fax number, (555) 010-0000 (API patch 109).'),
   website: field('Web address with https://.'),
   addressLine1: field('Street.'),
   addressLine2: field('Suite or unit.'),

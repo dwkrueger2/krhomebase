@@ -10,6 +10,8 @@
  * Progress is the preference `trainer`, saved through `usePreferences().save`. Each change starts from the newest
  * value, so two changes close together both stay. A save that fails is logged and nothing else: the tour has closed,
  * and it may open again the next time KR Homebase is opened. A change made in Preferences says so (`settingsSave`).
+ * Tours a screen adds itself (web patch 663): `registerTour` puts a tour the list cannot name (a design in `apps/test`)
+ * after the listed ones while that screen shows.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -26,8 +28,15 @@ export interface TrainerProviderProps {
   children: ReactNode
 }
 
-export default function TrainerProvider({ tours, isSuperAdmin, children }: TrainerProviderProps) {
+export default function TrainerProvider({ tours: listed, isSuperAdmin, children }: TrainerProviderProps) {
   const { data, save } = usePreferences()
+  // Tours a showing screen added itself (web patch 663, `registerTour`), after the listed ones.
+  const [added, setAdded] = useState<readonly TrainerTour[]>([])
+  const tours = useMemo(() => [...listed, ...added.filter((tour) => !listed.some((each) => each.id === tour.id))], [added, listed])
+  const registerTour = useCallback((tour: TrainerTour) => {
+    setAdded((now) => (now.some((each) => each.id === tour.id) ? now : [...now, tour]))
+    return () => setAdded((now) => now.filter((each) => each !== tour))
+  }, [])
   const preference = data.preferences.trainer
   const [requested, setRequested] = useState<string | null>(null)
   const [settingsSave, setSettingsSave] = useState<TrainerState['settingsSave']>('idle')
@@ -137,8 +146,9 @@ export default function TrainerProvider({ tours, isSuperAdmin, children }: Train
       openTour,
       setOpenTour,
       canPlay: (id) => Boolean(find(id)) && (present.includes(id) || openers.current.has(id)),
+      registerTour,
     }
-  }, [change, changeSetting, isSuperAdmin, openTour, preference, present, registerOpener, registerPresent, registerReporter, requested, setOpenTour, settingsSave, tours])
+  }, [change, changeSetting, isSuperAdmin, openTour, preference, present, registerOpener, registerPresent, registerReporter, registerTour, requested, setOpenTour, settingsSave, tours])
 
   return <TrainerContext.Provider value={value}>{children}</TrainerContext.Provider>
 }

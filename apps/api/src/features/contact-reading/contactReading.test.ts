@@ -200,6 +200,19 @@ describe('the answer is checked against the text', () => {
     expect(reply({ email: 'ann@x.example', phone: '9725550142', website: 'x.example', state: 'IN', postalCode: '59725' }, text)).toEqual({ kind: null, fields: {}, dropped: ['email', 'phone', 'website', 'state', 'postalCode'], others: [] })
   })
 
+  it('reads a fax and what each phone is (API patch 109)', () => {
+    const text = ['Jordan Sample', 'o 972.555.0142  c 214.555.0187  fx 972.555.0199'].join('\n')
+    const { fields } = reply({ phone: '972-555-0142', phoneKind: 'office', phoneSecondary: '214-555-0187', phoneSecondaryKind: 'cell', fax: '972-555-0199' }, text)
+    expect(fields).toMatchObject({ phone: '(972) 555-0142', phoneKind: 'office', phoneSecondary: '(214) 555-0187', phoneSecondaryKind: 'cell', fax: '(972) 555-0199' })
+    // A kind KR Homebase does not know is left out; a fax that is not in the text is dropped; a fax given as a phone stays a phone.
+    const odd = reply({ phone: '972-555-0142', phoneKind: 'pager', fax: '972-555-0198' }, text)
+    expect(odd.fields.phoneKind).toBeUndefined()
+    expect(odd.dropped).toEqual(['fax'])
+    expect(reply({ phone: '972-555-0199', fax: '972-555-0199' }, text).fields).toEqual({ phone: '(972) 555-0199' })
+    // The second phone moves up with its kind.
+    expect(reply({ phoneSecondary: '214-555-0187', phoneSecondaryKind: 'cell' }, text).fields).toEqual({ phone: '(214) 555-0187', phoneKind: 'cell' })
+  })
+
   it('does not join a phone from two lines', () => {
     expect(reply({ phone: '9725550142' }, 'Room 972\n555 0142').fields).toEqual({})
   })

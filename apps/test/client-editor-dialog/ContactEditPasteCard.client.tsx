@@ -49,6 +49,13 @@
  *  - **The Default office lines up** with the client number: Is Client takes the office label's width.
  *  - **Date of birth and the formation date** are the family's `KRDatePicker` (`components/ui/date-time`), as in the
  *    Legacy design (date and time picker plan, stage D6): typed MM/DD/YYYY with the keys, the value still `YYYY-MM-DD`.
+ *
+ * Web patch 663 (the requester, Dec 6, 2026: "having the locating more than the default numbers (Office) (Cell) should
+ * add a phone row entry, and revert should delete it if that phone number was not part of the previous set"):
+ *  - A number a paste or a reading puts into a slot no row shows gets its row, named by its label in the text
+ *    (`pasteKinds`: Home, Office, Cell; the fax is Fax). A row already there takes the label's kind while it is marked.
+ *  - Reverted (the field's revert, Revert all, Clear input): a row the paste added goes again when its number is back
+ *    to empty, and a kind the paste set goes back to what it was.
  */
 
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
@@ -64,7 +71,7 @@ import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
 import { useFieldWidthCheck } from '@test/checks/fieldWidthCheck.client'
-import { markedFields, pasteTone, type PasteDraftField, type PasteMarks } from './contactEditPaste'
+import { markedFields, pasteTone, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from './contactEditPaste'
 
 /** Prefix values of a person's name (the Legacy design's list). */
 const TITLE_PREFIX_OPTIONS = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Judge']
@@ -87,6 +94,10 @@ const FAX_SLOT: PhoneSlot = 2
 interface PhoneRow {
   slot: PhoneSlot
   kind: string
+  /** Added by a paste (web patch 663): it goes again when its number is reverted to empty. */
+  fromPaste?: boolean
+  /** The kind before a paste named the number (web patch 663), put back on revert. */
+  savedKind?: string
 }
 
 /** The rows a contact opens with: the first phone always, then each other number that holds a value. */
@@ -325,6 +336,8 @@ export interface ContactEditPasteCardProps extends ContactEditPasteCardBaseProps
   people?: ReactNode
   /** One of the other people is shown in that column: the form is dimmed. */
   personActive?: boolean
+  /** What the pasted or read phone numbers are, from their labels (web patch 663). */
+  pasteKinds?: PastedPhoneKinds
 }
 
 const NO_FIELD_PROBLEMS: ContactFieldProblems = {}
@@ -336,7 +349,7 @@ function optionWords(options: ReadonlyArray<readonly [string, string]>, value: s
 
 /** See the file comment. */
 export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
-  const { contact, draft, onDraftChange, savingContact = false, dirty, canSave, onSave, onClose, errorMessage = '', fieldProblems = NO_FIELD_PROBLEMS, headerControls = null, office, onEditRelatedContact, plain = false, marks, onRevert, onRevertAll, reapplyCount = 0, onReapply, pasteText, pasteStatus, onPasteText, onClearPaste, aiOn, aiReading, aiStatus, onReadWithAi, onStopAi, people = null, personActive = false } = props
+  const { contact, draft, onDraftChange, savingContact = false, dirty, canSave, onSave, onClose, errorMessage = '', fieldProblems = NO_FIELD_PROBLEMS, headerControls = null, office, onEditRelatedContact, plain = false, marks, onRevert, onRevertAll, reapplyCount = 0, onReapply, pasteText, pasteStatus, onPasteText, onClearPaste, aiOn, aiReading, aiStatus, onReadWithAi, onStopAi, people = null, personActive = false, pasteKinds } = props
   const person = contact.kind === 'individual'
   const busy = savingContact || aiReading
   const marked = markedFields(draft, marks)
@@ -361,11 +374,29 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     setPhoneRows(phoneRowsOf(draft))
     setPasteViewOpen(false)
   }, [contact.id, contact.updatedAt, contact.detailsLoaded])
-  // A number filled by a paste (or put back) whose row is not shown gets its row.
+  // The rows follow the paste (web patch 663; see the file comment): a number filled in a slot no row shows gets its row,
+  // named by its label; a marked number takes its label's kind; reverted, a row the paste added goes and a kind comes back.
   useEffect(() => {
-    const missing = ([0, 1, FAX_SLOT] as const).filter((slot) => (draft[PHONE_SLOTS[slot][0]] ?? '').trim() && !phoneRows.some((row) => row.slot === slot))
-    if (missing.length) setPhoneRows([...phoneRows, ...missing.map((slot) => ({ slot, kind: PHONE_SLOTS[slot][1] }))])
-  }, [draft.phone, draft.phoneSecondary, draft.fax])
+    let rows = phoneRows
+    for (const slot of [0, 1, FAX_SLOT] as const) {
+      const field = PHONE_SLOTS[slot][0]
+      const value = (draft[field] ?? '').trim()
+      const marked = Boolean(marks[field])
+      const named = field === 'fax' ? 'fax' : pasteKinds?.[field]
+      const at = rows.findIndex((row) => row.slot === slot)
+      const row = rows[at]
+      if (!row) {
+        if (value) rows = [...rows, { slot, kind: (marked && named) || PHONE_SLOTS[slot][1], fromPaste: marked }]
+        continue
+      }
+      let next: PhoneRow | null = row
+      if (marked && value && named && row.kind !== named) next = { ...row, kind: named, savedKind: row.savedKind ?? row.kind }
+      else if (!marked && row.fromPaste && !value && rows.length > 1) next = null
+      else if (!marked && row.savedKind !== undefined) next = { slot: row.slot, kind: row.savedKind, ...(row.fromPaste ? { fromPaste: true } : {}) }
+      if (next !== row) rows = next ? rows.map((each, index) => (index === at ? next! : each)) : rows.filter((_, index) => index !== at)
+    }
+    if (rows !== phoneRows) setPhoneRows(rows)
+  }, [draft.phone, draft.phoneSecondary, draft.fax, marks, pasteKinds])
   useEffect(() => {
     if (!pasteText) setPasteViewOpen(false)
   }, [pasteText])

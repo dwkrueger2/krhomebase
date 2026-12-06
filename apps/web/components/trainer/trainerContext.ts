@@ -52,6 +52,12 @@ export interface TrainerState {
   setOpenTour: (tourId: string, open: boolean) => void
   /** Whether a tour can start now: its screen is showing, or the screen can open itself (`registerOpener`). */
   canPlay: (tourId: string) => boolean
+  /**
+   * Web patch 663: a screen adds a tour of its own while it is showing, when the list in `app/trainerTours.ts` cannot
+   * name it (a design in `apps/test`, which the deployed app never imports). Returns the removal. A tour already in
+   * the list is not added twice.
+   */
+  registerTour: (tour: TrainerTour) => () => void
 }
 
 const nothing = () => undefined
@@ -78,6 +84,7 @@ export const TrainerContext = createContext<TrainerState>({
   openTour: null,
   setOpenTour: nothing,
   canPlay: () => false,
+  registerTour: () => nothing,
 })
 
 export const useTrainer = (): TrainerState => useContext(TrainerContext)

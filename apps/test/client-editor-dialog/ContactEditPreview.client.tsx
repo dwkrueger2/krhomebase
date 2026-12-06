@@ -26,11 +26,20 @@
  *       whose name is more than 80% like a saved contact's, opens "Create contact ...?" with up to four such contacts
  *       in a 2 by 2 grid, and **Oops - Don't Create** or **Yes - This is a new Person** (`personDuplicates.ts`).
  *
+ *  - Web patch 663 (the requester, Dec 6, 2026):
+ *     - **Phone kinds:** the labels beside numbers in the text ("c", "ofc", "fx") or the AI's `phoneKind` name the phone
+ *       rows (`pasteKinds`); a fax fills the fax number; numbers past two phones and a fax go under Notes.
+ *     - **Help tour** (`contactEditorTour.tsx`): added to the trainer with `registerTour` while this design shows, with
+ *       its tour flag beside the header's buttons; it opens by itself the first time, while nothing is unsaved.
+ *
  * Not yet: pasted text alone does not count as unsaved work here (the dialog does not know of it).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
+import { useTrainer } from '@/components/trainer/trainerContext'
+import { useTrainerTour } from '@/components/trainer/useTrainerTour.client'
 import { ContactReadingApiError, readTextWithAi, useContactReadingOn } from '@/features/contact-reading/api.client'
 import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
@@ -44,7 +53,8 @@ import NewContactStepper from '@/features/contacts/components/NewContactStepper.
 import type { KRContactDraft, KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
 import ContactEditPasteCard, { type ContactEditPasteCardBaseProps } from './ContactEditPasteCard.client'
-import { pasteIntoDraft, pasteWords, reapplyAll, revertField, undoAll, valuesFromText, type PasteDraftField, type PasteMarks, type PasteUndo } from './contactEditPaste'
+import { CONTACT_EDITOR_TOUR_ID, contactEditorTour } from './contactEditorTour'
+import { pasteIntoDraft, pasteWords, reapplyAll, revertField, splitReadingKinds, undoAll, valuesFromText, type PastedPhoneKinds, type PasteDraftField, type PasteMarks, type PasteUndo } from './contactEditPaste'
 import { duplicateWarnings, type DuplicateWarning } from './personDuplicates'
 
 /** Another person in the pasted text: the id of the contact made or chosen for them. */
@@ -64,6 +74,8 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
   const [pasteText, setPasteText] = useState('')
   const [pasteStatus, setPasteStatus] = useState('')
   const [marks, setMarks] = useState<PasteMarks>({})
+  // What the pasted or read phone numbers are, by their labels (web patch 663): the card names their rows.
+  const [pasteKinds, setPasteKinds] = useState<PastedPhoneKinds>({})
   // What Revert all took back, for Re-apply; dropped when the text or the reading changes.
   const [undone, setUndone] = useState<PasteUndo | null>(null)
   const patternReadRef = useRef('')
@@ -83,6 +95,14 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
   const draftRef = useRef<KRContactDraft>(draft)
   draftRef.current = draft
 
+  // The help tour (web patch 663): added to the trainer while this design shows; it greys only the editor's dialog.
+  // Web patch 664: drawn over the dialog's layer (`layer: 'dialog'`); before, it opened behind the dialog and the flag seemed to do nothing.
+  const { registerTour } = useTrainer()
+  useEffect(() => registerTour(contactEditorTour), [registerTour])
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
+  useEffect(() => setTourHost(document.querySelector<HTMLElement>('[data-kr-id="ContactDetailEditDialog"]')), [])
+  const tour = useTrainerTour({ tourId: CONTACT_EDITOR_TOUR_ID, host: tourHost, cover: 'host', isDeveloper: false, layer: 'dialog', loaded: contact.detailsLoaded !== false, ready: !props.dirty })
+
   /** Ends the wait for the AI; a late answer is ignored. */
   const stopAi = useCallback((): void => {
     readingRef.current?.abort()
@@ -98,6 +118,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     setPasteStatus('')
     setAiStatus('')
     setMarks({})
+    setPasteKinds({})
     setUndone(null)
     setPeople([])
     setPersonAt(0)
@@ -121,9 +142,10 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     }
     if (!read || !text.trim() || aiReadRef.current || text === patternReadRef.current) return
     patternReadRef.current = text
-    const { values, unsure } = valuesFromText(text)
+    const { values, unsure, kinds } = valuesFromText(text)
     const pasted = pasteIntoDraft(draft, contact.kind, values, unsure, marks)
     setMarks(pasted.marks)
+    setPasteKinds((before) => ({ ...before, ...kinds }))
     setUndone(null)
     if (pasted.changed.length) onDraftChange(pasted.draft)
     setPasteStatus(pasteWords(pasted.changed.length))
@@ -144,9 +166,10 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
       const now = draftRef.current
       const picked = readingForContact(reading, { kind: contact.kind, firstName: now.firstName ?? '', lastName: now.lastName ?? '', legalName: now.displayName ?? '' })
       // Every AI value is shown as one to check.
-      const values = picked.self.fields
+      const { values, kinds } = splitReadingKinds(picked.self.fields)
       const pasted = pasteIntoDraft(now, contact.kind, values, Object.keys(values), marks)
       setMarks(pasted.marks)
+      setPasteKinds((before) => ({ ...before, ...kinds }))
       setUndone(null)
       if (pasted.changed.length) onDraftChange(pasted.draft)
       const made = peopleRef.current.filter((step) => step.result)
@@ -177,6 +200,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     const back = undoAll(draftRef.current, marks)
     if (back.undone) onDraftChange(back.draft)
     setMarks({})
+    setPasteKinds({})
     setPasteText('')
     setPasteStatus(back.undone ? 'Input cleared: the pasted values are put back as they were saved.' : '')
     setAiStatus('')
@@ -353,6 +377,13 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
   return (
     <ContactEditPasteCard
       {...props}
+      headerControls={
+        <>
+          {tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null}
+          {props.headerControls}
+          {tour.overlay}
+        </>
+      }
       aiOn={aiOn}
       aiReading={aiReading}
       aiStatus={aiStatus}
@@ -367,6 +398,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
       onRevert={revertOne}
       onReapply={reapplyEvery}
       onRevertAll={revertEvery}
+      pasteKinds={pasteKinds}
       reapplyCount={undone ? Object.keys(undone.values).length : 0}
       onStopAi={stopAi}
       pasteStatus={pasteStatus}

@@ -129,7 +129,8 @@ function sameValue(name: NewContactField, left: string, right: string): boolean 
  */
 export function withReading(form: NewContactForm, reading: Pick<ContactReading, 'fields' | 'kind'>): { form: NewContactForm; filled: NewContactField[] } {
   const given = (Object.entries(reading.fields) as Array<[NewContactField, string | undefined]>).filter(
-    (entry): entry is [NewContactField, string] => Boolean(entry[1]) && !form.typed.includes(entry[0]) && (entry[0] !== 'notes' || !form.fields.notes.trim()),
+    // Only the form's own fields: a reading's fax and phone kinds (API patch 109) have no place in the New contact box.
+    (entry): entry is [NewContactField, string] => entry[0] in EMPTY_FIELDS && Boolean(entry[1]) && !form.typed.includes(entry[0]) && (entry[0] !== 'notes' || !form.fields.notes.trim()),
   )
   const names = given.map(([name]) => name)
   const fields = { ...form.fields }

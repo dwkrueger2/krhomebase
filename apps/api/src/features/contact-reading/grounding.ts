@@ -10,6 +10,9 @@
  *  - **notes:** a line is dropped when a number, email or web address in it is not in the text, or when it speaks of a Social
  *    Security number or a birth date.
  *  - **kind of business:** kept only with a business name.
+ *  - **fax and what each phone is (API patch 109; the requester, Dec 6, 2026: "doesn't seem to pick up Fax numbers"):** a fax
+ *    is checked as a phone; a fax that is also given as a phone stays a phone. A phone's kind (office, cell, home, other)
+ *    is kept only with its number and only when KR Homebase knows it.
  *
  * Social Security numbers are covered before the text is sent (`coveredText`).
  *
@@ -18,7 +21,7 @@
  * (`CONTACT_READING_MAX_OTHERS`). Their relation words are only a label: trimmed, shortened, never checked.
  */
 
-import { CONTACT_READING_BUSINESS_KINDS, CONTACT_READING_MAX_OTHERS, CONTACT_READING_NOTES_MAX_CHARS, CONTACT_READING_RELATION_MAX_CHARS, US_STATES, usStateCode, websiteAddress, type ContactReading, type ContactReadingField, type ContactReadingFields, type ContactReadingOther } from '@krhomebase/contracts'
+import { CONTACT_READING_BUSINESS_KINDS, CONTACT_READING_MAX_OTHERS, CONTACT_READING_NOTES_MAX_CHARS, CONTACT_READING_PHONE_KINDS, CONTACT_READING_RELATION_MAX_CHARS, US_STATES, usStateCode, websiteAddress, type ContactReading, type ContactReadingField, type ContactReadingFields, type ContactReadingOther, type ContactReadingPhoneKind } from '@krhomebase/contracts'
 
 /** The text as sent: a number written as a Social Security number is covered. */
 export function coveredText(text: string): string {
@@ -143,7 +146,7 @@ function replyObject(reply: string): Record<string, unknown> | null {
 function readOne(raw: Record<string, unknown>, source: Source, text: string): Omit<ContactReading, 'others'> {
   const fields: ContactReadingFields = {}
   const dropped: ContactReadingField[] = []
-  const take = (name: Exclude<ContactReadingField, 'entitySubtype'>, check: (value: string) => string | null): void => {
+  const take = (name: Exclude<ContactReadingField, 'entitySubtype' | 'phoneKind' | 'phoneSecondaryKind'>, check: (value: string) => string | null): void => {
     const given = raw[name]
     const value = typeof given === 'string' ? given.replace(/[^\S\n]+/g, ' ').trim().slice(0, LIMITS[name] ?? 200) : ''
     if (!value) return
@@ -157,10 +160,20 @@ function readOne(raw: Record<string, unknown>, source: Source, text: string): Om
   take('email', (value) => groundedEmail(source, value))
   take('phone', (value) => groundedPhone(source, value))
   take('phoneSecondary', (value) => groundedPhone(source, value))
+  take('fax', (value) => groundedPhone(source, value))
+  // What each phone is (API patch 109): only a kind KR Homebase knows, and only with its number.
+  const kindOf = (value: unknown): ContactReadingPhoneKind | undefined => CONTACT_READING_PHONE_KINDS.find((kind) => kind === value)
+  if (fields.phone && kindOf(raw.phoneKind)) fields.phoneKind = kindOf(raw.phoneKind)
+  if (fields.phoneSecondary && kindOf(raw.phoneSecondaryKind)) fields.phoneSecondaryKind = kindOf(raw.phoneSecondaryKind)
   if (fields.phoneSecondary && (!fields.phone || fields.phoneSecondary === fields.phone)) {
     fields.phone = fields.phoneSecondary
+    if (fields.phoneSecondaryKind) fields.phoneKind = fields.phoneSecondaryKind
+    else delete fields.phoneKind
     delete fields.phoneSecondary
+    delete fields.phoneSecondaryKind
   }
+  // A number given as a phone and a fax stays a phone.
+  if (fields.fax && (fields.fax === fields.phone || fields.fax === fields.phoneSecondary)) delete fields.fax
   take('website', (value) => groundedWebsite(source, value))
   take('addressLine1', (value) => groundedStreet(source, value))
   take('addressLine2', (value) => groundedStreet(source, value))

@@ -1,5 +1,5 @@
 // file: apps/web/features/contact-reading/contactReadingText.ts
-/** Words for Read with AI's test (web patch 636). Pure functions. */
+/** Words for Read with AI's test (web patch 636; the fax and phone kinds, web patch 663). Pure functions. */
 
 import type { ContactReading, ContactReadingField } from '@krhomebase/contracts'
 
@@ -12,7 +12,10 @@ const LABELS: Record<ContactReadingField, string> = {
   entitySubtype: 'Kind',
   email: 'Email',
   phone: 'Phone',
+  phoneKind: 'Phone is',
   phoneSecondary: 'Phone 2',
+  phoneSecondaryKind: 'Phone 2 is',
+  fax: 'Fax',
   website: 'Website',
   addressLine1: 'Street',
   addressLine2: 'Suite',

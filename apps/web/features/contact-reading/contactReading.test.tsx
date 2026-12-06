@@ -67,7 +67,15 @@ describe('the box', () => {
     const html = box({ aiReading: true })
     expect(html).toContain('new-contact-stop-ai')
     expect(html).not.toContain('new-contact-read-ai')
-    expect(html).toMatch(/<textarea[^>]*data-kr-element="new-contact-paste"[^>]*disabled=""/)
+    // Web patch 664: text already in the box shows as "Input received - click to view", locked while the AI reads.
+    expect(html).toMatch(/<button[^>]*data-kr-element="new-contact-paste"[^>]*disabled=""[^>]*>Input received - click to view/)
+  })
+
+  it('keeps an empty paste box a text box, with Read with AI to its right (web patch 664)', () => {
+    const empty = box({ pasteText: '' })
+    expect(empty).toMatch(/<textarea[^>]*data-kr-element="new-contact-paste"/)
+    expect(empty).not.toContain('Input received')
+    expect(empty).toMatch(/new-contact-paste"[\s\S]*new-contact-read-ai[\s\S]*new-contact-paste-row/)
   })
 
   it('marks AI notes Check', () => {
