@@ -11,11 +11,19 @@
  *
  * Dec 4, 2026 (FB-0030, web patch 649): given `matters` (a client's WorkStream tab), the menu starts with **Matter**: the
  * client's matters, `.0` first, one at a time.
+ *
+ * Dec 6, 2026 (date and time picker plan, stage D6, the requester): From and To are the family's date picker without a
+ * time (`KRDateTimePicker withTime={false}`, WorkStream's look, in place of two browser date boxes), To no earlier than
+ * From and From no later than To. Their pop-ups are drawn into the page body beside the menu (`layer="portal"`), so the
+ * menu treats a press or the keyboard inside one as inside itself (`isInPickerLayer`), and an Escape a pop-up used for
+ * itself (`defaultPrevented`) leaves the menu open.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import KRDateTimePicker from '@/components/ui/date-time/KRDateTimePicker.client'
+import { isInPickerLayer } from '@/components/ui/date-time/KRPickerLayer.client'
 import { moreFilterCount, moreFilterWords, NO_MORE_FILTERS, type WorkstreamMoreFilters as Filters, type WorkstreamWhen } from '../workstreamFilters'
 import communicationColors from './Communications.module.css'
 
@@ -28,7 +36,6 @@ const STYLES = {
   rule: 'border-t border-(--kr-theme-communication-line)',
   item: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-left text-[12px] text-(color:--kr-theme-communication-text) hover:bg-(--kr-theme-communication-reaction-surface) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
   itemOn: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-left text-[12px] font-[800] text-(color:--kr-theme-communication-accent) hover:bg-(--kr-theme-communication-reaction-surface) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
-  date: 'h-[22px] min-w-0 rounded-[2px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-composer-surface) text-[11px] text-(color:--kr-theme-communication-text)',
   icon: 'size-[10px]',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -49,7 +56,6 @@ const LAYOUT_STYLES = {
   words: 'truncate',
   // Each date beside its word, so the year is never cut off.
   dates: 'px-[4px] py-[2px] gap-x-[4px] gap-y-[2px] grid grid-cols-[32px_minmax(0,1fr)] items-center',
-  date: 'px-[3px]',
   rule: 'mt-[2px] pt-[2px]',
 } as const
 
@@ -108,7 +114,7 @@ export default function WorkstreamMoreFilters({ filters, matters, onChange, staf
   }
   function leave(): void {
     // Typing a date keeps it; so does a press on the button.
-    later(() => setOpen((current) => (current === 'hover' && !menu.current?.contains(menu.current.ownerDocument.activeElement) ? 'no' : current)), CLOSE_AFTER_MS)
+    later(() => setOpen((current) => (current === 'hover' && !menu.current?.contains(menu.current.ownerDocument.activeElement) && !isInPickerLayer(menu.current?.ownerDocument.activeElement ?? null) ? 'no' : current)), CLOSE_AFTER_MS)
   }
 
   useEffect(() => {
@@ -116,10 +122,10 @@ export default function WorkstreamMoreFilters({ filters, matters, onChange, staf
     if (open === 'no' || !page) return undefined
     const onPress = (event: Event): void => {
       const target = event.target as Node
-      if (!menu.current?.contains(target) && !button.current?.contains(target)) setOpen('no')
+      if (!menu.current?.contains(target) && !button.current?.contains(target) && !isInPickerLayer(target)) setOpen('no')
     }
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       setOpen('no')
       button.current?.focus()
@@ -196,9 +202,9 @@ export default function WorkstreamMoreFilters({ filters, matters, onChange, staf
                   })}
                   <div className={LAYOUT_STYLES.dates}>
                     <span>From</span>
-                    <input aria-label="From" className={`${LAYOUT_STYLES.date} ${STYLES.date}`} title="From" type="date" value={own.from} onChange={(event) => setOwn({ ...own, from: event.target.value })} />
+                    <KRDateTimePicker aria-label="From" emptyLabel="Any" layer="portal" limits={own.to ? { max: own.to } : undefined} markerElement="workstream-filter-from" value={own.from || null} withTime={false} onChange={(from) => setOwn({ ...own, from: from ?? '' })} />
                     <span>To</span>
-                    <input aria-label="To" className={`${LAYOUT_STYLES.date} ${STYLES.date}`} title="To" type="date" value={own.to} onChange={(event) => setOwn({ ...own, to: event.target.value })} />
+                    <KRDateTimePicker aria-label="To" emptyLabel="Any" layer="portal" limits={own.from ? { min: own.from } : undefined} markerElement="workstream-filter-to" value={own.to || null} withTime={false} onChange={(to) => setOwn({ ...own, to: to ?? '' })} />
                   </div>
                 </div>
                 {count ? (

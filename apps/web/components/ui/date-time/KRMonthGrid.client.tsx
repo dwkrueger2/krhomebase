@@ -1,16 +1,16 @@
 'use client'
-// file: apps/test/components/date-time-pickers/KRMonthGrid.client.tsx
+// file: apps/web/components/ui/date-time/KRMonthGrid.client.tsx
 /**
- * Development only (web patch 661; the requester, Dec 6, 2026: "I would like days to have less padding so that the
+ * Built in `apps/test` (web patch 661) and moved here with plan stage D4 (the requester, Dec 6, 2026: "I would like days to have less padding so that the
  * weeks take up much less rows. In general make this more condensed"). The one month grid of the date and time picker
  * family, drawn inside `KRDatePicker`'s calendar and `KRDateTimePopup`. It replaces the browser's own calendar
  * (`showPicker`), which cannot be styled, and is WorkStream's month grid made smaller: 20px days with 1px gaps, so a
  * six-week month is about 130px tall.
  *
  * - The heading: ‹ and › step a month; the month and the year are two small lists (a date of birth is two choices away).
- * - Keys inside the grid: arrows a day or a week, Page Up and Page Down a month, T today, M and H the first and end of
- *   the month, Y and R the first and end of the year; Enter or Space chooses the day in focus. Escape is left to the
- *   pop-up around it.
+ * - Keys inside the grid: arrows a day or a week, Page Up and Page Down a month, T today, N today (or the pop-up's
+ *   Now, `onNow`), M and H the first and end of the month, Y and R the first and end of the year; Enter or Space
+ *   chooses the day in focus. Escape is left to the pop-up around it.
  * - Days outside the limits are faint and cannot be chosen.
  */
 
@@ -45,6 +45,8 @@ export interface KRMonthGridProps {
   onPick: (date: string) => void
   /** Puts the keyboard focus on the day in focus when the grid is first drawn (a pop-up opened from the keyboard). */
   autoFocus?: boolean
+  /** N in the grid: the pop-up's Now (a date and time pop-up). Without it N is today, as T. */
+  onNow?: () => void
 }
 
 /**
@@ -53,7 +55,7 @@ export interface KRMonthGridProps {
  *
  * @returns The heading and the weeks, as an ARIA grid.
  */
-export default function KRMonthGrid({ autoFocus = false, limits = {}, onPick, today, tone, value }: KRMonthGridProps) {
+export default function KRMonthGrid({ autoFocus = false, limits = {}, onNow, onPick, today, tone, value }: KRMonthGridProps) {
   const look = PICKER_TONES[tone]
   const start = value && dateParts(value) ? value : today
   const [focusDate, setFocusDate] = useState(start)
@@ -67,11 +69,12 @@ export default function KRMonthGrid({ autoFocus = false, limits = {}, onPick, to
     if (value && dateParts(value)) setFocusDate(value)
   }, [value])
 
-  // The keyboard's day takes the focus after a key moved it (only then, so typing in the box keeps its focus).
+  // The keyboard's day takes the focus after a key moved it, or when the grid opens from the keyboard (only then, so
+  // typing in the box keeps its focus).
   useEffect(() => {
     if (!moved.current) return
     moved.current = false
-    gridRef.current?.querySelector<HTMLButtonElement>(`[data-date="${focusDate}"]`)?.focus()
+    gridRef.current?.querySelector<HTMLButtonElement>(`[data-date="${focusDate}"]`)?.focus({ preventScroll: true })
   }, [focusDate])
 
   /** Moves the day in focus and the keyboard focus with it. */
@@ -102,6 +105,11 @@ export default function KRMonthGrid({ autoFocus = false, limits = {}, onPick, to
     }
     const key = readPickerKey(event, 'date')
     if (!key || key === 'accept' || key === 'cancel' || key === 'next' || key === 'previous') return
+    if (key === 'now' && onNow) {
+      event.preventDefault()
+      onNow()
+      return
+    }
     const next = applyDateKey(key, focusDate, today, limits)
     if (!next) return
     event.preventDefault()

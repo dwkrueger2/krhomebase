@@ -38,11 +38,23 @@
  *  - **Step 2 of the critique plan:** the people in the text are a column beside the form. While one of them is shown,
  *    the form is dimmed and the column is framed in Active Blue with a band naming the new contact, so it is clear the
  *    fields there are a different person.
+ *
+ * Web patch 662 (the requester, Dec 6, 2026):
+ *  - **Phones are rows added with + Phone** (the handset-with-plus icon); the Fax box is gone, Fax is one of the kinds.
+ *    The contact holds three numbers (`phone`, `phoneSecondary`, `fax`): a row named Fax holds the fax number, any
+ *    other kind holds one of the two phone numbers, so at most one row is Fax and at most two are phones. Choosing Fax
+ *    (or leaving it) moves the number to that slot. Cell, Office, Home and Other are not saved yet (see the task list).
+ *  - **Clear input** resets the whole paste (`ContactEditPreview`).
+ *  - "This individual has a KRHomebase user account".
+ *  - **The Default office lines up** with the client number: Is Client takes the office label's width.
+ *  - **Date of birth and the formation date** are the family's `KRDatePicker` (`components/ui/date-time`), as in the
+ *    Legacy design (date and time picker plan, stage D6): typed MM/DD/YYYY with the keys, the value still `YYYY-MM-DD`.
  */
 
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { ContactFieldProblems } from '@/features/contacts/contactSaveProblems'
 import { formatTaxId } from '@/features/contacts/taxIdFormat'
@@ -66,8 +78,24 @@ const BOI_OPTIONS = [['unknown', 'Unknown'], ['filed', 'Filed'], ['not_required'
 
 /** What a phone is (the Legacy design's list, with Other; the requester, Dec 6, 2026). */
 const PHONE_KIND_OPTIONS = [['cell', 'Cell'], ['office', 'Office'], ['home', 'Home'], ['fax', 'Fax'], ['other', 'Other']] as const
-/** The three phone numbers the API holds, and the kind each starts as. */
+/** The three phone numbers the API holds, and the kind each starts as. Slot 2 is the fax number. */
 const PHONE_SLOTS = [['phone', 'office'], ['phoneSecondary', 'cell'], ['fax', 'fax']] as const
+type PhoneSlot = 0 | 1 | 2
+const FAX_SLOT: PhoneSlot = 2
+
+/** One phone row: which of the three numbers it holds, and what it is called. */
+interface PhoneRow {
+  slot: PhoneSlot
+  kind: string
+}
+
+/** The rows a contact opens with: the first phone always, then each other number that holds a value. */
+function phoneRowsOf(draft: Pick<KRContactDraft, 'phone' | 'phoneSecondary' | 'fax'>): PhoneRow[] {
+  const rows: PhoneRow[] = [{ slot: 0, kind: 'office' }]
+  if (draft.phoneSecondary?.trim()) rows.push({ slot: 1, kind: 'cell' })
+  if (draft.fax?.trim()) rows.push({ slot: FAX_SLOT, kind: 'fax' })
+  return rows
+}
 
 /** The compliance fields a refused save may name; any of them opens the fold. */
 const COMPLIANCE_FIELDS = ['ein', 'stateOfFormation', 'entityStatus', 'formationDate', 'partnershipType', 'managementStructure', 'sosFileNumber', 'stateTaxpayerNumber', 'boiStatus', 'boiConfirmationNumber'] as const
@@ -176,7 +204,9 @@ const LAYOUT_STYLES = {
   aiLine: 'gap-[4px] flex min-h-[15px] items-center',
   smallButton: 'h-[22px] px-[8px]',
   clientSide: 'gap-y-[4px] grid min-w-0 content-start',
-  clientLine: 'gap-x-[8px] flex min-w-0 flex-wrap items-center',
+  // Gap 6px and Is Client as wide as the office label, so the number and the office list start at one line
+  clientLine: 'gap-x-[6px] flex min-w-0 flex-wrap items-center',
+  isClient: 'w-[86px] shrink-0',
   // The office: its label and select, one line
   officeGroup: 'gap-x-[6px] grid min-w-0 grid-cols-[86px_minmax(0,1fr)] items-center',
   // One grid for the form: label, first box, short label, the rest. Every section uses it, so boxes line up.
@@ -226,6 +256,8 @@ const LAYOUT_STYLES = {
   foldIcon: 'size-[12px]',
   addressHead: 'gap-[6px] flex min-w-0 items-center justify-between',
   iconButton: 'size-[22px] p-0 grid shrink-0 place-items-center',
+  // + Phone at the end of the last phone line
+  pushRight: 'ml-auto',
   icon: 'size-[14px]',
   // Under Notes: matters beside related contacts, as in the Legacy design.
   related: 'pt-[4px] gap-x-[10px] gap-y-[4px] grid min-w-0 grid-cols-[minmax(150px,0.7fr)_minmax(0,1.6fr)] items-start',
@@ -317,8 +349,8 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   const [addressOpen, setAddressOpen] = useState(!savedAddress)
   // Each further address: open while it is new or being typed (by its place in the list).
   const [othersOpen, setOthersOpen] = useState<readonly boolean[]>([])
-  // The phones' kinds, by slot (shown only: see the file comment)
-  const [phoneKinds, setPhoneKinds] = useState<readonly string[]>(PHONE_SLOTS.map(([, kind]) => kind))
+  // The phone rows (+ Phone adds one; see the file comment)
+  const [phoneRows, setPhoneRows] = useState<readonly PhoneRow[]>(() => phoneRowsOf(draft))
   // The paste square: being typed in (it stays a box), and the pop-up with the text
   const [pasteTyping, setPasteTyping] = useState(false)
   const [pasteViewOpen, setPasteViewOpen] = useState(false)
@@ -326,9 +358,14 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   useEffect(() => {
     setAddressOpen(!addressLine(draft))
     setOthersOpen([])
-    setPhoneKinds(PHONE_SLOTS.map(([, kind]) => kind))
+    setPhoneRows(phoneRowsOf(draft))
     setPasteViewOpen(false)
   }, [contact.id, contact.updatedAt, contact.detailsLoaded])
+  // A number filled by a paste (or put back) whose row is not shown gets its row.
+  useEffect(() => {
+    const missing = ([0, 1, FAX_SLOT] as const).filter((slot) => (draft[PHONE_SLOTS[slot][0]] ?? '').trim() && !phoneRows.some((row) => row.slot === slot))
+    if (missing.length) setPhoneRows([...phoneRows, ...missing.map((slot) => ({ slot, kind: PHONE_SLOTS[slot][1] }))])
+  }, [draft.phone, draft.phoneSecondary, draft.fax])
   useEffect(() => {
     if (!pasteText) setPasteViewOpen(false)
   }, [pasteText])
@@ -409,6 +446,25 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     )
   }
 
+  /** A date field: the family's date picker (`YYYY-MM-DD`; a date of birth or a formation date is never after today). */
+  const dateInput = (field: 'dob' | 'formationDate', label: string): ReactNode => {
+    const problem = contactFieldMark(fieldProblems, field)
+    return (
+      <KRDatePicker
+        aria-invalid={problem.props['aria-invalid']}
+        aria-label={label}
+        className={LAYOUT_STYLES.width.date}
+        disabled={busy}
+        fieldClassName={`${STYLES.input} ${LAYOUT_STYLES.width.full} ${problem.input}`}
+        markerElement={`contact-edit-paste-${field}`}
+        noFuture
+        title={problem.props.title}
+        value={(draft[field] ?? '').slice(0, 10)}
+        onChange={(value) => onDraftChange({ ...draft, [field]: value })}
+      />
+    )
+  }
+
   /** A select of one option list. */
   const select = (field: keyof KRContactDraft, label: string, list: ReadonlyArray<readonly [string, string]>, fallback = '', width: string = LAYOUT_STYLES.width.select): ReactNode => (
     <select aria-label={label} className={`${STYLES.input} ${width}`} data-kr-element={`contact-edit-paste-${field}`} disabled={busy} value={(draft[field] as string | undefined) || fallback} onChange={(event) => onDraftChange({ ...draft, [field]: event.target.value })}>
@@ -427,20 +483,82 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     </span>
   )
 
-  /** The kind list of one phone (in place of its label). */
-  const phoneKind = (slot: number, width: string): ReactNode => (
-    <select
-      aria-label={`Phone ${slot + 1} kind`}
-      className={`${STYLES.input} ${width}`}
-      data-kr-element={`contact-edit-phone-kind-${slot}`}
-      disabled={busy}
-      title="What this number is. Not saved yet: the contact holds an Office, a Cell and a Fax number."
-      value={phoneKinds[slot] ?? 'other'}
-      onChange={(event) => setPhoneKinds(phoneKinds.map((kind, index) => (index === slot ? event.target.value : kind)))}
-    >
-      {PHONE_KIND_OPTIONS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
-    </select>
+  /** A phone slot no row holds (the two phone numbers first), or null. */
+  const freeSlot = (slots: readonly PhoneSlot[]): PhoneSlot | null => slots.find((slot) => !phoneRows.some((row) => row.slot === slot)) ?? null
+  /**
+   * A row's kind changed. Choosing Fax moves its number into the fax slot; leaving Fax moves it into a free phone slot
+   * (the options that cannot be taken are off: see `phoneKind`).
+   */
+  const changePhoneKind = (at: number, kind: string): void => {
+    const row = phoneRows[at]
+    if (!row) return
+    const toSlot: PhoneSlot | null = kind === 'fax' ? (row.slot === FAX_SLOT ? FAX_SLOT : freeSlot([FAX_SLOT])) : row.slot !== FAX_SLOT ? row.slot : freeSlot([0, 1])
+    if (toSlot === null) return
+    if (toSlot !== row.slot) {
+      const from = PHONE_SLOTS[row.slot][0]
+      const to = PHONE_SLOTS[toSlot][0]
+      onDraftChange({ ...draft, [to]: draft[from] ?? '', [from]: '' })
+    }
+    setPhoneRows(phoneRows.map((each, index) => (index === at ? { slot: toSlot, kind } : each)))
+  }
+  /** + Phone: a new row in the first free slot (a phone first, then the fax). */
+  const addPhone = (): void => {
+    const slot = freeSlot([0, 1, FAX_SLOT])
+    if (slot === null) return
+    setPhoneRows([...phoneRows, { slot, kind: slot === FAX_SLOT ? 'fax' : 'cell' }])
+  }
+  /** Takes a row off: its number is emptied (taken off the contact when saved). */
+  const removePhone = (at: number): void => {
+    const row = phoneRows[at]
+    if (!row || phoneRows.length < 2) return
+    onDraftChange({ ...draft, [PHONE_SLOTS[row.slot][0]]: '' })
+    setPhoneRows(phoneRows.filter((_, index) => index !== at))
+  }
+
+  /** The kind list of one phone row (in place of its label). */
+  const phoneKind = (at: number, width: string): ReactNode => {
+    const row = phoneRows[at]
+    if (!row) return <span />
+    const faxTaken = row.slot !== FAX_SLOT && phoneRows.some((each) => each.slot === FAX_SLOT)
+    const phonesTaken = row.slot === FAX_SLOT && freeSlot([0, 1]) === null
+    return (
+      <select
+        aria-label={`Phone ${at + 1} kind`}
+        className={`${STYLES.input} ${width}`}
+        data-kr-element={`contact-edit-phone-kind-${at}`}
+        disabled={busy}
+        title="What this number is. Fax is saved as the fax number; Cell, Office, Home and Other are not saved yet."
+        value={row.kind}
+        onChange={(event) => changePhoneKind(at, event.target.value)}
+      >
+        {PHONE_KIND_OPTIONS.map(([value, words]) => <option disabled={value === 'fax' ? faxTaken : phonesTaken} key={value} value={value}>{words}</option>)}
+      </select>
+    )
+  }
+  /** The number of one phone row, its revert and its bin. */
+  const phoneNumber = (at: number): ReactNode => {
+    const row = phoneRows[at]
+    if (!row) return null
+    return (
+      <>
+        {input(PHONE_SLOTS[row.slot][0], optionWords(PHONE_KIND_OPTIONS, row.kind) || 'Phone', { limit: 40, width: LAYOUT_STYLES.width.phone })}
+        {phoneRows.length > 1 ? (
+          <button aria-label={`Remove phone ${at + 1}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-phone" disabled={busy} title="Remove this number (it is taken off the contact when you save)" type="button" onClick={() => removePhone(at)}>
+            <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
+          </button>
+        ) : null}
+      </>
+    )
+  }
+  const phoneFull = phoneRows.length >= PHONE_SLOTS.length
+  const addPhoneButton: ReactNode = (
+    <button aria-label="Add phone" className={`${LAYOUT_STYLES.iconButton} ${LAYOUT_STYLES.pushRight} ${STYLES.iconButton}`} data-kr-action="contact-edit-add-phone" disabled={busy || phoneFull} title={phoneFull ? 'At most two phones and a fax' : 'Add phone'} type="button" onClick={addPhone}>
+      <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="addPhone" />
+    </button>
   )
+  // Two phone rows to a line of the grid: kind and number, then kind and number.
+  const phonePairs: number[][] = []
+  for (let at = 0; at < phoneRows.length; at += 2) phonePairs.push(phoneRows.length > at + 1 ? [at, at + 1] : [at])
 
   /** Changes one field of a further address. */
   const changeOther = (at: number, field: keyof KRContactAddress, value: string): void => {
@@ -548,7 +666,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       {/* Linked account checkpoint: a person's email is also their login */}
       {contact.linkedUserId ? (
         <div className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} role="status">
-          <strong>{contact.isCurrentUser ? 'This is You' : 'This individual has a user account'}</strong>
+          <strong>{contact.isCurrentUser ? 'This is You' : 'This individual has a KRHomebase user account'}</strong>
           <span>{contact.canEditLoginEmail ? 'Email is the login email for this account.' : 'Only Super Admin or this user can change the login email.'}</span>
           {draft.email.trim().toLowerCase() !== (contact.email ?? '').trim().toLowerCase() ? (
             <span>{contact.isCurrentUser ? 'You are about to save your email. This will change your login email and you will be logged out and forced to log back in.' : 'Saving this email changes the user’s login email and signs them out.'}</span>
@@ -584,7 +702,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         {/* The client account (the requester, Dec 6, 2026: "Client Account Information in the right column") */}
         <section className={LAYOUT_STYLES.clientSide} data-kr-element="contact-edit-paste-client">
           <div className={LAYOUT_STYLES.clientLine} data-kr-element="contact-edit-card-IsClientFields">
-            <label className={`${LAYOUT_STYLES.check} ${STYLES.check}`}>
+            <label className={`${LAYOUT_STYLES.check} ${LAYOUT_STYLES.isClient} ${STYLES.check}`}>
               <input checked={draft.isClient ?? false} className={STYLES.checkBox} disabled={busy} type="checkbox" onChange={(event) => onDraftChange({ ...draft, isClient: event.target.checked })} />
               <span>Is Client</span>
             </label>
@@ -630,7 +748,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
             <span className={LAYOUT_STYLES.rest}>{plainPreferredName()}</span>
             {shortLabel('Born', 'dob')}
             <span className={LAYOUT_STYLES.rest}>
-              {plainInput('dob', 'Date of birth', { type: 'date', width: LAYOUT_STYLES.width.date })}
+              {dateInput('dob', 'Date of birth')}
               {group('SSN', plainInput('ssn', 'SSN', { width: LAYOUT_STYLES.width.taxId, onBlur: () => {
                 const formatted = formatTaxId('individual', draft.ssn)
                 if (formatted !== (draft.ssn ?? '')) onDraftChange({ ...draft, ssn: formatted })
@@ -668,14 +786,17 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         {input('email', person ? 'Email' : 'Company email', { limit: 254, type: 'email', width: LAYOUT_STYLES.width.email })}
         {shortLabel('Website', 'website')}
         <span className={LAYOUT_STYLES.rest}>{input('website', 'Website', { width: LAYOUT_STYLES.width.web })}</span>
-        {phoneKind(0, LAYOUT_STYLES.width.phoneKindFirst)}
-        {input(PHONE_SLOTS[0][0], 'Phone', { limit: 40, width: LAYOUT_STYLES.width.phone })}
-        <span className={LAYOUT_STYLES.rest}>{phoneKind(1, LAYOUT_STYLES.width.phoneKind)}</span>
-        <span className={LAYOUT_STYLES.rest}>
-          {input(PHONE_SLOTS[1][0], 'Second phone', { limit: 40, width: LAYOUT_STYLES.width.phone })}
-          {phoneKind(2, LAYOUT_STYLES.width.phoneKind)}
-          {input(PHONE_SLOTS[2][0], 'Fax', { limit: 40, width: LAYOUT_STYLES.width.phone })}
-        </span>
+        {phonePairs.map(([first = 0, second], line) => (
+          <div className={LAYOUT_STYLES.rows} key={`phones-${line}`}>
+            {phoneKind(first, LAYOUT_STYLES.width.phoneKindFirst)}
+            <span className={LAYOUT_STYLES.rest}>{phoneNumber(first)}</span>
+            {second === undefined ? <span /> : phoneKind(second, LAYOUT_STYLES.width.phoneKind)}
+            <span className={LAYOUT_STYLES.rest}>
+              {second === undefined ? null : phoneNumber(second)}
+              {line === phonePairs.length - 1 ? addPhoneButton : null}
+            </span>
+          </div>
+        ))}
       </section>
 
       {/* Addresses: the first, then each further one, folded behind its summary (the Legacy frame around them) */}
@@ -757,7 +878,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
             {shortLabel('Formed in', 'stateOfFormation')}
             <span className={LAYOUT_STYLES.rest}>
               {plainInput('stateOfFormation', 'State of registration / formation', { upper: 2, width: LAYOUT_STYLES.width.state })}
-              {group('on', plainInput('formationDate', 'Formation date', { type: 'date', width: LAYOUT_STYLES.width.date }), 'formationDate')}
+              {group('on', dateInput('formationDate', 'Formation date'), 'formationDate')}
             </span>
             {label('Partnership')}
             {select('partnershipType', 'Partnership type', PARTNERSHIP_OPTIONS, '', LAYOUT_STYLES.width.partnership)}
@@ -805,7 +926,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
           <div className={LAYOUT_STYLES.popupHead}>
             <span className={STYLES.popupTitle}>Pasted text</span>
             <span className={LAYOUT_STYLES.popupActions}>
-              <button autoFocus className={`${LAYOUT_STYLES.smallButton} ${STYLES.revertAll}`} data-kr-action="contact-edit-paste-clear" disabled={busy} title="Empty the paste box so new text can be pasted and read" type="button" onClick={clearPaste}>Clear input</button>
+              <button autoFocus className={`${LAYOUT_STYLES.smallButton} ${STYLES.revertAll}`} data-kr-action="contact-edit-paste-clear" disabled={busy} title="Empty the paste box and put every pasted value back as it was saved" type="button" onClick={clearPaste}>Clear input</button>
               <button aria-label="Close the pasted text" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-paste-view-close" title="Close" type="button" onClick={() => setPasteViewOpen(false)}>
                 <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="close" />
               </button>

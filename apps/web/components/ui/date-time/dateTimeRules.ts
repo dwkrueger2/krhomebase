@@ -1,35 +1,33 @@
-// file: apps/test/components/date-time-pickers/dateTimeRules.ts
+// file: apps/web/components/ui/date-time/dateTimeRules.ts
 /**
- * Development only (web patch 661; the requester, Dec 6, 2026: one family of date and time pickers, "DTP", built as test
- * components beside the pickers in use). The rules every picker of the family shares, pure so they are tested
- * (`dateTimeRules.test.ts`). Plan: `docs/16_Date_Time_Picker_Plan.md`.
+ * The rules every picker of the date and time picker family shares ("DTP"; the requester, Dec 5 and Dec 6, 2026), pure
+ * so they are tested (`dateTimeRules.test.ts`). Plan: `docs/16_Date_Time_Picker_Plan.md`. Built in `apps/test` (web
+ * patch 661) and moved here with stages D4 to D6 (Dec 6, 2026), when the family replaced the pickers in use.
  *
  * - **Today is Central Time** (America/Chicago, the Dallas office), whatever the computer's own zone (the requester's
  *   decision 1). Every function that needs "now" takes it as an argument, so tests pass a fixed moment.
  * - **Values.** A date is `YYYY-MM-DD`. A date and time is held as the wall clock in Central Time (`YYYY-MM-DDTHH:MM`)
- *   and given to a screen as an ISO time in UTC (`wallToIso`), as WorkStream sends `activityAt` today.
- * - **Reading typed text** reuses the pickers in use: `parseAccountingDate` (Billing) for dates and
- *   `workDateParseClock` (WorkStream) for times, so every form they read is still read.
- * - **The keys** (`readPickerKey`): T today (now in a time box), M first of the month, H end of the month, Y first of
- *   the year, R end of the year (pressed again on the first or last day, a step further back or on, as QuickBooks
- *   does), + or = a day on, − a day back (an hour in a time box), Alt + and Alt − a minute (time box only; Ctrl + and
- *   Ctrl − stay the browser's zoom), Up and Down as + and −, Enter accepts, Escape cancels.
+ *   and given to a screen as an ISO time in UTC (`wallToIso`), as WorkStream sends `activityAt`.
+ * - **Reading typed text:** dates in every form Billing's date field read (`parseTypedDate`), times in every form
+ *   WorkStream's and Attendance's read (`parseTypedTime`). No words: "yesterday 9am" is not read (the requester, Dec 6,
+ *   2026: "It was never the intent to type words").
+ * - **The keys** (`readPickerKey`; the requester's decisions of Dec 6, 2026): T today (now in a time box), N now (today
+ *   in a date box), M first of the month, H end of the month, Y first of the year, R end of the year (pressed again on
+ *   the first or last day, a step further back or on, as QuickBooks does), + or = and Up a day on, − and Down a day back
+ *   (an hour in a time box), Ctrl + Up and Ctrl + Down a minute (time box only), Enter accepts, Escape cancels. Ctrl +
+ *   and Ctrl − stay the browser's zoom, and Alt is left to the browser (Alt + Down opens a calendar in the components).
+ *
+ * This file knows no feature: the folder is `components/ui`, which features use and never the other way round.
  */
-
-import { makeValidDate, parseAccountingDate, toNativeDateValue } from '@/features/billing/accountingDate'
-import { WORK_DATE_CLOCK_CHOICES, workDateParseClock } from '@/features/communications/workstreamWorkDate'
 
 /** The firm's zone: "today" and every typed time are Central Time (the requester, Dec 6, 2026). */
 export const FIRM_TIME_ZONE = 'America/Chicago'
-
-/** Every half hour of the day (`HH:MM` and its words), the time box's list: WorkStream's own list. */
-export const HALF_HOUR_CHOICES = WORK_DATE_CLOCK_CHOICES
 
 /** Which kind of box a key was pressed in: a date box, or a time box. */
 export type PickerBox = 'date' | 'time'
 
 /** What a key press means in a picker; null when the browser keeps the key. */
-export type PickerKey = 'today' | 'monthStart' | 'monthEnd' | 'yearStart' | 'yearEnd' | 'next' | 'previous' | 'nextFine' | 'previousFine' | 'accept' | 'cancel'
+export type PickerKey = 'today' | 'now' | 'monthStart' | 'monthEnd' | 'yearStart' | 'yearEnd' | 'next' | 'previous' | 'nextFine' | 'previousFine' | 'accept' | 'cancel'
 
 /** The earliest and latest date a picker takes (`YYYY-MM-DD`; either may be left out). */
 export interface DateLimits {
@@ -37,9 +35,9 @@ export interface DateLimits {
   max?: string
 }
 
-/** The keys, for a box's tip and the gallery. */
-export const DATE_KEYS_TIP = 'T today · M first of month · H end of month · Y first of year · R end of year · + or ↑ a day on · − or ↓ a day back · Enter takes it · Esc puts it back'
-export const TIME_KEYS_TIP = 'T now · + or ↑ an hour on · − or ↓ an hour back · Alt + / Alt − a minute · Enter takes it · Esc puts it back'
+/** The keys, for a box's tip (the full table is `KRPickerKeyTable`). */
+export const DATE_KEYS_TIP = 'T or N today · M first of month · H end of month · Y first of year · R end of year · + or ↑ a day on · − or ↓ a day back · Enter takes it · Esc puts it back'
+export const TIME_KEYS_TIP = 'T or N now · + or ↑ an hour on · − or ↓ an hour back · Ctrl ↑ / Ctrl ↓ a minute · Enter takes it · Esc puts it back'
 
 const pad = (value: number): string => String(value).padStart(2, '0')
 
@@ -89,12 +87,19 @@ export function wallToIso(wall: string, zone: string = FIRM_TIME_ZONE): string |
 
 // ── Dates as YYYY-MM-DD ─────────────────────────────────────────────────────────────────────────────────────────────
 
+/** `YYYY-MM-DD` from numbers when they make a real calendar date (no Feb 30, no month 13, a year 1000 to 9999). */
+function realDate(year: number, month: number, day: number): string | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) || year < 1000 || year > 9999) return null
+  const at = new Date(Date.UTC(year, month - 1, day))
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? `${year}-${pad(month)}-${pad(day)}` : null
+}
+
 /** `YYYY-MM-DD` as numbers; null when it is not a real date. */
 export function dateParts(date: string): { year: number; month: number; day: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
   if (!match) return null
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
-  return makeValidDate(month, day, year) ? { year, month, day } : null
+  return realDate(year, month, day) ? { year, month, day } : null
 }
 
 /** A date from numbers, rolled over like a calendar (month 13 is next January, day 0 the last of the month before). */
@@ -121,7 +126,7 @@ export function withinLimits(date: string, limits: DateLimits = {}): boolean {
   return clampDate(date, limits) === date
 }
 
-/** `MM/DD/YYYY` for a box (Billing's form), or '' for no date. */
+/** `MM/DD/YYYY` for a box (Billing's form, and what Billing sends), or '' for no date. */
 export function formatDisplayDate(date: string): string {
   const p = dateParts(date)
   return p ? `${pad(p.month)}/${pad(p.day)}/${p.year}` : ''
@@ -129,40 +134,75 @@ export function formatDisplayDate(date: string): string {
 
 /**
  * Reads a typed date: YYYY-MM-DD, MM/DD/YYYY (and M/D/YYYY, M/D/YY, M/D, hyphens for slashes), MMDD, MMDDYY and
- * MMDDYYYY, through Billing's own reader (`parseAccountingDate`). A missing year is the firm's this year. A two-digit
- * year is this century, unless that falls after `max`: then it is the century before (a date of birth typed `4/12/61`
- * is 1961). Returns `YYYY-MM-DD`, or null.
+ * MMDDYYYY, the forms Billing's date field read (`parseAccountingDate`, web patch 653). A missing year is the firm's
+ * this year. A two-digit year is this century, unless that falls after `max`: then it is the century before (a date of
+ * birth typed `4/12/61` is 1961). Returns `YYYY-MM-DD`, or null (also for words: the family reads no words).
  */
 export function parseTypedDate(text: string, today: string, limits: DateLimits = {}): string | null {
   const t = dateParts(today)
-  if (!t) return null
-  const parsed = parseAccountingDate(text, new Date(t.year, t.month - 1, t.day))
-  if (!parsed) return null
-  let date = toNativeDateValue(parsed)
-  const twoDigitYear = /^\d{1,2}[/-]\d{1,2}[/-]\d{2}$/.test(text.trim()) || /^\d{6}$/.test(text.trim())
-  if (twoDigitYear && limits.max && date > limits.max) {
-    const p = dateParts(date)
-    if (p) date = toNativeDateValue(makeValidDate(p.month, p.day, p.year - 100))
+  const raw = text.trim()
+  if (!t || !raw) return null
+  const century = Math.floor(t.year / 100) * 100
+  let twoDigitYear = false
+  let date: string | null = null
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw)
+  if (iso) date = realDate(Number(iso[1]), Number(iso[2]), Number(iso[3]))
+  else if (/^\d+$/.test(raw)) {
+    const month = Number(raw.slice(0, 2))
+    const day = Number(raw.slice(2, 4))
+    if (raw.length === 4) date = realDate(t.year, month, day)
+    else if (raw.length === 6) {
+      twoDigitYear = true
+      date = realDate(century + Number(raw.slice(4, 6)), month, day)
+    } else if (raw.length === 8) date = realDate(Number(raw.slice(4, 8)), month, day)
+  } else {
+    const parts = raw.split(/[/-]/).map((part) => part.trim())
+    if (parts.some((part) => !/^\d+$/.test(part))) return null
+    const [month, day, year] = parts.map(Number) as [number, number, number?]
+    if (parts.length === 2) date = realDate(t.year, month, day)
+    else if (parts.length === 3 && parts[2]!.length === 2) {
+      twoDigitYear = true
+      date = realDate(century + year!, month, day)
+    } else if (parts.length === 3 && parts[2]!.length === 4) date = realDate(year!, month, day)
   }
-  return date || null
+  if (date && twoDigitYear && limits.max && date > limits.max) {
+    const p = dateParts(date)!
+    date = realDate(p.year - 100, p.month, p.day)
+  }
+  return date
 }
 
 // ── Times ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * Reads a typed time of day: what WorkStream reads (`4:02 PM`, `4pm`, `16:02`, `9a`), and Attendance's run-together
- * form (`830p`, `1630`). Returns `HH:MM` (24 hours), or null.
- */
-export function parseTypedTime(text: string): string | null {
-  const value = text.trim().toLowerCase()
-  const runTogether = /^(\d{1,2})(\d{2}) ?(am|pm|a|p)?$/.exec(value)
-  return workDateParseClock(runTogether ? `${runTogether[1]}:${runTogether[2]}${runTogether[3] ?? ''}` : value)
-}
 
 /** `h:mm AM` for `HH:MM`. */
 export function clockLabel(clock: string): string {
   const [hours, minutes] = clock.split(':').map(Number)
   return `${(hours ?? 0) % 12 || 12}:${pad(minutes ?? 0)} ${(hours ?? 0) < 12 ? 'AM' : 'PM'}`
+}
+
+/** Every half hour of the day (`HH:MM` and its words): the time box's list (WorkStream's list, web patch 596). */
+export const HALF_HOUR_CHOICES: ReadonlyArray<{ value: string; label: string }> = Array.from({ length: 48 }, (_, index) => {
+  const value = `${pad(Math.floor(index / 2))}:${index % 2 ? '30' : '00'}`
+  return { value, label: clockLabel(value) }
+})
+
+/**
+ * Reads a typed time of day: what WorkStream read (`4:02 PM`, `4pm`, `16:02`, `9a`, web patch 596), and Attendance's
+ * run-together form (`830p`, `1630`). Returns `HH:MM` (24 hours), or null.
+ */
+export function parseTypedTime(text: string): string | null {
+  const value = text.trim().toLowerCase()
+  const runTogether = /^(\d{1,2})(\d{2}) ?(am|pm|a|p)?$/.exec(value)
+  const clock = /^(\d{1,2})(?::(\d{2}))? ?(am|pm|a|p)?$/.exec(runTogether ? `${runTogether[1]}:${runTogether[2]}${runTogether[3] ?? ''}` : value)
+  if (!clock) return null
+  let hours = Number(clock[1])
+  const minutes = clock[2] ? Number(clock[2]) : 0
+  const meridiem = clock[3]?.[0]
+  if (meridiem && (hours < 1 || hours > 12)) return null
+  if (meridiem === 'p' && hours < 12) hours += 12
+  if (meridiem === 'a' && hours === 12) hours = 0
+  if (hours > 23 || minutes > 59) return null
+  return `${pad(hours)}:${pad(minutes)}`
 }
 
 /** A wall clock some minutes on (or back); the date rolls over at midnight. */
@@ -198,17 +238,16 @@ export function typedLineText(date: string, clock: string | null): string {
 }
 
 /**
- * Reads the typing line: a date (any form `parseTypedDate` reads, or `today`, `yesterday`, `tomorrow`), then, when
- * `withTime`, an optional time (`parseTypedTime`). A date with no time keeps `keepClock`. Returns the date and the
- * clock, or null when it cannot be read or is outside the limits.
+ * Reads the typing line: a date (any form `parseTypedDate` reads), then, when `withTime`, an optional time
+ * (`parseTypedTime`). A date with no time keeps `keepClock`. No words (the requester, Dec 6, 2026). Returns the date and
+ * the clock, or null when it cannot be read or is outside the limits.
  */
 export function parseTypedLine(text: string, today: string, keepClock: string | null, limits: DateLimits = {}, withTime = true): { date: string; clock: string | null } | null {
-  const value = text.trim().toLowerCase().replace(/\s+/g, ' ')
+  const value = text.trim().replace(/\s+/g, ' ')
   if (!value) return null
-  const word = /^(today|yesterday|tomorrow)\b ?(.*)$/.exec(value)
   const [first, ...others] = value.split(' ')
-  const date = word ? addDays(today, word[1] === 'yesterday' ? -1 : word[1] === 'tomorrow' ? 1 : 0) : parseTypedDate(first ?? '', today, limits)
-  const rest = (word ? word[2] ?? '' : others.join(' ')).trim()
+  const date = parseTypedDate(first ?? '', today, limits)
+  const rest = others.join(' ').trim()
   if (!date || !withinLimits(date, limits)) return null
   if (!withTime) return rest ? null : { date, clock: null }
   if (!rest) return { date, clock: keepClock ?? '12:00' }
@@ -225,36 +264,40 @@ export interface PickerKeyPress {
   altKey?: boolean
   ctrlKey?: boolean
   metaKey?: boolean
+  shiftKey?: boolean
 }
 
 const PLUS_KEYS = new Set(['+', '=', 'ArrowUp'])
 const MINUS_KEYS = new Set(['-', '_', '−', 'ArrowDown'])
-const PLUS_CODES = new Set(['NumpadAdd', 'Equal'])
-const MINUS_CODES = new Set(['NumpadSubtract', 'Minus'])
+const PLUS_CODES = new Set(['NumpadAdd'])
+const MINUS_CODES = new Set(['NumpadSubtract'])
 
 /**
- * What a key press means in a box, or null when the browser keeps it (typing, Tab, Ctrl and Meta shortcuts, and Ctrl +
- * and Ctrl −, the browser's zoom).
+ * What a key press means in a box, or null when the browser keeps it. Only a key this returns is ever marked handled
+ * (`preventDefault`), so everything else works as the browser has it: typing, Tab and Shift + Tab, Home and End, Left
+ * and Right, Shift + an arrow (selecting), Ctrl + A, C, V, X and Z, Ctrl + and Ctrl − (the browser's zoom), and every
+ * Alt and Meta key (the browser's menu; Alt + Down opens a calendar in `KRDatePicker`, before this is asked).
  *
- * - The letters act alone (Shift allowed). In a time box only T acts: A, P and M are typed there for am and pm.
- * - + is also = (the same key without Shift) and the number pad's +; − is also _ and the number pad's −. The key's
- *   `code` is read as well, so Alt + on a Mac (which types ≠) is still read.
- * - Alt with + or − (or an arrow) steps a minute in a time box. In a date box Alt is left to the browser.
+ * - The letters act alone (Shift allowed). In a time box only T and N act: A, P and M are typed there for am and pm.
+ * - + is also = (the same key without Shift) and the number pad's +; − is also _ and the number pad's −.
+ * - Up and Down are + and −; with Ctrl, in a time box, a minute (the requester, Dec 6, 2026). Elsewhere Ctrl + Up and
+ *   Ctrl + Down are the browser's.
  */
 export function readPickerKey(press: PickerKeyPress, box: PickerBox): PickerKey | null {
-  if (press.ctrlKey || press.metaKey) return null
-  const plus = PLUS_KEYS.has(press.key) || PLUS_CODES.has(press.code ?? '')
-  const minus = MINUS_KEYS.has(press.key) || MINUS_CODES.has(press.code ?? '')
-  if (press.altKey) {
-    if (box !== 'time') return null
-    return plus ? 'nextFine' : minus ? 'previousFine' : null
+  if (press.metaKey || press.altKey) return null
+  const arrow = press.key === 'ArrowUp' || press.key === 'ArrowDown'
+  if (press.ctrlKey) {
+    if (box !== 'time' || !arrow || press.shiftKey) return null
+    return press.key === 'ArrowUp' ? 'nextFine' : 'previousFine'
   }
+  if (arrow && press.shiftKey) return null
   if (press.key === 'Enter') return 'accept'
   if (press.key === 'Escape') return 'cancel'
-  if (plus) return 'next'
-  if (minus) return 'previous'
+  if (PLUS_KEYS.has(press.key) || PLUS_CODES.has(press.code ?? '')) return 'next'
+  if (MINUS_KEYS.has(press.key) || MINUS_CODES.has(press.code ?? '')) return 'previous'
   const letter = press.key.length === 1 ? press.key.toLowerCase() : ''
   if (letter === 't') return 'today'
+  if (letter === 'n') return 'now'
   if (box === 'time') return null
   if (letter === 'm') return 'monthStart'
   if (letter === 'h') return 'monthEnd'
@@ -271,21 +314,20 @@ export interface BoxSelection {
 }
 
 /**
- * Whether a key acts in a box that also takes typed text, or is typed:
- * - A box that reads words (the typing line: `yesterday 9am`) acts on a letter only while its text is empty or all
- *   selected (as it is when the box is entered), so words can be typed.
+ * Whether a key acts in a box that also takes typed text, or is typed. The letters are always keys (no words are read),
+ * with two exceptions for typed text:
  * - − is part of a typed date (`2026-12-04`): it acts only while the text is empty or all selected, or holds a whole
  *   date (`parses`) with the caret at its end.
- * - Every other key always acts.
+ * - In a line that takes a time (`takesTime`, the WorkStream typing line), M right after an A or a P is typed, for
+ *   `3pm` and `9am`.
  */
-export function keyActs(key: PickerKey, press: PickerKeyPress, box: BoxSelection, readsWords: boolean, parses: boolean): boolean {
+export function keyActs(key: PickerKey, press: PickerKeyPress, box: BoxSelection, parses: boolean, takesTime = false): boolean {
   const { selectionEnd, selectionStart, text } = box
   const empty = text.length === 0
   const allSelected = selectionStart === 0 && selectionEnd === text.length
   const caretAtEnd = selectionStart === text.length && selectionEnd === text.length
-  const isLetter = press.key.length === 1 && /[a-z]/i.test(press.key)
-  if (isLetter && readsWords) return empty || allSelected
-  if (key === 'previous' && !press.key.startsWith('Arrow') && !press.altKey) return empty || allSelected || (parses && caretAtEnd)
+  if (key === 'monthStart' && takesTime && !allSelected && /[ap]\s*$/i.test(text.slice(0, selectionStart ?? text.length))) return false
+  if (key === 'previous' && !press.key.startsWith('Arrow')) return empty || allSelected || (parses && caretAtEnd)
   return true
 }
 
@@ -303,13 +345,13 @@ function edge(date: string, key: 'monthStart' | 'monthEnd' | 'yearStart' | 'year
 }
 
 /**
- * A date key's new date, from the date in the box (or today when it holds none), held inside the limits. Returns null
- * for a key that does not change a date (Enter, Escape, the minute keys).
+ * A date key's new date, from the date in the box (or today when it holds none), held inside the limits. T and N are
+ * both today in a date box. Returns null for a key that does not change a date (Enter, Escape, the minute keys).
  */
 export function applyDateKey(key: PickerKey, current: string | null, today: string, limits: DateLimits = {}): string | null {
   const from = current && dateParts(current) ? current : today
   let next: string | null = null
-  if (key === 'today') next = today
+  if (key === 'today' || key === 'now') next = today
   else if (key === 'next') next = current ? addDays(from, 1) : today
   else if (key === 'previous') next = current ? addDays(from, -1) : today
   else if (key === 'monthStart' || key === 'monthEnd' || key === 'yearStart' || key === 'yearEnd') next = edge(from, key)
@@ -317,14 +359,14 @@ export function applyDateKey(key: PickerKey, current: string | null, today: stri
 }
 
 /**
- * A time key's new wall clock, from the one chosen (or now when none is): T now, + and − an hour, Alt + and Alt − a
- * minute. The date rolls over at midnight; the answer is held inside the limits (the latest moment of `max`, the
- * earliest of `min`). Returns null for a key that does not change a time.
+ * A time key's new wall clock, from the one chosen (or now when none is): T and N now, + and − (Up and Down) an hour,
+ * Ctrl + Up and Ctrl + Down a minute. The date rolls over at midnight; the answer is held inside the limits (the latest
+ * moment of `max`, the earliest of `min`). Returns null for a key that does not change a time.
  */
 export function applyTimeKey(key: PickerKey, current: string | null, nowWall: string, limits: DateLimits = {}): string | null {
   const from = current ?? nowWall
   const steps: Partial<Record<PickerKey, number>> = { next: 60, previous: -60, nextFine: 1, previousFine: -1 }
-  const next = key === 'today' ? nowWall : steps[key] !== undefined ? addMinutes(from, steps[key]!) : null
+  const next = key === 'today' || key === 'now' ? nowWall : steps[key] !== undefined ? addMinutes(from, steps[key]!) : null
   if (!next) return null
   if (limits.max && next.slice(0, 10) > limits.max) return `${limits.max}T23:59`
   if (limits.min && next.slice(0, 10) < limits.min) return `${limits.min}T00:00`
@@ -357,4 +399,12 @@ export function monthGrid(year: number, month: number, today: string, limits: Da
 /** The month's name for a grid heading ("December"). */
 export function monthName(month: number): string {
   return new Date(Date.UTC(2000, month - 1, 1)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
+}
+
+/** The quick due dates a picker offers when its screen names none: Today and Tomorrow. */
+export function defaultQuickDates(today: string): Array<{ label: string; date: string }> {
+  return [
+    { label: 'Today', date: today },
+    { label: 'Tomorrow', date: addDays(today, 1) },
+  ]
 }

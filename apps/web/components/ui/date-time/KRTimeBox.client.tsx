@@ -1,18 +1,18 @@
 'use client'
-// file: apps/test/components/date-time-pickers/KRTimeBox.client.tsx
+// file: apps/web/components/ui/date-time/KRTimeBox.client.tsx
 /**
- * Development only (web patch 661; the requester, Dec 5 and Dec 6, 2026: "The time box should also take + and − to
- * step the hour", minutes with Alt + and Alt −). The time box of the family: WorkStream's `WorkTimeField` (a typed time
- * and a list of every half hour) with the family's keys.
+ * The time box of the date and time picker family (the requester, Dec 5 and Dec 6, 2026: "The time box should also
+ * take + and − to step the hour"; built in `apps/test` in web patch 661, moved here with plan stage D4): WorkStream's
+ * `WorkTimeField` (a typed time and a list of every half hour) with the family's keys.
  *
- * - Typed words: what WorkStream reads (`4:02 PM`, `4pm`, `16:02`, `9a`) and Attendance's `830p`; Enter or leaving
+ * - Typed times only: what WorkStream read (`4:02 PM`, `4pm`, `16:02`, `9a`) and Attendance's `830p`; Enter or leaving
  *   the box takes it. A time that cannot be read, or that falls outside the limits, is marked and changes nothing.
- * - Keys: T now, + (or =) and − an hour, Up and Down as + and −, Alt + and Alt − (and Alt Up, Alt Down) a minute.
- *   Midnight rolls the date. Ctrl + and Ctrl − stay the browser's zoom. Alt is marked handled on its own too, so a
- *   pressed and released Alt does not move the focus to the browser's menu while in the box (to be checked in Chrome on
- *   Windows).
+ * - Keys (the requester's decisions of Dec 6, 2026): T and N now (N is the pop-up's Now when it gives one, `onNow`),
+ *   Up and Down an hour, + (or =) and − an hour too, **Ctrl + Up and Ctrl + Down a minute**. Midnight rolls the date.
+ *   Alt is not used (Alt + and Alt − were dropped, and Alt alone is the browser's again), and Ctrl + and Ctrl − stay the
+ *   browser's zoom. A, P and M are typed, for am and pm. Every other key is the browser's (`readPickerKey`).
  * - Escape puts back the time the box shows for the choice, then (pressed again) is left to the pop-up around it.
- * - The ▾ button opens the half-hour list (Down is a key now, not the list as in WorkStream).
+ * - The ▾ button opens the half-hour list (Down is a key, not the list as in WorkStream's old box).
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
@@ -39,8 +39,11 @@ export interface KRTimeBoxProps {
   tone: PickerTone
   /** Takes a new wall clock; returns false when it is not allowed (outside the limits). */
   onPick: (wall: string) => boolean
+  /** N: the pop-up's Now (for a new WorkStream entry, "the time of the save"). Without it N is now, as T. */
+  onNow?: () => void
   'aria-label'?: string
-  dataKrElement?: string
+  /** The box's `data-kr-element`; its list is the same with `-list`. Default `kr-time-box`. */
+  markerElement?: string
 }
 
 /**
@@ -49,7 +52,7 @@ export interface KRTimeBoxProps {
  *
  * @returns The box, the list button and, while open, the list (`role="listbox"`).
  */
-export default function KRTimeBox({ dataKrElement, limits = {}, onPick, tone, wall, 'aria-label': ariaLabel }: KRTimeBoxProps) {
+export default function KRTimeBox({ limits = {}, markerElement = 'kr-time-box', onNow, onPick, tone, wall, 'aria-label': ariaLabel }: KRTimeBoxProps) {
   const look = PICKER_TONES[tone]
   const shownWall = wall ?? firmNowWall()
   const label = clockLabel(shownWall.slice(11, 16))
@@ -93,11 +96,6 @@ export default function KRTimeBox({ dataKrElement, limits = {}, onPick, tone, wa
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    // Alt alone: marked handled, so its release does not take the focus to the browser's menu (see the file comment).
-    if (event.key === 'Alt') {
-      event.preventDefault()
-      return
-    }
     const key = readPickerKey(event, 'time')
     if (!key) return
     if (key === 'accept') {
@@ -119,6 +117,10 @@ export default function KRTimeBox({ dataKrElement, limits = {}, onPick, tone, wa
       return
     }
     event.preventDefault()
+    if (key === 'now' && onNow) {
+      onNow()
+      return
+    }
     const next = applyTimeKey(key, wall, firmNowWall(), limits)
     if (next) pick(next)
   }
@@ -130,7 +132,7 @@ export default function KRTimeBox({ dataKrElement, limits = {}, onPick, tone, wa
         aria-label={ariaLabel ?? 'Time, for example 4:02 PM'}
         autoComplete="off"
         className={`${LAYOUT_STYLES.field} ${bad ? look.fieldBad : look.field}`}
-        data-kr-element={dataKrElement ?? 'kr-time-box'}
+        data-kr-element={markerElement}
         title={`Type a time (4:02 PM, 4pm, 16:02, 830p) and press Enter, or pick one from the list. ${TIME_KEYS_TIP}`}
         type="text"
         value={text}
@@ -143,9 +145,6 @@ export default function KRTimeBox({ dataKrElement, limits = {}, onPick, tone, wa
         }}
         onFocus={(event) => event.currentTarget.select()}
         onKeyDown={handleKeyDown}
-        onKeyUp={(event) => {
-          if (event.key === 'Alt') event.preventDefault()
-        }}
       />
       <button
         aria-controls={listOpen ? listId : undefined}
@@ -162,7 +161,7 @@ export default function KRTimeBox({ dataKrElement, limits = {}, onPick, tone, wa
         <div
           aria-label="Times"
           className={`${LAYOUT_STYLES.list} ${look.list}`}
-          data-kr-element="kr-time-box-list"
+          data-kr-element={`${markerElement}-list`}
           id={listId}
           ref={listRef}
           role="listbox"

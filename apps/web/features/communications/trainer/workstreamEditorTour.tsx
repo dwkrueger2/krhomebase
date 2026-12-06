@@ -57,7 +57,7 @@ export const workstreamEditorTour: TrainerTour = {
       id: 'when',
       target: ['workstream-work-date'],
       title: 'When the work happened',
-      body: 'The date of the work, not of the save. Press it to choose a day and time, or type one, such as **yesterday 9am**.',
+      body: 'The date of the work, not of the save. Press it to choose a day and time, or type one, such as **11/24 3pm**. The info button lists the keys.',
       summary: { text: 'The date of the work.', place: 'above' },
     },
     {

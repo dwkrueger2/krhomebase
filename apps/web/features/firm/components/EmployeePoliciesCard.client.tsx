@@ -23,12 +23,16 @@
  *
  * Attendance reads these policies (clock windows and the pay-period start).
  *
+ * Dec 6, 2026 (date and time picker plan, stage D6): the pay-period start date is the family's `KRDatePicker`
+ * (`components/ui/date-time`) in place of the browser's date box; it cannot be emptied, as before.
+ *
  * @returns The card (`data-kr-id="employee-policies-KRModuleCard"`).
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { employeePoliciesProblems, type EmployeePolicies } from '@krhomebase/contracts'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { fetchEmployeePolicies, saveEmployeePolicies } from '@/features/firm/api.client'
 import { FirmCardActions, FirmCardLoading, type FirmCardStatus } from '@/features/firm/components/FirmCardParts.client'
@@ -38,6 +42,8 @@ const LAYOUT_STYLES = {
   body: 'gap-[8px] grid',
   topRow: 'gap-x-[8px] gap-y-[3px] flex flex-wrap items-center',
   field: 'gap-x-[3px] inline-flex items-center',
+  // The pay-period start date: room for MM/DD/YYYY and the calendar button.
+  date: 'w-[124px]',
   tables: 'gap-[8px] grid grid-cols-1 lg:grid-cols-2 items-start',
   section: 'gap-[3px] grid',
   titleLine: 'gap-x-[6px] flex flex-wrap items-baseline',
@@ -203,7 +209,7 @@ export default function EmployeePoliciesCard({ initial }: EmployeePoliciesCardPr
               </label>
               <label className={LAYOUT_STYLES.field}>
                 <span className={STYLES.label}>Pay-period start date</span>
-                <input className={STYLES.field} disabled={busy} readOnly={readOnly} onChange={(event) => event.target.value && patch({ payPeriodAnchorDate: event.target.value })} type="date" value={form.payPeriodAnchorDate} />
+                <KRDatePicker allowEmpty={false} aria-label="Pay-period start date" className={LAYOUT_STYLES.date} disabled={busy} fieldClassName={STYLES.field} readOnly={readOnly} value={form.payPeriodAnchorDate} onChange={(date) => date && patch({ payPeriodAnchorDate: date })} />
               </label>
               <label className={LAYOUT_STYLES.field}>
                 <input checked={form.employeeAutoClockInAfterBreak} disabled={busy || readOnly} onChange={(event) => patch({ employeeAutoClockInAfterBreak: event.target.checked })} type="checkbox" />

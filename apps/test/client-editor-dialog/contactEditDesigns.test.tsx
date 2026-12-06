@@ -2,7 +2,8 @@
 /**
  * The contact editor's two designs hold the same fields (web patch 657; the requester, Dec 4, 2026: "Both designs must
  * hold every field the editor has today"). Each design is drawn with a made-up person and a made-up business whose
- * every field holds its own value; each value must show in both. Made-up people only.
+ * every field holds its own value; each value must show in both. Made-up people only. Dates show as typed MM/DD/YYYY
+ * in both since the date and time picker family (web patch 662).
  */
 
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -26,8 +27,8 @@ const BUSINESS = {
   sosFileNumber: 'SOS123', stateTaxpayerNumber: 'STN9', xtNumber: 'XT7', registeredAgentName: 'Reggie Agent', boiConfirmationNumber: 'BOI55',
 } as unknown as KRContactRecord
 
-const PERSON_VALUES = ['Fyn', 'Mid', 'Lasto', 'Jr.', 'Finn', '1960-02-03', 'one@example.com', '(555) 010-0001', '(555) 010-0002', '(555) 010-0003', 'https://one.example.com', '9 Sample Rd', 'Suite 4', 'Plano', 'TX', '75001', '0042']
-const BUSINESS_VALUES = ['Zed Holdings LLC', '12-3456789', '2020-05-06', 'SOS123', 'STN9', 'BOI55', 'one@example.com', '(555) 010-0001', '(555) 010-0002', '(555) 010-0003', 'https://one.example.com', '9 Sample Rd', 'Suite 4', 'Plano', '75001', '0042']
+const PERSON_VALUES = ['Fyn', 'Mid', 'Lasto', 'Jr.', 'Finn', '02/03/1960', 'one@example.com', '(555) 010-0001', '(555) 010-0002', '(555) 010-0003', 'https://one.example.com', '9 Sample Rd', 'Suite 4', 'Plano', 'TX', '75001', '0042']
+const BUSINESS_VALUES = ['Zed Holdings LLC', '12-3456789', '05/06/2020', 'SOS123', 'STN9', 'BOI55', 'one@example.com', '(555) 010-0001', '(555) 010-0002', '(555) 010-0003', 'https://one.example.com', '9 Sample Rd', 'Suite 4', 'Plano', '75001', '0042']
 
 const noop = (): void => undefined
 

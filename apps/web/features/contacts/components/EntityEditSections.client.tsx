@@ -9,9 +9,13 @@
  *
  * Changed Dec 5, 2026 (web patch 657): `EntityIdentityFields` takes `hideNameAndEmail`, for the editor's Paste & fill
  * design, which draws the business name and email in its own rows (with their paste marks). Otherwise unchanged.
+ *
+ * Changed Dec 6, 2026 (date and time picker plan, stage D6): the formation date is the family's `KRDatePicker`
+ * (`components/ui/date-time`) in place of the browser's date box; the same field look and `YYYY-MM-DD` value.
  */
 
 import { useState } from 'react'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import type { KRContactDraft, KRContactRecord } from '../types'
 import { formatTaxId } from '../taxIdFormat'
 import IndividualSearch from './IndividualSearch.client'
@@ -250,12 +254,12 @@ export function EntityComplianceFields({
         </label>
         <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`}>
           <span>Formation date</span>
-          <input
-            className={STYLES.input}
+          <KRDatePicker
+            aria-label="Formation date"
             disabled={savingContact}
-            type="date"
+            fieldClassName={STYLES.input}
             value={draft.formationDate ?? ''}
-            onChange={(event) => update('formationDate', event.target.value)}
+            onChange={(formationDate) => update('formationDate', formationDate)}
           />
         </label>
         <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`}>

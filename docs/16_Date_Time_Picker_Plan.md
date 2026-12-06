@@ -1,9 +1,9 @@
 # Date and Time Picker Plan
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 6, 2026 12:51am</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 6, 2026 10:36am</small>
 
-**Status:** stages D1 to D3 built in `apps/test/components/date-time-pickers` (web patch 661, Dec 6, 2026) and drawn on the development page `/test/components/date-time-pickers`, beside the pickers in use today. No working screen uses them yet. The requester's decisions and what was built: section 6, which replaces the proposed keys in section 2 where they differ.
+**Status:** stages D1 to D6 built (Dec 6, 2026). The family lives in `apps/web/components/ui/date-time` and is used by every working screen that took a date, except the Attendance time card (D7, not started). The development page `/test/components/date-time-pickers` draws the family and its key table; the old pickers it showed beside them are gone. Section 7 holds the requester's second set of decisions (Dec 6, 2026), the keys as built now and the screens changed; it replaces section 6's key table where they differ.
 
 **The request** (the requester, Dec 5, 2026, in summary):
 - Find every place the app takes a date and plan one picker, or one family of pickers, to replace them.
@@ -89,9 +89,9 @@ Each stage is shown on `/test` beside the old pickers before any screen changes.
 | D1 | The rules module and its tests: parsing (every form the old pickers read), keys, today, limits. In `apps/test/components/date-time-pickers`. Done (web patch 661). |
 | D2 | The date picker on `/test`, beside the accounting date. Done (web patch 661). |
 | D3 | The time box, and the date and time picker, on `/test`, beside the work date. Done (web patch 661). |
-| D4 | Move into `apps/web/components/ui/date-time/`. Replace the accounting date in Billing's five places: same value and same keys, plus + and −. |
-| D5 | Replace the WorkStream work date. Its look stays; its time box gains the keys. |
-| D6 | Replace the browser date boxes, one screen at a time (contacts, matters, tasks, users, firm, employee documents, the WorkStream filters). |
+| D4 | Move into `apps/web/components/ui/date-time/`. Replace the accounting date in Billing's five places: same value and same keys, plus + and −. Done (Dec 6, 2026; section 7). |
+| D5 | Replace the WorkStream work date. Its look stays; its time box gains the keys. Done (Dec 6, 2026; section 7). |
+| D6 | Replace the browser date boxes, one screen at a time (contacts, matters, tasks, users, firm, employee documents, the WorkStream filters). Done (Dec 6, 2026; section 7), with the task due date. |
 | D7 | Attendance's typed times, if the requester wants them in the family. |
 
 ## 4. Risks
@@ -160,3 +160,59 @@ Each stage is shown on `/test` beside the old pickers before any screen changes.
 3. **Escape cancels** the pop-up (puts back the value it opened with); WorkStream's pop-up only closes today.
 4. **Down in the time box** is now an hour back, so the half-hour list opens only from its ▾ button (Down opened it in WorkStream).
 5. **Alt alone** in the time box: whether pressing and releasing it still moves focus to Chrome's menu needs a try in Chrome on Windows.
+
+## 7. The second decisions, stages D4 to D6 (Dec 6, 2026)
+
+**Decisions** (the requester, Dec 6, 2026; they answer section 6's open items and replace its key table):
+
+1. **The time box:** Up and Down step an hour; **Ctrl+Up and Ctrl+Down step a minute**. Alt + and Alt − are gone, and Alt is not handled at all (section 6, open item 5, no longer applies). + and − still step the hour. The browser keeps Ctrl + and Ctrl − (zoom), Alt+Down (opens a date box's calendar), Tab, Home, End, Ctrl+A, C, V, X and Z, and plain Left and Right; a box calls `preventDefault` only for a key it uses.
+2. **No words in the typing line.** "yesterday 9am" and the like are no longer read; the typing line and the date boxes take typed dates and times only (`1204`, `12/4/2026`, `11/24 3pm`, `2026-11-24 15:00`). The letters T, M, H, Y, R and N are always keys (section 6, open item 2).
+3. **N is now.** In a time box and in the WorkStream date and time pop-up, N gives now (the WorkStream pop-up's own Now value when it has one, else the current time). In a date box, N is today, as T.
+4. **M, H, Y, R, Escape and Central Time stay as built** (section 6, open items 1 and 3).
+5. **Help:** the key table below is drawn by one component, `KRPickerKeyTable` (`KRPickerKeys.client.tsx`), used by the test page and by each picker's help. A small info button (`KRPickerHelp`, the `info` icon) in the date picker's calendar and in the date and time pop-up opens a compact panel (`role="dialog"`, `kr-picker-help-panel`); Escape closes the panel only.
+6. **Stages D4 to D6** move the family into `apps/web` and replace the pickers on the screens (below). The Attendance time card is not changed.
+
+**The keys as built** (`PICKER_KEY_ROWS` in `KRPickerKeys.client.tsx`; this replaces section 6's table):
+
+| Key | Date box (also the typing line and the grid) | Time box |
+|---|---|---|
+| T | today | now |
+| N | today (a date and time pop-up: Now) | now (in a pop-up: its Now) |
+| M, H | first, end of the month; pressed again, the month before, after | typed (am, pm) |
+| Y, R | first, end of the year; pressed again, the year before, after | |
+| + (also =, number pad +), Up | a day on | an hour on (midnight moves the date) |
+| − (also number pad −), Down | a day back (typed inside a date being typed) | an hour back |
+| Ctrl Up, Ctrl Down | the browser's | a minute on, back |
+| Alt Down | opens the calendar (a date box) | |
+| Ctrl + , Ctrl − | the browser's zoom | the browser's zoom |
+| Enter | takes the typed date (a pop-up: and closes) | takes the typed time |
+| Escape | closes the calendar, else puts the date back (a pop-up: closes and puts back its first value) | puts the time back; again, closes and puts back the first value |
+| Typed | `1204`, `120426`, `12/4/2026`, `2026-12-04` (with a time: `11/24 3pm`, `2026-11-24 15:00`) | `4:02 PM`, `4pm`, `16:02`, `830p` |
+
+**Where the family lives** (`apps/web/components/ui/date-time/`): `dateTimeRules.ts` (with `dateTimeRules.test.ts`), `KRMonthGrid`, `KRTimeBox`, `KRDateTimePopup`, `KRDatePicker`, `KRDateTimePicker`, `KRTaskDuePicker`, `KRPickerKeys` (the table and the help), `KRPickerLayer` (draws a pop-up in place, or into the page's body so a dialog or a scrolling list does not cut it off; `isInPickerLayer` for a host's outside-press rule), `pickerTones.ts`, `pickerHooks.client.ts` and `datePickers.test.tsx`. A component never imports a feature, so the rules keep their own copies of Billing's date reading and WorkStream's clock reading (section 6 said they were imported). The test page (`apps/test/components/date-time-pickers`) imports the family from there.
+
+**Screens changed:**
+
+| Screen | Was | Now |
+|---|---|---|
+| Billing: time and fee date, invoice date, Bill from plan, register entry, Post Payment's posting date | `AccountingDatePicker` (its own field and keys) | `AccountingDatePicker`, now a thin wrapper around `KRDatePicker` (the wire stays MM/DD/YYYY; the text typed is still the value, so a dialog is dirty while typing; limits and markers kept) |
+| WorkStream editor's work date (composer, + AddActivity, Edit note) | `WorkstreamWorkDate` | `KRDateTimePicker` (same value, ISO in UTC or null for Now; no future; padlock when locked; the look kept) |
+| WorkStream More filters: From, To | `<input type="date">` | `KRDateTimePicker withTime={false}` (`layer="portal"`) |
+| A task row's due date (`TaskDueCell`) | its own menu and browser date box | `KRTaskDuePicker` |
+| New task's due date (`TaskCreateCard`) | `<input type="date">` | `KRDatePicker` |
+| Contact editor: date of birth; a business's formation date (the Legacy design, and the test design in `apps/test/client-editor-dialog`) | `<input type="date">` | `KRDatePicker` (no future) |
+| Matter editor: Opened | `<input type="date">` | `KRDatePicker` |
+| Users: bar admissions (admitted, expires) | `<input type="date">` | `KRDatePicker` |
+| Firm Settings: pay-period start | `<input type="date">` | `KRDatePicker` |
+| Employee documents: Received | `<input type="date">` | `KRDatePicker` |
+| Billing note test: date of the work | `<input type="date">` | `KRDatePicker` |
+
+**Removed:** `features/communications/components/WorkstreamWorkDate.client.tsx`, `features/communications/workstreamWorkDate.ts` and its test; Billing's QuickBooks key helpers (`accountingDateKey`, `shiftAccountingDate`, `ACCOUNTING_DATE_KEYS_TIP`, `toNativeDateValue`) and their tests; the `apps/test` copies of the family and the old-pickers gallery (`DatePickerGallery`).
+
+**Open, for the requester:**
+
+1. **Date of birth now refuses a date after today** (the browser box allowed one).
+2. **A task row's due button saves on each key** (T, N, + and −), one change at a time, as a choice from its menu does; the date pop-up behind "Pick a date..." saves once, on Done.
+3. **Escape in the WorkStream pop-up** now puts back the time it opened with (it only closed before).
+4. **D7, Attendance's typed times:** not started; the time card keeps its own picker.
+

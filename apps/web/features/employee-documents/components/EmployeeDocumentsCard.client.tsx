@@ -24,6 +24,8 @@
  * - Loading shows the rainbow spinner (D5); choosing another employee shows it again, and a reply that arrives after a
  *   newer choice is ignored, so a quick second choice cannot show the first person's documents (D9).
  * - The note no longer reads like a to-do (D10): hard delete is off, and that is all it says.
+ * - Received (date and time picker plan, stage D6, Dec 6, 2026): the family's `KRDatePicker` (`components/ui/date-time`)
+ *   in place of the browser's date box; the value is still `YYYY-MM-DD` or ''.
  *
  * @returns The card (`data-kr-id="employee-documents-KRModuleCard"`, or `employee-file-KRModuleCard` in mine mode).
  */
@@ -32,6 +34,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPLOYEE_DOCUMENT_CATEGORIES, type EmployeeDocumentsData } from '@krhomebase/contracts'
 import { usePersonSlot } from '@/components/ui/editTarget.client'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { fetchEmployeeDocuments, uploadEmployeeDocument } from '@/features/employee-documents/api.client'
 
@@ -39,6 +42,8 @@ const LAYOUT_STYLES = {
   body: 'gap-[6px] grid',
   form: 'gap-x-[8px] gap-y-[3px] flex flex-wrap items-center',
   field: 'gap-x-[3px] inline-flex items-center',
+  // The Received date: room for MM/DD/YYYY and the calendar button.
+  date: 'w-[124px]',
   scroller: 'overflow-x-auto',
 } as const
 
@@ -238,7 +243,7 @@ export default function EmployeeDocumentsCard({ mode = 'choose', employeeId: emp
               </label>
               <label className={LAYOUT_STYLES.field}>
                 <span className={STYLES.label}>Received</span>
-                <input className={STYLES.field} disabled={busy} onChange={(event) => setReceivedDate(event.target.value)} type="date" value={receivedDate} />
+                <KRDatePicker aria-label="Received" className={LAYOUT_STYLES.date} disabled={busy} fieldClassName={STYLES.field} value={receivedDate} onChange={setReceivedDate} />
               </label>
               <label className={LAYOUT_STYLES.field} htmlFor={`employee-document-file-${mode}`}>
                 <span className={STYLES.label}>Private file</span>

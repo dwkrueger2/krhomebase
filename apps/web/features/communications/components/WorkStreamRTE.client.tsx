@@ -49,10 +49,16 @@
  * - Dec 2, 2026 (web patch 638, the requester): the note itself (formatting, tags, New contact, links, the blue box) moved to
  *   `RichNoteEditor`, so the task description uses the same one. Ctrl+K and pasting a web address make links
  *   (`useNoteLinks`).
+ * - Dec 6, 2026 (date and time picker plan, stage D5, the requester): the date chip is the family's `KRDateTimePicker`
+ *   (`components/ui/date-time`) in place of `WorkstreamWorkDate`: the same chip, pop-up, value (ISO in UTC, or null
+ *   for Now) and markers, nothing after today, with the family's keys (T today, N Now, M, H, Y, R, + and −; in the time
+ *   box Up and Down an hour, Ctrl + Up and Ctrl + Down a minute), today in Central Time, typed numbers only and a keys
+ *   help. Escape in the pop-up puts back the time it opened with.
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import KRDateTimePicker from '@/components/ui/date-time/KRDateTimePicker.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { detectCommunicationActivityTypeTrigger } from '../communicationActivityTypeTriggers'
 import { detectCommunicationContextCue, type CommunicationContextCueMatch } from '../communicationContextTriggers'
@@ -61,7 +67,6 @@ import { contextCandidateInsertText, contextCandidateLabel, rankContacts } from 
 import type { WorkstreamTagCandidate } from '../workstreamTags'
 import RichNoteEditor, { type NoteValue, type RichNoteEditorHandle } from './RichNoteEditor.client'
 import WorkStreamEntrySelector, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
-import WorkstreamWorkDate from './WorkstreamWorkDate.client'
 
 export type { WorkStreamRTEAssigneeOption, WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 
@@ -165,6 +170,8 @@ const LAYOUT_STYLES = {
   suggestionLine: 'gap-[4px] flex min-w-0 items-center',
   sendButton: 'h-[24px] w-[24px] shrink-0 relative inline-flex items-center justify-center',
   sendIcon: 'h-[20px] w-[20px] absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2',
+  // `ml-auto` puts the work date at the right end of the toolbar (as `WorkstreamWorkDate`'s own root did).
+  workDate: 'ml-auto',
 } as const
 
 // Fixed empty lists for the defaults: a fresh `[]` on every draw would re-run the cue lookup effect, whose
@@ -418,7 +425,25 @@ export default function WorkStreamRTE({
             newContactSlot={newContactSlot}
             placeholder={placeholder}
             tagClientId={tagClientId}
-            toolbarEnd={<WorkstreamWorkDate allowNow={!initialActivityAt} disabled={disabled} locked={workDateLocked} value={workAt} onChange={setWorkAt} />}
+            toolbarEnd={
+              // The date of the work (stage D5): at the right end of the formatting row; its pop-up hangs from it, over the note.
+              <KRDateTimePicker
+                align="right"
+                allowNow={!initialActivityAt}
+                aria-label="When the work was done"
+                className={LAYOUT_STYLES.workDate}
+                disabled={disabled}
+                locked={workDateLocked}
+                lockedTitle="KR Homebase wrote this entry itself (a document or email it sent), so its date cannot change."
+                markerElement="workstream-work-date"
+                noFuture
+                popupLabel="Date and time the work was done"
+                popupMarkerElement="workstream-work-date-editor"
+                timeMarkerElement="workstream-work-time"
+                value={workAt}
+                onChange={setWorkAt}
+              />
+            }
             onChange={handleNote}
             onKey={handleKey}
             onNewContactDirtyChange={onNewContactDirtyChange}

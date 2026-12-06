@@ -1,18 +1,23 @@
 'use client'
-// file: apps/test/components/date-time-pickers/KRDateTimePicker.client.tsx
+// file: apps/web/components/ui/date-time/KRDateTimePicker.client.tsx
 /**
- * Development only (web patch 661; the requester, Dec 6, 2026: "I like the visual layout of the WorkStream DTP"). The
- * date and time picker of the family, the "WorkStream DTP": `WorkstreamWorkDate`'s chip and pop-up, one component for
- * adding and for editing a work date, with the family's keys (`KRDateTimePopup`). Plan:
- * `docs/16_Date_Time_Picker_Plan.md`, stages D3 and D5.
+ * The date and time picker of the family, the "WorkStream DTP" (the requester, Dec 6, 2026: "I like the visual layout
+ * of the WorkStream DTP"; built in `apps/test` in web patch 661, moved here with plan stage D4):
+ * `WorkstreamWorkDate`'s chip and pop-up, one component for adding and for editing a work date, with the family's keys
+ * (`KRDateTimePopup`). Plan: `docs/16_Date_Time_Picker_Plan.md`, stages D3, D5 and D6.
+ *
+ * Used by the WorkStream editor's work date (stage D5, in place of `WorkstreamWorkDate`) and the WorkStream filters'
+ * From and To (stage D6, `withTime={false}`).
  *
  * - **With a time** (the default): the value is an ISO time in UTC, as WorkStream sends `activityAt`; the picker shows
- *   and takes it as Central Time. `allowNow` (adding): the chip reads "Now" while the value is null, and Now gives null
- *   (the API uses the time of the save). Without it (editing), Now gives the current time.
- * - **A date alone** (`withTime={false}`, the WorkStream filters' From and To): the value is `YYYY-MM-DD` or null.
- * - `noFuture`: nothing after the end of today (a work date, a posting date).
+ *   and takes it as Central Time. `allowNow` (adding): the chip reads "Now" while the value is null, and Now (or N)
+ *   gives null (the API uses the time of the save). Without it (editing), Now gives the current time.
+ * - **A date alone** (`withTime={false}`): the value is `YYYY-MM-DD` or null.
+ * - `noFuture`: nothing after the end of today (a work date).
  * - `locked`: the date with a padlock and no pop-up (an entry KR Homebase wrote itself).
  * - `tone`: `work` (default; WorkStream's dark Communication Colors) or `page` (the ordinary theme, light or dark).
+ * - `layer`: `absolute` (default; the pop-up under the chip, inside the picker) or `portal` (in the page's body, for a
+ *   chip inside something that cuts off what overflows it, such as the filter menu); see `KRPickerLayer`.
  * - A chosen value stands out (accent border and words), so a back-dated entry is not sent by mistake.
  */
 
@@ -20,7 +25,8 @@ import { useCallback, useId, useRef, useState } from 'react'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import { dateLabel, firmToday, isoToWall, wallLabel, wallToIso, type DateLimits } from './dateTimeRules'
 import KRDateTimePopup from './KRDateTimePopup.client'
-import { usePressOutside, useFirmToday } from './pickerHooks.client'
+import KRPickerLayer, { type PickerLayerKind } from './KRPickerLayer.client'
+import { useFirmToday, usePressOutside } from './pickerHooks.client'
 import { PICKER_TONES, type PickerTone } from './pickerTones'
 
 /** Padding, spacing, display, and layout utilities. */
@@ -28,8 +34,6 @@ const LAYOUT_STYLES = {
   root: 'relative inline-flex',
   chip: 'px-[6px] h-[22px] gap-[4px] inline-flex items-center',
   icon: 'size-[12px] shrink-0',
-  popupLeft: 'absolute top-[calc(100%+3px)] left-0 z-[60]',
-  popupRight: 'absolute top-[calc(100%+3px)] right-0 z-[60]',
 } as const
 
 interface CommonProps {
@@ -37,16 +41,30 @@ interface CommonProps {
   disabled?: boolean
   /** The date cannot change: shown with a padlock, no pop-up. */
   locked?: boolean
+  /** The padlock's tip: why the date cannot change. */
+  lockedTitle?: string
   /** Nothing after the end of today (Central Time). */
   noFuture?: boolean
   /** Other limits (`YYYY-MM-DD`); `noFuture` sets the latest to today. */
   limits?: DateLimits
   /** Which side of the chip the pop-up hangs from. Default `left`. */
   align?: 'left' | 'right'
+  /** Where the pop-up is drawn. Default `absolute`. */
+  layer?: PickerLayerKind
   /** The chip's words when there is no value (default "Now" with a time, "Any date" for a date alone). */
   emptyLabel?: string
+  /** The chip's name for a screen reader and its tip ("When the work was done"). */
   'aria-label'?: string
-  dataKrElement?: string
+  /** The pop-up's name for a screen reader (default the chip's). */
+  popupLabel?: string
+  /** Placement of the picker in its row (a Tailwind class on the outer element, such as `ml-auto`). */
+  className?: string
+  /** The chip's `data-kr-element` (the locked chip adds `-locked`). Default `kr-date-time-picker`. */
+  markerElement?: string
+  /** The pop-up's `data-kr-element`. Default `kr-date-time-popup`. */
+  popupMarkerElement?: string
+  /** The time box's `data-kr-element` (its list adds `-list`). Default `kr-time-box`. */
+  timeMarkerElement?: string
 }
 
 /** With a time: an ISO time in UTC, or null (Now). */
@@ -77,7 +95,7 @@ export type KRDateTimePickerProps = WithTimeProps | DateOnlyProps
  * @returns The chip (`aria-haspopup="dialog"`) and the pop-up.
  */
 export default function KRDateTimePicker(props: KRDateTimePickerProps) {
-  const { align = 'left', dataKrElement, disabled = false, emptyLabel, locked = false, noFuture = false, tone = 'work' } = props
+  const { align = 'left', className, disabled = false, emptyLabel, layer = 'absolute', locked = false, lockedTitle, markerElement = 'kr-date-time-picker', noFuture = false, tone = 'work' } = props
   const withTime = props.withTime !== false
   const look = PICKER_TONES[tone]
   const today = useFirmToday()
@@ -85,6 +103,7 @@ export default function KRDateTimePicker(props: KRDateTimePickerProps) {
   const [openToday, setOpenToday] = useState('')
   const openedWith = useRef<string | null>(null)
   const rootRef = useRef<HTMLSpanElement>(null)
+  const layerRef = useRef<HTMLDivElement>(null)
   const chipRef = useRef<HTMLButtonElement>(null)
   const popupId = useId()
 
@@ -93,13 +112,14 @@ export default function KRDateTimePicker(props: KRDateTimePickerProps) {
   const label = inner ? (withTime ? wallLabel(inner, today) : dateLabel(inner, today)) : (emptyLabel ?? (withTime ? 'Now' : 'Any date'))
   const chosen = Boolean(inner) && (!withTime || ('allowNow' in props && props.allowNow))
   const limits: DateLimits = { ...props.limits, ...(noFuture && openToday ? { max: openToday } : {}) }
+  const rootClass = className ? `${LAYOUT_STYLES.root} ${className}` : LAYOUT_STYLES.root
 
   const close = useCallback((refocus: boolean) => {
     setOpen(false)
     if (refocus) chipRef.current?.focus()
   }, [])
   const closeOutside = useCallback(() => close(false), [close])
-  usePressOutside(rootRef, open, closeOutside)
+  usePressOutside([rootRef, layerRef], open, closeOutside)
 
   /** Gives the screen the pop-up's value: a wall clock as ISO (UTC), a date as it is. */
   function emit(next: string | null): void {
@@ -108,8 +128,8 @@ export default function KRDateTimePicker(props: KRDateTimePickerProps) {
 
   if (locked) {
     return (
-      <span className={LAYOUT_STYLES.root}>
-        <span className={`${LAYOUT_STYLES.chip} ${look.chipLocked}`} data-kr-element={`${dataKrElement ?? 'kr-date-time-picker'}-locked`} title="This date cannot change.">
+      <span className={rootClass}>
+        <span className={`${LAYOUT_STYLES.chip} ${look.chipLocked}`} data-kr-element={`${markerElement}-locked`} title={lockedTitle ?? 'This date cannot change.'}>
           <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="lock" />
           {label}
         </span>
@@ -118,14 +138,14 @@ export default function KRDateTimePicker(props: KRDateTimePickerProps) {
   }
 
   return (
-    <span className={LAYOUT_STYLES.root} ref={rootRef}>
+    <span className={rootClass} ref={rootRef}>
       <button
         aria-controls={open ? popupId : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`${props['aria-label'] ?? (withTime ? 'Date and time' : 'Date')}: ${label}`}
         className={`${LAYOUT_STYLES.chip} ${chosen ? look.chipChosen : look.chip}`}
-        data-kr-element={dataKrElement ?? 'kr-date-time-picker'}
+        data-kr-element={markerElement}
         disabled={disabled}
         ref={chipRef}
         title={props['aria-label'] ?? (withTime ? 'Date and time' : 'Date')}
@@ -142,13 +162,15 @@ export default function KRDateTimePicker(props: KRDateTimePickerProps) {
         {label}
       </button>
       {open && openToday ? (
-        <div className={align === 'right' ? LAYOUT_STYLES.popupRight : LAYOUT_STYLES.popupLeft}>
+        <KRPickerLayer align={align} anchorRef={chipRef} layer={layer} layerRef={layerRef}>
           <KRDateTimePopup
             allowEmpty={!withTime && 'allowEmpty' in props ? props.allowEmpty !== false : true}
-            aria-label={props['aria-label']}
+            aria-label={props.popupLabel ?? props['aria-label']}
             id={popupId}
             limits={limits}
+            markerElement={props.popupMarkerElement}
             nowIsNull={withTime && 'allowNow' in props && props.allowNow}
+            timeMarkerElement={props.timeMarkerElement}
             today={openToday}
             tone={tone}
             value={inner}
@@ -160,7 +182,7 @@ export default function KRDateTimePicker(props: KRDateTimePickerProps) {
             onChange={emit}
             onDone={() => close(true)}
           />
-        </div>
+        </KRPickerLayer>
       ) : null}
     </span>
   )

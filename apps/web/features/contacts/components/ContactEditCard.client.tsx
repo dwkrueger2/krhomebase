@@ -42,6 +42,11 @@
  * Changed Dec 5, 2026 (web patch 659, the requester): this is again the only contact editor in the deployed app. The
  * Paste & fill design moved to `apps/test` (development only); under `pnpm dev` the dialog puts its switch in
  * `headerControls`.
+ *
+ * Changed Dec 6, 2026 (date and time picker plan, stage D6, the requester): the date of birth is the family's
+ * `KRDatePicker` (`components/ui/date-time`) in place of the browser's date box: the same field look, marks and
+ * `YYYY-MM-DD` value, the family's keys and calendar, nothing after today, and a two-digit year in the past (61 is
+ * 1961).
  */
 
 import { createPortal } from 'react-dom'
@@ -49,6 +54,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import SaveButton, { type SaveButtonState } from '@/components/ui/SaveButton.client'
 import KRHomebaseIcon, { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import type { KRContactDraft, KRContactRecord, KRRelatedContact } from '../types'
 import { normalizePhoneNumber } from '../contactValidators'
 import { formatTaxId } from '../taxIdFormat'
@@ -167,7 +173,7 @@ export type ClientNumberAvailability = 'idle' | 'checking' | 'available' | 'assi
 /** Prefix values supported by the individual identity editor. */
 const TITLE_PREFIX_OPTIONS = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Judge']
 
-/** Converts stored display dates into the ISO value required by an HTML date input. */
+/** Converts stored display dates into the ISO value the date picker takes (`YYYY-MM-DD`). */
 function dateInputValue(value: string | null | undefined): string {
   const raw = value?.trim() ?? ''
   if (!raw) return ''
@@ -320,7 +326,7 @@ export default function ContactEditCard({
       {/* Linked account checkpoint: person email edits also change the login identity. */}
       {contact.linkedUserId ? (
         <div className={`${LAYOUT_STYLES.identityNotice} ${STYLES.identityNotice}`} role="status">
-          <strong>{contact.isCurrentUser ? 'This is You' : 'This individual has a user account'}</strong>
+          <strong>{contact.isCurrentUser ? 'This is You' : 'This individual has a KRHomebase user account'}</strong>
           <span>{contact.canEditLoginEmail ? 'Email is the login email for this account.' : 'Only Super Admin or this user can change the login email.'}</span>
           {draft.email.trim().toLowerCase() !== (contact.email ?? '').trim().toLowerCase() ? (
             <span>{contact.isCurrentUser ? 'You are about to save your email. This will change your login email and you will be logged out and forced to log back in.' : 'Saving this email changes the user’s login email and signs them out.'}</span>
@@ -1121,19 +1127,21 @@ export function IndividualAdditionalFields({
         />
       </label>
 
-      {/* Date of birth row: uses the browser date control for the stored ISO date. */}
+      {/* Date of birth row: the family's date picker for the stored ISO date (it was the browser date control). */}
       <label
         className={`${LAYOUT_STYLES.individualAdditionalRow} ${STYLES.field} ${dob.label}`}
         data-kr-element="contact-date-of-birth-row"
       >
         <span>Date of birth</span>
-        <input
-          {...dob.props}
-          className={`${STYLES.input} ${dob.input}`}
+        <KRDatePicker
+          aria-invalid={dob.props['aria-invalid']}
+          aria-label="Date of birth"
           disabled={!isIndividual || savingContact}
-          type="date"
+          fieldClassName={`${STYLES.input} ${dob.input}`}
+          noFuture
+          title={dob.props.title}
           value={dateInputValue(draft.dob)}
-          onChange={(event) => onDraftChange({ ...draft, dob: event.target.value })}
+          onChange={(nextDob) => onDraftChange({ ...draft, dob: nextDob })}
         />
       </label>
 

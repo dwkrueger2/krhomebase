@@ -17,11 +17,20 @@
  *    paste box, or **Clear input** in its pop-up, forgets what was read, so the same text pasted again is read again.
  *  - **Step 2 of the critique plan** (web patch 661): the people in the text are a column beside the form, with a band
  *    naming the new contact while one is shown (`PeopleColumn`).
+ *  - Web patch 662 (the requester, Dec 6, 2026):
+ *     - **Clear input resets the whole paste** ("revert all text back to original state"): every pasted value is put
+ *       back as it was saved, and the people in the text not yet created or chosen go.
+ *     - **Ignore Other Contacts** empties the people column; **Ignore this contact**, under the person shown, takes
+ *       that one off the list.
+ *     - **A likely duplicate asks first:** Create and relate on a person whose email or phone is already saved, or
+ *       whose name is more than 80% like a saved contact's, opens "Create contact ...?" with up to four such contacts
+ *       in a 2 by 2 grid, and **Oops - Don't Create** or **Yes - This is a new Person** (`personDuplicates.ts`).
  *
  * Not yet: pasted text alone does not count as unsaved work here (the dialog does not know of it).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { ContactReadingApiError, readTextWithAi, useContactReadingOn } from '@/features/contact-reading/api.client'
 import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
@@ -36,6 +45,7 @@ import type { KRContactDraft, KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
 import ContactEditPasteCard, { type ContactEditPasteCardBaseProps } from './ContactEditPasteCard.client'
 import { pasteIntoDraft, pasteWords, reapplyAll, revertField, undoAll, valuesFromText, type PasteDraftField, type PasteMarks, type PasteUndo } from './contactEditPaste'
+import { duplicateWarnings, type DuplicateWarning } from './personDuplicates'
 
 /** Another person in the pasted text: the id of the contact made or chosen for them. */
 type PersonStep = NewContactStep<{ contactId: string; label: string; created: boolean }>
@@ -68,6 +78,8 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
   // 0: this contact; 1 and on: the other people.
   const [personAt, setPersonAt] = useState(0)
   const personSaver = useNewContactSave('CONTACT_EDIT_PEOPLE')
+  // Create and relate found likely duplicates: the question is open (web patch 662)
+  const [duplicateAsk, setDuplicateAsk] = useState<readonly DuplicateWarning[] | null>(null)
   const draftRef = useRef<KRContactDraft>(draft)
   draftRef.current = draft
 
@@ -89,6 +101,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     setUndone(null)
     setPeople([])
     setPersonAt(0)
+    setDuplicateAsk(null)
     patternReadRef.current = ''
     aiReadRef.current = false
   }, [contact.id, contact.updatedAt, stopAi])
@@ -155,16 +168,26 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     }
   }
 
-  /** Clear input: the text, its status and the AI's words go; the fields keep what was read (Revert all puts them back). */
+  /**
+   * Clear input resets the whole paste (web patch 662): the text and its words go, every pasted value is put back as it
+   * was saved, and the people in the text not yet created or chosen go. Fields typed by hand keep what was typed.
+   */
   function clearPaste(): void {
     stopAi()
+    const back = undoAll(draftRef.current, marks)
+    if (back.undone) onDraftChange(back.draft)
+    setMarks({})
     setPasteText('')
-    setPasteStatus('')
+    setPasteStatus(back.undone ? 'Input cleared: the pasted values are put back as they were saved.' : '')
     setAiStatus('')
     setUndone(null)
+    setPeople((list) => list.filter((step) => step.result))
+    setPersonAt(0)
+    setDuplicateAsk(null)
+    personSaver.clear()
     patternReadRef.current = ''
     aiReadRef.current = false
-    L(`[CONTACT_EDIT_TEST:160] paste cleared contactId=${contact.id}`)
+    L(`[CONTACT_EDIT_TEST:160] paste cleared contactId=${contact.id} reverted=${back.undone ? Object.keys(back.undone.values).length : 0}`)
   }
 
   /** One marked field back as it was saved. */
@@ -219,12 +242,47 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     L(`[CONTACT_EDIT_TEST:166] person in the text ${created ? 'created' : 'chosen'} contactId=${contact.id} related=${contactId}`)
   }
 
-  async function createPerson(): Promise<void> {
+  /**
+   * Create and relate. Likely duplicates (the same email or phone, or a name more than 80% alike) ask first; `confirmed`
+   * is the answer Yes - This is a new Person, and the warned contacts are then told to the API as seen.
+   */
+  async function createPerson(confirmed = false): Promise<void> {
     if (!personStep || personSaver.savingRef.current) return
-    const saved = await personSaver.save(personStep.form, personExact)
+    const warnings = duplicateWarnings(personExact, personFound.similar.filter((match) => match.contact.id !== contact.id))
+    if (warnings.length && !confirmed) {
+      setDuplicateAsk(warnings)
+      L(`[CONTACT_EDIT_TEST:232] person in the text may be a duplicate contactId=${contact.id} warnings=${warnings.length}`)
+      return
+    }
+    setDuplicateAsk(null)
+    const seen = [...personExact, ...warnings.filter((warning) => !personExact.some((match) => match.contact.id === warning.contact.id)).map((warning) => ({ contact: warning.contact, reasons: [] }))]
+    const saved = await personSaver.save(personStep.form, seen)
     if (!saved) return
     if (saved.kind === 'lead') personDone(saved.lead.individualId, saved.contact?.displayName ?? saved.lead.displayName, true)
     else personDone(saved.saved.contactId, saved.saved.displayName, true)
+  }
+
+  /** Ignore this contact: the person shown leaves the list; the next open one shows, or this contact. */
+  function ignorePerson(): void {
+    const at = personAt - 1
+    if (at < 0) return
+    const list = peopleRef.current.filter((_, index) => index !== at)
+    setPeople(list)
+    personSaver.clear()
+    setDuplicateAsk(null)
+    const open = list.findIndex((step, index) => index >= at && !step.result)
+    const anyOpen = list.findIndex((step) => !step.result)
+    setPersonAt(open >= 0 ? open + 1 : anyOpen >= 0 ? anyOpen + 1 : 0)
+    L(`[CONTACT_EDIT_TEST:258] person in the text ignored contactId=${contact.id} left=${list.length}`)
+  }
+
+  /** Ignore Other Contacts: the column goes (people already created stay in Related contacts). */
+  function ignoreEveryPerson(): void {
+    setPeople([])
+    setPersonAt(0)
+    setDuplicateAsk(null)
+    personSaver.clear()
+    L(`[CONTACT_EDIT_TEST:268] people in the text ignored contactId=${contact.id}`)
   }
 
   const peopleSteps = [{ relation: 'this contact', done: false }, ...people.map((step) => ({ relation: step.relation, done: Boolean(step.result) }))]
@@ -239,6 +297,9 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
       active={Boolean(personStep)}
       contactName={contact.displayName}
       done={people.filter((step) => step.result).length}
+      busy={personSaver.busy || savingContact}
+      onIgnore={personStep && !personStep.result ? ignorePerson : undefined}
+      onIgnoreAll={ignoreEveryPerson}
       relation={personStep?.relation ?? ''}
       stepAt={personAt}
       stepCount={people.length}
@@ -259,7 +320,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
           onCancel={() => setPersonAt(0)}
           onChecked={(fields) => changePerson({ ...personStep.form, guessed: personStep.form.guessed.filter((name) => !fields.includes(name)) })}
           onClientKind={(clientKind) => changePerson({ ...personStep.form, clientKind, typeChosen: true })}
-          onCreate={() => void createPerson()}
+          onCreate={() => void createPerson(false)}
           onField={(field, value) => changePerson(withField(personStep.form, field, value))}
           onPasteText={() => undefined}
           onReadWithAi={() => undefined}
@@ -274,6 +335,18 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
           tone="page"
         />
       ) : null}
+      {/* Likely duplicates: Create and relate asks first (the requester, Dec 6, 2026) */}
+      <U6ConfirmationDialog
+        cancelLabel="Oops - Don't Create"
+        confirmLabel="Yes - This is a new Person"
+        description="Warning: this appears to be a duplicate of a contact already saved:"
+        open={Boolean(duplicateAsk?.length && personStep)}
+        title={`Create contact ${personStep ? newPersonName(personStep.form) : ''}?`}
+        onCancel={() => setDuplicateAsk(null)}
+        onConfirm={() => void createPerson(true)}
+      >
+        <DuplicateGrid warnings={duplicateAsk ?? []} />
+      </U6ConfirmationDialog>
     </PeopleColumn>
   ) : null
 
@@ -314,6 +387,17 @@ const STYLES = {
   bandQuiet: 'text-[11px] font-[850] uppercase tracking-[0.05em] text-(color:--kr-theme-text-muted)',
   note: 'm-0 text-[11px] leading-[1.35] text-(color:--kr-theme-text)',
   muted: 'm-0 text-[11px] leading-[1.35] text-(color:--kr-theme-text-muted)',
+  // Ignore Other Contacts on the band: white on the Active Blue band, muted on the quiet one
+  ignoreAllActive: 'cursor-pointer rounded-[2px] border border-white/70 bg-transparent text-[11px] font-bold text-white transition-[background-color,color] duration-100 hover:enabled:bg-white hover:enabled:text-(color:--kr-theme-brand-primary) disabled:cursor-not-allowed disabled:opacity-50',
+  ignoreAllQuiet: 'cursor-pointer rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[11px] font-bold normal-case tracking-normal text-(color:--kr-theme-text) transition-[background-color,border-color,color] duration-100 hover:enabled:border-(--kr-theme-brand-primary) hover:enabled:bg-(--kr-theme-brand-primary) hover:enabled:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-50',
+  // Ignore this contact, under the person shown
+  ignore: 'cursor-pointer rounded-[2px] border border-(--kr-theme-orange) bg-transparent text-[11px] font-bold text-(color:--kr-theme-text) transition-[background-color,color] duration-100 hover:enabled:bg-(--kr-theme-orange) hover:enabled:text-white disabled:cursor-not-allowed disabled:opacity-50',
+  // The likely duplicates in the question: one small card each
+  duplicate: 'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-muted-surface)',
+  duplicateStrong: 'rounded-[2px] border border-(--kr-theme-orange) bg-[color-mix(in_srgb,var(--kr-theme-orange)_8%,var(--kr-theme-card-surface))]',
+  duplicateName: 'truncate text-[12px] font-bold text-(color:--kr-theme-text)',
+  duplicateWhy: 'text-[11px] font-[780] uppercase tracking-[0.04em] text-(color:--kr-theme-text)',
+  duplicateLine: 'truncate text-[11px] text-(color:--kr-theme-text-muted)',
 } as const
 
 /** Padding, spacing, display, and layout utilities of the people column. */
@@ -321,19 +405,55 @@ const LAYOUT_STYLES = {
   column: 'gap-[6px] grid min-w-0 content-start overflow-hidden',
   band: 'px-[8px] py-[4px] gap-[6px] flex items-center justify-between',
   inner: 'px-[6px] pb-[6px] gap-[6px] grid min-w-0',
+  ignoreAll: 'h-[20px] px-[6px] shrink-0',
+  ignoreRow: 'pt-[2px] flex justify-end',
+  ignore: 'h-[22px] px-[8px]',
+  // The question's 2 by 2 grid of likely duplicates
+  duplicates: 'mt-[8px] gap-[6px] grid grid-cols-2',
+  duplicate: 'px-[6px] py-[4px] gap-[1px] grid min-w-0 content-start',
 } as const
+
+/** The new person's name for the question: a business's legal name, or a person's names. */
+function newPersonName(form: NewContactForm): string {
+  const { fields } = form
+  const name = form.type === 'business' ? fields.legalName : [fields.firstName, fields.middleName, fields.lastName, fields.suffix].filter((part) => part.trim()).join(' ')
+  return name.trim() || 'without a name'
+}
+
+/** The likely duplicates, two to a row: who, why, and how to tell them apart. */
+function DuplicateGrid({ warnings }: { warnings: readonly DuplicateWarning[] }) {
+  return (
+    <ul className={`${LAYOUT_STYLES.duplicates} m-0 list-none p-0`} data-kr-element="contact-edit-person-duplicates">
+      {warnings.map(({ contact, why, strong }) => {
+        const kind = contact.isClient ? 'Client' : contact.kind === 'entity' ? 'Business' : 'Non-client'
+        return (
+          <li className={`${LAYOUT_STYLES.duplicate} ${strong ? STYLES.duplicateStrong : STYLES.duplicate}`} key={contact.id}>
+            <span className={STYLES.duplicateWhy}>{why}</span>
+            <span className={STYLES.duplicateName} title={contact.displayName}>{contact.displayName}</span>
+            <span className={STYLES.duplicateLine}>{kind}</span>
+            {contact.email ? <span className={STYLES.duplicateLine} title={contact.email}>{contact.email}</span> : null}
+            {contact.phone ? <span className={STYLES.duplicateLine}>{contact.phone}</span> : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 /**
  * The people in the text, beside the form (step 2 of the critique plan, web patch 661). While one of them is shown
  * the column is framed in Active Blue under a band "New contact 2 of 3 · Spouse" and says they are not the contact
  * being edited; on "this contact" it is a quiet dashed column with the arrows.
  */
-function PeopleColumn({ active, children, contactName, done, relation, stepAt, stepCount, stepper }: { active: boolean; children: ReactNode; contactName: string; done: number; relation: string; stepAt: number; stepCount: number; stepper: ReactNode }) {
+function PeopleColumn({ active, busy, children, contactName, done, onIgnore, onIgnoreAll, relation, stepAt, stepCount, stepper }: { active: boolean; busy: boolean; children: ReactNode; contactName: string; done: number; onIgnore?: () => void; onIgnoreAll: () => void; relation: string; stepAt: number; stepCount: number; stepper: ReactNode }) {
   return (
     <aside aria-label="People in the text" className={`${LAYOUT_STYLES.column} ${active ? STYLES.columnActive : STYLES.column}`} data-kr-element="contact-edit-people-column">
       <div className={`${LAYOUT_STYLES.band} ${active ? STYLES.band : STYLES.bandQuiet}`}>
         <span>{active ? `New contact ${stepAt} of ${stepCount}${relation ? ` · ${relation}` : ''}` : `${stepCount} more ${stepCount === 1 ? 'contact' : 'contacts'} in the text`}</span>
         <span>{done ? `${done} done` : ''}</span>
+        <button className={`${LAYOUT_STYLES.ignoreAll} ${active ? STYLES.ignoreAllActive : STYLES.ignoreAllQuiet}`} data-kr-action="contact-edit-people-ignore-all" disabled={busy} title="Take every person found in the text off this list (people already created stay in Related contacts)" type="button" onClick={onIgnoreAll}>
+          Ignore Other Contacts
+        </button>
       </div>
       <div className={LAYOUT_STYLES.inner}>
         {stepper}
@@ -343,6 +463,13 @@ function PeopleColumn({ active, children, contactName, done, relation, stepAt, s
           <p className={STYLES.muted}>Use the arrows to create or choose each one. The form on the left stays this contact.</p>
         )}
         {children}
+        {onIgnore ? (
+          <div className={LAYOUT_STYLES.ignoreRow}>
+            <button className={`${LAYOUT_STYLES.ignore} ${STYLES.ignore}`} data-kr-action="contact-edit-people-ignore" disabled={busy} title="Take this person off the list; nothing is saved for them" type="button" onClick={onIgnore}>
+              Ignore this contact
+            </button>
+          </div>
+        ) : null}
       </div>
     </aside>
   )

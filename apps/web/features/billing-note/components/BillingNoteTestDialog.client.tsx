@@ -17,12 +17,17 @@
  * Nothing is saved, so closing does not ask (only an audit row and the GPT usage row are written). A custom
  * `role="dialog"` drawn into the page's body with `data-kr-theme-scope="krhomebase"` (root `AGENTS.md`, User-Response
  * Dialog Standard). Escape, the backdrop and Close close it; an answer that arrives after closing is ignored.
+ *
+ * Dec 6, 2026 (date and time picker plan, stage D6): the date of the work is the family's `KRDatePicker`
+ * (`components/ui/date-time`) in place of the browser's date box; it cannot be emptied, as before. Escape inside it is
+ * the picker's (marked handled), so the dialog stays open.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BILLING_NOTE_TEST_SAMPLE_NOTE, BILLING_NOTE_TEXT_MAX_CHARS, type BillingNoteTestData, type GptModelChoicesData } from '@krhomebase/contracts'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import { fetchGptModels } from '@/features/gpt/api.client'
 import { L } from '@/lib/KRUtilities'
 import { diagnosisLabel, diagnosisLines, type GptProblem } from '@/features/gpt/gptDiagnosis'
@@ -41,6 +46,8 @@ const LAYOUT_STYLES = {
   header: 'gap-[6px] flex items-center justify-between',
   row: 'gap-x-[8px] gap-y-[3px] flex flex-wrap items-center',
   field: 'gap-x-[3px] inline-flex items-center',
+  // The date of the work: room for MM/DD/YYYY and the calendar button.
+  date: 'w-[124px]',
   facts: 'gap-x-[8px] gap-y-[1px] grid grid-cols-[92px_minmax(0,1fr)]',
   actions: 'gap-[6px] flex items-center justify-end',
   pre: 'p-[6px] m-0 max-h-[30dvh] overflow-auto',
@@ -191,7 +198,7 @@ export default function BillingNoteTestDialog({ open, onClose }: BillingNoteTest
           </label>
           <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`}>
             Date of the work
-            <input className={STYLES.date} disabled={busy} onChange={(event) => event.target.value && setWorkDate(event.target.value)} type="date" value={workDate} />
+            <KRDatePicker allowEmpty={false} aria-label="Date of the work" className={LAYOUT_STYLES.date} disabled={busy} fieldClassName={STYLES.date} value={workDate} onChange={(date) => date && setWorkDate(date)} />
           </label>
           <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`} title="Three made-up past entries; one sounds like the sample note, so the similar-entry warning can be tried">
             <input checked={samplePastEntries} disabled={busy} onChange={(event) => setSamplePastEntries(event.target.checked)} type="checkbox" />

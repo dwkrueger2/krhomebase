@@ -299,6 +299,20 @@ const ICONS = {
         ),
     },
 
+    /** A handset with a plus: add a phone number (web patch 662, the contact editor's test design). */
+    addPhone: {
+        kind: 'line',
+        body: (
+            <>
+                <path
+                    d="M16.5 14.2v2.4a1.6 1.6 0 0 1-1.8 1.6 15.8 15.8 0 0 1-6.9-2.5 15.6 15.6 0 0 1-4.8-4.8A15.8 15.8 0 0 1 .5 4a1.6 1.6 0 0 1 1.6-1.8h2.4a1.6 1.6 0 0 1 1.6 1.4c.1.7.3 1.4.6 2.2a1.6 1.6 0 0 1-.4 1.7l-1 1a12.8 12.8 0 0 0 4.8 4.8l1-1a1.6 1.6 0 0 1 1.7-.3c.7.3 1.5.5 2.2.6a1.6 1.6 0 0 1 1.4 1.6Z"
+                    transform="translate(2 3.5)"/>
+                <path d="M19 2v7"/>
+                <path d="M15.5 5.5h7"/>
+            </>
+        ),
+    },
+
     /** A clock with turning arrows: the Attendance menu item. */
     attendance: {
         kind: 'line',

@@ -1,17 +1,20 @@
 'use client'
-// file: apps/test/components/date-time-pickers/KRDateTimePopup.client.tsx
+// file: apps/web/components/ui/date-time/KRDateTimePopup.client.tsx
 /**
- * Development only (web patch 661; the requester, Dec 6, 2026: the WorkStream date pop-up's look, "one component for
- * both adding and editing a work date", with the family's keys). The pop-up of `KRDateTimePicker`, and of
- * `KRTaskDuePicker`'s "Pick a date": the layout of `WorkstreamWorkDate`'s pop-up (a typing line, the month, the time
- * and the quick picks), drawn from the family's parts.
+ * The pop-up of `KRDateTimePicker`, and of `KRTaskDuePicker`'s "Pick a date" (the requester, Dec 6, 2026: the
+ * WorkStream date pop-up's look, "one component for both adding and editing a work date", with the family's keys; built
+ * in `apps/test` in web patch 661, moved here with plan stage D4): the layout of `WorkstreamWorkDate`'s pop-up (a typing
+ * line, the month, the time and the quick picks), drawn from the family's parts.
  *
- * - **Typing line:** a date and a time in words (`11/24 3pm`, `yesterday 9am`, `2026-11-24 15:00`; Enter takes it and
- *   closes). The date keys act while its text is all selected (as it is when the pop-up opens) or empty; once words are
- *   being typed, letters are typed (`keyActs`). + and − step a day; − is typed inside a date being typed.
+ * - **Typing line:** a date and a time typed as numbers (`11/24 3pm`, `2026-11-24 15:00`; Enter takes it and closes).
+ *   No words (the requester, Dec 6, 2026): the letters T, N, M, H, Y and R are always keys (`keyActs`; an M right
+ *   after an A or a P is typed, for `3pm`). + and − step a day; − is typed inside a date being typed.
+ * - **N** is the pop-up's Now with a time (the Now button: for a new WorkStream entry "the time of the save"), in the
+ *   typing line, the grid and the time box; for a date alone it is today, as T.
  * - **The month:** `KRMonthGrid` (condensed; its own keys). For a date alone, choosing a day also closes the pop-up.
- * - **The time** (`withTime`): `KRTimeBox` (+ and − an hour, Alt + and Alt − a minute, T now, the half-hour list).
+ * - **The time** (`withTime`): `KRTimeBox` (Up and Down an hour, Ctrl + Up and Ctrl + Down a minute, the list).
  * - **Quick picks:** with a time, Now and Yesterday; a date alone, Today and (when it may be empty) Clear; then Done.
+ * - **Keys help:** the `info` button beside the typing line opens this picker's key table (`KRPickerHelp`).
  * - **Escape** puts back the value the pop-up opened with and closes (`onCancel`); Done, Enter and a press outside keep
  *   what was chosen. Escape is marked handled, so a dialog around the picker stays open.
  *
@@ -22,14 +25,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { addDays, applyDateKey, firmNowWall, keyActs, parseTypedLine, readPickerKey, typedLineText, withinLimits, type DateLimits } from './dateTimeRules'
 import KRMonthGrid from './KRMonthGrid.client'
+import { KRPickerHelp } from './KRPickerKeys.client'
 import KRTimeBox from './KRTimeBox.client'
 import { PICKER_TONES, type PickerTone } from './pickerTones'
 
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
   // One column held to the pop-up's width (as WorkStream's, web patch 596), so a wide row cannot push the grid out.
-  popup: 'w-[236px] p-[5px] gap-[4px] grid grid-cols-[minmax(0,1fr)]',
-  popupDateOnly: 'w-[176px] p-[5px] gap-[4px] grid grid-cols-[minmax(0,1fr)]',
+  // `relative`: the keys help panel covers the pop-up from its corner.
+  popup: 'relative w-[236px] p-[5px] gap-[4px] grid grid-cols-[minmax(0,1fr)]',
+  popupDateOnly: 'relative w-[176px] p-[5px] gap-[4px] grid grid-cols-[minmax(0,1fr)]',
+  typedRow: 'gap-[3px] grid grid-cols-[minmax(0,1fr)_18px] items-center',
   typed: 'px-[5px] h-[22px] w-full box-border',
   footer: 'gap-[3px] flex min-w-0 items-center',
   button: 'px-[5px] h-[22px] shrink-0',
@@ -56,15 +62,19 @@ export interface KRDateTimePopupProps {
   onCancel: () => void
   'aria-label'?: string
   id?: string
+  /** The pop-up's `data-kr-element`. Default `kr-date-time-popup`. */
+  markerElement?: string
+  /** The time box's `data-kr-element` (its list adds `-list`). Default `kr-time-box`. */
+  timeMarkerElement?: string
 }
 
 /**
  * The pop-up's body: typing line, month, time and quick picks. Every pick goes to `onChange` at once, so the chip
  * behind shows it; Escape (`onCancel`) is the way back.
  *
- * @returns A `role="dialog"` panel. Place it (absolute or in a popover) from the picker around it.
+ * @returns A `role="dialog"` panel. Place it (`KRPickerLayer`) from the picker around it.
  */
-export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, nowIsNull = false, onCancel, onChange, onDone, today, tone, value, withTime, 'aria-label': ariaLabel }: KRDateTimePopupProps) {
+export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, markerElement = 'kr-date-time-popup', nowIsNull = false, onCancel, onChange, onDone, timeMarkerElement, today, tone, value, withTime, 'aria-label': ariaLabel }: KRDateTimePopupProps) {
   const look = PICKER_TONES[tone]
   const date = value ? value.slice(0, 10) : null
   const clock = withTime && value ? value.slice(11, 16) : null
@@ -80,6 +90,11 @@ export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, no
     setTyped(given)
     setTypedBad(false)
   }, [date, clock, withTime])
+
+  /** The Now button (and N with a time): null for "the time of the save", else the current time. */
+  function chooseNow(): void {
+    onChange(nowIsNull ? null : firmNowWall())
+  }
 
   /** Sends a date (and the time kept, or now's, or noon) to the picker. */
   function pickDate(nextDate: string): void {
@@ -112,19 +127,23 @@ export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, no
     }
     const read = parseTypedLine(typed, today, clock, limits, withTime)
     const box = { text: typed, selectionStart: event.currentTarget.selectionStart, selectionEnd: event.currentTarget.selectionEnd }
-    if (!keyActs(key, event, box, true, Boolean(read))) return
+    if (!keyActs(key, event, box, Boolean(read), withTime)) return
     event.preventDefault()
-    const next = applyDateKey(key, read?.date ?? date, today, limits)
-    if (next) pickDate(next)
     const input = event.currentTarget
     requestAnimationFrame(() => input.select())
+    if (key === 'now' && withTime) {
+      chooseNow()
+      return
+    }
+    const next = applyDateKey(key, read?.date ?? date, today, limits)
+    if (next) pickDate(next)
   }
 
   return (
     <div
       aria-label={ariaLabel ?? (withTime ? 'Choose a date and time' : 'Choose a date')}
       className={`${withTime ? LAYOUT_STYLES.popup : LAYOUT_STYLES.popupDateOnly} ${look.popup}`}
-      data-kr-element="kr-date-time-popup"
+      data-kr-element={markerElement}
       id={id}
       role="dialog"
       onKeyDown={(event) => {
@@ -133,33 +152,37 @@ export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, no
         onCancel()
       }}
     >
-      {/* Typing line: a date (and time) typed in words or numbers; Enter takes it and closes */}
-      <input
-        aria-invalid={typedBad || undefined}
-        aria-label={withTime ? 'Type a date and time, for example 11/24 3pm or yesterday 9am' : 'Type a date, for example 11/24 or yesterday'}
-        autoFocus
-        className={`${LAYOUT_STYLES.typed} ${typedBad ? look.fieldBad : look.field}`}
-        data-kr-element="kr-date-time-typed"
-        placeholder={withTime ? '11/24 3pm, yesterday 9am' : '11/24, yesterday'}
-        title="Type, then Enter. While the line is all selected: T today, M/H first and end of month, Y/R first and end of year, + and − a day."
-        type="text"
-        value={typed}
-        onBlur={() => {
-          if (typed !== givenRef.current) applyTyped()
-        }}
-        onChange={(event) => {
-          setTyped(event.target.value)
-          setTypedBad(false)
-        }}
-        onFocus={(event) => event.currentTarget.select()}
-        onKeyDown={handleTypedKeyDown}
-      />
+      {/* Typing line: a date (and time) typed as numbers, Enter takes it and closes; and the keys help */}
+      <div className={LAYOUT_STYLES.typedRow}>
+        <input
+          aria-invalid={typedBad || undefined}
+          aria-label={withTime ? 'Type a date and time, for example 11/24 3pm' : 'Type a date, for example 11/24'}
+          autoFocus
+          className={`${LAYOUT_STYLES.typed} ${typedBad ? look.fieldBad : look.field}`}
+          data-kr-element="kr-date-time-typed"
+          placeholder={withTime ? '11/24 3pm' : '11/24'}
+          title={`Type, then Enter. Keys: T today, N ${withTime ? 'Now' : 'today'}, M/H first and end of month, Y/R first and end of year, + and − a day.`}
+          type="text"
+          value={typed}
+          onBlur={() => {
+            if (typed !== givenRef.current) applyTyped()
+          }}
+          onChange={(event) => {
+            setTyped(event.target.value)
+            setTypedBad(false)
+          }}
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={handleTypedKeyDown}
+        />
+        <KRPickerHelp kind={withTime ? 'date-time' : 'date-only'} tone={tone} />
+      </div>
       {/* The month's days, condensed */}
       <KRMonthGrid
         limits={limits}
         today={today}
         tone={tone}
         value={date}
+        onNow={withTime ? chooseNow : undefined}
         onPick={(day) => {
           pickDate(day)
           // A date alone is settled by its day; with a time the pop-up stays open for the time.
@@ -171,8 +194,10 @@ export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, no
         {withTime ? (
           <KRTimeBox
             limits={limits}
+            markerElement={timeMarkerElement}
             tone={tone}
             wall={value}
+            onNow={chooseNow}
             onPick={(wall) => {
               onChange(wall)
               return true
@@ -181,7 +206,7 @@ export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, no
         ) : null}
         {withTime ? (
           <>
-            <button className={`${LAYOUT_STYLES.button} ${look.button}`} title={nowIsNull ? 'The time of the save' : 'The current time'} type="button" onClick={() => onChange(nowIsNull ? null : firmNowWall())}>
+            <button className={`${LAYOUT_STYLES.button} ${look.button}`} title={nowIsNull ? 'The time of the save (N)' : 'The current time (N)'} type="button" onClick={chooseNow}>
               Now
             </button>
             <button className={`${LAYOUT_STYLES.button} ${look.button}`} disabled={!withinLimits(addDays(today, -1), limits)} title="This time yesterday" type="button" onClick={() => onChange(`${addDays(today, -1)}T${firmNowWall().slice(11, 16)}`)}>
@@ -190,7 +215,7 @@ export default function KRDateTimePopup({ allowEmpty = true, id, limits = {}, no
           </>
         ) : (
           <>
-            <button className={`${LAYOUT_STYLES.button} ${look.button}`} disabled={!withinLimits(today, limits)} title="Today (T)" type="button" onClick={() => onChange(today)}>
+            <button className={`${LAYOUT_STYLES.button} ${look.button}`} disabled={!withinLimits(today, limits)} title="Today (T or N)" type="button" onClick={() => onChange(today)}>
               Today
             </button>
             {allowEmpty ? (

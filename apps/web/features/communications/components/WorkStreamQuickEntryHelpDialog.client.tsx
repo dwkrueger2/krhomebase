@@ -194,7 +194,7 @@ export default function WorkStreamQuickEntryHelpDialog({ onClose }: HelpDialogPr
 
       {/* The date of the work (web patch 594): the date chip at the end of the formatting row (a pop-up calendar since web patch 595). */}
       <p className={`${LAYOUT_STYLES.example} ${STYLES.body}`} data-kr-element="workstream-help-work-date">
-        <strong>When.</strong> The entry is dated when it is sent. For work done earlier, press the date (<strong>Now</strong>) at the end of the formatting row: pick a day and time, press Yesterday, or type a date such as 11/24 3pm or yesterday 9am and press Enter. Edit note changes the date of an entry already saved, except an entry KR Homebase wrote itself (a document or email it sent), whose date shows a padlock.
+        <strong>When.</strong> The entry is dated when it is sent. For work done earlier, press the date (<strong>Now</strong>) at the end of the formatting row: pick a day and time, press Yesterday, or type a date such as 11/24 3pm and press Enter (numbers only; T is today, N is Now, and the info button in the pop-up lists every key). Edit note changes the date of an entry already saved, except an entry KR Homebase wrote itself (a document or email it sent), whose date shows a padlock.
       </p>
 
       {/* Context rules: prefixes open suggestions; accepting a suggestion inserts the name and phone. */}

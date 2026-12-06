@@ -2,15 +2,16 @@
 // file: apps/test/components/date-time-pickers/DateTimePickersPage.client.tsx
 /**
  * Development only (web patch 661; the requester, Dec 6, 2026). The page at `/test/components/date-time-pickers` under
- * `pnpm dev`: the new date and time picker family (`DateTimePickerGallery`) and, under it for comparison, the pickers
- * in use today (`DatePickerGallery`). A Light and Dark switch shows the pickers in either theme (the `page` tone follows
- * it; the WorkStream `work` tone is always dark). The tab shows the orange T (`useTestFavicon`). A production build
- * answers the address with the 404 page and holds none of this (`apps/web/app/test/components/date-time-pickers/page.tsx`).
+ * `pnpm dev`: the date and time picker family (`DateTimePickerGallery`, from `apps/web/components/ui/date-time` since
+ * plan stage D4; the old pickers drawn under it for comparison are gone, replaced on the screens). A Light and Dark
+ * switch shows the pickers in either theme (the `page` tone follows it; the WorkStream `work` tone is always dark); it
+ * is set on the page's `<html>` as well, as the frame does, so the pop-ups drawn into the body follow it. The tab shows
+ * the orange T (`useTestFavicon`). A production build answers the address with the 404 page and holds none of this
+ * (`apps/web/app/test/components/date-time-pickers/page.tsx`).
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTestFavicon } from '@test/route/useTestFavicon.client'
-import DatePickerGallery from './DatePickerGallery.client'
 import DateTimePickerGallery from './DateTimePickerGallery.client'
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -22,7 +23,6 @@ const STYLES = {
   link: 'text-(color:--kr-theme-text-inverse) underline',
   switchButton: 'cursor-pointer rounded-[2px] border border-(--kr-theme-text-inverse) bg-transparent text-[11px] font-[700] text-(color:--kr-theme-text-inverse) transition-colors duration-100 enabled:hover:bg-(--kr-theme-text-inverse) enabled:hover:text-(color:--kr-theme-brand-secondary)',
   switchOn: 'cursor-default rounded-[2px] border border-(--kr-theme-text-inverse) bg-(--kr-theme-text-inverse) text-[11px] font-[800] text-(color:--kr-theme-brand-secondary)',
-  rule: 'border-0 border-t border-(--kr-theme-line)',
 } as const
 
 /** Padding, spacing, display, and layout utilities. */
@@ -32,13 +32,23 @@ const LAYOUT_STYLES = {
   switch: 'gap-[3px] flex items-center',
   switchButton: 'px-[7px] h-[24px]',
   main: 'p-[10px] gap-[10px] grid max-w-[1280px]',
-  rule: 'm-0',
 } as const
 
 /** See the file comment. */
 export default function DateTimePickersPage() {
   useTestFavicon()
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  // The theme on `<html>` too (as the frame sets it), so the pickers' pop-ups drawn into the body follow the switch;
+  // put back as it was when the page closes.
+  useEffect(() => {
+    const root = document.documentElement
+    const before = root.getAttribute('data-kr-theme')
+    root.setAttribute('data-kr-theme', theme)
+    return () => {
+      if (before === null) root.removeAttribute('data-kr-theme')
+      else root.setAttribute('data-kr-theme', before)
+    }
+  }, [theme])
   return (
     <div className={STYLES.page} data-kr-id="TestDateTimePickers" data-kr-theme={theme} data-kr-theme-scope="krhomebase">
       {/* Title band: what this page is, the way back to /test and the light or dark switch */}
@@ -62,8 +72,6 @@ export default function DateTimePickersPage() {
       </header>
       <main className={LAYOUT_STYLES.main}>
         <DateTimePickerGallery />
-        <hr className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`} />
-        <DatePickerGallery />
       </main>
     </div>
   )

@@ -7,11 +7,17 @@
  * plain text.
  *
  * The task's card uses the same cells and the same list of people (web patch 629).
+ *
+ * Dec 6, 2026 (date and time picker plan, stage D6, the requester): the due date is the family's `KRTaskDuePicker`
+ * (`components/ui/date-time`): the same quick choices (Today, Tomorrow, Next week, No date), then **Pick a date...**,
+ * the family's date pop-up in place of the browser's date box (a chosen date is saved once, on Done, a day or Enter),
+ * and on the cell T today, + and − a day, Delete no date. The cell keeps its look, words, tip and markers.
  */
 
 import { TASK_PRIORITIES, TASK_STATUSES, type Task, type WorkstreamAssignee } from '@krhomebase/contracts'
-import { useEffect, useRef, useState } from 'react'
-import { dueChoices, isWholeDate, shortDue } from '../taskGroups'
+import { useRef, useState } from 'react'
+import KRTaskDuePicker from '@/components/ui/date-time/KRTaskDuePicker.client'
+import { dueChoices, shortDue } from '../taskGroups'
 import { assigneesFullLabel, assigneesShortLabel, taskDisplayId, taskDueInfo, taskPriorityLabel, taskStatusLabel } from '../taskRows'
 import TaskRowPopover from './TaskRowPopover.client'
 
@@ -26,9 +32,6 @@ const STYLES = {
   alert: 'font-[700] text-(color:--kr-theme-danger)',
   orange: 'font-[700] text-(color:--kr-theme-orange)',
   figures: 'tabular-nums',
-  choice: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer rounded-[2px] border-0 bg-transparent text-left text-[12px] text-(color:--kr-theme-text) hover:bg-(--kr-theme-table-row-selected) focus-visible:outline-2 focus-visible:outline-(--kr-theme-accent)',
-  choiceOn: 'font-[800] text-(color:--kr-theme-accent)',
-  date: 'h-[24px] px-[4px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text)',
   check: 'size-[13px] shrink-0 cursor-pointer',
   person: 'cursor-pointer text-[12px] text-(color:--kr-theme-text) hover:bg-(--kr-theme-table-row-selected)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -43,12 +46,8 @@ const STYLES = {
 // const b4 = STYLES.b4
 
 const LAYOUT_STYLES = {
-  choices: 'gap-[1px] grid',
   person: 'px-[4px] min-h-[22px] gap-[5px] flex items-center',
 } as const
-
-/** How long a typed date waits before it is saved, so a half typed one is not. */
-const TYPED_DATE_MS = 900
 
 /** The status cell's color. */
 function statusTone(status: Task['status']): string {
@@ -95,13 +94,8 @@ export function TaskPriorityCell({ canWrite, onChange, task }: CellProps & { onC
   )
 }
 
-/** The due date, with its quick choices. */
+/** The due date, with its quick choices and the family's date pop-up (`KRTaskDuePicker`). */
 export function TaskDueCell({ canWrite, full = false, onChange, task, today }: CellProps & { /** The whole date, "(overdue)" with it (the card). */ full?: boolean; today: string; onChange: (dueDate: string | null) => void }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState('')
-  const timer = useRef(0)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
   const due = taskDueInfo(task, today)
   const tone = due.overdue ? STYLES.alert : task.dueDate ? STYLES.plain : STYLES.muted
   const words = full ? (due.overdue ? `${due.label} (overdue)` : due.label) : shortDue(task.dueDate, today) || '—'
@@ -114,67 +108,21 @@ export function TaskDueCell({ canWrite, full = false, onChange, task, today }: C
       </span>
     )
   }
-  const choose = (date: string | null): void => {
-    window.clearTimeout(timer.current)
-    setOpen(false)
-    if (date !== task.dueDate) onChange(date)
-    button.current?.focus()
-  }
-  // Leaving with a whole date typed saves it too.
-  const close = (): void => {
-    window.clearTimeout(timer.current)
-    setOpen(false)
-    if (isWholeDate(typed) && typed !== task.dueDate) onChange(typed)
-  }
   return (
-    <>
-      <button
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-label={`Due date of ${taskDisplayId(task)}: ${due.label}`}
-        className={`${STYLES.field} ${STYLES.figures} ${tone}`}
-        data-kr-action="task-row-due"
-        data-kr-element={marker}
-        ref={button}
-        title={`${title}: press to change`}
-        type="button"
-        onClick={() => {
-          setTyped(task.dueDate ?? '')
-          setOpen(!open)
-        }}
-      >
-        {words}
-      </button>
-      {open && button.current ? (
-        <TaskRowPopover anchor={button.current} label={`Due date of ${taskDisplayId(task)}`} marker="task-due-choices" onClose={close}>
-          <div className={LAYOUT_STYLES.choices}>
-            {dueChoices(today).map((choice) => (
-              <button className={`${STYLES.choice} ${choice.date === task.dueDate ? STYLES.choiceOn : ''}`} key={choice.label} type="button" onClick={() => choose(choice.date)}>
-                {choice.label} · {shortDue(choice.date, today)}
-              </button>
-            ))}
-            <button className={`${STYLES.choice} ${task.dueDate ? '' : STYLES.choiceOn}`} type="button" onClick={() => choose(null)}>
-              No date
-            </button>
-          </div>
-          <input
-            aria-label="Another date"
-            className={STYLES.date}
-            type="date"
-            value={typed}
-            onChange={(event) => {
-              const value = event.target.value
-              setTyped(value)
-              window.clearTimeout(timer.current)
-              if (isWholeDate(value) && value !== task.dueDate) timer.current = window.setTimeout(() => choose(value), TYPED_DATE_MS)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && isWholeDate(typed)) choose(typed)
-            }}
-          />
-        </TaskRowPopover>
-      ) : null}
-    </>
+    <KRTaskDuePicker
+      actionMarker="task-row-due"
+      aria-label={`Due date of ${taskDisplayId(task)}`}
+      buttonClassName={`${STYLES.field} ${STYLES.figures} ${tone}`}
+      choices={dueChoices}
+      describe={shortDue}
+      markerElement={marker}
+      menuMarkerElement="task-due-choices"
+      title={`${title}: press to change`}
+      tone="work"
+      value={task.dueDate}
+      words={words}
+      onChange={onChange}
+    />
   )
 }
 

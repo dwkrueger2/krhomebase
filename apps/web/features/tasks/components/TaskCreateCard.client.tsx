@@ -9,11 +9,15 @@
  * (assign the creator by default, D20), as the note beside Assignees says. A refusal shows the API's sentence and keeps
  * what was typed. Create task shows (Signal Orange, place kept) while the form holds anything, and leaving asks first
  * (Unsaved Changes Standard). Saves go to the live database, also under `pnpm dev`.
+ *
+ * Dec 6, 2026 (date and time picker plan, stage D6): the due date beside the quick dates is the family's `KRDatePicker`
+ * (`components/ui/date-time`) in place of the browser's date box; the value is still `YYYY-MM-DD` or ''.
  */
 
 import { TASK_BILLING_STATUSES, TASK_PRIORITIES, TASK_STATUSES, type Task, type WorkstreamAssignee } from '@krhomebase/contracts'
 import { useEffect, useRef, useState } from 'react'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import RichNoteEditor, { type RichNoteEditorHandle } from '@/features/communications/components/RichNoteEditor.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
@@ -182,7 +186,7 @@ export default function TaskCreateCard({ client = null, initialStaff, onCreated,
               {choice.label}
             </button>
           ))}
-          <input aria-label="Due date" className={`${LAYOUT_STYLES.dueDate} ${STYLES.input}`} disabled={saving} type="date" value={draft.dueDate} onChange={(event) => change({ dueDate: event.target.value })} />
+          <KRDatePicker aria-label="Due date" className={LAYOUT_STYLES.dueDate} disabled={saving} fieldClassName={STYLES.input} value={draft.dueDate} onChange={(dueDate) => change({ dueDate })} />
         </div>
       </div>
       <label className={LAYOUT_STYLES.row}>

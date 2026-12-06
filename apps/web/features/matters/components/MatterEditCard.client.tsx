@@ -23,6 +23,8 @@
  *   and Close, Cancel and Log out ask "Leave without saving?".
  * - The dialog is rendered into `document.body` (as `ContactEditDialog` is) with `data-kr-theme-scope`, so the shell's
  *   top bar and left panel cannot cover its header; the old one sat under the top bar through a shell height variable.
+ * - Opened (date and time picker plan, stage D6, the requester, Dec 6, 2026): the family's `KRDatePicker`
+ *   (`components/ui/date-time`) in place of the browser's date box; the same field look and `YYYY-MM-DD` value.
  */
 
 import { sameBillTo, type BillTo, type Matter, type MatterChoice } from '@krhomebase/contracts'
@@ -30,6 +32,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import BillToField from '@/features/billing/components/BillToField.client'
 import { createMatter, MattersApiError, updateMatter } from '../api.client'
@@ -215,7 +218,7 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
               {statusChoices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
             </select>
             <label className={STYLES.label} htmlFor="matter-edit-opened">Opened</label>
-            <input className={STYLES.field} id="matter-edit-opened" type="date" value={openedDate} onChange={(event) => setOpenedDate(event.target.value)} />
+            <KRDatePicker fieldClassName={STYLES.field} id="matter-edit-opened" markerElement="matter-edit-opened" value={openedDate} onChange={setOpenedDate} />
           </div>
           {/* Bill to row: the matter's usual payer; the client unless someone else is named. */}
           <BillToField

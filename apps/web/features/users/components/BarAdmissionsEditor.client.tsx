@@ -13,7 +13,9 @@
  * - Each admission is one register row (the Density Contract's record rows) whose cells are the fields, so there is no
  *   Edit / Done step; the old control opened one row at a time as a card of fields.
  * - Remove is the `KRHomebaseIcons.Trash` button at the end of the row.
- * - Admitted on and Expires on are date fields (the old ones were free text with a YYYY-MM-DD placeholder).
+ * - Admitted on and Expires on are date fields (the old ones were free text with a YYYY-MM-DD placeholder). Since Dec 6,
+ *   2026 (date and time picker plan, stage D6) they are the family's `KRDatePicker` (`components/ui/date-time`) in
+ *   place of the browser's date box, in the cell's quiet look; the value is still `YYYY-MM-DD`.
  *
  * The editor only changes the draft; the user card's Save user writes it.
  *
@@ -22,6 +24,7 @@
 
 import { BAR_ADMISSION_STATUSES } from '@krhomebase/contracts'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import { newBarAdmission, type BarAdmissionDraft } from '@/features/users/userRows'
 
 const LAYOUT_STYLES = {
@@ -100,10 +103,10 @@ export default function BarAdmissionsEditor({ admissions, employeeNumber, disabl
                       <input aria-label={`Admission ${index + 1} bar number`} className={STYLES.cell} disabled={disabled} maxLength={60} onChange={(event) => update(row.key, 'registrationNumber', event.target.value)} placeholder="TX Bar #00000000" value={row.registrationNumber} />
                     </td>
                     <td className={STYLES.td}>
-                      <input aria-label={`Admission ${index + 1} admitted on`} className={STYLES.cell} disabled={disabled} onChange={(event) => update(row.key, 'admittedOn', event.target.value)} type="date" value={row.admittedOn} />
+                      <KRDatePicker aria-label={`Admission ${index + 1} admitted on`} disabled={disabled} fieldClassName={STYLES.cell} value={row.admittedOn} onChange={(date) => update(row.key, 'admittedOn', date)} />
                     </td>
                     <td className={STYLES.td}>
-                      <input aria-label={`Admission ${index + 1} expires on`} className={STYLES.cell} disabled={disabled} onChange={(event) => update(row.key, 'expiresOn', event.target.value)} type="date" value={row.expiresOn} />
+                      <KRDatePicker aria-label={`Admission ${index + 1} expires on`} disabled={disabled} fieldClassName={STYLES.cell} value={row.expiresOn} onChange={(date) => update(row.key, 'expiresOn', date)} />
                     </td>
                     <td className={STYLES.td}>
                       <select aria-label={`Admission ${index + 1} status`} className={STYLES.cell} disabled={disabled} onChange={(event) => update(row.key, 'status', event.target.value)} value={row.status}>
