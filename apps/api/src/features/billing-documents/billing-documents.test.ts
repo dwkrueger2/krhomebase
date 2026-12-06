@@ -130,8 +130,10 @@ describe('invoice email', () => {
     // Stored under the old key pattern, with its rows.
     const keys = [...objects.keys()]
     expect(keys.every((key) => key.startsWith(`clients/501/matters/501.0/invoices/${invoiceNumber}/20261116T150000Z-`))).toBe(true)
-    expect(keys.map((key) => key.split('.').pop()).sort()).toEqual(['html', 'pdf'])
-    expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM media_asset WHERE status = 'active'").n).toBe(2)
+    // The PDF, the email and (API patch 107) the footer logo the email carried, kept with the copy.
+    expect(keys.map((key) => key.split('.').pop()).sort()).toEqual(['html', 'pdf', 'png'])
+    expect(one<{ n: number }>("SELECT COUNT(*) AS n FROM media_asset WHERE status = 'active'").n).toBe(3)
+    expect(one<{ purpose: string; content_type: string }>("SELECT purpose, content_type FROM media_asset WHERE content_type = 'image/png'")).toEqual({ purpose: 'other', content_type: 'image/png' })
     const document = one<{ document_type: string; owner_type: string; storage_status: string; notes: string }>('SELECT document_type, owner_type, storage_status, notes FROM document_record WHERE id = ?', result.documentId)
     expect(document).toMatchObject({ document_type: 'invoice_sent', owner_type: 'matter', storage_status: 'active' })
     expect(JSON.parse(document.notes)).toMatchObject({ invoiceId, to: ['pat@example.com'], sentBy: 'Sam Staffer' })
@@ -154,7 +156,7 @@ describe('invoice email', () => {
     pdfRefuses = true
     const result = await sendInvoiceEmail(context(), 'cl-pat', invoiceId, emailBody() as never)
     expect(result).toMatchObject({ pdfAttached: false, pdfError: expect.stringContaining('CLOUDFLARE_PDF_HTTP_429') })
-    expect([...objects.keys()].map((key) => key.split('.').pop())).toEqual(['html'])
+    expect([...objects.keys()].map((key) => key.split('.').pop())).toEqual(['html', 'png'])
   })
 
   it('stops before sending when there is no storage, and marks the copy superseded when Gmail refuses', async () => {
@@ -198,6 +200,15 @@ describe('statement, receipt, re-send and stored files', () => {
     expect(viewed).not.toContain('cid:')
     expect(viewed).toContain('data:image/png;base64,')
     await expect(readDocumentFile(context(), 'cl-other', receipt.documentNumber!, undefined)).rejects.toMatchObject({ code: 'BILLING_DOCUMENT_NOT_FOUND' })
+
+    // API patch 107: the copy shows and re-sends the pictures stored with it, not today's. Stand in a different
+    // stored logo and both the view and a re-send carry it.
+    const logoKey = [...objects.keys()].find((key) => key.includes('/payments/') && key.endsWith('.png'))!
+    objects.set(logoKey, { body: new Uint8Array([1, 2, 3]).buffer, type: 'image/png' })
+    const viewedAgain = new TextDecoder().decode((await readDocumentFile(context(), 'cl-pat', receipt.documentNumber!, 'html')).body)
+    expect(viewedAgain).toContain('src="data:image/png;base64,AQID"')
+    await resendDocument(context(), 'cl-pat', receipt.documentNumber!, { to: [], cc: [] })
+    expect(sent.at(-1)!.inlineImages?.map((image) => [image.contentId, image.base64])).toEqual([['krhomebase-logo@kruegerrichard.com', 'AQID']])
   })
 })
 
@@ -208,6 +219,12 @@ describe('viewing a stored email (API patch 106)', () => {
     expect(viewed).not.toContain('cid:')
     expect(viewed.match(/src="data:image\/png;base64,/g)).toHaveLength(2)
     expect(viewed).toContain('href="https://pay.example.com/p/abc?x=1&amp;y=2"')
+  })
+
+  it('uses the pictures stored with the copy before rebuilt ones (API patch 107)', async () => {
+    const stored = '<a href="https://pay.example.com/p/abc"><img alt="QR" src="cid:kr-pay-qr"></a><img src="cid:krhomebase-logo@kruegerrichard.com">'
+    const own = [{ contentId: 'kr-pay-qr', contentType: 'image/png', filename: 'qr.png', base64: 'UVI=' }, { contentId: 'krhomebase-logo@kruegerrichard.com', contentType: 'image/png', filename: 'logo.png', base64: 'TE9HTw==' }]
+    expect(await viewableEmailHtml(stored, own)).toBe('<a href="https://pay.example.com/p/abc"><img alt="QR" src="data:image/png;base64,UVI="></a><img src="data:image/png;base64,TE9HTw==">')
   })
 
   it('leaves an email with no images as it was', async () => {

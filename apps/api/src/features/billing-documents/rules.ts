@@ -34,6 +34,11 @@
  *    revokes it; the stored copy's number is written on the link (`sent_document_number`). Previews show where the
  *    link goes (`<pay host>/p/...`) with a sample QR of the pay site; the real link is made only when the email is sent.
  *    A re-send rebuilds the QR image from the link the stored email wraps (`findPayQrHref`).
+ *  - API patch 107 (the requester, Dec 5, 2026): a preview's QR is the marked square "QR code generated on send"
+ *    (`payQrPreviewImage`), not a sample code of the pay site's address (which led to its not-found page). A sent
+ *    copy keeps the pictures its email carried (the footer logo and the pay QR), stored beside the HTML as files with
+ *    purpose `other` and their Content-ID in the notes (`files[].contentId`). Opening the copy and re-sending it use
+ *    those pictures; a copy stored before this patch falls back to the current logo and a QR rebuilt from its link.
  *  - Storage writes go straight to D1 and R2 (no crud Worker, no S3 keys); the document number is made here.
  *  - The sample PDF is returned, not stored.
  *  - Billing part 7e (Nov 16, 2026): the refund notice (the old `payment-notice` kind `refund`) of a voided payment
@@ -86,7 +91,7 @@ import { documentObjectKey, sha256Hex, versionSegment, type DocumentStorage } fr
 import { emailFooter, withImagesInline } from '../../platform/firmEmail.ts'
 import type { InlineImage, MailAttachment, Mailer } from '../../platform/googleWorkspaceMailer.ts'
 import { logLine } from '../../platform/log.ts'
-import { buildPayQrImage, buildQrSvgDataUri, findPayQrHref, PAY_QR_CID_SRC } from '../../platform/payQr.ts'
+import { buildPayQrImage, buildQrSvgDataUri, findPayQrHref, PAY_QR_CID_SRC, PAY_QR_CONTENT_ID, payQrPreviewImage } from '../../platform/payQr.ts'
 import { renderPdf, type PdfEnv } from '../../platform/pdfRenderer.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import type { BillingQueries } from '../billing/queries.ts'
@@ -110,7 +115,7 @@ import {
 } from '../pay-links/rules.ts'
 import type { WorkstreamQueries } from '../workstream/queries.ts'
 import { createActivity, emailRecipients, type WorkstreamActor } from '../workstream/rules.ts'
-import { isDocumentNumberClash, type BillingDocumentQueries, type DocumentRow, type NewMedia } from './queries.ts'
+import { isDocumentNumberClash, type BillingDocumentQueries, type DocumentRow, type MediaRow, type NewMedia } from './queries.ts'
 
 /** A refusal: code, HTTP status and a plain sentence. */
 export class BillingDocumentError extends Error {
@@ -214,6 +219,29 @@ export function toBase64(bytes: ArrayBuffer | Uint8Array): string {
   return btoa(text)
 }
 
+/** Bytes of a base64 text (the inline pictures, stored with a sent copy). */
+function fromBase64(base64: string): Uint8Array {
+  const text = atob(base64)
+  const rVal = new Uint8Array(text.length)
+  for (let index = 0; index < text.length; index += 1) rVal[index] = text.charCodeAt(index)
+  return rVal
+}
+
+/**
+ * The pictures a billing email carries: the footer logo, then the email's own (the pay QR). A picture of the email
+ * with the logo's Content-ID (a re-sent copy's stored logo, API patch 107) takes the current logo's place.
+ */
+function sentEmailImages(own: readonly InlineImage[]): InlineImage[] {
+  const footer = emailFooter().inlineImages.filter((image) => !own.some((item) => item.contentId === image.contentId))
+  return [...footer, ...own]
+}
+
+/** File name of a stored email picture: its Content-ID made safe for a storage key (`email-image-kr-pay-qr.png`). */
+function emailImageFilename(image: InlineImage): string {
+  const extension = image.contentType === 'image/png' ? 'png' : image.contentType === 'image/svg+xml' ? 'svg' : 'bin'
+  return `email-image-${image.contentId.replace(/[^A-Za-z0-9.-]+/g, '-')}.${extension}`
+}
+
 /** Recipients checked: at least one to send. */
 function recipientsOf(to: readonly string[]): string[] {
   const list = Array.from(new Set(to.map((value) => value.trim().toLowerCase()).filter(Boolean)))
@@ -273,18 +301,22 @@ async function storeDocument(ctx: DocumentContext, out: Outgoing, sentAt: string
   const storage = ctx.storage
   if (!storage) throw new BillingDocumentError('BILLING_DOCUMENT_STORAGE_UNAVAILABLE', 503, 'Document storage is not set up on this server, so nothing was sent.')
   const version = versionSegment(new Date(sentAt))
-  const files: Array<{ filename: string; contentType: string; body: Uint8Array; purpose: NewMedia['purpose'] }> = []
+  const files: Array<{ filename: string; contentType: string; body: Uint8Array; purpose: NewMedia['purpose']; contentId?: string }> = []
   if (out.pdf) files.push({ filename: `${out.baseName}.pdf`, contentType: 'application/pdf', body: new Uint8Array(out.pdf), purpose: 'document_original' })
   files.push({ filename: `${out.baseName}.html`, contentType: 'text/html; charset=utf-8', body: new TextEncoder().encode(out.html), purpose: out.pdf ? 'preview' : 'document_original' })
-  const media: NewMedia[] = []
+  // The pictures the email carries (API patch 107): the same list `sendMail` sends, kept so the copy shows them.
+  for (const image of sentEmailImages(out.inlineImages ?? [])) {
+    files.push({ filename: emailImageFilename(image), contentType: image.contentType, body: fromBase64(image.base64), purpose: 'other', contentId: image.contentId })
+  }
+  const media: Array<NewMedia & { contentId?: string }> = []
   try {
     for (const file of files) {
       const key = documentObjectKey(out.keyPath, version, file.filename)
       await storage.put(key, file.body, file.contentType)
-      media.push({ id: `med_${crypto.randomUUID()}`, bucket: storage.bucketName, key, purpose: file.purpose, contentType: file.contentType, byteSize: file.body.byteLength, filename: file.filename, sha256: await sha256Hex(file.body) })
+      media.push({ id: `med_${crypto.randomUUID()}`, bucket: storage.bucketName, key, purpose: file.purpose, contentType: file.contentType, byteSize: file.body.byteLength, filename: file.filename, sha256: await sha256Hex(file.body), ...(file.contentId ? { contentId: file.contentId } : {}) })
     }
     const documentId = `doc_${crypto.randomUUID()}`
-    const notes = JSON.stringify({ ...out.notes, keyPrefix: [...out.keyPath, version].join('/'), files: media.map((file) => ({ mediaId: file.id, purpose: file.purpose, filename: file.filename, sha256: file.sha256, byteSize: file.byteSize })) })
+    const notes = JSON.stringify({ ...out.notes, keyPrefix: [...out.keyPath, version].join('/'), files: media.map((file) => ({ mediaId: file.id, purpose: file.purpose, filename: file.filename, sha256: file.sha256, byteSize: file.byteSize, ...(file.contentId ? { contentId: file.contentId } : {}) })) })
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const documentNumber = generatePublicCode()
       try {
@@ -316,7 +348,6 @@ function requireReadyToSend(ctx: DocumentContext): void {
 
 /** Sends through the billing mailbox; a refusal is a `BillingDocumentError`. */
 async function sendMail(ctx: DocumentContext, kind: Kind, input: { to: string[]; cc: string[]; subject: string; html: string; text: string; clientNumber: string; matterNumber: string; attachments: MailAttachment[]; inlineImages?: InlineImage[] }): Promise<string | null> {
-  const footer = emailFooter()
   const result = await ctx.mailer.sendEmail({
     sender: 'billing',
     to: input.to,
@@ -324,7 +355,7 @@ async function sendMail(ctx: DocumentContext, kind: Kind, input: { to: string[];
     subject: input.subject,
     html: input.html,
     text: input.text,
-    inlineImages: [...footer.inlineImages, ...(input.inlineImages ?? [])],
+    inlineImages: sentEmailImages(input.inlineImages ?? []),
     attachments: input.attachments,
     headers: { 'X-KR-Doc': kind, 'X-KR-Client': input.clientNumber, 'X-KR-Matter': input.matterNumber },
     requestId: `${ctx.actor.requestId}:email`,
@@ -397,12 +428,15 @@ function payLinkErrorCode(error: unknown): string {
   return (typeof code === 'string' && code ? code : error instanceof Error ? error.message : String(error)).slice(0, 200)
 }
 
-/** The preview's stand-in for a link: where it goes (`<pay host>/p/...`) and a sample QR of the pay site, or null. */
+/**
+ * The preview's stand-in for a link: where it goes (`<pay host>/p/...`) and the "QR code generated on send" square
+ * (API patch 107; before, a sample QR of the pay site's address), or null.
+ */
 async function previewPayLink(ctx: DocumentContext, environment?: PayEnvironment): Promise<{ displayUrl: string; qr: InlineImage | null } | null> {
   if (!ctx.payLinks) return null
   try {
     const base = payLinkBaseUrl(ctx.payLinks, environment ?? ctx.payLinks.environment)
-    return { displayUrl: `${base.replace(/^https:\/\//, '')}/p/…`, qr: await buildPayQrImage(base).catch(() => null) }
+    return { displayUrl: `${base.replace(/^https:\/\//, '')}/p/…`, qr: payQrPreviewImage() }
   } catch {
     // Pay site address not configured: the preview shows the no-link wording.
     return null
@@ -846,14 +880,16 @@ export async function resendDocument(ctx: DocumentContext, clientId: string, num
   const pdfFile = files.find((file) => file.content_type === 'application/pdf')
   const html = new TextDecoder().decode(await readStored(ctx, htmlFile.r2_key))
   const pdf = pdfFile ? await readStored(ctx, pdfFile.r2_key) : null
-  // The stored email references the QR image by cid; rebuild it from the link it wraps.
-  const qrHref = findPayQrHref(html)
+  // The stored email references its pictures by cid: the copy's own (API patch 107), else (an older copy) the QR
+  // rebuilt from the link it wraps; `sendMail` adds the current footer logo when the copy has none.
+  const stored = await storedEmailImages(ctx, notes, files)
+  const qrHref = stored.some((image) => image.contentId === PAY_QR_CONTENT_ID) ? null : findPayQrHref(html)
   const qr = qrHref ? await buildPayQrImage(qrHref).catch(() => null) : null
   const to = body.to.length ? recipientsOf(body.to) : recipientsOf(strings(notes.to))
   const subject = typeof notes.subject === 'string' && notes.subject ? notes.subject : `${KIND_LABEL[kind]} from Krueger & Richard`
   const clientNumber = typeof notes.clientNumber === 'string' ? notes.clientNumber : ''
   const matterNumber = typeof notes.matterNumber === 'string' ? notes.matterNumber : `${clientNumber}.0`
-  const messageId = await sendMail(ctx, kind, { to, cc: body.cc, subject, html, text: typeof notes.text === 'string' ? notes.text : `${KIND_LABEL[kind]} — see the attached PDF.`, clientNumber, matterNumber, attachments: pdf && pdfFile ? [{ filename: pdfFile.original_filename || `${KIND_LABEL[kind]}.pdf`, contentType: 'application/pdf', base64: toBase64(pdf) }] : [], inlineImages: qr ? [qr] : [] })
+  const messageId = await sendMail(ctx, kind, { to, cc: body.cc, subject, html, text: typeof notes.text === 'string' ? notes.text : `${KIND_LABEL[kind]} — see the attached PDF.`, clientNumber, matterNumber, attachments: pdf && pdfFile ? [{ filename: pdfFile.original_filename || `${KIND_LABEL[kind]}.pdf`, contentType: 'application/pdf', base64: toBase64(pdf) }] : [], inlineImages: [...stored, ...(qr ? [qr] : [])] })
   const url = documentFileUrl(clientId, row)
   const workstream = await recordWorkstream(ctx, {
     clientId,
@@ -870,7 +906,7 @@ export async function resendDocument(ctx: DocumentContext, clientId: string, num
 
 /** One stored file: the PDF when there is one (or `format`), else the email HTML. */
 export async function readDocumentFile(ctx: DocumentContext, clientId: string, numberOrId: string, format: 'pdf' | 'html' | undefined): Promise<{ body: ArrayBuffer; contentType: string; filename: string }> {
-  const { files } = await storedFiles(ctx, clientId, numberOrId)
+  const { notes, files } = await storedFiles(ctx, clientId, numberOrId)
   const pdf = files.find((file) => file.content_type === 'application/pdf')
   const html = files.find((file) => file.content_type.startsWith('text/html'))
   const chosen = format === 'html' ? html : format === 'pdf' ? pdf : (pdf ?? html)
@@ -878,20 +914,49 @@ export async function readDocumentFile(ctx: DocumentContext, clientId: string, n
   const stored = await readStored(ctx, chosen.r2_key)
   const filename = chosen.original_filename || `document.${format ?? 'pdf'}`
   if (chosen !== html) return { body: stored, contentType: chosen.content_type, filename }
-  return { body: new TextEncoder().encode(await viewableEmailHtml(new TextDecoder().decode(stored))).buffer as ArrayBuffer, contentType: chosen.content_type, filename }
+  const viewed = await viewableEmailHtml(new TextDecoder().decode(stored), await storedEmailImages(ctx, notes, files))
+  return { body: new TextEncoder().encode(viewed).buffer as ArrayBuffer, contentType: chosen.content_type, filename }
 }
 
 /**
  * The stored email as a browser can show it (API patch 106). The stored copy is the email exactly as sent, so its
  * footer logo and pay QR are `cid:` images that only a mail program can resolve; opened in KR Homebase (the sent
- * copy's "email" link, Preview sent email, the WorkStream entry's stored copy) they showed as broken images. The
- * logo and the QR (rebuilt from the link it wraps, as a re-send does) are put in as data addresses. The stored
- * bytes never change, so a re-send still sends exactly what was sent.
+ * copy's "email" link, Preview sent email, the WorkStream entry's stored copy) they showed as broken images. They
+ * are put in as data addresses; the stored bytes never change.
+ *
+ * API patch 107 (the requester, Dec 5, 2026): the pictures are the ones the email was sent with (`sentImages`, kept
+ * with the copy). A copy stored before then has none, so it gets the current footer logo and a QR rebuilt from the
+ * link it wraps, as a re-send of it does.
+ *
+ * @param html - The stored email HTML.
+ * @param sentImages - The pictures stored with the copy (`storedEmailImages`), empty for an older copy.
+ * @returns The HTML with every picture it can resolve as a data address.
  */
-export async function viewableEmailHtml(html: string): Promise<string> {
-  const qrHref = findPayQrHref(html)
+export async function viewableEmailHtml(html: string, sentImages: readonly InlineImage[] = []): Promise<string> {
+  const own = withImagesInline(html, sentImages)
+  if (!own.includes('cid:')) return own
+  const qrHref = findPayQrHref(own)
   const qr = qrHref ? await buildPayQrImage(qrHref).catch(() => null) : null
-  return withImagesInline(html, [...emailFooter().inlineImages, ...(qr ? [qr] : [])])
+  return withImagesInline(own, [...emailFooter().inlineImages, ...(qr ? [qr] : [])])
+}
+
+/**
+ * The pictures stored with a sent copy (API patch 107): each file whose notes entry has a `contentId`. A picture
+ * that cannot be read is left out, so the caller falls back to a rebuilt one.
+ */
+async function storedEmailImages(ctx: DocumentContext, notes: Record<string, unknown>, files: readonly MediaRow[]): Promise<InlineImage[]> {
+  const contentIds = new Map<string, string>()
+  for (const entry of Array.isArray(notes.files) ? (notes.files as Array<{ mediaId?: unknown; contentId?: unknown }>) : []) {
+    if (typeof entry.mediaId === 'string' && typeof entry.contentId === 'string' && entry.contentId) contentIds.set(entry.mediaId, entry.contentId)
+  }
+  const rVal: InlineImage[] = []
+  for (const file of files) {
+    const contentId = contentIds.get(file.id)
+    if (!contentId) continue
+    const bytes = await readStored(ctx, file.r2_key).catch(() => null)
+    if (bytes) rVal.push({ contentId, contentType: file.content_type, filename: file.original_filename || `${contentId}.png`, base64: toBase64(bytes) })
+  }
+  return rVal
 }
 
 // ---------------------------------------------------------------------------------------------------------------

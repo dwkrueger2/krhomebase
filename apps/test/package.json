@@ -1,0 +1,15 @@
+{
+  "name": "@krhomebase/test",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Development only: screens being designed before they move into apps/web. Never built or deployed (apps/test/README.md). Its files are type checked and tested by apps/web.",
+  "devDependencies": {
+    "@krhomebase/contracts": "workspace:*",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vitest": "^4.1.12"
+  }
+}

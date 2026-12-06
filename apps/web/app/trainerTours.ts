@@ -15,7 +15,6 @@ import { workstreamEditorTour } from '@/features/communications/trainer/workstre
 import { workstreamEntryContextTour } from '@/features/communications/trainer/workstreamEntryContextTour'
 import { workstreamFeedTour } from '@/features/communications/trainer/workstreamFeedTour'
 import { workstreamNewContactTour } from '@/features/communications/trainer/workstreamNewContactTour'
-import { contactEditorTour } from '@/features/contacts/trainer/contactEditorTour'
 import { feedbackTour } from '@/features/homebase-feedback/trainer/feedbackTour'
 import { mainOverviewTour } from '@/features/overview/trainer/overviewTour'
 
@@ -29,7 +28,5 @@ export const TRAINER_TOURS: readonly TrainerTour[] = [
   billingPlansTour,
   billingPlanFormTour,
   billFromPlanTour,
-  // The contact editor's Paste & fill design (web patch 657).
-  contactEditorTour,
   feedbackTour,
 ]

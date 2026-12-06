@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import vinext from "vinext";
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -30,6 +31,13 @@ export default defineConfig(({ mode }) => ({
   define: mode === "branch2"
     ? { "process.env.API_DEV_URL": JSON.stringify(process.env.API_DEV_URL ?? "http://localhost:8789") }
     : {},
+  // Development only (web patch 659): `@test/...` is apps/test, the screens being designed (apps/test/README.md).
+  // Only imports behind `process.env.NODE_ENV === "development"` use it, so a production build never reaches it.
+  // `dedupe` keeps one React when a file there imports it.
+  resolve: {
+    alias: { "@test": fileURLToPath(new URL("../test", import.meta.url)) },
+    dedupe: ["react", "react-dom"],
+  },
   plugins: [
     krDevNotice(),
     vinext(),

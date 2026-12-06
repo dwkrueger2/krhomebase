@@ -19,6 +19,12 @@
 @source "../../../packages/documents/src";
 
 /*
+ * Development only (web patch 659): apps/test holds screens being designed, reached under `pnpm dev` only
+ * (apps/test/README.md). Its classes are named here so they exist in development; the code is never built.
+ */
+@source "../../test";
+
+/*
  * Brand fonts, ported from the old app's globals.css. The old app served them from /public/fonts; here Vite
  * bundles them from styles/fonts. Black Mango is the login title, DM Serif Display the italic firm name, and
  * Geist the body text of the login card (the old app's `--font-geist-sans`). Geist is under the SIL Open Font

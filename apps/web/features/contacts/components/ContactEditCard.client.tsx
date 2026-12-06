@@ -35,11 +35,13 @@
  * one; sent as `relatedContactsRemovedHereOnly`), or Cancel. A person added in this edit, or a business's related
  * contacts, are removed without asking.
  *
- * Changed Dec 5, 2026 (web patch 657, the requester): this card is now the editor's **Legacy** design, beside the new
- * Paste & fill design (`ContactEditPasteCard`). It gains the design switch and tour flag beside Close
- * (`headerControls`) and a client's Default office under the client account (`officeField`). The phones follow the
- * draft, so a value pasted in the other design shows here. Its related contacts, current matters and client account
- * parts are exported for the other design; they are unchanged.
+ * Changed Dec 5, 2026 (web patch 657, the requester): a client's Default office under the client account
+ * (`officeField`), and the phones follow the draft. Its related contacts, current matters and client account parts are
+ * exported for the design being worked on in `apps/test/client-editor-dialog`; they are unchanged.
+ *
+ * Changed Dec 5, 2026 (web patch 659, the requester): this is again the only contact editor in the deployed app. The
+ * Paste & fill design moved to `apps/test` (development only); under `pnpm dev` the dialog puts its switch in
+ * `headerControls`.
  */
 
 import { createPortal } from 'react-dom'
@@ -220,7 +222,7 @@ export interface ContactEditCardProps {
   plain?: boolean
   /** Fields a save was refused for, each with its reason; they are marked in red (FB-0015). */
   fieldProblems?: ContactFieldProblems
-  /** Web patch 657: the design switch and the tour flag, beside Close. */
+  /** Beside Close: under `pnpm dev`, the switch to the design in `apps/test` (web patch 659). */
   headerControls?: ReactNode
   /** Web patch 657: a client's Default office row (`ContactOfficeField`), under the client account. */
   officeField?: ReactNode
@@ -263,7 +265,7 @@ export default function ContactEditCard({
     setPhoneNumbers(phoneNumbersFromContact(contact))
   }, [contact?.id, contact?.updatedAt])
 
-  // Web patch 657: the phones follow the draft, so a value pasted in the Paste & fill design shows here after the switch.
+  // Web patch 657: the phones follow the draft, so a value changed in the test design shows here after the switch.
   // The Home row and the descriptions are not saved and stay as typed.
   useEffect(() => {
     setPhoneNumbers((current) => {
@@ -678,7 +680,7 @@ export function ClientEditCardRelatedContacts({ contact, draft, onDraftChange, o
   const hoverClearTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedIds = draft.relatedContactIds ?? contact.relatedContacts.map((related) => related.id)
   const removedHereOnly = draft.relatedContactsRemovedHereOnly ?? []
-  // Web patch 657: a person added from pasted text (the Paste & fill design) is found in the browser's contact list.
+  // Web patch 657: a person added to the draft from elsewhere (the test design's people in the text) is found in the browser's contact list.
   const fromList: KRRelatedContact[] = selectedIds.flatMap((id) => {
     const listed = dataStore?.contacts.find((candidate) => candidate.id === id)
     return listed ? [{ id: listed.id, displayName: listed.displayName, icid: listed.icid ?? null }] : []

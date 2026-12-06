@@ -6,9 +6,10 @@
     "allowJs": false,
     "incremental": true,
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@test/*": ["../test/*"]
     }
   },
-  "include": ["**/*.ts", "**/*.tsx", ".cloudflare/types/**/*.d.ts"],
-  "exclude": ["node_modules", "dist", ".next"]
+  "include": ["**/*.ts", "**/*.tsx", ".cloudflare/types/**/*.d.ts", "../test/**/*.ts", "../test/**/*.tsx"],
+  "exclude": ["node_modules", "dist", ".next", "../test/node_modules"]
 }

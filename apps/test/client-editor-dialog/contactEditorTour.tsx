@@ -1,9 +1,13 @@
-// file: apps/web/features/contacts/trainer/contactEditorTour.tsx
+// file: apps/test/client-editor-dialog/contactEditorTour.tsx
 /**
  * Help tour of the contact editor's **Paste & fill** design (web patch 657; the requester, Dec 5, 2026: "Yes make a new
  * help tour"). It opens the first time that design shows, greys only the editor, and leaves out a step whose part is not
  * on screen (the people arrows show only when the text names several; the office only for a client). How to write a
  * tour: `components/trainer/Readme-trainer.md`.
+ *
+ * Parked (web patch 659): not listed in `app/trainerTours.ts` while the design is worked on in `apps/test`. When the
+ * design moves into `apps/web`, this file goes back to `features/contacts/trainer/`, is listed again, is named in the
+ * trainer's Impeccable brief, and its words are read again against the finished design.
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'

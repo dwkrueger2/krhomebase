@@ -29,7 +29,7 @@ import { buildQrPng, buildQrSvg, buildQrSvgDataUri, findPayQrHref } from '../../
 import { clearSessionCache } from '../../platform/sessionClient.ts'
 import { createTestD1, SIGNED_IN_HEADERS, signedInEnv } from '../../../test/fakes.ts'
 import { createBillingDocumentQueries } from '../billing-documents/queries.ts'
-import { previewInvoiceEmail, sendInvoiceEmail, sendReceiptEmail, type DocumentContext } from '../billing-documents/rules.ts'
+import { previewInvoiceEmail, readDocumentFile, resendDocument, sendInvoiceEmail, sendReceiptEmail, type DocumentContext } from '../billing-documents/rules.ts'
 import { createBillingQueries } from '../billing/queries.ts'
 import { createFirmQueries } from '../firm/queries.ts'
 import { encryptPaymentProviderSecret, loadKek, paymentProviderAad } from '../payment-providers/crypto.ts'
@@ -325,6 +325,9 @@ describe('pay links in the emails', () => {
     const invoiceId = await lockedInvoice(300)
     const preview = await previewInvoiceEmail(docCtx(), 'cl-pat', invoiceId, emailBody as never)
     expect(preview.html).toContain('pay.example.com/p/')
+    // The preview's QR is the "QR code generated on send" square, never a code to scan (API patch 107).
+    const previewQr = /<img[^>]*src="data:image\/svg\+xml;base64,([^"]+)"/.exec(preview.html)
+    expect(atob(previewQr![1]!)).toContain('generated')
     expect(rows('SELECT id FROM payment_request')).toHaveLength(0)
 
     const result = await sendInvoiceEmail(docCtx(), 'cl-pat', invoiceId, emailBody as never)
@@ -336,6 +339,15 @@ describe('pay links in the emails', () => {
     expect(sent[0]!.inlineImages?.map((image) => image.contentId)).toContain('kr-pay-qr')
     expect(sent[0]!.text).toContain(`${PAY_BASE}/p/`)
     expect(findPayQrHref(sent[0]!.html)).toMatch(new RegExp(`^${PAY_BASE}/p/[A-Za-z0-9_-]{43}$`))
+
+    // The copy keeps the pictures the email carried (API patch 107): opened and re-sent, they are the sent ones.
+    const sentQr = sent[0]!.inlineImages!.find((image) => image.contentId === 'kr-pay-qr')!
+    expect([...objects.keys()].filter((key) => key.endsWith('.png'))).toHaveLength(2)
+    const viewed = new TextDecoder().decode((await readDocumentFile(docCtx(), 'cl-pat', result.documentNumber!, 'html')).body)
+    expect(viewed).toContain(`data:image/png;base64,${sentQr.base64}`)
+    await resendDocument(docCtx(), 'cl-pat', result.documentNumber!, { to: [], cc: [] })
+    const imagesOf = (input: (typeof sent)[number]) => (input.inlineImages ?? []).map((image) => `${image.contentId}:${image.base64}`).sort()
+    expect(imagesOf(sent.at(-1)!)).toEqual(imagesOf(sent[0]!))
 
     await sendInvoiceEmail(docCtx(), 'cl-pat', invoiceId, emailBody as never)
     expect(rows<{ status: string }>('SELECT status FROM payment_request ORDER BY created_at, status').map((row) => row.status).sort()).toEqual(['open', 'revoked'])

@@ -1,9 +1,9 @@
-// file: apps/web/features/contacts/contactEditPaste.test.ts
+// file: apps/test/client-editor-dialog/contactEditPaste.test.ts
 /** Paste into a saved contact (web patch 657). Made-up people only. */
 
 import { describe, expect, it } from 'vitest'
 import { markedFields, pasteIntoDraft, pasteTone, revertAll, revertField, valuesFromText } from './contactEditPaste'
-import type { KRContactDraft } from './types'
+import type { KRContactDraft } from '@/features/contacts/types'
 
 const draft = (over: Partial<KRContactDraft> = {}): KRContactDraft =>
   ({ displayName: 'Ann Example', firstName: 'Ann', middleName: '', lastName: 'Example', suffix: '', preferredName: '', email: 'old@example.com', phone: '', phoneSecondary: '', fax: '', website: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', notes: 'Met at the fair.', isClient: false, clientNumber: '', relatedContactIds: [], ...over }) as KRContactDraft

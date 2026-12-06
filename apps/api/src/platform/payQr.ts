@@ -160,6 +160,22 @@ export async function buildPayQrImage(url: string): Promise<InlineImage> {
 }
 
 /**
+ * The preview's stand-in for the pay QR code (API patch 107; the requester, Dec 5, 2026: "QR Code Generated on
+ * Send"). An email preview has no pay link yet, and the sample code it drew before (the pay site's bare address)
+ * led to the pay site's not-found page when scanned. This marked square takes the code's place under the same
+ * `cid:kr-pay-qr`, so the preview keeps the layout of the email that will go. It is an SVG, which is fine here
+ * because a preview is only shown in a KR Homebase frame (`withImagesInline` makes it a data address); it is
+ * never sent.
+ *
+ * @returns The placeholder image referenced by `cid:kr-pay-qr`.
+ */
+export function payQrPreviewImage(): InlineImage {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#f4f6f8"/><rect x="6.5" y="6.5" width="107" height="107" fill="none" stroke="#8a94a3" stroke-dasharray="4 3"/><g fill="${QR_DARK}" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" text-anchor="middle"><text x="60" y="48">QR code</text><text x="60" y="64">generated</text><text x="60" y="80">on send</text></g></svg>`
+  const rVal: InlineImage = { contentId: PAY_QR_CONTENT_ID, contentType: 'image/svg+xml', filename: 'pay-qr-preview.svg', base64: toBase64(new TextEncoder().encode(svg)) }
+  return rVal
+}
+
+/**
  * Finds the pay URL the stored email's QR image links to (for re-sends, which must attach the image again).
  *
  * @returns The link, or null when the email has no QR image.

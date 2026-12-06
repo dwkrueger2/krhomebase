@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.51</small><br>
-<small>Updated Dec 4, 2026 8:36pm</small>
+<small>Version 2.52</small><br>
+<small>Updated Dec 5, 2026 6:37pm</small>
 
 ## Agent Guide Index
 
@@ -138,6 +138,8 @@ KR Homebase is a pnpm monorepo of three Cloudflare Workers and three shared pack
 apps/web/            Screens. Next.js on vinext, deployed as the krhomebase-web Worker. No database, no business rules.
                      Shared pieces: components/dialogs (U6ConfirmationDialog), components/ui (RainbowBusySpinner), lib/KRUtilities.ts (L), lib/api.ts (callApi).
                      Folder layout and its rules: apps/web/AGENTS.md.
+apps/test/           Screens still being designed (web patch 659; apps/test/README.md). Reached from apps/web under `pnpm dev` only,
+                     never built or deployed. A screen moves into apps/web when it is finished and its folder is removed.
 apps/api/            API. Hono on a Cloudflare Worker (krhomebase-api). All business rules. The only code that touches D1.
 apps/external-api/   krhomebase-external-api Worker: the public door for outside tool servers. Forwards to the API; no rules.
 apps/sandbox-api/    krhomebase-sandbox-api Worker: the tool sandbox. Answers every route open to outside tools with made-up sample
@@ -166,6 +168,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `web` may import `contracts`, `tool-sdk` (the bridge protocol), `documents` and (later) `api-client`. It must not import from `apps/api`.
 - `api` may import `contracts` and `documents`. It must not import from `apps/web`.
 - `external-api` may import `contracts`. It must not import from either app.
+- `web` reaches `apps/test` only through a lazy `@test/...` import behind `process.env.NODE_ENV === 'development'`, which the production build leaves out. `apps/test` may import `apps/web` (`@/...`) and what `web` may import; nothing else imports `apps/test`.
 - `sandbox-api` may import `contracts` and `zod`, and read `apps/api/package.json` (its version track); nothing else from the apps. Its tests read `apps/api/openapi/openapi.json`. It has no database, bucket, key store or service binding (`apps/sandbox-api/src/isolation.test.ts`).
 - `contracts` imports nothing from the apps and nothing but `zod`.
 - `documents` imports only `contracts` and `react` (a peer dependency); nothing from the apps. Its templates are pure (no hooks, no browser APIs) so they render in a Worker and in a browser.

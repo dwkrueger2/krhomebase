@@ -1,0 +1,28 @@
+# apps/test: screens being designed (development only)
+
+<small>Version 1.0</small><br>
+<small>Updated Dec 5, 2026 6:30pm</small>
+
+The requester's rule (Dec 5, 2026, web patch 659): a screen that still needs many changes is built here, beside the working screen it will replace. The person working on it switches between the two under `pnpm dev`. Nothing here is ever built or deployed.
+
+## How it works
+
+1. **One folder per screen being designed**, such as `client-editor-dialog/`. It holds the new screen, its pure rules and their tests.
+2. **The door is in `apps/web`, development only.** The working screen draws a switch (for example **Test design** beside Close in the contact editor) and imports the new screen with `lazy(() => import('@test/...'))` behind `process.env.NODE_ENV === 'development'`. A production build (`pnpm build:web`, every `pnpm deploy:*`) reads `false` there and leaves out the import and this folder.
+3. **It uses `apps/web`'s parts.** Files here import from `apps/web` with `@/...`, as `apps/web` does, and reach this folder with `@test/...`. The working screen passes its own state (the draft, the save, the office), so the new screen saves exactly as the old one does. No API changes.
+4. **Checked with `apps/web`.** `apps/web`'s `tsconfig.json` includes this folder, and its tests run in `apps/web`'s `pnpm test` (`vitest.config.ts`), so `pnpm check` covers it. `apps/web/app/globals.css` names this folder for Tailwind (`@source`), so its classes exist under `pnpm dev`. Production CSS then also carries those class names, but none of the code here.
+5. **The package file** (`package.json`, private, never published) gives this folder the same `react`, `react-dom`, `vitest` and `@krhomebase/contracts` that `apps/web` uses, so imports here resolve to the same copies. `apps/web`'s `vite.config.ts` and `vitest.config.ts` also name `react` and `react-dom` (and `vitest` for tests) in `resolve.dedupe`, so there is never a second copy. `tsconfig.json` here only tells Vite and editors where `@/` and `@test/` point.
+6. **Moving a screen into `apps/web`.** When the requester approves it, its files move to their feature folder (`apps/web/features/<area>/...`), the door and switch are removed, the working screen is replaced or kept as the requester says, the help tour is listed again, and the folder here is deleted. When the last folder goes, `apps/test` and its lines in `apps/web` (`tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `globals.css`) go too.
+
+## Rules
+
+- The guides of `apps/web` apply here: styling preflight, `STYLES` and `LAYOUT_STYLES`, the Density Contract, `data-kr-*` markers, no native `alert`, `confirm` or `prompt`.
+- Nothing here may be imported by `apps/web` except through a development-only door as in step 2.
+- `pnpm dev` works on live data. A save from a test screen writes the live `krhomebase` database, exactly as the working screen does.
+- Changes here advance the web version track (`apps/web/package.json`), because they change what `pnpm dev` of the web app shows.
+
+## Screens here now
+
+| Folder | Replaces | Door | Status |
+|---|---|---|---|
+| `client-editor-dialog/` | The contact editor (`ContactEditCard`, the Legacy design) | **Test design** beside Close in `ContactEditDialog` (kept per browser, `kr.contactEditor.preview`) | Paste & fill design. Step 1 of the critique plan (the height, Dec 5, 2026) done. Next: the people in the text in a side column, the paste box as one row, named changes, polish. Its help tour (`contactEditorTour.tsx`) is parked, not listed. Pasted text alone does not yet count as unsaved work. |

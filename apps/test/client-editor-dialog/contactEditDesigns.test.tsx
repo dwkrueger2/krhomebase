@@ -1,4 +1,4 @@
-// file: apps/web/features/contacts/contactEditDesigns.test.tsx
+// file: apps/test/client-editor-dialog/contactEditDesigns.test.tsx
 /**
  * The contact editor's two designs hold the same fields (web patch 657; the requester, Dec 4, 2026: "Both designs must
  * hold every field the editor has today"). Each design is drawn with a made-up person and a made-up business whose
@@ -7,10 +7,10 @@
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { draftFromContact } from './components/ContactEditDialog.client'
-import ContactEditCard from './components/ContactEditCard.client'
-import ContactEditPasteCard from './components/ContactEditPasteCard.client'
-import type { KRContactRecord } from './types'
+import { draftFromContact } from '@/features/contacts/components/ContactEditDialog.client'
+import ContactEditCard from '@/features/contacts/components/ContactEditCard.client'
+import ContactEditPasteCard from './ContactEditPasteCard.client'
+import type { KRContactRecord } from '@/features/contacts/types'
 
 const base = {
   id: 'a', typeLabel: 'Person', titlePrefix: null, firstName: null, middleName: null, lastName: null, suffix: null, preferredName: null, dob: null, ssn: null, ssnLast4: null,

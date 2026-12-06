@@ -1,4 +1,4 @@
-// file: apps/web/features/contacts/contactEditPaste.ts
+// file: apps/test/client-editor-dialog/contactEditPaste.ts
 /**
  * Paste into a saved contact (web patch 657; the requester, Dec 5, 2026: "paste into save contacts data but alter the
  * fields so that they are bright blue or orange and have a "revert" button next to each changed field ... a global revert
@@ -14,8 +14,8 @@
  */
 
 import type { ContactReading } from '@krhomebase/contracts'
-import { readContactText } from './contactPaste'
-import type { KRContactDraft, KRContactKind } from './types'
+import { readContactText } from '@/features/contacts/contactPaste'
+import type { KRContactDraft, KRContactKind } from '@/features/contacts/types'
 
 /** The draft fields a paste may change. A business name is the draft's `displayName`. */
 export type PasteDraftField = 'firstName' | 'middleName' | 'lastName' | 'suffix' | 'displayName' | 'entitySubtype' | 'email' | 'phone' | 'phoneSecondary' | 'fax' | 'website' | 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode' | 'notes'

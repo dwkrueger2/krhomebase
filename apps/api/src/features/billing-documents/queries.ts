@@ -5,7 +5,7 @@
  * Tables: `invoice` (read; `sent_at` and status stamped after an invoice email), `client` and `individual` (the names
  * for file names), `document_record` and `media_asset` (the stored copies, the old app's columns and values:
  * `owner_type`, `storage_type 'r2_object'`, `source 'firm'`, `purpose 'document_original'` for the PDF and `'preview'`
- * for the email HTML) and `audit_log` (resource `billing`). Every write is one batch with its audit row. The audit rows
+ * for the email HTML; since API patch 107 `'other'` for the email's pictures) and `audit_log` (resource `billing`). Every write is one batch with its audit row. The audit rows
  * carry the client and no `matter_id`, so they never block a matter delete (as the WorkStream and Tasks rows).
  *
  * The seven-character `document_number` is made by the caller (`generatePublicCode`, the crud Worker's rule the old
@@ -36,7 +36,8 @@ export interface NewMedia {
   id: string
   bucket: string
   key: string
-  purpose: 'document_original' | 'preview'
+  /** `other`: a picture the stored email shows by `cid:` (API patch 107). */
+  purpose: 'document_original' | 'preview' | 'other'
   contentType: string
   byteSize: number
   filename: string
