@@ -1,16 +1,17 @@
-// file: apps/test/client-editor-dialog/contactEditDesigns.test.tsx
+// file: apps/web/features/contacts/contactEditPasteCard.test.tsx
 /**
- * The contact editor's two designs hold the same fields (web patch 657; the requester, Dec 4, 2026: "Both designs must
- * hold every field the editor has today"). Each design is drawn with a made-up person and a made-up business whose
- * every field holds its own value; each value must show in both. Made-up people only. Dates show as typed MM/DD/YYYY
- * in both since the date and time picker family (web patch 662).
+ * The contact editor holds every field (web patch 657; the requester, Dec 4, 2026: "Both designs must hold every field
+ * the editor has today"). It is drawn with a made-up person and a made-up business whose every field holds its own
+ * value; each value must show. Made-up people only. Dates show as typed MM/DD/YYYY (web patch 662).
+ *
+ * Web patch 665: moved from `apps/test/client-editor-dialog/contactEditDesigns.test.tsx`. The Legacy card it was
+ * compared with is removed (the requester, Dec 6, 2026: "Remove Legacy editor"); the field lists are the Legacy card's.
  */
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { draftFromContact } from '@/features/contacts/components/ContactEditDialog.client'
-import ContactEditCard from '@/features/contacts/components/ContactEditCard.client'
-import ContactEditPasteCard from './ContactEditPasteCard.client'
+import ContactEditPasteCard from './components/ContactEditPasteCard.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 
 const base = {
@@ -32,32 +33,29 @@ const BUSINESS_VALUES = ['Zed Holdings LLC', '12-3456789', '05/06/2020', 'SOS123
 
 const noop = (): void => undefined
 
-function both(record: KRContactRecord): [string, string] {
+function drawn(record: KRContactRecord): string {
   const draft = draftFromContact(record)
-  const legacy = renderToStaticMarkup(<ContactEditCard contact={record} draft={draft} open onClose={noop} onDraftChange={noop} onSave={noop} />)
-  const paste = renderToStaticMarkup(
+  return renderToStaticMarkup(
     <ContactEditPasteCard aiOn aiReading={false} aiStatus="" canSave contact={record} dirty={false} draft={draft} marks={{}} pasteStatus="" pasteText="" onClose={noop} onDraftChange={noop} onPasteText={noop} onReadWithAi={noop} onRevert={noop} onRevertAll={noop} onSave={noop} onStopAi={noop} />,
   )
-  return [legacy, paste]
 }
 
-describe('the two contact editor designs', () => {
+describe('the contact editor', () => {
   it.each([
     ['a person', PERSON, PERSON_VALUES],
     ['a business', BUSINESS, BUSINESS_VALUES],
-  ] as const)('both show every field of %s', (_name, record, values) => {
-    const [legacy, paste] = both(record)
-    for (const value of values) {
-      expect(legacy, `Legacy: ${value}`).toContain(`value="${value}"`)
-      expect(paste, `Paste & fill: ${value}`).toContain(`value="${value}"`)
-    }
-    for (const html of [legacy, paste]) {
-      expect(html).toContain('A made-up note.')
-      expect(html).toContain('contact-related-records')
-    }
+  ] as const)('shows every field of %s', (_name, record, values) => {
+    const html = drawn(record)
+    for (const value of values) expect(html, value).toContain(`value="${value}"`)
+    expect(html).toContain('A made-up note.')
+    expect(html).toContain('contact-related-records')
   })
 
-  it('the Paste & fill design marks a pasted field and offers its revert', () => {
+  it('draws no development-only width check (web patch 665)', () => {
+    expect(drawn(PERSON)).not.toContain('contact-edit-width-check')
+  })
+
+  it('marks a pasted field and offers its revert', () => {
     const draft = { ...draftFromContact(PERSON), city: 'Dallas' }
     const html = renderToStaticMarkup(
       <ContactEditPasteCard aiOn={false} aiReading={false} aiStatus="" canSave contact={PERSON} dirty draft={draft} marks={{ city: { before: 'Plano', unsure: false } }} pasteStatus="" pasteText="x" onClose={noop} onDraftChange={noop} onPasteText={noop} onReadWithAi={noop} onRevert={noop} onRevertAll={noop} onSave={noop} onStopAi={noop} />,

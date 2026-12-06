@@ -4,7 +4,7 @@
  * The red mark on a contact editor field that a save was refused for (FB-0015, the requester, Nov 17, 2026: "if there
  * is a validation error, there is no UI indication of the error ... a red box or red lettering ... should be added").
  *
- * `ContactEditCard` provides the problems (`ContactFieldMarksContext`, filled by `ContactEditDialog` from
+ * `ContactEditPasteCard` provides the problems (`ContactFieldMarksContext`, filled by `ContactEditDialog` from
  * `contactSaveProblems.ts`); each field asks `useContactFieldMarks()(field)` for its classes: a red border and tint on
  * the input, red words on the label, `aria-invalid`, and the sentence as the input's tooltip. The sentence also shows
  * in the line under the card. A field with no problem gets empty classes, so it looks as before.

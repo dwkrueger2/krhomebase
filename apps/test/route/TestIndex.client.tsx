@@ -49,13 +49,10 @@ export default function TestIndex() {
           <h2 className={STYLES.heading}>In apps/test now</h2>
           <ul className={LAYOUT_STYLES.list}>
             <li className={STYLES.item}>
-              <strong>Contact editor, Paste &amp; fill</strong> (<span className={STYLES.code}>client-editor-dialog</span>): open a contact, Edit, then <strong>Test design</strong> beside Close. It needs a real contact, so it is not drawn here.
-            </li>
-            <li className={STYLES.item}>
               <strong>Date and time pickers</strong> (<span className={STYLES.code}>components/date-time-pickers</span>): the card below. The plan is <span className={STYLES.code}>docs/16_Date_Time_Picker_Plan.md</span>.
             </li>
             <li className={STYLES.item}>
-              <strong>Field width check</strong> (<span className={STYLES.code}>checks/fieldWidthCheck.client.ts</span>): flags a box far wider than what it holds; on in the contact editor's test design.
+              <strong>Field width check</strong> (<span className={STYLES.code}>checks/fieldWidthCheck.client.ts</span>): flags a box far wider than what it holds. Not used by any screen now: the contact editor it checked moved into apps/web (web patch 665).
             </li>
           </ul>
         </section>

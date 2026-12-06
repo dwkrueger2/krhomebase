@@ -1,4 +1,4 @@
-// file: apps/test/client-editor-dialog/contactEditorTour.tsx
+// file: apps/web/features/contacts/trainer/contactEditorTour.tsx
 /**
  * Help tour of the contact editor's **Paste & fill** design (web patch 657; the requester, Dec 5, 2026: "Yes make a new
  * help tour"). It greys only the editor and leaves out a step whose part is not on screen (the people column shows only
@@ -8,9 +8,11 @@
  * Web patch 663 (the requester, Dec 6, 2026: "Make a tour for this edit contact"): written again for the design as it is
  * now (the paste square, phone rows with kinds, the client account at the top, the people column with its Ignore buttons
  * and duplicate question), and running in the design: `ContactEditPreview` adds it with the trainer's `registerTour`
- * while the design shows, because `app/trainerTours.ts` (the deployed app) never imports `apps/test`. When the design moves
- * into `apps/web`, this file goes to `features/contacts/trainer/`, is listed in `app/trainerTours.ts` (so
- * `features/trainer/tours.test.ts` checks it), is named in the trainer's Impeccable brief, and is read again.
+ * while the design shows, because `app/trainerTours.ts` (the deployed app) never imports `apps/test`.
+ *
+ * Web patch 665 (the requester, Dec 6, 2026: "Remove Legacy editor"): the design is the contact editor, so this tour
+ * moved here, is listed in `app/trainerTours.ts` (checked by `features/trainer/tours.test.ts`) and is named in the
+ * trainer's Impeccable brief.
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'

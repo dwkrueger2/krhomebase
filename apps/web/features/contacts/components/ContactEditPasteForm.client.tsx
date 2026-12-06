@@ -1,10 +1,11 @@
 'use client'
-// file: apps/test/client-editor-dialog/ContactEditPreview.client.tsx
+// file: apps/web/features/contacts/components/ContactEditPasteForm.client.tsx
 /**
- * Development only (web patch 659; the requester, Dec 5, 2026): the contact editor's **Paste & fill** design while it is
- * worked on, drawn by `ContactEditDialog` in place of the Legacy card when **Test design** is on under `pnpm dev`. The
- * dialog keeps the draft, the load, the save, the office and "Leave without saving?", so a save here is the same save.
- * This file holds what only this design has, moved from the dialog of web patch 657:
+ * The contact editor's form (web patch 665; the requester, Dec 6, 2026: "I think this concludes the contact editor
+ * design. Remove Legacy editor"): drawn by `ContactEditDialog`, the only contact editor. It was the **Paste & fill**
+ * design in `apps/test/client-editor-dialog` (`ContactEditPreview`, web patch 659) and moved here unchanged, but for its
+ * tour, which is now listed in `app/trainerTours.ts`. The dialog keeps the draft, the load, the save, the office and
+ * "Leave without saving?". This file holds the paste and the people in the text, moved from the dialog of web patch 657:
  *
  *  - **Paste:** the patterns read pasted text at once; **Read with AI** sends it only when pressed (Stop or leaving
  *    ignores a late answer). A read value replaces the saved one and is marked, with a revert per field and Revert all
@@ -29,8 +30,9 @@
  *  - Web patch 663 (the requester, Dec 6, 2026):
  *     - **Phone kinds:** the labels beside numbers in the text ("c", "ofc", "fx") or the AI's `phoneKind` name the phone
  *       rows (`pasteKinds`); a fax fills the fax number; numbers past two phones and a fax go under Notes.
- *     - **Help tour** (`contactEditorTour.tsx`): added to the trainer with `registerTour` while this design shows, with
- *       its tour flag beside the header's buttons; it opens by itself the first time, while nothing is unsaved.
+ *     - **Help tour** (`features/contacts/trainer/contactEditorTour.tsx`): its tour flag sits beside the header's
+ *       buttons; it opens by itself the first time, while nothing is unsaved. Since web patch 665 it is listed in
+ *       `app/trainerTours.ts`, and it is drawn over the dialog (`layer: 'dialog'`).
  *
  * Not yet: pasted text alone does not count as unsaved work here (the dialog does not know of it).
  */
@@ -38,7 +40,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
-import { useTrainer } from '@/components/trainer/trainerContext'
 import { useTrainerTour } from '@/components/trainer/useTrainerTour.client'
 import { ContactReadingApiError, readTextWithAi, useContactReadingOn } from '@/features/contact-reading/api.client'
 import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
@@ -53,14 +54,14 @@ import NewContactStepper from '@/features/contacts/components/NewContactStepper.
 import type { KRContactDraft, KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
 import ContactEditPasteCard, { type ContactEditPasteCardBaseProps } from './ContactEditPasteCard.client'
-import { CONTACT_EDITOR_TOUR_ID, contactEditorTour } from './contactEditorTour'
-import { pasteIntoDraft, pasteWords, reapplyAll, revertField, splitReadingKinds, undoAll, valuesFromText, type PastedPhoneKinds, type PasteDraftField, type PasteMarks, type PasteUndo } from './contactEditPaste'
-import { duplicateWarnings, type DuplicateWarning } from './personDuplicates'
+import { CONTACT_EDITOR_TOUR_ID } from '../trainer/contactEditorTour'
+import { pasteIntoDraft, pasteWords, reapplyAll, revertField, splitReadingKinds, undoAll, valuesFromText, type PastedPhoneKinds, type PasteDraftField, type PasteMarks, type PasteUndo } from '../contactEditPaste'
+import { duplicateWarnings, type DuplicateWarning } from '../personDuplicates'
 
 /** Another person in the pasted text: the id of the contact made or chosen for them. */
 type PersonStep = NewContactStep<{ contactId: string; label: string; created: boolean }>
 
-export interface ContactEditPreviewProps extends ContactEditPasteCardBaseProps {
+export interface ContactEditPasteFormProps extends ContactEditPasteCardBaseProps {
   /** The client's Default office, as the dialog holds it. */
   office: ClientOfficeChoice
 }
@@ -68,7 +69,7 @@ export interface ContactEditPreviewProps extends ContactEditPasteCardBaseProps {
 const NO_CONTACTS: readonly KRContactRecord[] = []
 
 /** See the file comment. */
-export default function ContactEditPreview(props: ContactEditPreviewProps) {
+export default function ContactEditPasteForm(props: ContactEditPasteFormProps) {
   const { contact, draft, onDraftChange, savingContact = false } = props
   const dataStore = useOptionalDataStore()
   const [pasteText, setPasteText] = useState('')
@@ -95,10 +96,8 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
   const draftRef = useRef<KRContactDraft>(draft)
   draftRef.current = draft
 
-  // The help tour (web patch 663): added to the trainer while this design shows; it greys only the editor's dialog.
+  // The help tour (web patch 663; listed in app/trainerTours.ts since web patch 665): it greys only the editor's dialog.
   // Web patch 664: drawn over the dialog's layer (`layer: 'dialog'`); before, it opened behind the dialog and the flag seemed to do nothing.
-  const { registerTour } = useTrainer()
-  useEffect(() => registerTour(contactEditorTour), [registerTour])
   const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
   useEffect(() => setTourHost(document.querySelector<HTMLElement>('[data-kr-id="ContactDetailEditDialog"]')), [])
   const tour = useTrainerTour({ tourId: CONTACT_EDITOR_TOUR_ID, host: tourHost, cover: 'host', isDeveloper: false, layer: 'dialog', loaded: contact.detailsLoaded !== false, ready: !props.dirty })

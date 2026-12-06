@@ -1,7 +1,7 @@
 'use client'
 // file: apps/web/features/contacts/components/ContactEditDialog.client.tsx
 /**
- * The contact editor in its dialog (plan stage 1d-3): loads the full contact, shows `ContactEditCard`, checks and
+ * The contact editor in its dialog (plan stage 1d-3): loads the full contact, shows `ContactEditPasteForm`, checks and
  * suggests client numbers, and saves. Ported from the editing half of the old `ContactDetailController.client.tsx`;
  * the rules and wording are unchanged.
  *
@@ -45,9 +45,14 @@
  *  - **Development only:** under `pnpm dev` a **Test design** switch beside Close draws that design over the same draft
  *    (`ContactEditPreview`, kept in this browser as `kr.contactEditor.preview`). The import sits behind
  *    `process.env.NODE_ENV === 'development'`, so `pnpm build` and every deploy leave it and `apps/test` out.
+ *
+ * Changed Dec 6, 2026 (web patch 665; the requester: "I think this concludes the contact editor design. Remove Legacy
+ * editor"): the Paste & fill design is the only contact editor. It moved into `features/contacts`
+ * (`ContactEditPasteForm`, `ContactEditPasteCard`); the Legacy card (`ContactEditCard`), the **Test design** switch and
+ * the lazy `apps/test` import are gone. The dialog sets no width of its own: the editor is as wide as its columns.
  */
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
@@ -55,14 +60,15 @@ import { forcedLeave } from '@/components/shell/forcedLeave'
 import SaveDialog from '@/components/ui/SaveDialog.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { L } from '@/lib/KRUtilities'
-import ContactOfficeField, { useClientOfficeChoice } from './ContactOfficeField.client'
+import { useClientOfficeChoice } from './ContactOfficeField.client'
 import { ContactApiError, fetchContactDetail, lookupClientNumber, setClientStatus, suggestClientNumber, updateContact } from '../contactEdits.client'
 import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '../contactValidators'
 import { contactSaveProblems, problemsFromApiDetails, problemSummary, stateForEditor, type ContactFieldProblems } from '../contactSaveProblems'
 import { websiteAddress, type ContactUpdateBody } from '@krhomebase/contracts'
 import type { KRContactDraft, KRContactRecord } from '../types'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
-import ContactEditCard, { getIndividualDisplayName } from './ContactEditCard.client'
+import { getIndividualDisplayName } from './ContactEditParts.client'
+import ContactEditPasteForm from './ContactEditPasteForm.client'
 
 type ClientNumberAvailabilityState = {
   state: 'idle' | 'checking' | 'available' | 'assigned' | 'invalid'
@@ -76,11 +82,9 @@ const LAYOUT_STYLES = {
   backdropInline: 'min-h-dvh',
   dialogInline: 'relative w-full',
   viewport: 'flex min-h-full items-center justify-center',
-  dialog: 'p-(--kr-theme-padding-2-6) relative w-full max-h-[calc(100vh-20px)] max-[640px]:max-h-screen max-w-[760px] overflow-y-auto',
-  /** Development only (web patch 661): the test design sets its own width, wider while a side column shows. */
-  dialogPreview: 'p-(--kr-theme-padding-2-6) relative w-fit max-w-[calc(100vw-12px)] max-h-[calc(100vh-20px)] max-[640px]:max-h-screen overflow-y-auto',
+  /** The editor sets its own width, wider while a side column shows (web patch 661; the only editor since web patch 665). */
+  dialog: 'p-(--kr-theme-padding-2-6) relative w-fit max-w-[calc(100vw-12px)] max-h-[calc(100vh-20px)] max-[640px]:max-h-screen overflow-y-auto',
   status: 'm-0 p-[8px]',
-  previewSwitch: 'h-[24px] px-[8px]',
 } as const
 
 /** The old `ContactDetailEditDialog.module.css`, as Tailwind classes reading the theme tokens. */
@@ -91,8 +95,6 @@ const STYLES = {
   dialog:
     'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-(family-name:--kr-theme-font-body) text-(color:--kr-theme-text) shadow-[0_16px_42px_rgba(0,30,58,0.28)]',
   status: 'text-[12px] text-(color:--kr-theme-text-muted)',
-  // Development only: dashed, so it is never taken for part of the editor.
-  previewSwitch: 'cursor-pointer rounded-[2px] border border-dashed border-(--kr-theme-brand-primary-active) bg-transparent text-[11px] font-bold text-(color:--kr-theme-text) hover:enabled:bg-(--kr-theme-brand-primary) hover:enabled:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-50',
 } as const
 
 /** A positive whole number with at least three digits, for lookups (unchanged). */
@@ -206,22 +208,6 @@ interface RelatedContactWindow {
   popup: Window
 }
 
-/**
- * Development only (web patch 659): the contact editor being designed in `apps/test/client-editor-dialog`. Under
- * `pnpm dev` this is a lazy import; a production build reads `false` here and leaves the import, and `apps/test`, out.
- */
-const ContactEditPreview = process.env.NODE_ENV === 'development' ? lazy(() => import('@test/client-editor-dialog/ContactEditPreview.client')) : null
-/** Whether this browser last chose the test design (development only). */
-const PREVIEW_KEY = 'kr.contactEditor.preview'
-
-function savedPreview(): boolean {
-  try {
-    return ContactEditPreview !== null && typeof window !== 'undefined' && window.localStorage.getItem(PREVIEW_KEY) === 'on'
-  } catch {
-    return false
-  }
-}
-
 export default function ContactEditDialog({ contact: listContact, inline = false, open, onClose, onSaved }: ContactEditDialogProps) {
   const dataStore = useOptionalDataStore()
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -239,7 +225,6 @@ export default function ContactEditDialog({ contact: listContact, inline = false
   const [emailConfirmOpen, setEmailConfirmOpen] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
   const availabilityRequestRef = useRef(0)
-  const [preview, setPreview] = useState(savedPreview)
   const office = useClientOfficeChoice(contact.clientId, open && !detailsLoading && contact.detailsLoaded === true)
 
   const unchanged = draftsMatch(draft, draftFromContact(contact))
@@ -257,16 +242,6 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     if (!unsavedWork) onClose()
     else setDiscardOpen(true)
   }, [onClose, savingContact, unsavedWork])
-
-  /** Development only: the test design, or Legacy; the choice is kept in this browser. */
-  function choosePreview(next: boolean): void {
-    setPreview(next)
-    try {
-      window.localStorage.setItem(PREVIEW_KEY, next ? 'on' : 'off')
-    } catch {
-      // A browser that keeps nothing still switches for this visit.
-    }
-  }
 
   /** A change from the card: the changed fields lose their red mark. */
   function changeDraft(next: KRContactDraft): void {
@@ -617,20 +592,6 @@ export default function ContactEditDialog({ contact: listContact, inline = false
 
   if (!open || typeof document === 'undefined') return relatedWindowContent
 
-  // Development only (web patch 659): the switch to the design in apps/test, beside Close.
-  const previewSwitch = ContactEditPreview ? (
-    <button
-      className={`${LAYOUT_STYLES.previewSwitch} ${STYLES.previewSwitch}`}
-      data-kr-element="contact-edit-preview-toggle"
-      disabled={savingContact}
-      title={preview ? 'Back to the Legacy editor' : 'The design being worked on in apps/test (pnpm dev only)'}
-      type="button"
-      onClick={() => choosePreview(!preview)}
-    >
-      {preview ? 'Legacy' : 'Test design'}
-    </button>
-  ) : null
-  const officeField = <ContactOfficeField choice={office} disabled={savingContact} />
   const cardProps = {
     clientNumberAssignedTo: availability.assignedTo,
     clientNumberAvailability: availability.state,
@@ -641,7 +602,6 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     draft,
     errorMessage: error || problemSummary(fieldProblems),
     fieldProblems,
-    headerControls: previewSwitch,
     onCheckClientNumberAvailability: checkClientNumberAvailability,
     onClose: requestClose,
     onDraftChange: changeDraft,
@@ -669,7 +629,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
               aria-busy={savingContact}
               aria-label={`Edit contact ${contact.displayName}`}
               aria-modal="true"
-              className={inline ? `${LAYOUT_STYLES.dialogInline} ${STYLES.dialogInline}` : `${preview && ContactEditPreview ? LAYOUT_STYLES.dialogPreview : LAYOUT_STYLES.dialog} ${STYLES.dialog}`}
+              className={inline ? `${LAYOUT_STYLES.dialogInline} ${STYLES.dialogInline}` : `${LAYOUT_STYLES.dialog} ${STYLES.dialog}`}
               data-kr-id="ContactDetailEditDialog"
               ref={dialogRef}
               role="dialog"
@@ -678,17 +638,8 @@ export default function ContactEditDialog({ contact: listContact, inline = false
                 <p className={`${LAYOUT_STYLES.status} ${STYLES.status}`} role="status">
                   Loading contact details…
                 </p>
-              ) : preview && ContactEditPreview ? (
-                <Suspense fallback={<p className={`${LAYOUT_STYLES.status} ${STYLES.status}`} role="status">Loading the test design...</p>}>
-                  <ContactEditPreview {...cardProps} canSave={contact.detailsLoaded === true} dirty={!nothingToSave} office={office} />
-                </Suspense>
               ) : (
-                <ContactEditCard
-                  {...cardProps}
-                  open
-                  saveState={savingContact ? 'Saving' : detailsLoading || contact.detailsLoaded !== true || nothingToSave ? 'Disabled' : 'Can Save'}
-                  officeField={officeField}
-                />
+                <ContactEditPasteForm {...cardProps} canSave={contact.detailsLoaded === true} dirty={!nothingToSave} office={office} />
               )}
               <SaveDialog contained label={savePhase === 'saved' ? 'Contact saved' : 'Saving contact'} message={savePhase === 'saved' ? 'Contact saved.' : 'Saving contact...'} open={savingContact} />
             </section>

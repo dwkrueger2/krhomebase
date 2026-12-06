@@ -1,4 +1,4 @@
-// file: apps/test/client-editor-dialog/contactEditPaste.test.ts
+// file: apps/web/features/contacts/contactEditPaste.test.ts
 /** Paste into a saved contact (web patch 657). Made-up people only. */
 
 import { describe, expect, it } from 'vitest'

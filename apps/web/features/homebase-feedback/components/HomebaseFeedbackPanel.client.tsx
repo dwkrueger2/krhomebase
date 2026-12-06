@@ -18,6 +18,10 @@
  * `PopOutBrowserWindow`), so `sourceWindow` is the main window: the chips, outlines and captured page read it. Its
  * root carries `data-kr-id="HomebaseFeedbackPanel"`, which `sourcePage.ts` leaves out of marker searches (needed when
  * the browser blocked the pop-out and the panel is drawn inside the main window instead).
+ *
+ * Web patch 665 (the requester, Dec 6, 2026: leaving without saving "still response with system alert dialog ... This
+ * should be a krhomebase dialog"): `onClose` draws an X at the right of the header. It is KR Homebase's own close for
+ * the pop-out window: with unsent work it asks "Discard changes without saving?" in this window first.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -27,7 +31,7 @@ import { useTrainer } from '@/components/trainer/trainerContext'
 import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
 import { useTrainerTour } from '@/components/trainer/useTrainerTour.client'
 import MenuStyleOne from '@/components/ui/MenuStyleOne.client'
-import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import KRHomebaseIcon, { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import { L } from '@/lib/KRUtilities'
 import ToolKitDownload from '@/features/tools/components/ToolKitDownload.client'
 import { fetchAllHomebaseFeedback, fetchMyHomebaseFeedback, HomebaseFeedbackApiError } from '../api.client'
@@ -48,6 +52,8 @@ export interface HomebaseFeedbackPanelProps {
   /** A help tour marker someone reported, for the request's text. */
   pendingMarker?: { label: string; key: number } | null
   onPendingMarkerTaken?: () => void
+  /** The header's X (web patch 665): KR Homebase's own close for the pop-out window, which asks first. */
+  onClose?: () => void
 }
 
 const LAYOUT_STYLES = {
@@ -55,6 +61,8 @@ const LAYOUT_STYLES = {
   header: 'gap-[6px] px-[8px] py-[5px] flex items-center',
   headerIcon: 'size-[14px] shrink-0',
   badge: 'px-[5px] py-[1px]',
+  close: 'size-[20px] p-0 grid shrink-0 place-items-center',
+  closeIcon: 'size-[12px]',
 } as const
 
 const STYLES = {
@@ -62,6 +70,7 @@ const STYLES = {
   header: 'bg-(--kr-theme-brand-primary) text-white',
   title: 'min-w-0 flex-1 truncate text-[13px] font-extrabold',
   badge: 'rounded-[2px] bg-white/[.16] text-[10px] font-bold tracking-[.06em] uppercase',
+  close: 'cursor-pointer rounded-[2px] border border-white/50 bg-transparent text-white hover:bg-white/[.16] focus-visible:outline-2 focus-visible:outline-white',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -81,7 +90,7 @@ type FeedbackTab = 'new' | 'mine' | 'all'
  * @param props - The source window.
  * @returns `<div data-kr-id="HomebaseFeedbackPanel">` with the header and the tabs.
  */
-export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, submitterName, tourCover = 'window', pendingMarker = null, onPendingMarkerTaken }: HomebaseFeedbackPanelProps) {
+export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, submitterName, tourCover = 'window', pendingMarker = null, onPendingMarkerTaken, onClose }: HomebaseFeedbackPanelProps) {
   const [tab, setTab] = useState<FeedbackTab>('new')
   const [isDeveloper, setIsDeveloper] = useState(false)
   const [disabledReason, setDisabledReason] = useState<string | null>(null)
@@ -215,6 +224,12 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
         {isDeveloper ? <span className={`${LAYOUT_STYLES.badge} ${STYLES.badge}`}>Internal Developer</span> : null}
         {isDeveloper ? <ToolKitDownload /> : null}
         {tour.available ? <TrainerHelpButton name={tour.name} onStart={() => (tab === 'new' ? tour.start() : (setTab('new'), setStartNext(true)))} /> : null}
+        {/* KR Homebase's own close for the pop-out window (web patch 665) */}
+        {onClose ? (
+          <button aria-label="Close Feedback" className={`${LAYOUT_STYLES.close} ${STYLES.close}`} data-kr-action="feedback-close" title="Close Feedback" type="button" onClick={onClose}>
+            <KRHomebaseIcon className={LAYOUT_STYLES.closeIcon} name="close" />
+          </button>
+        ) : null}
       </header>
 
       {/* Tabs: New request, My requests and (developers) All requests */}

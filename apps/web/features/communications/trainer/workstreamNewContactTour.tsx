@@ -31,7 +31,8 @@ export const workstreamNewContactTour: TrainerTour = {
       id: 'paste',
       target: ['new-contact-paste', 'new-contact-paste-row'],
       title: 'Paste, and the fields fill in',
-      body: 'Paste an email signature or an address. The fields fill in at once. The pasted text itself is not saved.',
+      // Web patch 665: the box becomes "Input received - click to view" once text is pasted (web patch 664).
+      body: 'Paste an email signature or an address. The fields fill in at once. The box then shows **Input received**: click it to see the text or clear it. The text is not saved.',
       art: <PasteFillPicture />,
       summary: { text: 'Paste a signature; fields fill in.', place: 'below' },
     },

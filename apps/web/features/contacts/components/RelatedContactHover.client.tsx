@@ -1,7 +1,7 @@
 'use client'
 // file: apps/web/features/contacts/components/RelatedContactHover.client.tsx
 /**
- * The related-contact hover card, shared by the contact editor's related contacts (`ContactEditCard`) and the
+ * The related-contact hover card, shared by the contact editor's related contacts (`ContactEditParts`) and the
  * identity header's Related Contacts list (`ContactIdentityDetails`, inside `IndividualSummaryDetails`; the
  * requester, Nov 16, 2026: "show the card on hover that shows on hovering over the related contacts in the edit
  * contact details").
@@ -41,7 +41,7 @@ const LAYOUT_STYLES = {
 
 /**
  * The record the hover card shows: the data store's copy of the contact, or a stand-in made from the relationship
- * row (name and ICID only) when the contact is not in the browser's list. Moved here from `ContactEditCard`.
+ * row (name and ICID only) when the contact is not in the browser's list. Moved here from `ContactEditCard` (the Legacy editor, removed in web patch 665).
  */
 export function relatedContactHoverRow(related: KRRelatedContact, directoryContact?: KRContactRecord): KRContactRecord {
   return directoryContact ?? {

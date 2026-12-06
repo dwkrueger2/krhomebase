@@ -1,4 +1,4 @@
-// file: apps/test/client-editor-dialog/personDuplicates.ts
+// file: apps/web/features/contacts/personDuplicates.ts
 /**
  * Which saved contacts to warn about before a person found in the pasted text is created (web patch 662; the
  * requester, Dec 6, 2026: "if the user hits save and there is a > 80% probability of match or the phone or email

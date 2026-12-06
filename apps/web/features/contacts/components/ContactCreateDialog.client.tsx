@@ -28,7 +28,7 @@ import { joinDuplicates, refusedDuplicates, refusedDuplicateWords } from '../dup
 import { duplicateMatchWords, findDuplicatesOf, type PossibleDuplicate } from '../newContactForm'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
-import { getIndividualDisplayName } from './ContactEditCard.client'
+import { getIndividualDisplayName } from './ContactEditParts.client'
 
 type EntitySubtype = 'llc' | 'corporation' | 'partnership' | 'trust' | 'estate' | 'nonprofit' | 'government' | 'sole_prop'
 

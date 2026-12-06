@@ -16,7 +16,7 @@
  *    editor; since web patch 600 (FB-0028) it is a plain status.
  *
  * Nov 16, 2026 (the requester): a related contact shows the contact editor's hover card on hover
- *   (`useRelatedContactHover`, shared with `ContactEditCard`), and a related contact that is a client shows its number
+ *   (`useRelatedContactHover`, shared with `ContactEditPasteCard`), and a related contact that is a client shows its number
  *   first, "[107] Client Name" (`relatedContactLabel`). The button's own title tooltip is gone: the card replaces it.
  * Nov 16, 2026 (FB-0003, FB-0004): the SSN (individual) or EIN (entity) row, masked with an eye to show it and a copy
  *   button (`ContactTaxIdLine`). Each copy button sits right after the text it copies instead of at the far right of

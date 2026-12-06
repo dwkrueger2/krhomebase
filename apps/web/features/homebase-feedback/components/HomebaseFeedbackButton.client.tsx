@@ -78,6 +78,15 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
   // (maintenance, idle limit) and tells the Log out button there is unsent work (web patch 566).
   useUnloadWarning('homebase-feedback', dirty && place !== null, () => (place?.kind === 'window' ? [place.popup, window] : [window]), place)
 
+  // Web patch 665: the header's X closes the window. Once the work is discarded (or there was none), the warning above
+  // is off first, then the window closes, so the browser's own "Leave site?" box does not show as well.
+  const [closingWindow, setClosingWindow] = useState(false)
+  useEffect(() => {
+    if (!closingWindow || dirty) return
+    setClosingWindow(false)
+    if (place?.kind === 'window' && !place.popup.closed) place.popup.close()
+  }, [closingWindow, dirty, place])
+
   function open(): void {
     if (place?.kind === 'window' && !place.popup.closed) {
       place.popup.focus()
@@ -120,14 +129,38 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
     setPlace(null)
   }
 
-  /** The in-page pop-out's X (or Escape): ask first when New request holds unsent work. */
+  /** The in-page pop-out's X (or Escape), or the window's header X: ask first when New request holds unsent work. */
   function requestClose(): void {
     if (dirty) setAskDiscard(true)
-    else close()
+    else finishClose()
+  }
+
+  /** Closes for good: the window by its own close (the work discarded first), or the in-page pop-out at once. */
+  function finishClose(): void {
+    if (place?.kind !== 'window') {
+      close()
+      return
+    }
+    setAskDiscard(false)
+    setDirty(false)
+    setClosingWindow(true)
   }
 
   // Made only once open (after a click, in the browser): `window` does not exist while the server draws the page.
-  const panel = place ? <HomebaseFeedbackPanel sourceWindow={window} onDirtyChange={onDirtyChange} submitterName={submitterName} onPendingMarkerTaken={onPendingMarkerTaken} pendingMarker={pendingMarker} tourCover={place.kind === 'window' ? 'window' : 'host'} /> : null
+  const panel = place ? <HomebaseFeedbackPanel sourceWindow={window} onDirtyChange={onDirtyChange} submitterName={submitterName} onPendingMarkerTaken={onPendingMarkerTaken} pendingMarker={pendingMarker} tourCover={place.kind === 'window' ? 'window' : 'host'} onClose={place.kind === 'window' ? requestClose : undefined} /> : null
+
+  // Closing with unsent work: discard it, or keep writing. Drawn where the person is looking: the Feedback window, or
+  // this page when the pop-out is inside it.
+  const discardDialog = (
+    <U6ConfirmationDialog
+      open={askDiscard}
+      title="Discard changes without saving?"
+      description="The request has not been sent. Closing removes its title, text and screenshots."
+      confirmLabel="Discard"
+      onCancel={() => setAskDiscard(false)}
+      onConfirm={finishClose}
+    />
+  )
 
   return (
     <>
@@ -149,6 +182,8 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
       {place?.kind === 'window' ? (
         <PopOutBrowserWindow popupWindow={place.popup} title="Feedback" onClose={close} devViewFor="opener">
           {panel}
+          {/* The header's X with unsent work asks here, in the Feedback window (web patch 665) */}
+          {discardDialog}
         </PopOutBrowserWindow>
       ) : null}
       {place?.kind === 'in-page' ? (
@@ -159,15 +194,8 @@ export default function HomebaseFeedbackButton({ submitterName }: { submitterNam
         </PopOutWindow>
       ) : null}
 
-      {/* Closing with unsent work: discard it, or keep writing */}
-      <U6ConfirmationDialog
-        open={askDiscard}
-        title="Discard changes without saving?"
-        description="The request has not been sent. Closing removes its title, text and screenshots."
-        confirmLabel="Discard"
-        onCancel={() => setAskDiscard(false)}
-        onConfirm={close}
-      />
+      {/* Closing the in-page pop-out with unsent work: discard it, or keep writing */}
+      {place?.kind !== 'window' ? discardDialog : null}
     </>
   )
 }

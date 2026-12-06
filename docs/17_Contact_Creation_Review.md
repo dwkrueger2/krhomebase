@@ -1,11 +1,11 @@
 # Contact Creation Review: Every Way a Contact Is Made, and One Form
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 6, 2026 2:19pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 6, 2026 3:15pm</small>
 
 The requester asked for this review on Dec 6, 2026: "Look through the code and identify all methods for creating a contact. We had this a little all over the place and plan for integration into one form. I think this new data-kr-id="ContactDetailEditDialog" is sufficient but I need a review."
 
-This is a review and a plan. Nothing here is built, and every stage waits for the requester's approval. Version 1.1 records the requester's answers of Dec 6, 2026 (section 4).
+This is a review and a plan. Nothing here is built, and every stage waits for the requester's approval. Versions 1.1 and 1.2 record the requester's answers of Dec 6, 2026 (section 4).
 
 ## 1. Where every contact is made
 
@@ -19,7 +19,7 @@ It does not take any of these, which only `PATCH` saves: Social Security number,
 | 2 | WorkStream note `++` / `+++` → **New contact** (Entry Context or a pop-out) | `NewContactBox`, `WorkstreamNewContact`, `useNewContactSave`, `newContactForm.ts`, `newContactSteps.ts` | `POST /v1/contacts`, or `POST /v1/leads` for a lead | Non-client, Lead, Business or Client: names, kind of business, email, two phones, website, full address, notes. Paste reading and Read with AI. | Browser (`findPossibleDuplicates`) and API | Both |
 | 3 | Leads → **Add Lead**; top bar **Create new → Lead** | `features/leads/components/LeadCreateDialog.client.tsx` | `POST /v1/leads` with `person` | People only: name, preferred name, email, one phone, notes (saved as the inquiry). No address. | Browser and API | Lead: yes. Client: no. |
 | 4 | Firm Settings → Data Import (super admin) | `features/data-import/` (`DataImportPanel`, `contactImportValidation.ts`) | `POST /v1/contacts`, `POST /v1/leads` | Names, legal name, kind of business, email, one phone, notes. No address. | Its own scoring (email 0.98, phone 0.82). It sends no `duplicateCheck`, so the API does not refuse. | Lead: yes |
-| 5 | Contact editor → **Test design** → the people found in the text → **Create and relate** (`pnpm dev` only) | `apps/test/client-editor-dialog/ContactEditPreview.client.tsx` | Same as row 2, then the related contact is saved by `PATCH` with Save Changes | Same as row 2 | Row 2's checks, plus the "Create contact ...?" question (`personDuplicates.ts`) | Both |
+| 5 | Contact editor → the people found in the text → **Create and relate** (the only editor since web patch 665; was the `pnpm dev` test design) | `features/contacts/components/ContactEditPasteForm.client.tsx` | Same as row 2, then the related contact is saved by `PATCH` with Save Changes | Same as row 2 | Row 2's checks, plus the "Create contact ...?" question (`personDuplicates.ts`) | Both |
 | 6 | Firm Settings → Users → **Add user** | `features/users` `CreateUserCard` → `POST /v1/users` | Its own SQL (`apps/api/src/features/users/queries.ts`) | First name, last name, login email, phone | **None.** It always makes a new person and cannot use a contact that already exists. | No |
 
 These make a contact with no screen:
@@ -68,7 +68,7 @@ What it does not have yet:
 3. **The duplicate question before a create.** The test design has it for the people in the text (`personDuplicates.ts`, "Create contact ...?"). The same question belongs before any create, and the API's `duplicateCheck` should be sent every time.
 4. **A create that takes everything at once.** `POST /v1/contacts` takes less than `PATCH`. Either the dialog creates and then patches (two saves: a refusal on the second leaves half a contact), or the create route takes the same fields as `PATCH`. The second is cleaner and keeps one batch.
 
-**One limit:** the Paste & fill design is in `apps/test`. It must move into `apps/web` before it can replace Add contact, and production code never imports `apps/test`.
+**One limit (met in web patch 665):** the Paste & fill design was in `apps/test`. It moved into `apps/web` (`features/contacts`) and replaced the Legacy editor, so it can now replace Add contact too.
 
 ## 3. Proposed stages (for approval)
 
@@ -76,7 +76,7 @@ What it does not have yet:
 |---|---|---|
 | C1 | **One draft and one check.** A single draft-to-body builder and checker for a new contact, shared by the dialog, the New contact box, Create Lead and Data Import. One duplicate question, the one in `personDuplicates.ts` moved into `features/contacts`. | web |
 | C2 | **One create batch.** `POST /v1/contacts` takes the fields `PATCH` takes: Social Security number, date of birth, EIN and the business's compliance fields, related contacts, more addresses, and the office. A lead is made in the same batch (`lead: {...}`), so a person never stays without their lead. `duplicateCheck` stays optional for tools. | API, contracts |
-| C3 | **Move the Paste & fill design into `apps/web`** and give it a create mode: the type list first with **Non-client** chosen (Non-client, Lead, Business, Client; decision 2), the duplicate question before Create. Its help tour moves with it into `app/trainerTours.ts`. | web |
+| C3 | **Move the Paste & fill design into `apps/web`** (done in web patch 665, when the Legacy editor was removed) and give it a create mode: the type list first with **Non-client** chosen (Non-client, Lead, Business, Client; decision 2), the duplicate question before Create. Its help tour is already listed in `app/trainerTours.ts` (web patch 665). | web |
 | C4 | **Every entry point opens the one form:** Add contact, Create new → Client or contact, Create Lead (type Lead chosen), and a person in the text (the form filled from the reading). `ContactCreateDialog`, and the person part of `LeadCreateDialog`, are removed. | web |
 | C5 | **The WorkStream `++` box stays the quick form** (decision 1), built on C1's draft and check. Its paste box already works like the editor's (web patch 664). | web |
 | C6 | **Users and sign-in look first** (decision 3). Before making a new person, they look for a contact with the login email and use it, so a staff member is not made twice. The Edit User and Edit Employee tab stays the form for a user's own details. | API, web |
@@ -93,4 +93,6 @@ What it does not have yet:
 1. **WorkStream `++` stays the quick form.** "++ should go to quick form. That is important in entry context." Stage C5 keeps the New contact box beside the note. Its paste box was made to work like the editor's in the same change (web patch 664): it keeps its two-line height, becomes **Input received - click to view** once text is pasted, opens a small pop-up with the text, **Clear input** and the X, and has **Read with AI** to its right ("modify the past box to behave in a similar manner as the edit form box. Keep the same height. and put the buttons to the right of it.").
 2. **Create mode starts on Non-client.** "Create Mode should show "non-client" first." The one form's create mode opens on the type list with Non-client chosen, the same order and first choice as the New contact box (`NEW_CONTACT_TYPES`).
 3. **Users are linked to the one contact: yes.** The requester read the question as being about the **Edit User** button and answered "I say yes I think that form is still functional for this purpose. The Edit Employee Tab uses data-kr-element="contact-identity-details" at the top." So the Edit User and Edit Employee tab stays the form for a user, and it already shows the person's contact details at its top (`ContactIdentityDetails`). Add user and sign-in will look for an existing contact with the login email before making a new person (C6).
-   - **Still open:** when the login email matches a contact, is the user linked to it at once, or only after the super admin confirms in Add user? The recommendation is to confirm in Add user, and to link at sign-in only when exactly one contact has that email.
+   - **Linked at once, with no super admin step** (the requester, Dec 6, 2026: "a contact can have the same email as another user or contact. This needs to be allowed. And we don't need to have a SuperAdmin confrim this."). Two contacts, or a contact and a user, may share an email; nothing refuses that. The rule for Add user and sign-in (C6):
+     - exactly one person contact has the login email and is not yet a user: the new user uses that contact;
+     - no contact has it, or more than one does, or the one that has it is already another user: a new person is made, as today.

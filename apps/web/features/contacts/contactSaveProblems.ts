@@ -14,7 +14,7 @@
  *    state code, for example TX."
  *
  * Pure functions: no React, no calls. The editor (`ContactEditDialog`) keeps the problems and passes them to
- * `ContactEditCard`, which marks the fields.
+ * `ContactEditPasteCard`, which marks the fields.
  */
 
 import { ContactUpdateBody, usStateCode } from '@krhomebase/contracts'

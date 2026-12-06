@@ -1,4 +1,4 @@
-// file: apps/test/client-editor-dialog/personDuplicates.test.ts
+// file: apps/web/features/contacts/personDuplicates.test.ts
 /** Which saved contacts to warn about before a person from the text is created (web patch 662). Made-up people only. */
 
 import { describe, expect, it } from 'vitest'

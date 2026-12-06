@@ -34,6 +34,9 @@
  *  - The button opens a small pop-up over the box with the text, **Clear input** and the X. Clear input empties the box
  *    so the next paste is read again (the fields already filled stay). Escape closes the pop-up only.
  *  - **Read with AI** and **Stop** sit to the right of the box; what the paste found is the line under it.
+ *  - **An X beside the tour flag** (the requester: "The cancel ... is below the fold ... Add an X up next the flag"):
+ *    the same as **Cancel**, which stays at the bottom with Create. `showClose={false}` leaves it out where a window's
+ *    own X already closes the box (the WorkStream pop-out).
  */
 
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
@@ -72,6 +75,8 @@ export interface NewContactBoxProps {
   tone?: 'communication' | 'page'
   /** The paste box and the AI rows; false where the screen has its own paste box. */
   showPaste?: boolean
+  /** The X beside the tour flag, the same as Cancel (web patch 665); false where the window has its own X. */
+  showClose?: boolean
   /** The `‹ 2 of 3 ›` arrows when the text named several people. */
   stepper?: ReactNode
   /** A step already created or chosen: this line is drawn instead of the form. */
@@ -157,6 +162,7 @@ const LAYOUT_STYLES = {
   // 5px after the 3px bar: the text stays 8px from the edge
   box: 'pr-[8px] pl-[5px] py-[4px] gap-[3px] relative grid',
   titleRow: 'gap-[6px] flex items-center justify-between',
+  titleTools: 'gap-[4px] flex shrink-0 items-center',
   row: 'gap-x-[3px] grid grid-cols-[50px_minmax(0,1fr)_auto] items-center',
   notesRow: 'items-start',
   fields: 'gap-[3px] flex min-w-0',
@@ -187,7 +193,7 @@ const LAYOUT_STYLES = {
 } as const
 
 /** The box (see the file comment). */
-export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, busy, createLabel = 'Create', dirty, doneText, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, showPaste = true, similar, stepper, title = 'New contact', tone = 'communication' }: NewContactBoxProps) {
+export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, busy, createLabel = 'Create', dirty, doneText, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, showClose = true, showPaste = true, similar, stepper, title = 'New contact', tone = 'communication' }: NewContactBoxProps) {
   const STYLES = tone === 'page' ? PAGE_STYLES : COMMUNICATION_STYLES
   const pasteRef = useRef<HTMLTextAreaElement>(null)
   // Typing in the paste box keeps it a text box; the pop-up with the pasted text is open (web patch 664).
@@ -237,13 +243,25 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
     setPasteViewOpen(false)
   }
 
+  // The tour flag, and the X that cancels as Cancel does (web patch 665), so it is never below the fold.
+  const titleTools = (
+    <span className={LAYOUT_STYLES.titleTools}>
+      {tourButton}
+      {showClose ? (
+        <button aria-label={`Cancel ${title}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="new-contact-close" disabled={busy} title="Cancel" type="button" onClick={onCancel}>
+          <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="close" />
+        </button>
+      ) : null}
+    </span>
+  )
+
   if (doneText !== undefined) {
     // A step already created or chosen (web patch 657)
     return (
       <section aria-label={title} className={`${LAYOUT_STYLES.box} ${STYLES.box}`} data-kr-id="new-contact-box">
         <div className={LAYOUT_STYLES.titleRow}>
           <span className={STYLES.eyebrow}>{title}</span>
-          {tourButton}
+          {titleTools}
         </div>
         {stepper}
         <p className={STYLES.status} data-kr-element="new-contact-step-done" role="status">{doneText}</p>
@@ -253,10 +271,10 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
 
   return (
     <section aria-label={title} className={`${LAYOUT_STYLES.box} ${STYLES.box}`} data-kr-id="new-contact-box">
-      {/* Title, and the tour flag (web patch 650) */}
+      {/* Title, the tour flag (web patch 650) and the X (web patch 665) */}
       <div className={LAYOUT_STYLES.titleRow}>
         <span className={STYLES.eyebrow}>{title}</span>
-        {tourButton}
+        {titleTools}
       </div>
       {/* Type: what the new contact is */}
       <div aria-label="Type of contact" className={LAYOUT_STYLES.fourChoices} data-kr-element="new-contact-type-row" role="group">

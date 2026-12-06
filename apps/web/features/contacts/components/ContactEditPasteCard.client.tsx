@@ -1,15 +1,19 @@
 'use client'
-// file: apps/test/client-editor-dialog/ContactEditPasteCard.client.tsx
+// file: apps/web/features/contacts/components/ContactEditPasteCard.client.tsx
 /**
- * The contact editor's **Paste & fill** design (web patch 657; the requester, Dec 4 and Dec 5, 2026), drawn by
- * `ContactEditPreview` while it is worked on in `apps/test` (development only, web patch 659). It edits the one draft
- * `ContactEditDialog` holds; this card only draws.
+ * The contact editor (web patch 657; the requester, Dec 4 and Dec 5, 2026), drawn by `ContactEditPasteForm`. It edits
+ * the one draft `ContactEditDialog` holds; this card only draws.
+ *
+ * Web patch 665 (the requester, Dec 6, 2026: "I think this concludes the contact editor design. Remove Legacy editor"):
+ * this design is the only contact editor. It moved from `apps/test/client-editor-dialog` into `features/contacts`;
+ * the Legacy card (`ContactEditCard`) is gone, its shared parts are in `ContactEditParts.client.tsx`, and the
+ * development-only width check (`apps/test/checks`) is no longer drawn here. The notes below keep their history.
  *
  *  - **Paste:** text pasted into the paste box is read at once by the patterns; **Read with AI** only when pressed. A
  *    read value replaces the saved one: **blue** where the field was empty, **orange** where it replaced a value, dashed
  *    where it is only a guess. Each changed field has a small revert button; **Revert all** sits by the paste box.
- *  - **People in the text** (`people`, from `ContactEditPreview`): a column beside the form (see web patch 661 below).
- *  - **Every field of the Legacy design** is here (`contactEditDesigns.test.tsx` compares them).
+ *  - **People in the text** (`people`, from `ContactEditPasteForm`): a column beside the form (see web patch 661 below).
+ *  - **Every field of the Legacy design** is here (`contactEditPasteCard.test.tsx` checks each one shows).
  *
  * Step 1 of the critique plan (web patch 659; the requester, Dec 5, 2026: "The form still takes up a lot of vertical
  * space"): one label column, 24px fields and 4px between rows (Density Contract); Save Changes in the header beside
@@ -44,7 +48,7 @@
  *    The contact holds three numbers (`phone`, `phoneSecondary`, `fax`): a row named Fax holds the fax number, any
  *    other kind holds one of the two phone numbers, so at most one row is Fax and at most two are phones. Choosing Fax
  *    (or leaving it) moves the number to that slot. Cell, Office, Home and Other are not saved yet (see the task list).
- *  - **Clear input** resets the whole paste (`ContactEditPreview`).
+ *  - **Clear input** resets the whole paste (`ContactEditPasteForm`).
  *  - "This individual has a KRHomebase user account".
  *  - **The Default office lines up** with the client number: Is Client takes the office label's width.
  *  - **Date of birth and the formation date** are the family's `KRDatePicker` (`components/ui/date-time`), as in the
@@ -58,7 +62,7 @@
  *    to empty, and a kind the paste set goes back to what it was.
  */
 
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
@@ -66,17 +70,16 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { ContactFieldProblems } from '@/features/contacts/contactSaveProblems'
 import { formatTaxId } from '@/features/contacts/taxIdFormat'
 import type { KRContactAddress, KRContactDraft, KRContactRecord } from '@/features/contacts/types'
-import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndividualDisplayName, type ClientNumberAvailability } from '@/features/contacts/components/ContactEditCard.client'
+import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndividualDisplayName, type ClientNumberAvailability } from '@/features/contacts/components/ContactEditParts.client'
 import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
-import { useFieldWidthCheck } from '@test/checks/fieldWidthCheck.client'
-import { markedFields, pasteTone, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from './contactEditPaste'
+import { markedFields, pasteTone, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
 
 /** Prefix values of a person's name (the Legacy design's list). */
 const TITLE_PREFIX_OPTIONS = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Judge']
 
-// The business lists of `EntityEditSections` (not exported there; they move with this design into apps/web).
+// The business lists, kept from the Legacy editor's `EntityEditSections` (removed in web patch 665).
 const ENTITY_SUBTYPE_OPTIONS = [['llc', 'LLC'], ['corporation', 'Corporation'], ['partnership', 'Partnership'], ['trust', 'Trust'], ['estate', 'Estate'], ['nonprofit', 'Nonprofit'], ['government', 'Government'], ['sole_prop', 'Sole proprietorship'], ['unknown', 'Unknown']] as const
 const PARTNERSHIP_OPTIONS = [['', '(none)'], ['lp', 'LP'], ['llp', 'LLP'], ['gp', 'GP'], ['lllp', 'LLLP']] as const
 const MANAGEMENT_OPTIONS = [['', '(none)'], ['member_managed', 'Member managed'], ['manager_managed', 'Manager managed'], ['board_managed', 'Board managed'], ['unknown', 'Unknown']] as const
@@ -118,23 +121,6 @@ const ADDRESS_FIELDS = ['addressLine1', 'addressLine2', 'city', 'state', 'postal
 const MAX_OTHER_ADDRESSES = 5
 
 const EMPTY_ADDRESS: KRContactAddress = { addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '' }
-
-/** Characters each box is expected to hold, for the width check (keys: the end of its `data-kr-element`). */
-const EXPECTED_CHARS: Readonly<Record<string, number>> = {
-  firstName: 16, middleName: 14, lastName: 18, suffix: 4, preferredName: 18, dob: 10, ssn: 11, displayName: 60, entitySubtype: 18, entityStatus: 12,
-  email: 32, website: 30, phone: 14, phoneSecondary: 14, fax: 14, phoneKind: 6, addressLine1: 34, addressLine2: 14, city: 20, state: 2, postalCode: 10, clientNumber: 6,
-  ein: 10, stateOfFormation: 2, formationDate: 10, partnershipType: 8, managementStructure: 16, sosFileNumber: 14, stateTaxpayerNumber: 14, boiStatus: 12, boiConfirmationNumber: 20,
-}
-
-/** The key of a box for the width check: `contact-edit-paste-city`, `contact-edit-other-city-1` and the like. */
-function widthKey(element: HTMLElement): string | null {
-  const name = element.dataset.krElement ?? ''
-  if (name === 'contact-client-number') return 'clientNumber'
-  if (name.startsWith('contact-edit-phone-kind-')) return 'phoneKind'
-  const other = /^contact-edit-other-([a-zA-Z0-9]+)-\d+$/.exec(name)
-  if (other) return other[1] ?? null
-  return name.startsWith('contact-edit-paste-') ? name.slice('contact-edit-paste-'.length) : null
-}
 
 /** One line for an address: street, suite, city, state and ZIP. */
 function addressLine(address: Pick<KRContactAddress, 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode'>): string {
@@ -194,8 +180,6 @@ const STYLES = {
   // Step 2: the form while one of the other people is shown
   formAside: 'opacity-45 transition-opacity duration-100',
   // The development width check's line under the card
-  widthBad: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-danger)',
-  widthGood: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-text-muted)',
 } as const
 
 /** Padding, spacing, display, and layout utilities. */
@@ -284,7 +268,7 @@ const LAYOUT_STYLES = {
   popupText: 'pr-[2px] min-h-0 overflow-y-auto',
 } as const
 
-/** What the card needs from the dialog (also what `ContactEditPreview` takes). */
+/** What the card needs from the dialog (also what `ContactEditPasteForm` takes). */
 export interface ContactEditPasteCardBaseProps {
   contact: KRContactRecord
   draft: KRContactDraft
@@ -403,9 +387,6 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   const addressForced = ADDRESS_FIELDS.some((field) => Boolean(pasteTone(draft, marks, field)) || Boolean(fieldProblems[field as keyof ContactFieldProblems]))
   const showAddress = addressOpen || addressForced
   const others = draft.otherAddresses ?? []
-  // Development only: boxes far wider than what they hold
-  const checkRef = useRef<HTMLDivElement | null>(null)
-  const tooWide = useFieldWidthCheck(checkRef, EXPECTED_CHARS, widthKey)
 
   /** The small revert button of a marked field. */
   const revert = (field: PasteDraftField): ReactNode => {
@@ -691,7 +672,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         </span>
       }
     >
-      <div ref={checkRef} className={LAYOUT_STYLES.checkArea}>
+      <div className={LAYOUT_STYLES.checkArea}>
       <div className={people ? LAYOUT_STYLES.columnsSide : LAYOUT_STYLES.columns}>
       <div className={`${LAYOUT_STYLES.main} ${LAYOUT_STYLES.popupFrame} ${personActive ? STYLES.formAside : ''}`} data-kr-element="contact-edit-main">
       {/* Linked account checkpoint: a person's email is also their login */}
@@ -945,11 +926,6 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       </div>
 
       {errorMessage ? <p className={STYLES.error} role="alert">{errorMessage}</p> : null}
-
-      {/* Development only: the width check's finding */}
-      <p className={tooWide.length ? STYLES.widthBad : STYLES.widthGood} data-kr-element="contact-edit-width-check">
-        {tooWide.length ? `Width check: ${tooWide.map((box) => `${box.key} ${box.ratio}× (${box.width}px for ${box.expected}px)`).join(', ')}.` : 'Width check: every box fits what it holds.'}
-      </p>
 
       {/* The pasted text: half the card's width and height, scrolling; Clear input lets the next paste be read */}
       {pasteViewOpen && pasteText ? (

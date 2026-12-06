@@ -299,6 +299,8 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       form={form}
       doneText={step.result ? `${step.result.created ? 'Created' : 'Chosen'}: ${step.result.candidate.label}. Its chip goes into the note.` : undefined}
       onCancel={() => leave(() => finish())}
+      // Popped out, the window's own X closes the box (web patch 665).
+      showClose={Boolean(inSlot && slot)}
       onChecked={(fields) => change({ ...form, guessed: form.guessed.filter((name) => !fields.includes(name)) })}
       onClientKind={(clientKind) => change({ ...form, clientKind, typeChosen: true })}
       onCreate={() => void create()}

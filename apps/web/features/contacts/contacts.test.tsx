@@ -297,14 +297,16 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
   it('draws the edit card with the pencil, and the Danger Zone tab only for maintainers', async () => {
     const { renderToStaticMarkup } = await import('react-dom/server')
     const { default: ContactDetailWorkspace } = await import('./components/ContactDetailWorkspace.client')
-    const { default: ContactEditCard } = await import('./components/ContactEditCard.client')
+    // Web patch 665: the Paste & fill card is the only contact editor (Legacy removed).
+    const { default: ContactEditPasteCard } = await import('./components/ContactEditPasteCard.client')
     const { draftFromContact } = await import('./components/ContactEditDialog.client')
     const record = contact('a', 'Ann Example', { firstName: 'Ann', lastName: 'Example', detailsLoaded: true })
     const withPencil = renderToStaticMarkup(<ContactDetailWorkspace contact={record} onEdit={() => undefined} />)
     expect(withPencil).toContain('aria-label="Edit contact"')
     expect(withPencil).not.toContain('>Danger Zone</button>')
     expect(renderToStaticMarkup(<ContactDetailWorkspace canMaintain contact={record} />)).toContain('>Danger Zone</button>')
-    const card = renderToStaticMarkup(<ContactEditCard contact={record} draft={draftFromContact(record)} open onClose={() => undefined} onDraftChange={() => undefined} onSave={() => undefined} />)
+    const noop = (): void => undefined
+    const card = renderToStaticMarkup(<ContactEditPasteCard aiOn={false} aiReading={false} aiStatus="" canSave contact={record} dirty={false} draft={draftFromContact(record)} marks={{}} pasteStatus="" pasteText="" onClose={noop} onDraftChange={noop} onPasteText={noop} onReadWithAi={noop} onRevert={noop} onRevertAll={noop} onSave={noop} onStopAi={noop} />)
     expect(card).toContain('Edit contact')
     expect(card).toContain('data-kr-element="contact-edit-close"')
   })
