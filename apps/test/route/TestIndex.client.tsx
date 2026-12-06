@@ -1,0 +1,73 @@
+'use client'
+// file: apps/test/route/TestIndex.client.tsx
+/**
+ * Development only (web patch 660; the requester, Dec 5, 2026: "Put the collection of DTP's on the /test route"). The
+ * page at `/test` under `pnpm dev`: what `apps/test` holds now, and the screens that can be drawn on their own. A
+ * production build answers `/test` with the 404 page and holds none of this (`apps/web/app/test/page.tsx`).
+ *
+ * Changed Dec 6, 2026 (web patch 661, the requester): the date and time pickers have their own page,
+ * `/test/components/date-time-pickers` (the new family and the pickers in use today); this page links to it in a card
+ * instead of drawing the old gallery. The tab shows the orange T (`useTestFavicon`), as on every `/test` page.
+ */
+
+import { useTestFavicon } from '@test/route/useTestFavicon.client'
+
+/** Color, type, border, and general-esthetic utilities. */
+const STYLES = {
+  page: 'min-h-screen bg-(--kr-theme-shell-surface) font-(family-name:--kr-theme-font-body) text-(color:--kr-theme-text)',
+  band: 'bg-(--kr-theme-brand-secondary) text-(color:--kr-theme-text-inverse)',
+  title: 'm-0 text-[16px] font-[850]',
+  note: 'm-0 text-[11px] text-(color:--kr-theme-text-inverse) opacity-80',
+  card: 'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
+  heading: 'm-0 text-[11px] font-[850] uppercase tracking-[0.05em] text-(color:--kr-theme-text-muted)',
+  item: 'text-[12px] leading-[1.4]',
+  code: 'font-mono text-[11px]',
+  linkCard: 'cursor-pointer rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) no-underline text-(color:--kr-theme-text) transition-colors duration-100 hover:border-(--kr-theme-brand-primary-active) hover:bg-(--kr-theme-muted-surface)',
+  linkTitle: 'm-0 text-[13px] font-[850] text-(color:--kr-theme-brand-primary-active)',
+} as const
+
+/** Padding, spacing, display, and layout utilities. */
+const LAYOUT_STYLES = {
+  band: 'px-[12px] py-[8px] gap-[2px] grid',
+  main: 'p-[10px] gap-[10px] grid max-w-[1280px]',
+  card: 'p-[8px] gap-[4px] grid',
+  list: 'm-0 pl-[16px] gap-[2px] grid',
+  links: 'gap-[8px] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3',
+} as const
+
+/** See the file comment. */
+export default function TestIndex() {
+  useTestFavicon()
+  return (
+    <div className={STYLES.page} data-kr-id="TestIndex" data-kr-theme-scope="krhomebase">
+      <header className={`${LAYOUT_STYLES.band} ${STYLES.band}`}>
+        <h1 className={STYLES.title}>apps/test: screens being designed</h1>
+        <p className={STYLES.note}>Development only (pnpm dev). Not built, not deployed. Nothing on this page saves.</p>
+      </header>
+      <main className={LAYOUT_STYLES.main}>
+        <section aria-label="What apps/test holds" className={`${LAYOUT_STYLES.card} ${STYLES.card}`}>
+          <h2 className={STYLES.heading}>In apps/test now</h2>
+          <ul className={LAYOUT_STYLES.list}>
+            <li className={STYLES.item}>
+              <strong>Contact editor, Paste &amp; fill</strong> (<span className={STYLES.code}>client-editor-dialog</span>): open a contact, Edit, then <strong>Test design</strong> beside Close. It needs a real contact, so it is not drawn here.
+            </li>
+            <li className={STYLES.item}>
+              <strong>Date and time pickers</strong> (<span className={STYLES.code}>components/date-time-pickers</span>): the card below. The plan is <span className={STYLES.code}>docs/16_Date_Time_Picker_Plan.md</span>.
+            </li>
+            <li className={STYLES.item}>
+              <strong>Field width check</strong> (<span className={STYLES.code}>checks/fieldWidthCheck.client.ts</span>): flags a box far wider than what it holds; on in the contact editor's test design.
+            </li>
+          </ul>
+        </section>
+        {/* Pages that draw components on their own */}
+        <nav aria-label="Component pages" className={LAYOUT_STYLES.links}>
+          <a className={`${LAYOUT_STYLES.card} ${STYLES.linkCard}`} data-kr-element="test-link-date-time-pickers" href="/test/components/date-time-pickers">
+            <h2 className={STYLES.linkTitle}>Date and time pickers →</h2>
+            <span className={STYLES.item}>The new family (KRDatePicker, KRDateTimePicker, KRTaskDuePicker; web patch 661) with its keys, and the pickers in use today for comparison.</span>
+            <span className={STYLES.code}>/test/components/date-time-pickers</span>
+          </a>
+        </nav>
+      </main>
+    </div>
+  )
+}

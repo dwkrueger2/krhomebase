@@ -454,6 +454,47 @@ async function addressStatements(q: ContactEditQueries, actor: Actor, kind: Cont
   return newAddressStatements(q, actor, kind, contactId, fields, now)
 }
 
+/**
+ * The addresses after the primary one (API patch 108; the requester, Dec 6, 2026: "Fix the API to add another address").
+ * `list` is the whole list: an entry with the id of an address the contact holds changes it (every field empty takes it
+ * off), one without an id is added (when not empty), and an address the contact holds that the list leaves out is taken
+ * off. Taking off ends the link (`valid_to`); the address row stays, as other records may name it. An id the contact does
+ * not hold is refused, so one contact's save never changes another's address. The primary address is never touched here.
+ */
+async function otherAddressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, list: NonNullable<ContactUpdateBody['otherAddresses']>, now: string): Promise<D1PreparedStatement[]> {
+  const links = (await q.addressLinksOf(kind, contactId)).filter((link) => !link.valid_to)
+  const primary = links.find((link) => link.is_primary === 1) ?? links[0]
+  const others = links.filter((link) => link !== primary)
+  const statements: D1PreparedStatement[] = []
+  const kept = new Set<string>()
+  for (const entry of list) {
+    const fields = addressFieldsOf(entry)
+    const empty = !Object.values(fields).some(Boolean)
+    const id = clean(entry.id)
+    if (id) {
+      const link = others.find((candidate) => candidate.address_id === id)
+      if (!link) throw new ContactEditError('VALIDATION_ADDRESS_NOT_FOUND', 422, 'An address in the list does not belong to this contact.')
+      if (empty) continue
+      kept.add(link.id)
+      statements.push(q.updateAddress(id, fields, now), auditFor(q, actor, 'UPDATE', 'address', id))
+    } else if (!empty) {
+      const addressId = newId('addr')
+      const linkId = newId(kind === 'individual' ? 'iad' : 'ead')
+      statements.push(
+        q.insertAddress(addressId, fields, now),
+        q.insertAddressLink(kind, linkId, contactId, addressId, kind === 'individual' ? 'client_contact' : 'business', now, 0),
+        auditFor(q, actor, 'CREATE', 'address', addressId),
+        auditFor(q, actor, 'CREATE', `${kind}_address`, linkId),
+      )
+    }
+  }
+  for (const link of others) {
+    if (kept.has(link.id)) continue
+    statements.push(q.endAddressLink(kind, link.id, now), auditFor(q, actor, 'UPDATE', `${kind}_address`, link.id))
+  }
+  return statements
+}
+
 /** A contact's first address with its link and audit rows; nothing when every field is empty. */
 function newAddressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, fields: AddressFields, now: string): D1PreparedStatement[] {
   const hasAddress = Object.values(fields).some(Boolean)
@@ -691,6 +732,8 @@ export async function updateContact(
     // Left out by a browser older than web patch 635: the website stays as it is.
     ...(body.website === undefined ? [] : methodStatements(q, actor, kind, contactId, methods, 'web', body.website, true, now)),
     ...(await addressStatements(q, actor, kind, contactId, body, now)),
+    // API patch 108: the addresses after the primary one; left out by an older browser, so unchanged.
+    ...(body.otherAddresses === undefined ? [] : await otherAddressStatements(q, actor, kind, contactId, body.otherAddresses, now)),
   )
   if (loginEmail?.changed) {
     statements.push(

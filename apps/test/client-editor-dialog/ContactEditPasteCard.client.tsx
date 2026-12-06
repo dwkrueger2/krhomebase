@@ -5,37 +5,53 @@
  * `ContactEditPreview` while it is worked on in `apps/test` (development only, web patch 659). It edits the one draft
  * `ContactEditDialog` holds; this card only draws.
  *
- *  - **Paste:** text pasted into the top box is read at once by the patterns; **Read with AI** only when pressed. A read
- *    value replaces the saved one: **blue** where the field was empty, **orange** where it replaced a value, dashed where
- *    it is only a guess. Each changed field has a small revert button; **Revert all** sits by the paste box.
- *  - **People in the text** (`people`, from `ContactEditPreview`): the `‹ 1 of 3 ›` arrows and the other person's form.
+ *  - **Paste:** text pasted into the paste box is read at once by the patterns; **Read with AI** only when pressed. A
+ *    read value replaces the saved one: **blue** where the field was empty, **orange** where it replaced a value, dashed
+ *    where it is only a guess. Each changed field has a small revert button; **Revert all** sits by the paste box.
+ *  - **People in the text** (`people`, from `ContactEditPreview`): a column beside the form (see web patch 661 below).
  *  - **Every field of the Legacy design** is here (`contactEditDesigns.test.tsx` compares them).
  *
  * Step 1 of the critique plan (web patch 659; the requester, Dec 5, 2026: "The form still takes up a lot of vertical
- * space"): the card fits 1280 by 720 for a person.
- *  - **Save Changes** sits in the header beside Close, so it is always in view; Signal Orange while there is something to
- *    save, its place kept (`invisible`) while there is not (Unsaved Changes Standard).
- *  - **One label column** (88px) for the whole card, 24px fields and 4px between rows (Density Contract). Short fields in
- *    pairs: Preferred name with Date of birth, SSN with Attorney, the client account with its Default office.
- *  - The Legacy parts that kept their own sizes are drawn here instead: the person's extra fields, the client account
- *    (one row: the Client box, its number and what the check found) and a business's type, people and compliance.
- *  - A business's **registration and compliance** fold behind one line that sums them up (EIN, status, state, SOS
- *    number); the fields stay drawn while folded, and a refused field opens the fold.
- *  - Notes are 2 rows; the header has no note line.
- *  - Placeholder text reads the muted text color, since some boxes (the parts of a name) have no other visible name.
+ * space"): one label column, 24px fields and 4px between rows (Density Contract); Save Changes in the header beside
+ * Close; a business's registration and compliance folded behind one line; Notes 2 rows.
+ *
+ * Web patch 660 (the requester, Dec 5, 2026): boxes sized to what they hold (`LAYOUT_STYLES.width`, checked by
+ * `useFieldWidthCheck` from `apps/test/checks`); the client account first; Save Changes in Active Blue with a Firm Navy
+ * hover; values at 600 weight; Re-apply after Revert all; the address folded behind one summary line.
+ *
+ * Web patch 661 (the requester, Dec 6, 2026):
+ *  - **The paste box is a small square** (144px) in the left half of the top; once text is in it, it becomes the button
+ *    **Input received - click to view**, which opens a small pop-up (half the card's width and height, scrolling) with
+ *    the text, **Clear input** and the X. Clearing lets the next paste be read again ("when I repasted text it did not
+ *    re-read"). **Read with AI** and **Revert all** (or **Re-apply**) sit beside the square.
+ *  - **The client account is the right half of the top:** Is Client, the number, the Default office and, for a person,
+ *    Is Attorney ("put the Is Attorney on the row ... contact-edit-paste-client").
+ *  - **One grid for the form** (`LAYOUT_STYLES.form`): every row is the label, a first box, a short label and the rest,
+ *    so boxes line up down the card ("it would look better if it still had a grid appearance").
+ *  - **Phones are named by a list** (Cell, Office, Home, Fax, Other) in place of the label, as the Legacy design did.
+ *    The kind is not saved yet: the API holds an Office, a Cell and a Fax number (see the task list).
+ *  - **The Legacy frame** (2px, dark, rounded) is drawn around the email and phones and around the addresses.
+ *  - **More than one address** (API patch 108): each further address is its own folded row; the house-with-plus icon
+ *    adds one, the bin takes one off. The pasted address always goes to the first.
+ *  - **Wording:** the paste box's placeholder is the requester's sentence; "The pasted text is not saved" and "Read
+ *    with AI sends this text to the firm's AI model" are hover text now, not lines on the card.
+ *  - **Step 2 of the critique plan:** the people in the text are a column beside the form. While one of them is shown,
+ *    the form is dimmed and the column is framed in Active Blue with a band naming the new contact, so it is clear the
+ *    fields there are a different person.
  */
 
-import { useState, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { ContactFieldProblems } from '@/features/contacts/contactSaveProblems'
 import { formatTaxId } from '@/features/contacts/taxIdFormat'
-import type { KRContactDraft, KRContactRecord } from '@/features/contacts/types'
+import type { KRContactAddress, KRContactDraft, KRContactRecord } from '@/features/contacts/types'
 import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndividualDisplayName, type ClientNumberAvailability } from '@/features/contacts/components/ContactEditCard.client'
 import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
+import { useFieldWidthCheck } from '@test/checks/fieldWidthCheck.client'
 import { markedFields, pasteTone, type PasteDraftField, type PasteMarks } from './contactEditPaste'
 
 /** Prefix values of a person's name (the Legacy design's list). */
@@ -48,14 +64,57 @@ const MANAGEMENT_OPTIONS = [['', '(none)'], ['member_managed', 'Member managed']
 const ENTITY_STATUS_OPTIONS = [['active', 'Active'], ['inactive', 'Inactive'], ['pending', 'Pending'], ['dissolved', 'Dissolved'], ['forfeited', 'Forfeited'], ['reinstated', 'Reinstated']] as const
 const BOI_OPTIONS = [['unknown', 'Unknown'], ['filed', 'Filed'], ['not_required', 'Not required'], ['pending', 'Pending'], ['exempt', 'Exempt']] as const
 
+/** What a phone is (the Legacy design's list, with Other; the requester, Dec 6, 2026). */
+const PHONE_KIND_OPTIONS = [['cell', 'Cell'], ['office', 'Office'], ['home', 'Home'], ['fax', 'Fax'], ['other', 'Other']] as const
+/** The three phone numbers the API holds, and the kind each starts as. */
+const PHONE_SLOTS = [['phone', 'office'], ['phoneSecondary', 'cell'], ['fax', 'fax']] as const
+
 /** The compliance fields a refused save may name; any of them opens the fold. */
 const COMPLIANCE_FIELDS = ['ein', 'stateOfFormation', 'entityStatus', 'formationDate', 'partnershipType', 'managementStructure', 'sosFileNumber', 'stateTaxpayerNumber', 'boiStatus', 'boiConfirmationNumber'] as const
+
+/** The address fields; a paste or a refusal on any of them opens the address. */
+const ADDRESS_FIELDS = ['addressLine1', 'addressLine2', 'city', 'state', 'postalCode'] as const
+
+/** At most this many addresses after the first (the API's limit). */
+const MAX_OTHER_ADDRESSES = 5
+
+const EMPTY_ADDRESS: KRContactAddress = { addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '' }
+
+/** Characters each box is expected to hold, for the width check (keys: the end of its `data-kr-element`). */
+const EXPECTED_CHARS: Readonly<Record<string, number>> = {
+  firstName: 16, middleName: 14, lastName: 18, suffix: 4, preferredName: 18, dob: 10, ssn: 11, displayName: 60, entitySubtype: 18, entityStatus: 12,
+  email: 32, website: 30, phone: 14, phoneSecondary: 14, fax: 14, phoneKind: 6, addressLine1: 34, addressLine2: 14, city: 20, state: 2, postalCode: 10, clientNumber: 6,
+  ein: 10, stateOfFormation: 2, formationDate: 10, partnershipType: 8, managementStructure: 16, sosFileNumber: 14, stateTaxpayerNumber: 14, boiStatus: 12, boiConfirmationNumber: 20,
+}
+
+/** The key of a box for the width check: `contact-edit-paste-city`, `contact-edit-other-city-1` and the like. */
+function widthKey(element: HTMLElement): string | null {
+  const name = element.dataset.krElement ?? ''
+  if (name === 'contact-client-number') return 'clientNumber'
+  if (name.startsWith('contact-edit-phone-kind-')) return 'phoneKind'
+  const other = /^contact-edit-other-([a-zA-Z0-9]+)-\d+$/.exec(name)
+  if (other) return other[1] ?? null
+  return name.startsWith('contact-edit-paste-') ? name.slice('contact-edit-paste-'.length) : null
+}
+
+/** One line for an address: street, suite, city, state and ZIP. */
+function addressLine(address: Pick<KRContactAddress, 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode'>): string {
+  const place = [address.city, [address.state, address.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+  return [address.addressLine1, address.addressLine2, place].map((part) => part?.trim() ?? '').filter(Boolean).join(', ')
+}
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
   label: 'text-[11px] font-[780] leading-[1.15] text-(color:--kr-theme-text-muted)',
-  input: 'h-[24px] w-full min-w-0 rounded-[2px] border border-(--kr-theme-line) bg-[color-mix(in_srgb,var(--kr-theme-muted-surface)_72%,var(--kr-theme-card-surface))] px-[5px] text-[12px] text-(color:--kr-theme-text) outline-none placeholder:text-(color:--kr-theme-text-muted) focus:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-60',
-  textarea: 'w-full min-w-0 resize-y rounded-[2px] border border-(--kr-theme-line) bg-[color-mix(in_srgb,var(--kr-theme-muted-surface)_72%,var(--kr-theme-card-surface))] px-[5px] py-[3px] text-[12px] leading-[1.35] text-(color:--kr-theme-text) outline-none placeholder:text-(color:--kr-theme-text-muted) focus:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-60',
+  // Values at 600 weight (web patch 660); placeholders stay light. No width here: each box is given its own.
+  input: 'h-[24px] min-w-0 rounded-[2px] border border-(--kr-theme-line) bg-[color-mix(in_srgb,var(--kr-theme-muted-surface)_72%,var(--kr-theme-card-surface))] px-[5px] text-[12px] font-[600] text-(color:--kr-theme-text) outline-none placeholder:font-normal placeholder:text-(color:--kr-theme-text-muted) focus:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-60',
+  textarea: 'w-full min-w-0 resize-y rounded-[2px] border border-(--kr-theme-line) bg-[color-mix(in_srgb,var(--kr-theme-muted-surface)_72%,var(--kr-theme-card-surface))] px-[5px] py-[3px] text-[12px] font-[600] leading-[1.35] text-(color:--kr-theme-text) outline-none placeholder:font-normal placeholder:text-(color:--kr-theme-text-muted) focus:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-60',
+  // The paste square: the placeholder wraps in it, at 11px
+  pasteBox: 'resize-none rounded-[2px] border border-dashed border-(--kr-theme-brand-primary-active) bg-[color-mix(in_srgb,var(--kr-theme-muted-surface)_72%,var(--kr-theme-card-surface))] px-[5px] py-[3px] text-[11px] font-[600] leading-[1.25] text-(color:--kr-theme-text) outline-none placeholder:font-normal placeholder:text-(color:--kr-theme-text-muted) focus:border-solid disabled:cursor-not-allowed disabled:opacity-60',
+  // Text received: the square becomes a button that opens the text
+  pasteReceived: 'cursor-pointer rounded-[2px] border border-(--kr-theme-brand-primary-active) bg-[color-mix(in_srgb,var(--kr-theme-brand-primary-active)_8%,var(--kr-theme-card-surface))] text-[11px] font-bold leading-[1.25] text-(color:--kr-theme-text) transition-[background-color,border-color] duration-100 hover:border-(--kr-theme-brand-primary) hover:bg-[color-mix(in_srgb,var(--kr-theme-brand-primary-active)_18%,var(--kr-theme-card-surface))]',
+  // A short label between boxes on one line, right against its box
+  inlineLabel: 'whitespace-nowrap text-right text-[11px] font-[780] leading-[1.15] text-(color:--kr-theme-text-muted)',
   // A paste filled an empty field: bright blue. A paste replaced a value: bright orange. A guess: dashed.
   filled: 'border-2! border-(--kr-theme-accent2)! bg-[color-mix(in_srgb,var(--kr-theme-accent2)_10%,var(--kr-theme-card-surface))]!',
   replaced: 'border-2! border-(--kr-theme-orange)! bg-[color-mix(in_srgb,var(--kr-theme-orange)_10%,var(--kr-theme-card-surface))]!',
@@ -63,12 +122,21 @@ const STYLES = {
   revert: 'cursor-pointer rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text-muted) hover:border-(--kr-theme-brand-primary) hover:text-(color:--kr-theme-text) disabled:cursor-not-allowed disabled:opacity-50',
   smallButton: 'cursor-pointer rounded-[2px] border border-(--kr-theme-brand-primary-active) bg-transparent text-[11px] font-bold text-(color:--kr-theme-text) hover:enabled:bg-(--kr-theme-brand-primary) hover:enabled:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-50',
   revertAll: 'cursor-pointer rounded-[2px] border border-(--kr-theme-orange) bg-transparent text-[11px] font-bold text-(color:--kr-theme-text) hover:enabled:bg-(--kr-theme-orange) hover:enabled:text-white disabled:cursor-not-allowed disabled:opacity-50',
-  status: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-text-muted)',
+  // An icon-only button (add an address, take one off, close the pop-up)
+  iconButton: 'cursor-pointer rounded-[2px] border border-(--kr-theme-line) bg-transparent text-(color:--kr-theme-text-muted) transition-[background-color,border-color,color] duration-100 hover:enabled:border-(--kr-theme-brand-primary) hover:enabled:bg-(--kr-theme-brand-primary) hover:enabled:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-40',
+  // What the paste or the AI did: the text color, so it reads.
+  status: 'm-0 text-[11px] font-[600] leading-[1.3] text-(color:--kr-theme-text)',
+  hint: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-text-muted)',
   section: 'border-t border-(--kr-theme-line)',
+  // The Legacy design's frame around the phones and the address (2px, dark, rounded; the requester, Dec 6, 2026)
+  frame: 'rounded-[8px] border-2 border-[color-mix(in_srgb,var(--kr-theme-text)_72%,transparent)]',
+  // A section with no frame keeps the same 2px so its boxes line up with the framed ones
+  noFrame: 'border-2 border-transparent',
   notice: 'rounded-[2px] border border-(--kr-theme-warning) bg-(--kr-theme-muted-surface) text-[12px] text-(color:--kr-theme-text)',
   error: 'm-0 text-[11px] leading-[1.35] text-(color:--kr-theme-danger)',
   close: 'cursor-pointer rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[12px] font-extrabold text-(color:--kr-theme-text) hover:enabled:border-(--kr-theme-brand-primary) hover:enabled:bg-(--kr-theme-brand-primary) hover:enabled:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-[0.56]',
-  save: 'cursor-pointer rounded-[2px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[12px] font-extrabold text-white disabled:cursor-wait disabled:opacity-70',
+  // Active Blue, white text; Firm Navy and a 1px shadow under the pointer, in 100ms (DESIGN.md, Hover).
+  save: 'cursor-pointer rounded-[2px] border border-(--kr-theme-brand-primary-active) bg-(--kr-theme-brand-primary-active) text-[12px] font-extrabold text-white transition-[background-color,border-color,box-shadow] duration-100 enabled:hover:border-(--kr-theme-brand-primary) enabled:hover:bg-(--kr-theme-brand-primary) enabled:hover:shadow-[0_1px_2px_rgba(0,30,58,0.35)] disabled:cursor-wait disabled:opacity-70',
   check: 'text-[12px] font-bold text-(color:--kr-theme-text)',
   checkBox: 'size-[14px] accent-(--kr-theme-brand-primary)',
   // What the client number check found
@@ -77,47 +145,100 @@ const STYLES = {
   foundBad: 'text-[11px] font-bold text-(color:--kr-theme-danger)',
   person: 'truncate text-[12px] text-(color:--kr-theme-text)',
   personNone: 'truncate text-[12px] italic text-(color:--kr-theme-text-muted)',
-  fold: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-[11px] font-[850] uppercase tracking-[0.05em] text-(color:--kr-theme-text-muted) hover:text-(color:--kr-theme-text)',
-  foldSummary: 'truncate text-[12px] text-(color:--kr-theme-text)',
+  fold: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-[11px] font-[850] uppercase tracking-[0.05em] text-(color:--kr-theme-text-muted) hover:enabled:text-(color:--kr-theme-text) disabled:cursor-default',
+  foldSummary: 'truncate text-[12px] font-[600] text-(color:--kr-theme-text)',
+  foldNone: 'truncate text-[12px] italic text-(color:--kr-theme-text-muted)',
+  // The pop-up with the pasted text
+  popup: 'rounded-[2px] border border-(--kr-theme-brand-primary-active) bg-(--kr-theme-card-surface) shadow-[0_10px_28px_rgba(0,30,58,0.28)]',
+  popupTitle: 'text-[11px] font-[850] uppercase tracking-[0.05em] text-(color:--kr-theme-text-muted)',
+  popupText: 'm-0 whitespace-pre-wrap break-words text-[12px] leading-[1.4] text-(color:--kr-theme-text)',
+  // Step 2: the form while one of the other people is shown
+  formAside: 'opacity-45 transition-opacity duration-100',
+  // The development width check's line under the card
+  widthBad: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-danger)',
+  widthGood: 'm-0 text-[11px] leading-[1.3] text-(color:--kr-theme-text-muted)',
 } as const
 
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
   body: 'gap-[6px] p-[var(--kr-theme-padding-2-6,2px_6px)] grid',
+  // The card: the form alone (720px), or the form and the people in the text beside it
+  columns: 'gap-x-[10px] gap-y-[6px] grid grid-cols-[720px] items-start',
+  columnsSide: 'gap-x-[10px] gap-y-[6px] grid grid-cols-[720px_380px] items-start',
+  main: 'gap-[6px] grid min-w-0',
   notice: 'px-[6px] py-[3px] gap-x-[6px] flex flex-wrap items-baseline',
-  paste: 'gap-[3px] grid',
-  pasteRow: 'gap-x-[6px] grid grid-cols-[88px_minmax(0,1fr)] items-start',
-  pasteLine: 'gap-[6px] flex min-h-[20px] flex-wrap items-center justify-between',
-  pasteButtons: 'gap-[4px] flex shrink-0 items-center',
+  // The top: the paste (left) and the client account (right)
+  top: 'gap-x-[12px] grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start',
+  pasteSide: 'gap-[3px] grid min-w-0',
+  pasteRow: 'gap-[6px] flex min-w-0 items-start',
+  pasteBox: 'h-[76px] w-[150px] shrink-0',
+  pasteButtons: 'gap-[4px] flex min-w-0 flex-col items-start',
   aiLine: 'gap-[4px] flex min-h-[15px] items-center',
   smallButton: 'h-[22px] px-[8px]',
-  // One label column for the whole card: one pair a row on a phone, two from tablet up.
-  pairs: 'gap-x-[6px] gap-y-[4px] grid grid-cols-[88px_minmax(0,1fr)] items-center md:grid-cols-[88px_minmax(0,1fr)_88px_minmax(0,1fr)]',
-  wide: 'md:col-span-3',
-  nameRow: 'gap-[3px] grid grid-cols-2 items-center md:grid-cols-[64px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_52px]',
-  cityRow: 'gap-[3px] grid grid-cols-[minmax(0,1fr)_48px_84px] items-center',
+  clientSide: 'gap-y-[4px] grid min-w-0 content-start',
+  clientLine: 'gap-x-[8px] flex min-w-0 flex-wrap items-center',
+  // The office: its label and select, one line
+  officeGroup: 'gap-x-[6px] grid min-w-0 grid-cols-[86px_minmax(0,1fr)] items-center',
+  // One grid for the form: label, first box, short label, the rest. Every section uses it, so boxes line up.
+  form: 'gap-x-[6px] gap-y-[4px] grid min-w-0 grid-cols-[88px_262px_60px_minmax(0,1fr)] items-center',
+  formSection: 'px-[4px] py-[3px]',
+  spanRest: 'col-span-3 min-w-0',
+  rest: 'gap-x-[6px] flex min-w-0 items-center',
+  nameRow: 'gap-[3px] grid grid-cols-[64px_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_52px] items-center',
   field: 'gap-[2px] flex min-w-0 items-center',
+  // How wide a box is, by what it holds (the width check's numbers, at 12px)
+  width: {
+    full: 'w-full',
+    state: 'w-[44px]',
+    number: 'w-[72px]',
+    zip: 'w-[88px]',
+    partnership: 'w-[88px]',
+    taxId: 'w-[108px]',
+    phone: 'w-[118px]',
+    phoneKind: 'w-[62px]',
+    phoneKindFirst: 'w-[84px]',
+    date: 'w-[128px]',
+    status: 'w-[128px]',
+    short: 'w-[150px]',
+    select: 'w-[160px]',
+    city: 'w-[170px]',
+    file: 'w-[150px]',
+    confirm: 'w-[180px]',
+    web: 'w-[220px]',
+    email: 'w-[240px]',
+    street: 'w-[260px]',
+  },
+  // A box that takes the rest of its line (a business's legal name)
+  grow: 'min-w-0 flex-1',
   revert: 'size-[18px] p-0 grid shrink-0 place-items-center',
   revertIcon: 'size-[11px]',
   section: 'pt-[4px] gap-[4px] grid min-w-0',
+  // Rows of the form grid that fold or repeat: no box of their own, so their cells sit in the grid.
+  rows: 'contents',
+  // The whole card, so the width check can find its boxes; it draws nothing of its own.
+  checkArea: 'contents',
   check: 'gap-[5px] flex min-w-0 items-center',
-  client: 'gap-[6px] flex min-w-0 flex-wrap items-center',
-  // The number's box is narrow; the field's own width class fills it.
-  clientNumber: 'w-[72px] shrink-0',
   checkButton: 'h-[22px] px-[6px]',
   foundIcon: 'size-[12px]',
-  pickPerson: 'gap-[3px] grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center',
+  pickPerson: 'gap-[3px] grid w-full max-w-[460px] min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center',
   foldRow: 'gap-[6px] flex min-w-0 items-center',
   foldButton: 'h-[22px] px-0 gap-[4px] flex shrink-0 items-center',
   foldIcon: 'size-[12px]',
+  addressHead: 'gap-[6px] flex min-w-0 items-center justify-between',
+  iconButton: 'size-[22px] p-0 grid shrink-0 place-items-center',
+  icon: 'size-[14px]',
   // Under Notes: matters beside related contacts, as in the Legacy design.
-  related: 'pt-[4px] gap-x-[10px] gap-y-[4px] grid min-w-0 grid-cols-1 items-start md:grid-cols-[minmax(150px,0.7fr)_minmax(0,1.6fr)]',
+  related: 'pt-[4px] gap-x-[10px] gap-y-[4px] grid min-w-0 grid-cols-[minmax(150px,0.7fr)_minmax(0,1.6fr)] items-start',
   button: 'h-[26px] px-[10px]',
   // The save button keeps its place while hidden, so nothing moves when it appears.
   hidden: 'invisible',
   headerControls: 'gap-[6px] flex items-center',
-  // The office row's label and select become two cells of the pairs grid.
-  officeCells: 'contents',
+  // The pop-up: half the card's width and height (at least 160px), its text scrolling
+  popupFrame: 'relative',
+  popup: 'p-[6px] gap-[4px] absolute left-[0] top-[0] z-[20] grid h-[50%] min-h-[160px] w-[50%] min-w-[280px] grid-rows-[auto_minmax(0,1fr)]',
+  popupHead: 'gap-[6px] flex items-center justify-between',
+  popupActions: 'gap-[4px] flex items-center',
+  popupText: 'pr-[2px] min-h-0 overflow-y-auto',
 } as const
 
 /** What the card needs from the dialog (also what `ContactEditPreview` takes). */
@@ -154,17 +275,24 @@ export interface ContactEditPasteCardProps extends ContactEditPasteCardBaseProps
   marks: PasteMarks
   onRevert: (field: PasteDraftField) => void
   onRevertAll: () => void
+  /** After Revert all: how many pasted values Re-apply puts back (0: no Re-apply). */
+  reapplyCount?: number
+  onReapply?: () => void
   pasteText: string
   /** What the last paste did; '' before the first. */
   pasteStatus: string
   onPasteText: (text: string, read: boolean) => void
+  /** Clear input: the text goes, so the next paste is read again (left out: the text is emptied). */
+  onClearPaste?: () => void
   aiOn: boolean
   aiReading: boolean
   aiStatus: string
   onReadWithAi: () => void
   onStopAi: () => void
-  /** The `‹ 1 of 3 ›` arrows and the other person's form, when the text names several. */
+  /** The column beside the form: the people in the text (step 2 of the critique plan). */
   people?: ReactNode
+  /** One of the other people is shown in that column: the form is dimmed. */
+  personActive?: boolean
 }
 
 const NO_FIELD_PROBLEMS: ContactFieldProblems = {}
@@ -176,7 +304,7 @@ function optionWords(options: ReadonlyArray<readonly [string, string]>, value: s
 
 /** See the file comment. */
 export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
-  const { contact, draft, onDraftChange, savingContact = false, dirty, canSave, onSave, onClose, errorMessage = '', fieldProblems = NO_FIELD_PROBLEMS, headerControls = null, office, onEditRelatedContact, plain = false, marks, onRevert, onRevertAll, pasteText, pasteStatus, onPasteText, aiOn, aiReading, aiStatus, onReadWithAi, onStopAi, people = null } = props
+  const { contact, draft, onDraftChange, savingContact = false, dirty, canSave, onSave, onClose, errorMessage = '', fieldProblems = NO_FIELD_PROBLEMS, headerControls = null, office, onEditRelatedContact, plain = false, marks, onRevert, onRevertAll, reapplyCount = 0, onReapply, pasteText, pasteStatus, onPasteText, onClearPaste, aiOn, aiReading, aiStatus, onReadWithAi, onStopAi, people = null, personActive = false } = props
   const person = contact.kind === 'individual'
   const busy = savingContact || aiReading
   const marked = markedFields(draft, marks)
@@ -184,6 +312,32 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   const complianceRefused = COMPLIANCE_FIELDS.some((field) => Boolean(fieldProblems[field as keyof ContactFieldProblems]))
   const showCompliance = complianceOpen || complianceRefused
   const showOffice = Boolean(office?.record && (office.record.offices?.length ?? 0) > 0)
+  // The first address: folded behind its summary once it holds one; open when empty, marked or refused.
+  const savedAddress = addressLine(draft)
+  const [addressOpen, setAddressOpen] = useState(!savedAddress)
+  // Each further address: open while it is new or being typed (by its place in the list).
+  const [othersOpen, setOthersOpen] = useState<readonly boolean[]>([])
+  // The phones' kinds, by slot (shown only: see the file comment)
+  const [phoneKinds, setPhoneKinds] = useState<readonly string[]>(PHONE_SLOTS.map(([, kind]) => kind))
+  // The paste square: being typed in (it stays a box), and the pop-up with the text
+  const [pasteTyping, setPasteTyping] = useState(false)
+  const [pasteViewOpen, setPasteViewOpen] = useState(false)
+  // Folded again when another contact opens, or this one loads or is saved (the draft is read then, not on each key).
+  useEffect(() => {
+    setAddressOpen(!addressLine(draft))
+    setOthersOpen([])
+    setPhoneKinds(PHONE_SLOTS.map(([, kind]) => kind))
+    setPasteViewOpen(false)
+  }, [contact.id, contact.updatedAt, contact.detailsLoaded])
+  useEffect(() => {
+    if (!pasteText) setPasteViewOpen(false)
+  }, [pasteText])
+  const addressForced = ADDRESS_FIELDS.some((field) => Boolean(pasteTone(draft, marks, field)) || Boolean(fieldProblems[field as keyof ContactFieldProblems]))
+  const showAddress = addressOpen || addressForced
+  const others = draft.otherAddresses ?? []
+  // Development only: boxes far wider than what they hold
+  const checkRef = useRef<HTMLDivElement | null>(null)
+  const tooWide = useFieldWidthCheck(checkRef, EXPECTED_CHARS, widthKey)
 
   /** The small revert button of a marked field. */
   const revert = (field: PasteDraftField): ReactNode => {
@@ -203,41 +357,48 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     return [tone === 'filled' ? STYLES.filled : tone === 'replaced' ? STYLES.replaced : '', tone && marks[field]?.unsure ? STYLES.unsure : '', problem.input].filter(Boolean).join(' ')
   }
 
-  /** One text field with its marks and revert button. */
-  const input = (field: PasteDraftField, label: string, limit = 200, type = 'text', after?: (value: string) => KRContactDraft): ReactNode => {
+  /**
+   * One text field with its marks and revert button. `width` sizes the box (`LAYOUT_STYLES.width`) or, as
+   * `LAYOUT_STYLES.grow`, lets it take the rest of its line; the revert button sits after the box.
+   */
+  const input = (field: PasteDraftField, label: string, options: { limit?: number; type?: string; width?: string } = {}): ReactNode => {
+    const { limit = 200, type = 'text', width = LAYOUT_STYLES.width.full } = options
     const problem = contactFieldMark(fieldProblems, field as keyof ContactFieldProblems)
     const tone = pasteTone(draft, marks, field)
     const words = tone ? `${label}: ${tone === 'filled' ? 'filled from the paste' : 'changed by the paste'}${marks[field]?.unsure ? ' (a guess: check it)' : ''}.` : label
+    const growing = width === LAYOUT_STYLES.grow
     return (
-      <span className={LAYOUT_STYLES.field}>
-        <input
-          aria-label={label}
-          autoComplete="off"
-          className={`${STYLES.input} ${markClasses(field)}`}
-          data-kr-element={`contact-edit-paste-${field}`}
-          disabled={busy}
-          maxLength={limit}
-          placeholder={label}
-          title={problem.props.title ?? words}
-          type={type}
-          value={(draft[field as keyof KRContactDraft] as string | undefined) ?? ''}
-          {...(problem.props['aria-invalid'] ? { 'aria-invalid': true } : {})}
-          onChange={(event) => onDraftChange(after ? after(event.target.value) : { ...draft, [field]: event.target.value })}
-        />
+      <span className={`${LAYOUT_STYLES.field} ${growing ? LAYOUT_STYLES.grow : ''}`}>
+        <span className={`${growing ? 'min-w-0 flex-1' : width} ${LAYOUT_STYLES.field}`}>
+          <input
+            aria-label={label}
+            autoComplete="off"
+            className={`${STYLES.input} ${LAYOUT_STYLES.width.full} ${markClasses(field)}`}
+            data-kr-element={`contact-edit-paste-${field}`}
+            disabled={busy}
+            maxLength={limit}
+            placeholder={label}
+            title={problem.props.title ?? words}
+            type={type}
+            value={(draft[field as keyof KRContactDraft] as string | undefined) ?? ''}
+            {...(problem.props['aria-invalid'] ? { 'aria-invalid': true } : {})}
+            onChange={(event) => onDraftChange({ ...draft, [field]: event.target.value })}
+          />
+        </span>
         {revert(field)}
       </span>
     )
   }
 
   /** A plain field (no paste marks): a business's compliance and a person's other details. */
-  const plainInput = (field: keyof KRContactDraft & keyof ContactFieldProblems, label: string, options: { type?: string; onBlur?: () => void; upper?: number } = {}): ReactNode => {
+  const plainInput = (field: keyof KRContactDraft & keyof ContactFieldProblems, label: string, options: { type?: string; onBlur?: () => void; upper?: number; width?: string } = {}): ReactNode => {
     const problem = contactFieldMark(fieldProblems, field)
     return (
       <input
         {...problem.props}
         aria-label={label}
         autoComplete="off"
-        className={`${STYLES.input} ${problem.input}`}
+        className={`${STYLES.input} ${options.width ?? LAYOUT_STYLES.width.full} ${problem.input}`}
         data-kr-element={`contact-edit-paste-${field}`}
         disabled={busy}
         type={options.type ?? 'text'}
@@ -249,13 +410,55 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   }
 
   /** A select of one option list. */
-  const select = (field: keyof KRContactDraft, label: string, list: ReadonlyArray<readonly [string, string]>, fallback = ''): ReactNode => (
-    <select aria-label={label} className={STYLES.input} data-kr-element={`contact-edit-paste-${field}`} disabled={busy} value={(draft[field] as string | undefined) || fallback} onChange={(event) => onDraftChange({ ...draft, [field]: event.target.value })}>
+  const select = (field: keyof KRContactDraft, label: string, list: ReadonlyArray<readonly [string, string]>, fallback = '', width: string = LAYOUT_STYLES.width.select): ReactNode => (
+    <select aria-label={label} className={`${STYLES.input} ${width}`} data-kr-element={`contact-edit-paste-${field}`} disabled={busy} value={(draft[field] as string | undefined) || fallback} onChange={(event) => onDraftChange({ ...draft, [field]: event.target.value })}>
       {list.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
     </select>
   )
 
   const label = (words: string, field?: keyof ContactFieldProblems): ReactNode => <span className={`${STYLES.label} ${field ? contactFieldMark(fieldProblems, field).label : ''}`}>{words}</span>
+  /** The short label of the grid's third column. */
+  const shortLabel = (words: string, field?: keyof ContactFieldProblems): ReactNode => <span className={`${STYLES.inlineLabel} ${field ? contactFieldMark(fieldProblems, field).label : ''}`}>{words}</span>
+  /** A short label and its box, inside the last column. */
+  const group = (words: string, box: ReactNode, field?: keyof ContactFieldProblems): ReactNode => (
+    <span className={LAYOUT_STYLES.field}>
+      <span className={`${STYLES.inlineLabel} ${field ? contactFieldMark(fieldProblems, field).label : ''}`}>{words}</span>
+      {box}
+    </span>
+  )
+
+  /** The kind list of one phone (in place of its label). */
+  const phoneKind = (slot: number, width: string): ReactNode => (
+    <select
+      aria-label={`Phone ${slot + 1} kind`}
+      className={`${STYLES.input} ${width}`}
+      data-kr-element={`contact-edit-phone-kind-${slot}`}
+      disabled={busy}
+      title="What this number is. Not saved yet: the contact holds an Office, a Cell and a Fax number."
+      value={phoneKinds[slot] ?? 'other'}
+      onChange={(event) => setPhoneKinds(phoneKinds.map((kind, index) => (index === slot ? event.target.value : kind)))}
+    >
+      {PHONE_KIND_OPTIONS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+    </select>
+  )
+
+  /** Changes one field of a further address. */
+  const changeOther = (at: number, field: keyof KRContactAddress, value: string): void => {
+    onDraftChange({ ...draft, otherAddresses: others.map((address, index) => (index === at ? { ...address, [field]: field === 'state' ? value.toUpperCase().slice(0, 2) : value } : address)) })
+  }
+  /** One box of a further address. */
+  const otherInput = (at: number, field: Exclude<keyof KRContactAddress, 'id'>, words: string, width: string, limit = 200): ReactNode => (
+    <input aria-label={`${words}, address ${at + 2}`} autoComplete="off" className={`${STYLES.input} ${width}`} data-kr-element={`contact-edit-other-${field}-${at}`} disabled={busy} maxLength={limit} placeholder={words} type="text" value={others[at]?.[field] ?? ''} onChange={(event) => changeOther(at, field, event.target.value)} />
+  )
+  const addOther = (): void => {
+    if (others.length >= MAX_OTHER_ADDRESSES) return
+    onDraftChange({ ...draft, otherAddresses: [...others, { ...EMPTY_ADDRESS }] })
+    setOthersOpen([...others.map((_, index) => othersOpen[index] ?? false), true])
+  }
+  const removeOther = (at: number): void => {
+    onDraftChange({ ...draft, otherAddresses: others.filter((_, index) => index !== at) })
+    setOthersOpen(othersOpen.filter((_, index) => index !== at))
+  }
 
   // The client number check, in words beside the number (the Legacy card's states).
   const availability = props.clientNumberAvailability ?? 'idle'
@@ -279,6 +482,47 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     draft.sosFileNumber ? `SOS ${draft.sosFileNumber}` : '',
   ].filter(Boolean).join(' · ')
 
+  /** Clear input: the text goes and the pop-up closes, so the next paste is read again. */
+  const clearPaste = (): void => {
+    setPasteViewOpen(false)
+    setPasteTyping(false)
+    if (onClearPaste) onClearPaste()
+    else onPasteText('', false)
+  }
+  /** Escape closes the pop-up only, not the editor. */
+  const popupKeys = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    setPasteViewOpen(false)
+  }
+
+  const pasteSquare: ReactNode = pasteText && !pasteTyping ? (
+    <button aria-haspopup="dialog" className={`${LAYOUT_STYLES.pasteBox} ${STYLES.pasteReceived}`} data-kr-element="contact-edit-paste" disabled={savingContact} title="The pasted text is not saved. Click to see it or clear it." type="button" onClick={() => setPasteViewOpen(true)}>
+      Input received - click to view
+    </button>
+  ) : (
+    <textarea
+      aria-label="Paste contact text"
+      className={`${LAYOUT_STYLES.pasteBox} ${STYLES.pasteBox}`}
+      data-kr-element="contact-edit-paste"
+      disabled={busy}
+      maxLength={5000}
+      placeholder="Paste contact information from an email signature, an address or a letter to pre-populate the input fields."
+      title="The pasted text is not saved."
+      value={pasteText}
+      onBlur={() => {
+        setPasteTyping(false)
+        onPasteText(pasteText, true)
+      }}
+      onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
+        const pasted = /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? '')
+        setPasteTyping(!pasted)
+        onPasteText(event.target.value, pasted)
+      }}
+      onFocus={() => setPasteTyping(true)}
+    />
+  )
+
   // @formatter:off
   return (
     <ContactFieldMarksContext.Provider value={fieldProblems}>
@@ -290,7 +534,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       actions={
         <span className={LAYOUT_STYLES.headerControls} data-kr-element="contact-edit-actions">
           {headerControls}
-          {/* Save Changes: Signal Orange while there is something to save; its place is kept */}
+          {/* Save Changes: Active Blue while there is something to save; its place is kept */}
           <button className={`${LAYOUT_STYLES.button} ${STYLES.save} ${dirty ? '' : LAYOUT_STYLES.hidden}`} data-kr-element="contact-save" disabled={!dirty || !canSave || savingContact} type="button" onClick={onSave}>
             {savingContact ? 'Saving...' : 'Save Changes'}
           </button>
@@ -298,6 +542,9 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         </span>
       }
     >
+      <div ref={checkRef} className={LAYOUT_STYLES.checkArea}>
+      <div className={people ? LAYOUT_STYLES.columnsSide : LAYOUT_STYLES.columns}>
+      <div className={`${LAYOUT_STYLES.main} ${LAYOUT_STYLES.popupFrame} ${personActive ? STYLES.formAside : ''}`} data-kr-element="contact-edit-main">
       {/* Linked account checkpoint: a person's email is also their login */}
       {contact.linkedUserId ? (
         <div className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} role="status">
@@ -309,138 +556,42 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         </div>
       ) : null}
 
-      {/* Paste: read at once; Read with AI only when pressed (step 3 of the plan makes this one row) */}
-      <section aria-label="Paste contact text" className={LAYOUT_STYLES.paste} data-kr-element="contact-edit-paste-section">
-        <div className={LAYOUT_STYLES.pasteRow}>
-          {label('Paste')}
-          <textarea aria-label="Paste contact text" className={STYLES.textarea} data-kr-element="contact-edit-paste" disabled={busy} maxLength={5000} placeholder="Paste an email signature, an address or a letter. The fields fill in; nothing is saved until Save Changes." rows={2} value={pasteText} onBlur={() => onPasteText(pasteText, true)} onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onPasteText(event.target.value, /^insertFrom(?:Paste|Drop)/.test((event.nativeEvent as InputEvent).inputType ?? ''))} />
-        </div>
-        <div className={LAYOUT_STYLES.pasteLine}>
-          <p className={STYLES.status} role="status">{pasteStatus || 'The pasted text is not saved.'}</p>
-          <span className={LAYOUT_STYLES.pasteButtons}>
-            {aiOn && !aiReading ? <button className={`${LAYOUT_STYLES.smallButton} ${STYLES.smallButton}`} data-kr-action="contact-edit-read-ai" disabled={savingContact || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
-            {aiReading ? <button className={`${LAYOUT_STYLES.smallButton} ${STYLES.smallButton}`} data-kr-action="contact-edit-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
-            <button className={`${LAYOUT_STYLES.smallButton} ${STYLES.revertAll} ${marked.length ? '' : LAYOUT_STYLES.hidden}`} data-kr-element="contact-edit-revert-all" disabled={busy || !marked.length} title="Put every marked field back as it was saved" type="button" onClick={onRevertAll}>Revert all ({marked.length})</button>
-          </span>
-        </div>
-        {aiOn ? (
-          <div className={LAYOUT_STYLES.aiLine}>
-            {aiReading ? <RainbowBusySpinner ariaLabel="The AI is reading" busy size={12} /> : null}
-            <p className={STYLES.status} role="status">{aiReading ? 'The AI is reading...' : aiStatus || "Read with AI sends this text to the firm's AI model."}</p>
+      {/* The top: the paste square and its buttons (left), the client account (right) */}
+      <div className={LAYOUT_STYLES.top}>
+        <section aria-label="Paste contact text" className={LAYOUT_STYLES.pasteSide} data-kr-element="contact-edit-paste-section">
+          <div className={LAYOUT_STYLES.pasteRow}>
+            {pasteSquare}
+            <span className={LAYOUT_STYLES.pasteButtons}>
+              {aiOn && !aiReading ? <button className={`${LAYOUT_STYLES.smallButton} ${STYLES.smallButton}`} data-kr-action="contact-edit-read-ai" disabled={savingContact || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
+              {aiReading ? <button className={`${LAYOUT_STYLES.smallButton} ${STYLES.smallButton}`} data-kr-action="contact-edit-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
+              {/* Revert all while fields are marked; then Re-apply puts the pasted values back */}
+              {!marked.length && reapplyCount && onReapply ? (
+                <button className={`${LAYOUT_STYLES.smallButton} ${STYLES.smallButton}`} data-kr-element="contact-edit-reapply" disabled={busy} title="Put the pasted values back in, marked again" type="button" onClick={onReapply}>Re-apply ({reapplyCount})</button>
+              ) : (
+                <button className={`${LAYOUT_STYLES.smallButton} ${STYLES.revertAll} ${marked.length ? '' : LAYOUT_STYLES.hidden}`} data-kr-element="contact-edit-revert-all" disabled={busy || !marked.length} title="Put every marked field back as it was saved" type="button" onClick={onRevertAll}>Revert all ({marked.length})</button>
+              )}
+            </span>
           </div>
-        ) : null}
-        {/* People in the text: ‹ 1 of 3 › and the other person's form (step 2 of the plan moves it to a side column) */}
-        {people}
-      </section>
+          {pasteStatus ? <p className={STYLES.status} role="status">{pasteStatus}</p> : null}
+          {aiReading || aiStatus ? (
+            <div className={LAYOUT_STYLES.aiLine}>
+              {aiReading ? <RainbowBusySpinner ariaLabel="The AI is reading" busy size={12} /> : null}
+              <p className={STYLES.status} role="status">{aiReading ? 'The AI is reading...' : aiStatus}</p>
+            </div>
+          ) : null}
+        </section>
 
-      {/* Name, and a person's other details or a business's type and people */}
-      <section className={`${LAYOUT_STYLES.section} ${STYLES.section}`} data-kr-element="contact-edit-paste-name">
-        <div className={LAYOUT_STYLES.pairs}>
-          {person ? (
-            <>
-              {label('Name', 'firstName')}
-              <div className={`${LAYOUT_STYLES.nameRow} ${LAYOUT_STYLES.wide}`}>
-                <select aria-label="Title prefix" className={STYLES.input} data-kr-element="contact-edit-title-prefix-field" disabled={busy} title="Title prefix" value={draft.titlePrefix ?? ''} onChange={(event) => onDraftChange({ ...draft, titlePrefix: event.target.value })}>
-                  {TITLE_PREFIX_OPTIONS.map((option) => <option key={option} value={option}>{option || '—'}</option>)}
-                </select>
-                {input('firstName', 'First name', 120)}
-                {input('middleName', 'Middle', 120)}
-                {input('lastName', 'Last name', 120)}
-                {input('suffix', 'Suffix', 40)}
-              </div>
-              {label('Preferred name', 'preferredName')}
-              {plainPreferredName()}
-              {label('Date of birth', 'dob')}
-              {plainInput('dob', 'Date of birth', { type: 'date' })}
-              {label('SSN', 'ssn')}
-              {plainInput('ssn', 'SSN', { onBlur: () => {
-                const formatted = formatTaxId('individual', draft.ssn)
-                if (formatted !== (draft.ssn ?? '')) onDraftChange({ ...draft, ssn: formatted })
-              } })}
-              {label('Attorney')}
-              <label className={`${LAYOUT_STYLES.check} ${STYLES.check}`} data-kr-element="contact-attorney-status-row">
-                <input checked={draft.isAttorney ?? false} className={STYLES.checkBox} disabled={busy} type="checkbox" onChange={(event) => onDraftChange({ ...draft, isAttorney: event.target.checked })} />
-                <span>Is Attorney</span>
-              </label>
-            </>
-          ) : (
-            <>
-              {label('Business', 'displayName')}
-              <div className={LAYOUT_STYLES.wide}>{input('displayName', 'Full legal name', 300)}</div>
-              {label('Entity type')}
-              <span className={LAYOUT_STYLES.field}>
-                <select aria-label="Entity type" className={`${STYLES.input} ${markClasses('entitySubtype')}`} data-kr-element="contact-edit-paste-entitySubtype" disabled={busy} value={draft.entitySubtype || 'unknown'} onChange={(event) => onDraftChange({ ...draft, entitySubtype: event.target.value })}>
-                  {ENTITY_SUBTYPE_OPTIONS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
-                </select>
-                {revert('entitySubtype')}
-              </span>
-              {label('Entity status')}
-              {select('entityStatus', 'Entity status', ENTITY_STATUS_OPTIONS, 'active')}
-              {label('Point of contact')}
-              <EntityPersonPick
-                busy={busy}
-                current={contact.pointOfContact?.displayName || contact.pointOfContactName || ''}
-                empty="None recorded"
-                onPick={(picked) => onDraftChange({ ...draft, pointOfContactId: picked?.id ?? null })}
-              />
-              {label('Registered agent')}
-              <EntityPersonPick
-                busy={busy}
-                current={contact.registeredAgent?.displayName || draft.registeredAgentName || ''}
-                empty="None recorded"
-                onPick={(picked) => onDraftChange({ ...draft, registeredAgentId: picked?.id ?? null, ...(picked ? { registeredAgentName: picked.name } : {}) })}
-              />
-            </>
-          )}
-        </div>
-      </section>
-
-      {/* Email, phones and website */}
-      <section className={`${LAYOUT_STYLES.section} ${STYLES.section}`} data-kr-element="contact-edit-paste-contact-methods">
-        <div className={LAYOUT_STYLES.pairs}>
-          {label('Email', 'email')}
-          <div className={LAYOUT_STYLES.wide}>{input('email', person ? 'Email' : 'Company email', 254, 'email')}</div>
-          {label('Phone', 'phone')}
-          {input('phone', 'Phone', 40)}
-          {label('Phone 2', 'phoneSecondary')}
-          {input('phoneSecondary', 'Additional phone', 40)}
-          {label('Fax', 'fax')}
-          {input('fax', 'Fax', 40)}
-          {label('Website', 'website')}
-          {input('website', 'Website')}
-        </div>
-      </section>
-
-      {/* Address */}
-      <section className={`${LAYOUT_STYLES.section} ${STYLES.section}`} data-kr-element="contact-edit-paste-address">
-        <div className={LAYOUT_STYLES.pairs}>
-          {label('Street', 'addressLine1')}
-          {input('addressLine1', 'Street')}
-          {label('Suite', 'addressLine2')}
-          {input('addressLine2', 'Suite or unit')}
-          {label('City', 'city')}
-          <div className={`${LAYOUT_STYLES.cityRow} ${LAYOUT_STYLES.wide}`}>
-            {input('city', 'City', 120)}
-            {input('state', 'State', 40)}
-            {input('postalCode', 'ZIP', 20)}
-          </div>
-        </div>
-      </section>
-
-      {/* Client account and Default office on one row */}
-      <section className={`${LAYOUT_STYLES.section} ${STYLES.section}`} data-kr-element="contact-edit-paste-client">
-        <div className={LAYOUT_STYLES.pairs}>
-          {label('Client account')}
-          <div className={`${LAYOUT_STYLES.client} ${showOffice ? '' : LAYOUT_STYLES.wide}`} data-kr-element="contact-edit-card-IsClientFields">
+        {/* The client account (the requester, Dec 6, 2026: "Client Account Information in the right column") */}
+        <section className={LAYOUT_STYLES.clientSide} data-kr-element="contact-edit-paste-client">
+          <div className={LAYOUT_STYLES.clientLine} data-kr-element="contact-edit-card-IsClientFields">
             <label className={`${LAYOUT_STYLES.check} ${STYLES.check}`}>
               <input checked={draft.isClient ?? false} className={STYLES.checkBox} disabled={busy} type="checkbox" onChange={(event) => onDraftChange({ ...draft, isClient: event.target.checked })} />
               <span>Is Client</span>
             </label>
-            <span className={LAYOUT_STYLES.clientNumber}>
             <input
               aria-invalid={availability === 'assigned' || availability === 'invalid' ? true : undefined}
               aria-label="Client Number"
-              className={STYLES.input}
+              className={`${STYLES.input} ${LAYOUT_STYLES.width.number}`}
               data-kr-element="contact-client-number"
               disabled={!draft.isClient || busy}
               inputMode="numeric"
@@ -449,11 +600,141 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
               value={draft.clientNumber ?? ''}
               onChange={(event) => onDraftChange({ ...draft, clientNumber: event.target.value.replace(/[^0-9]/g, '') })}
             />
-            </span>
             {found}
+            {person ? (
+              <label className={`${LAYOUT_STYLES.check} ${STYLES.check}`} data-kr-element="contact-attorney-status-row">
+                <input checked={draft.isAttorney ?? false} className={STYLES.checkBox} disabled={busy} type="checkbox" onChange={(event) => onDraftChange({ ...draft, isAttorney: event.target.checked })} />
+                <span>Is Attorney</span>
+              </label>
+            ) : null}
           </div>
-          {office && showOffice ? <ContactOfficeField choice={office} disabled={busy} rowClassName={LAYOUT_STYLES.officeCells} /> : null}
+          {office && showOffice ? <ContactOfficeField choice={office} disabled={busy} rowClassName={LAYOUT_STYLES.officeGroup} /> : null}
+        </section>
+      </div>
+
+      {/* Name, and a person's other details or a business's type and people */}
+      <section className={`${LAYOUT_STYLES.form} ${LAYOUT_STYLES.formSection} ${STYLES.noFrame} ${STYLES.section}`} data-kr-element="contact-edit-paste-name">
+        {person ? (
+          <>
+            {label('Name', 'firstName')}
+            <div className={`${LAYOUT_STYLES.spanRest} ${LAYOUT_STYLES.nameRow}`}>
+              <select aria-label="Title prefix" className={`${STYLES.input} ${LAYOUT_STYLES.width.full}`} data-kr-element="contact-edit-title-prefix-field" disabled={busy} title="Title prefix" value={draft.titlePrefix ?? ''} onChange={(event) => onDraftChange({ ...draft, titlePrefix: event.target.value })}>
+                {TITLE_PREFIX_OPTIONS.map((option) => <option key={option} value={option}>{option || '—'}</option>)}
+              </select>
+              {input('firstName', 'First name', { limit: 120 })}
+              {input('middleName', 'Middle', { limit: 120 })}
+              {input('lastName', 'Last name', { limit: 120 })}
+              {input('suffix', 'Suffix', { limit: 40 })}
+            </div>
+            {label('Preferred name', 'preferredName')}
+            <span className={LAYOUT_STYLES.rest}>{plainPreferredName()}</span>
+            {shortLabel('Born', 'dob')}
+            <span className={LAYOUT_STYLES.rest}>
+              {plainInput('dob', 'Date of birth', { type: 'date', width: LAYOUT_STYLES.width.date })}
+              {group('SSN', plainInput('ssn', 'SSN', { width: LAYOUT_STYLES.width.taxId, onBlur: () => {
+                const formatted = formatTaxId('individual', draft.ssn)
+                if (formatted !== (draft.ssn ?? '')) onDraftChange({ ...draft, ssn: formatted })
+              } }), 'ssn')}
+            </span>
+          </>
+        ) : (
+          <>
+            {label('Business', 'displayName')}
+            <span className={`${LAYOUT_STYLES.spanRest} ${LAYOUT_STYLES.rest}`}>{input('displayName', 'Full legal name', { limit: 300, width: LAYOUT_STYLES.grow })}</span>
+            {label('Entity type')}
+            <span className={LAYOUT_STYLES.field}>
+              <select aria-label="Entity type" className={`${STYLES.input} ${LAYOUT_STYLES.width.select} ${markClasses('entitySubtype')}`} data-kr-element="contact-edit-paste-entitySubtype" disabled={busy} value={draft.entitySubtype || 'unknown'} onChange={(event) => onDraftChange({ ...draft, entitySubtype: event.target.value })}>
+                {ENTITY_SUBTYPE_OPTIONS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+              </select>
+              {revert('entitySubtype')}
+            </span>
+            {shortLabel('Status')}
+            <span className={LAYOUT_STYLES.rest}>{select('entityStatus', 'Entity status', ENTITY_STATUS_OPTIONS, 'active', LAYOUT_STYLES.width.status)}</span>
+            {label('Point of contact')}
+            <span className={LAYOUT_STYLES.spanRest}>
+              <EntityPersonPick busy={busy} current={contact.pointOfContact?.displayName || contact.pointOfContactName || ''} empty="None recorded" onPick={(picked) => onDraftChange({ ...draft, pointOfContactId: picked?.id ?? null })} />
+            </span>
+            {label('Registered agent')}
+            <span className={LAYOUT_STYLES.spanRest}>
+              <EntityPersonPick busy={busy} current={contact.registeredAgent?.displayName || draft.registeredAgentName || ''} empty="None recorded" onPick={(picked) => onDraftChange({ ...draft, registeredAgentId: picked?.id ?? null, ...(picked ? { registeredAgentName: picked.name } : {}) })} />
+            </span>
+          </>
+        )}
+      </section>
+
+      {/* Email and website; the phones, each named by its list (the Legacy frame around them) */}
+      <section className={`${LAYOUT_STYLES.form} ${LAYOUT_STYLES.formSection} ${STYLES.frame}`} data-kr-element="contact-edit-paste-contact-methods">
+        {label('Email', 'email')}
+        {input('email', person ? 'Email' : 'Company email', { limit: 254, type: 'email', width: LAYOUT_STYLES.width.email })}
+        {shortLabel('Website', 'website')}
+        <span className={LAYOUT_STYLES.rest}>{input('website', 'Website', { width: LAYOUT_STYLES.width.web })}</span>
+        {phoneKind(0, LAYOUT_STYLES.width.phoneKindFirst)}
+        {input(PHONE_SLOTS[0][0], 'Phone', { limit: 40, width: LAYOUT_STYLES.width.phone })}
+        <span className={LAYOUT_STYLES.rest}>{phoneKind(1, LAYOUT_STYLES.width.phoneKind)}</span>
+        <span className={LAYOUT_STYLES.rest}>
+          {input(PHONE_SLOTS[1][0], 'Second phone', { limit: 40, width: LAYOUT_STYLES.width.phone })}
+          {phoneKind(2, LAYOUT_STYLES.width.phoneKind)}
+          {input(PHONE_SLOTS[2][0], 'Fax', { limit: 40, width: LAYOUT_STYLES.width.phone })}
+        </span>
+      </section>
+
+      {/* Addresses: the first, then each further one, folded behind its summary (the Legacy frame around them) */}
+      <section className={`${LAYOUT_STYLES.form} ${LAYOUT_STYLES.formSection} ${STYLES.frame}`} data-kr-element="contact-edit-paste-address">
+        <button aria-expanded={showAddress} className={`${LAYOUT_STYLES.foldButton} ${STYLES.fold}`} data-kr-action="contact-edit-address-fold" disabled={addressForced} type="button" onClick={() => setAddressOpen(!showAddress)}>
+          <KRHomebaseIcon className={`${LAYOUT_STYLES.foldIcon} ${showAddress ? 'rotate-180' : ''}`} name="chevron" />
+          Address
+        </button>
+        <span className={`${LAYOUT_STYLES.spanRest} ${LAYOUT_STYLES.addressHead}`}>
+          {showAddress ? <span /> : <span className={savedAddress ? STYLES.foldSummary : STYLES.foldNone} title={savedAddress}>{savedAddress || 'No address'}</span>}
+          <button aria-label="Add address" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-add-address" disabled={busy || others.length >= MAX_OTHER_ADDRESSES} title={others.length >= MAX_OTHER_ADDRESSES ? `At most ${MAX_OTHER_ADDRESSES + 1} addresses` : 'Add address'} type="button" onClick={addOther}>
+            <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="addAddress" />
+          </button>
+        </span>
+        {/* Drawn while folded, so a paste or a refusal can open it */}
+        <div className={LAYOUT_STYLES.rows} hidden={!showAddress}>
+          {label('Street', 'addressLine1')}
+          {input('addressLine1', 'Street', { width: LAYOUT_STYLES.width.street })}
+          {shortLabel('Suite', 'addressLine2')}
+          <span className={LAYOUT_STYLES.rest}>{input('addressLine2', 'Suite or unit', { width: LAYOUT_STYLES.width.short })}</span>
+          {label('City', 'city')}
+          {input('city', 'City', { limit: 120, width: LAYOUT_STYLES.width.city })}
+          {shortLabel('State', 'state')}
+          <span className={LAYOUT_STYLES.rest}>
+            {input('state', 'State', { limit: 40, width: LAYOUT_STYLES.width.state })}
+            {group('ZIP', input('postalCode', 'ZIP', { limit: 20, width: LAYOUT_STYLES.width.zip }), 'postalCode')}
+          </span>
         </div>
+        {others.map((address, at) => {
+          const open = othersOpen[at] ?? false
+          const summary = addressLine(address)
+          return (
+            <div className={LAYOUT_STYLES.rows} data-kr-element={`contact-edit-other-address-${at}`} key={address.id ?? `new-${at}`}>
+              <button aria-expanded={open} className={`${LAYOUT_STYLES.foldButton} ${STYLES.fold}`} data-kr-action="contact-edit-other-address-fold" type="button" onClick={() => setOthersOpen(others.map((_, index) => (index === at ? !open : (othersOpen[index] ?? false))))}>
+                <KRHomebaseIcon className={`${LAYOUT_STYLES.foldIcon} ${open ? 'rotate-180' : ''}`} name="chevron" />
+                {`Address ${at + 2}`}
+              </button>
+              <span className={`${LAYOUT_STYLES.spanRest} ${LAYOUT_STYLES.addressHead}`}>
+                {open ? <span /> : <span className={summary ? STYLES.foldSummary : STYLES.foldNone} title={summary}>{summary || 'Empty: not saved'}</span>}
+                <button aria-label={`Remove address ${at + 2}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-address" disabled={busy} title="Remove this address (it is taken off the contact when you save)" type="button" onClick={() => removeOther(at)}>
+                  <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
+                </button>
+              </span>
+              <div className={LAYOUT_STYLES.rows} hidden={!open}>
+                {label('Street')}
+                {otherInput(at, 'addressLine1', 'Street', LAYOUT_STYLES.width.street)}
+                {shortLabel('Suite')}
+                <span className={LAYOUT_STYLES.rest}>{otherInput(at, 'addressLine2', 'Suite or unit', LAYOUT_STYLES.width.short)}</span>
+                {label('City')}
+                {otherInput(at, 'city', 'City', LAYOUT_STYLES.width.city, 120)}
+                {shortLabel('State')}
+                <span className={LAYOUT_STYLES.rest}>
+                  {otherInput(at, 'state', 'State', LAYOUT_STYLES.width.state, 2)}
+                  {group('ZIP', otherInput(at, 'postalCode', 'ZIP', LAYOUT_STYLES.width.zip, 20))}
+                </span>
+              </div>
+            </div>
+          )
+        })}
       </section>
 
       {/* A business's registration and compliance, folded behind one line */}
@@ -464,46 +745,45 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
               <KRHomebaseIcon className={`${LAYOUT_STYLES.foldIcon} ${showCompliance ? 'rotate-180' : ''}`} name="chevron" />
               Registration and compliance
             </button>
-            {showCompliance ? null : <span className={STYLES.foldSummary}>{complianceSummary || 'Nothing recorded'}</span>}
+            {showCompliance ? null : <span className={complianceSummary ? STYLES.foldSummary : STYLES.foldNone}>{complianceSummary || 'Nothing recorded'}</span>}
           </div>
           {/* Drawn while folded, so the fields keep their values and a refused field can open it */}
-          <div className={LAYOUT_STYLES.pairs} hidden={!showCompliance}>
+          <div className={`${LAYOUT_STYLES.form} ${LAYOUT_STYLES.formSection} ${STYLES.noFrame}`} hidden={!showCompliance}>
             {label('EIN', 'ein')}
-            {plainInput('ein', 'EIN', { onBlur: () => {
+            {plainInput('ein', 'EIN', { width: LAYOUT_STYLES.width.taxId, onBlur: () => {
               const formatted = formatTaxId('entity', draft.ein)
               if (formatted !== (draft.ein ?? '')) onDraftChange({ ...draft, ein: formatted })
             } })}
-            {label('Formation state', 'stateOfFormation')}
-            {plainInput('stateOfFormation', 'State of registration / formation', { upper: 2 })}
-            {label('Formation date', 'formationDate')}
-            {plainInput('formationDate', 'Formation date', { type: 'date' })}
+            {shortLabel('Formed in', 'stateOfFormation')}
+            <span className={LAYOUT_STYLES.rest}>
+              {plainInput('stateOfFormation', 'State of registration / formation', { upper: 2, width: LAYOUT_STYLES.width.state })}
+              {group('on', plainInput('formationDate', 'Formation date', { type: 'date', width: LAYOUT_STYLES.width.date }), 'formationDate')}
+            </span>
             {label('Partnership')}
-            {select('partnershipType', 'Partnership type', PARTNERSHIP_OPTIONS)}
-            {label('Management')}
-            {select('managementStructure', 'Management', MANAGEMENT_OPTIONS)}
+            {select('partnershipType', 'Partnership type', PARTNERSHIP_OPTIONS, '', LAYOUT_STYLES.width.partnership)}
+            {shortLabel('Managed')}
+            <span className={LAYOUT_STYLES.rest}>{select('managementStructure', 'Management', MANAGEMENT_OPTIONS)}</span>
             {label('SOS file #', 'sosFileNumber')}
-            {plainInput('sosFileNumber', 'SOS file number')}
-            {label('Taxpayer #', 'stateTaxpayerNumber')}
-            {plainInput('stateTaxpayerNumber', 'State taxpayer number')}
+            {plainInput('sosFileNumber', 'SOS file number', { width: LAYOUT_STYLES.width.file })}
+            {shortLabel('Taxpayer #', 'stateTaxpayerNumber')}
+            <span className={LAYOUT_STYLES.rest}>{plainInput('stateTaxpayerNumber', 'State taxpayer number', { width: LAYOUT_STYLES.width.file })}</span>
             {label('BOI status')}
-            {select('boiStatus', 'BOI status', BOI_OPTIONS, 'unknown')}
-            {label('BOI confirm #', 'boiConfirmationNumber')}
-            {plainInput('boiConfirmationNumber', 'BOI confirmation')}
+            {select('boiStatus', 'BOI status', BOI_OPTIONS, 'unknown', LAYOUT_STYLES.width.status)}
+            {shortLabel('Conf. #', 'boiConfirmationNumber')}
+            <span className={LAYOUT_STYLES.rest}>{plainInput('boiConfirmationNumber', 'BOI confirmation', { width: LAYOUT_STYLES.width.confirm })}</span>
             {label('Foreign')}
-            <span className={STYLES.status}>Record foreign registrations in the notes for now.</span>
+            <span className={`${LAYOUT_STYLES.spanRest} ${STYLES.hint}`}>Record foreign registrations in the notes for now.</span>
           </div>
         </section>
       )}
 
       {/* Notes: a paste adds under what is there */}
-      <section className={`${LAYOUT_STYLES.section} ${STYLES.section}`} data-kr-element="contact-edit-paste-notes">
-        <div className={LAYOUT_STYLES.pairs}>
-          {label('Notes', 'notes')}
-          <span className={`${LAYOUT_STYLES.field} ${LAYOUT_STYLES.wide}`}>
-            <textarea aria-label="Notes" className={`${STYLES.textarea} ${markClasses('notes')}`} data-kr-element="contact-edit-paste-notes-field" disabled={busy} rows={2} value={draft.notes} onChange={(event) => onDraftChange({ ...draft, notes: event.target.value })} />
-            {revert('notes')}
-          </span>
-        </div>
+      <section className={`${LAYOUT_STYLES.form} ${LAYOUT_STYLES.formSection} ${STYLES.noFrame}`} data-kr-element="contact-edit-paste-notes">
+        {label('Notes', 'notes')}
+        <span className={`${LAYOUT_STYLES.spanRest} ${LAYOUT_STYLES.field}`}>
+          <textarea aria-label="Notes" className={`${STYLES.textarea} ${markClasses('notes')}`} data-kr-element="contact-edit-paste-notes-field" disabled={busy} rows={2} value={draft.notes} onChange={(event) => onDraftChange({ ...draft, notes: event.target.value })} />
+          {revert('notes')}
+        </span>
       </section>
 
       {/* Current matters and related contacts, as in the Legacy design */}
@@ -513,6 +793,35 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       </div>
 
       {errorMessage ? <p className={STYLES.error} role="alert">{errorMessage}</p> : null}
+
+      {/* Development only: the width check's finding */}
+      <p className={tooWide.length ? STYLES.widthBad : STYLES.widthGood} data-kr-element="contact-edit-width-check">
+        {tooWide.length ? `Width check: ${tooWide.map((box) => `${box.key} ${box.ratio}× (${box.width}px for ${box.expected}px)`).join(', ')}.` : 'Width check: every box fits what it holds.'}
+      </p>
+
+      {/* The pasted text: half the card's width and height, scrolling; Clear input lets the next paste be read */}
+      {pasteViewOpen && pasteText ? (
+        <div aria-label="Pasted text" aria-modal="false" className={`${LAYOUT_STYLES.popup} ${STYLES.popup}`} data-kr-element="contact-edit-paste-view" role="dialog" onKeyDown={popupKeys}>
+          <div className={LAYOUT_STYLES.popupHead}>
+            <span className={STYLES.popupTitle}>Pasted text</span>
+            <span className={LAYOUT_STYLES.popupActions}>
+              <button autoFocus className={`${LAYOUT_STYLES.smallButton} ${STYLES.revertAll}`} data-kr-action="contact-edit-paste-clear" disabled={busy} title="Empty the paste box so new text can be pasted and read" type="button" onClick={clearPaste}>Clear input</button>
+              <button aria-label="Close the pasted text" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-paste-view-close" title="Close" type="button" onClick={() => setPasteViewOpen(false)}>
+                <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="close" />
+              </button>
+            </span>
+          </div>
+          <div className={LAYOUT_STYLES.popupText}>
+            <p className={STYLES.popupText}>{pasteText}</p>
+          </div>
+        </div>
+      ) : null}
+      </div>
+
+      {/* Step 2: the people in the text, beside the form */}
+      {people}
+      </div>
+      </div>
     </KRModuleCard>
     </ContactFieldMarksContext.Provider>
   )
@@ -525,7 +834,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
           {...problem.props}
           aria-label="Preferred name"
           autoComplete="off"
-          className={`${STYLES.input} ${problem.input}`}
+          className={`${STYLES.input} ${LAYOUT_STYLES.width.short} ${problem.input}`}
           data-kr-element="contact-edit-paste-preferredName"
           disabled={busy}
           maxLength={120}

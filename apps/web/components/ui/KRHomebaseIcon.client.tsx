@@ -286,6 +286,19 @@ const ICONS = {
         ),
     },
 
+    /** A house with a plus: add an address (web patch 661, the contact editor's test design). */
+    addAddress: {
+        kind: 'line',
+        body: (
+            <>
+                <path d="M2 11.5 10.5 4l8.5 7.5"/>
+                <path d="M4 10.5V20h5v-5.5h3"/>
+                <path d="M18 13v8"/>
+                <path d="M14 17h8"/>
+            </>
+        ),
+    },
+
     /** A clock with turning arrows: the Attendance menu item. */
     attendance: {
         kind: 'line',

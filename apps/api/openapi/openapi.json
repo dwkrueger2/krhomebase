@@ -9186,6 +9186,41 @@
                               "postalCode": {
                                 "type": "string"
                               },
+                              "otherAddresses": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "addressLine1": {
+                                      "type": "string"
+                                    },
+                                    "addressLine2": {
+                                      "type": "string"
+                                    },
+                                    "city": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "postalCode": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "addressLine1",
+                                    "addressLine2",
+                                    "city",
+                                    "state",
+                                    "postalCode"
+                                  ]
+                                },
+                                "description": "The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."
+                              },
                               "status": {
                                 "type": "string"
                               },
@@ -10617,6 +10652,41 @@
                               "postalCode": {
                                 "type": "string"
                               },
+                              "otherAddresses": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "addressLine1": {
+                                      "type": "string"
+                                    },
+                                    "addressLine2": {
+                                      "type": "string"
+                                    },
+                                    "city": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "postalCode": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "addressLine1",
+                                    "addressLine2",
+                                    "city",
+                                    "state",
+                                    "postalCode"
+                                  ]
+                                },
+                                "description": "The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."
+                              },
                               "status": {
                                 "type": "string"
                               },
@@ -11017,7 +11087,7 @@
       },
       "patch": {
         "summary": "Save the contact edit card in one batch. Needs contacts.update, or the contact must be your own. Refuses a stale expectedUpdatedAt.",
-        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact; When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact; When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -11318,6 +11388,59 @@
                       "null"
                     ],
                     "maxLength": 20
+                  },
+                  "otherAddresses": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 80
+                        },
+                        "addressLine1": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        },
+                        "addressLine2": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        },
+                        "city": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 120
+                        },
+                        "state": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 2
+                        },
+                        "postalCode": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 20
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 5,
+                    "description": "API patch 108: every address after the primary one. Left out: unchanged. Sent: the whole list; an address the contact holds that is not in it is taken off (its link ended)."
                   },
                   "notes": {
                     "type": [
@@ -11811,6 +11934,41 @@
                             },
                             "postalCode": {
                               "type": "string"
+                            },
+                            "otherAddresses": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "addressLine1": {
+                                    "type": "string"
+                                  },
+                                  "addressLine2": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "addressLine1",
+                                  "addressLine2",
+                                  "city",
+                                  "state",
+                                  "postalCode"
+                                ]
+                              },
+                              "description": "The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."
                             },
                             "status": {
                               "type": "string"

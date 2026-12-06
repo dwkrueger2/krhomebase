@@ -114,6 +114,37 @@ export function revertAll(draft: KRContactDraft, marks: PasteMarks): KRContactDr
   return next
 }
 
+/**
+ * What **Revert all** took back, so **Re-apply** can put it in again (web patch 660; the requester, Dec 5, 2026: "the
+ * text in the paste field is still there. Maybe we can switch this to Re Apply").
+ */
+export interface PasteUndo {
+  marks: PasteMarks
+  values: Partial<Record<PasteDraftField, string>>
+}
+
+/**
+ * Every marked field back to what it held before the paste, remembering the pasted values.
+ *
+ * @returns The draft as saved and what was taken back (null when nothing was marked).
+ */
+export function undoAll(draft: KRContactDraft, marks: PasteMarks): { draft: KRContactDraft; undone: PasteUndo | null } {
+  const fields = markedFields(draft, marks)
+  if (!fields.length) return { draft, undone: null }
+  const values: Partial<Record<PasteDraftField, string>> = {}
+  const kept: PasteMarks = {}
+  for (const field of fields) {
+    values[field] = draftText(draft, field)
+    kept[field] = marks[field]
+  }
+  return { draft: revertAll(draft, marks), undone: { marks: kept, values } }
+}
+
+/** Puts back what Revert all took, with its marks. */
+export function reapplyAll(draft: KRContactDraft, undone: PasteUndo): { draft: KRContactDraft; marks: PasteMarks } {
+  return { draft: { ...draft, ...undone.values }, marks: { ...undone.marks } }
+}
+
 /** What the paste did, in one line. */
 export function pasteWords(changed: number): string {
   return changed ? `Changed ${changed} ${changed === 1 ? 'field' : 'fields'}: blue was empty, orange replaced a value. Not saved until Save Changes.` : 'Nothing new could be read from it.'

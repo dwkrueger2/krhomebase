@@ -23,6 +23,22 @@ const optionalText = (max: number) => text(max).nullable().optional()
 
 export const ContactKind = z.enum(['individual', 'entity'])
 
+/**
+ * One more address in an edit (API patch 108). With `id` (an address the contact holds): that address is changed. Without:
+ * a new address. Every field empty: the address is taken off the contact (its link ended, the address kept).
+ */
+export const ContactOtherAddressInput = z
+  .object({
+    id: optionalText(80),
+    addressLine1: optionalText(200),
+    addressLine2: optionalText(200),
+    city: optionalText(120),
+    state: optionalText(2),
+    postalCode: optionalText(20),
+  })
+  .strict()
+export type ContactOtherAddressInput = z.infer<typeof ContactOtherAddressInput>
+
 // ----------------------------------------------------------------------------------------------------------
 // Create
 
@@ -122,6 +138,11 @@ export const ContactUpdateBody = z
     city: optionalText(120),
     state: optionalText(2),
     postalCode: optionalText(20),
+    otherAddresses: z
+      .array(ContactOtherAddressInput)
+      .max(5)
+      .optional()
+      .describe('API patch 108: every address after the primary one. Left out: unchanged. Sent: the whole list; an address the contact holds that is not in it is taken off (its link ended).'),
     notes: optionalText(4000),
   })
   .strict()

@@ -1,7 +1,7 @@
 # apps/test: screens being designed (development only)
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 5, 2026 6:30pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 6, 2026 12:51am</small>
 
 The requester's rule (Dec 5, 2026, web patch 659): a screen that still needs many changes is built here, beside the working screen it will replace. The person working on it switches between the two under `pnpm dev`. Nothing here is ever built or deployed.
 
@@ -14,6 +14,18 @@ The requester's rule (Dec 5, 2026, web patch 659): a screen that still needs man
 5. **The package file** (`package.json`, private, never published) gives this folder the same `react`, `react-dom`, `vitest` and `@krhomebase/contracts` that `apps/web` uses, so imports here resolve to the same copies. `apps/web`'s `vite.config.ts` and `vitest.config.ts` also name `react` and `react-dom` (and `vitest` for tests) in `resolve.dedupe`, so there is never a second copy. `tsconfig.json` here only tells Vite and editors where `@/` and `@test/` point.
 6. **Moving a screen into `apps/web`.** When the requester approves it, its files move to their feature folder (`apps/web/features/<area>/...`), the door and switch are removed, the working screen is replaced or kept as the requester says, the help tour is listed again, and the folder here is deleted. When the last folder goes, `apps/test` and its lines in `apps/web` (`tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `globals.css`) go too.
 
+## The `/test` page (web patch 660)
+
+Under `pnpm dev`, `http://localhost:3011/test` draws `route/TestIndex.client.tsx`. It shows what this folder holds and links to the pages drawn on their own. The route in `apps/web` (`app/test/page.tsx`) is the same kind of door as step 2: a lazy import behind `process.env.NODE_ENV === 'development'`. A production build answers `/test` with the 404 page.
+
+- **Sub-pages (web patch 661, the requester, Dec 6, 2026).** A part tested on its own gets an address under `/test` that follows its folder here: `apps/web/app/test/components/date-time-pickers/page.tsx` draws `components/date-time-pickers/DateTimePickersPage.client.tsx` at `/test/components/date-time-pickers`. Each such `page.tsx` is a door like `app/test/page.tsx` (lazy import in development, `notFound()` otherwise).
+- **The orange T in the tab (web patch 661).** Every `/test` page calls `route/useTestFavicon.client.ts`, which shows the orange diamond with a white T (the tool sandbox's tab icon) while the page is drawn, so the tab says it is a test.
+- **Folders.** A screen being designed has its own folder at the top (`client-editor-dialog/`); a shared part being designed goes in `components/<part>/`, as it will in `apps/web/components/`.
+
+## Tools here
+
+- **Width check** (`checks/fieldWidthCheck.client.ts`, web patch 660). `useFieldWidthCheck` measures the boxes a screen names. It flags a box that is more than twice as wide as the text it is expected to hold and also more than 100px over. A flagged box gets a dashed red outline, a line the screen may show, and a `[FIELD_WIDTH_CHECK:n]` log line. The contact editor's test design uses it. It stays here as a tool when a screen moves into `apps/web`.
+
 ## Rules
 
 - The guides of `apps/web` apply here: styling preflight, `STYLES` and `LAYOUT_STYLES`, the Density Contract, `data-kr-*` markers, no native `alert`, `confirm` or `prompt`.
@@ -25,4 +37,5 @@ The requester's rule (Dec 5, 2026, web patch 659): a screen that still needs man
 
 | Folder | Replaces | Door | Status |
 |---|---|---|---|
-| `client-editor-dialog/` | The contact editor (`ContactEditCard`, the Legacy design) | **Test design** beside Close in `ContactEditDialog` (kept per browser, `kr.contactEditor.preview`) | Paste & fill design. Step 1 of the critique plan (the height, Dec 5, 2026) done. Next: the people in the text in a side column, the paste box as one row, named changes, polish. Its help tour (`contactEditorTour.tsx`) is parked, not listed. Pasted text alone does not yet count as unsaved work. |
+| `client-editor-dialog/` | The contact editor (`ContactEditCard`, the Legacy design) | **Test design** beside Close in `ContactEditDialog` (kept per browser, `kr.contactEditor.preview`) | Paste & fill design. Step 1 of the critique plan (the height, Dec 5, 2026) done. Web patch 660: boxes sized to what they hold (with the width check), the client account first, Save Changes in Active Blue, darker text, Re-apply after Revert all, the address folded behind one line. Next: the people in the text in a side column, the paste box as one row, named changes, polish. Its help tour (`contactEditorTour.tsx`) is parked, not listed. Pasted text alone does not yet count as unsaved work. |
+| `components/date-time-pickers/` (was `date-time-pickers/` until web patch 661) | Every date and time entry (plan: `docs/16_Date_Time_Picker_Plan.md`) | `/test/components/date-time-pickers` | Web patch 661: the new family beside the pickers in use today. `KRDatePicker` (the Accounting picker, condensed calendar; also date of birth and the browser date box), `KRDateTimePicker` (the WorkStream picker for adding and editing; `withTime={false}` for the WorkStream Filters), `KRTaskDuePicker` (Today, Tomorrow, Next week, No date, then the WorkStream picker), sharing `dateTimeRules.ts`, `KRMonthGrid`, `KRTimeBox`, `KRDateTimePopup` and `pickerTones.ts`. Central Time. Not used by any working screen yet (stage D4 of the plan). The Attendance time card's picker is left alone. |

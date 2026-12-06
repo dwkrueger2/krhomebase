@@ -12,6 +12,11 @@
  *  - **People in the text:** the AI's other contacts (four at most) are steps behind `‹ 1 of 3 ›`; each is the New
  *    contact form, starting as Non-client, and **Create and relate** (or Use) adds it to Related contacts in the draft.
  *  - The paste and its marks are put away when the contact changes (opened again, saved, reloaded after a conflict).
+ *  - **Re-apply** (web patch 660): after Revert all, the pasted values can be put back while the text is unchanged.
+ *  - **Read again** (web patch 661; the requester, Dec 6, 2026: "when I repasted text it did not re-read"): emptying the
+ *    paste box, or **Clear input** in its pop-up, forgets what was read, so the same text pasted again is read again.
+ *  - **Step 2 of the critique plan** (web patch 661): the people in the text are a column beside the form, with a band
+ *    naming the new contact while one is shown (`PeopleColumn`).
  *
  * Not yet: pasted text alone does not count as unsaved work here (the dialog does not know of it).
  */
@@ -30,7 +35,7 @@ import NewContactStepper from '@/features/contacts/components/NewContactStepper.
 import type { KRContactDraft, KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
 import ContactEditPasteCard, { type ContactEditPasteCardBaseProps } from './ContactEditPasteCard.client'
-import { pasteIntoDraft, pasteWords, revertAll, revertField, valuesFromText, type PasteDraftField, type PasteMarks } from './contactEditPaste'
+import { pasteIntoDraft, pasteWords, reapplyAll, revertField, undoAll, valuesFromText, type PasteDraftField, type PasteMarks, type PasteUndo } from './contactEditPaste'
 
 /** Another person in the pasted text: the id of the contact made or chosen for them. */
 type PersonStep = NewContactStep<{ contactId: string; label: string; created: boolean }>
@@ -49,6 +54,8 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
   const [pasteText, setPasteText] = useState('')
   const [pasteStatus, setPasteStatus] = useState('')
   const [marks, setMarks] = useState<PasteMarks>({})
+  // What Revert all took back, for Re-apply; dropped when the text or the reading changes.
+  const [undone, setUndone] = useState<PasteUndo | null>(null)
   const patternReadRef = useRef('')
   const aiReadRef = useRef(false)
   const aiOn = useContactReadingOn()
@@ -79,6 +86,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     setPasteStatus('')
     setAiStatus('')
     setMarks({})
+    setUndone(null)
     setPeople([])
     setPersonAt(0)
     patternReadRef.current = ''
@@ -87,9 +95,15 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
 
   /** The paste box changed. `read`: it was pasted, dropped or left, so the patterns read it once. */
   function takePasteText(text: string, read: boolean): void {
+    // Emptied: what was read is forgotten, so the next paste is read again (web patch 661).
+    if (!text.trim()) {
+      patternReadRef.current = ''
+      aiReadRef.current = false
+    }
     if (text !== pasteText) {
       setPasteText(text)
       setAiStatus('')
+      setUndone(null)
       if (read) aiReadRef.current = false
     }
     if (!read || !text.trim() || aiReadRef.current || text === patternReadRef.current) return
@@ -97,6 +111,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     const { values, unsure } = valuesFromText(text)
     const pasted = pasteIntoDraft(draft, contact.kind, values, unsure, marks)
     setMarks(pasted.marks)
+    setUndone(null)
     if (pasted.changed.length) onDraftChange(pasted.draft)
     setPasteStatus(pasteWords(pasted.changed.length))
     L(`[CONTACT_EDIT_TEST:93] paste read contactId=${contact.id} changed=${pasted.changed.length}`)
@@ -119,6 +134,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
       const values = picked.self.fields
       const pasted = pasteIntoDraft(now, contact.kind, values, Object.keys(values), marks)
       setMarks(pasted.marks)
+      setUndone(null)
       if (pasted.changed.length) onDraftChange(pasted.draft)
       const made = peopleRef.current.filter((step) => step.result)
       const others = otherSteps<PersonStep['result'] & object>(picked.others, 4 - made.length)
@@ -139,6 +155,18 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     }
   }
 
+  /** Clear input: the text, its status and the AI's words go; the fields keep what was read (Revert all puts them back). */
+  function clearPaste(): void {
+    stopAi()
+    setPasteText('')
+    setPasteStatus('')
+    setAiStatus('')
+    setUndone(null)
+    patternReadRef.current = ''
+    aiReadRef.current = false
+    L(`[CONTACT_EDIT_TEST:160] paste cleared contactId=${contact.id}`)
+  }
+
   /** One marked field back as it was saved. */
   function revertOne(field: PasteDraftField): void {
     const back = revertField(draft, marks, field)
@@ -146,11 +174,23 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
     onDraftChange(back.draft)
   }
 
-  /** Every marked field back as it was saved. */
+  /** Every marked field back as it was saved; the pasted values are kept for Re-apply. */
   function revertEvery(): void {
-    onDraftChange(revertAll(draft, marks))
+    const back = undoAll(draft, marks)
+    onDraftChange(back.draft)
     setMarks({})
-    setPasteStatus('')
+    setUndone(back.undone)
+    setPasteStatus(back.undone ? 'Put back as saved. Re-apply puts the pasted values in again.' : '')
+  }
+
+  /** Puts back what Revert all took. */
+  function reapplyEvery(): void {
+    if (!undone) return
+    const again = reapplyAll(draft, undone)
+    onDraftChange(again.draft)
+    setMarks(again.marks)
+    setUndone(null)
+    setPasteStatus(pasteWords(Object.keys(undone.values).length))
   }
 
   // The other people in the text: the step on screen, its matches, and its save.
@@ -188,12 +228,22 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
   }
 
   const peopleSteps = [{ relation: 'this contact', done: false }, ...people.map((step) => ({ relation: step.relation, done: Boolean(step.result) }))]
+  const stepper = (
+    <NewContactStepper current={personAt} disabled={personSaver.busy || aiReading || savingContact} steps={peopleSteps} tone="page" onStep={(index) => {
+      setPersonAt(index)
+      personSaver.clear()
+    }} />
+  )
   const peopleView: ReactNode = people.length ? (
-    <>
-      <NewContactStepper current={personAt} disabled={personSaver.busy || aiReading || savingContact} steps={peopleSteps} tone="page" onStep={(index) => {
-        setPersonAt(index)
-        personSaver.clear()
-      }} />
+    <PeopleColumn
+      active={Boolean(personStep)}
+      contactName={contact.displayName}
+      done={people.filter((step) => step.result).length}
+      relation={personStep?.relation ?? ''}
+      stepAt={personAt}
+      stepCount={people.length}
+      stepper={stepper}
+    >
       {personStep ? (
         <NewContactBox
           aiOn={false}
@@ -224,7 +274,7 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
           tone="page"
         />
       ) : null}
-    </>
+    </PeopleColumn>
   ) : null
 
   return (
@@ -238,14 +288,62 @@ export default function ContactEditPreview(props: ContactEditPreviewProps) {
         stopAi()
         props.onClose()
       }}
+      onClearPaste={clearPaste}
       onPasteText={takePasteText}
       onReadWithAi={() => void readWithAi()}
       onRevert={revertOne}
+      onReapply={reapplyEvery}
       onRevertAll={revertEvery}
+      reapplyCount={undone ? Object.keys(undone.values).length : 0}
       onStopAi={stopAi}
       pasteStatus={pasteStatus}
       pasteText={pasteText}
       people={peopleView}
+      personActive={Boolean(personStep)}
     />
+  )
+}
+
+/** Color, type, border, and general-esthetic utilities of the people column. */
+const STYLES = {
+  // A new contact is shown: framed in Active Blue, with a band naming them (the requester, Dec 6, 2026: "make sure the
+  // user can clearly tell they are working on a new client")
+  columnActive: 'rounded-[2px] border-2 border-(--kr-theme-brand-primary-active) bg-(--kr-theme-card-surface)',
+  column: 'rounded-[2px] border border-dashed border-(--kr-theme-line) bg-(--kr-theme-card-surface)',
+  band: 'bg-(--kr-theme-brand-primary-active) text-[12px] font-extrabold text-white',
+  bandQuiet: 'text-[11px] font-[850] uppercase tracking-[0.05em] text-(color:--kr-theme-text-muted)',
+  note: 'm-0 text-[11px] leading-[1.35] text-(color:--kr-theme-text)',
+  muted: 'm-0 text-[11px] leading-[1.35] text-(color:--kr-theme-text-muted)',
+} as const
+
+/** Padding, spacing, display, and layout utilities of the people column. */
+const LAYOUT_STYLES = {
+  column: 'gap-[6px] grid min-w-0 content-start overflow-hidden',
+  band: 'px-[8px] py-[4px] gap-[6px] flex items-center justify-between',
+  inner: 'px-[6px] pb-[6px] gap-[6px] grid min-w-0',
+} as const
+
+/**
+ * The people in the text, beside the form (step 2 of the critique plan, web patch 661). While one of them is shown
+ * the column is framed in Active Blue under a band "New contact 2 of 3 · Spouse" and says they are not the contact
+ * being edited; on "this contact" it is a quiet dashed column with the arrows.
+ */
+function PeopleColumn({ active, children, contactName, done, relation, stepAt, stepCount, stepper }: { active: boolean; children: ReactNode; contactName: string; done: number; relation: string; stepAt: number; stepCount: number; stepper: ReactNode }) {
+  return (
+    <aside aria-label="People in the text" className={`${LAYOUT_STYLES.column} ${active ? STYLES.columnActive : STYLES.column}`} data-kr-element="contact-edit-people-column">
+      <div className={`${LAYOUT_STYLES.band} ${active ? STYLES.band : STYLES.bandQuiet}`}>
+        <span>{active ? `New contact ${stepAt} of ${stepCount}${relation ? ` · ${relation}` : ''}` : `${stepCount} more ${stepCount === 1 ? 'contact' : 'contacts'} in the text`}</span>
+        <span>{done ? `${done} done` : ''}</span>
+      </div>
+      <div className={LAYOUT_STYLES.inner}>
+        {stepper}
+        {active ? (
+          <p className={STYLES.note}>{`A different person from ${contactName || 'the contact being edited'}. Create and relate saves them now and adds them to Related contacts.`}</p>
+        ) : (
+          <p className={STYLES.muted}>Use the arrows to create or choose each one. The form on the left stays this contact.</p>
+        )}
+        {children}
+      </div>
+    </aside>
   )
 }

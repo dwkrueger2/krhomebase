@@ -187,7 +187,10 @@ export interface ContactEditQueries {
   updateMethod(kind: ContactKind, id: string, value: string, isPrimary: 0 | 1, validTo: string | null, now: string): D1PreparedStatement
   insertAddress(id: string, fields: AddressFields, now: string): D1PreparedStatement
   updateAddress(id: string, fields: AddressFields, now: string): D1PreparedStatement
-  insertAddressLink(kind: ContactKind, id: string, contactId: string, addressId: string, useContext: string, now: string): D1PreparedStatement
+  /** `isPrimary` 0: one more address (API patch 108); left out: the primary address. */
+  insertAddressLink(kind: ContactKind, id: string, contactId: string, addressId: string, useContext: string, now: string, isPrimary?: 0 | 1): D1PreparedStatement
+  /** Takes an address off a contact: its link ends today (API patch 108). The address row is kept. */
+  endAddressLink(kind: ContactKind, id: string, now: string): D1PreparedStatement
   endRelationship(id: string, now: string): D1PreparedStatement
   restoreRelationship(id: string, lookupId: string, now: string): D1PreparedStatement
   /** Sets one direction's label (FB-0023): `lk_relationship_side_removed` takes it off that person's list only; a relationship type puts it back. */
@@ -395,14 +398,17 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
         .prepare('UPDATE address SET street1 = ?2, street2 = ?3, city = ?4, state = ?5, postal_code = ?6, updated_at = ?7 WHERE id = ?1')
         .bind(id, fields.street1, fields.street2, fields.city, fields.state, fields.postalCode, now)
     },
-    insertAddressLink(kind, id, contactId, addressId, useContext, now) {
+    insertAddressLink(kind, id, contactId, addressId, useContext, now, isPrimary = 1) {
       const identityColumn = kind === 'individual' ? 'individual_id' : 'entity_id'
       return db
         .prepare(
           `INSERT INTO ${ADDRESS_LINK_TABLE[kind]} (id, ${identityColumn}, address_id, address_type_lookup_id, use_context, is_primary, valid_from, valid_to, source, notes, created_at, updated_at)
-           VALUES (?1, ?2, ?3, NULL, ?4, 1, ?5, NULL, 'kr-homebase-ui', NULL, ?6, ?6)`,
+           VALUES (?1, ?2, ?3, NULL, ?4, ?7, ?5, NULL, 'kr-homebase-ui', NULL, ?6, ?6)`,
         )
-        .bind(id, contactId, addressId, useContext, now.slice(0, 10), now)
+        .bind(id, contactId, addressId, useContext, now.slice(0, 10), now, isPrimary)
+    },
+    endAddressLink(kind, id, now) {
+      return db.prepare(`UPDATE ${ADDRESS_LINK_TABLE[kind]} SET valid_to = ?2, is_primary = 0, updated_at = ?3 WHERE id = ?1`).bind(id, now.slice(0, 10), now)
     },
     endRelationship(id, now) {
       return db.prepare("UPDATE individual_relationship SET valid_to = ?2, relationship_status = 'former', updated_at = ?3 WHERE id = ?1").bind(id, now.slice(0, 10), now)

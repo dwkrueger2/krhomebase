@@ -77,6 +77,8 @@ const LAYOUT_STYLES = {
   dialogInline: 'relative w-full',
   viewport: 'flex min-h-full items-center justify-center',
   dialog: 'p-(--kr-theme-padding-2-6) relative w-full max-h-[calc(100vh-20px)] max-[640px]:max-h-screen max-w-[760px] overflow-y-auto',
+  /** Development only (web patch 661): the test design sets its own width, wider while a side column shows. */
+  dialogPreview: 'p-(--kr-theme-padding-2-6) relative w-fit max-w-[calc(100vw-12px)] max-h-[calc(100vh-20px)] max-[640px]:max-h-screen overflow-y-auto',
   status: 'm-0 p-[8px]',
   previewSwitch: 'h-[24px] px-[8px]',
 } as const
@@ -151,11 +153,18 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     city: contact.city,
     state: stateForEditor(contact.state),
     postalCode: contact.postalCode,
+    otherAddresses: (contact.otherAddresses ?? []).map((address) => ({ ...address, state: stateForEditor(address.state) })),
     notes: contact.notes ?? '',
     isClient: contact.isClient,
     clientNumber: contact.clientNumber ?? '',
     relatedContactIds: contact.relatedContacts.map((related) => related.id),
   }
+}
+
+/** True when two lists of extra addresses hold the same values in the same order (web patch 661). */
+export function otherAddressesMatch(left: KRContactDraft['otherAddresses'], right: KRContactDraft['otherAddresses']): boolean {
+  const key = (list: KRContactDraft['otherAddresses']) => JSON.stringify((list ?? []).map((address) => [address.id ?? '', address.addressLine1.trim(), address.addressLine2.trim(), address.city.trim(), address.state.trim().toUpperCase(), address.postalCode.trim()]))
+  return key(left) === key(right)
 }
 
 /** True when two drafts hold the same values (the Save button stays off until they differ). */
@@ -164,6 +173,11 @@ export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolea
   for (const key of keys) {
     if (key === 'relatedContactIds') {
       if (JSON.stringify(left.relatedContactIds ?? []) !== JSON.stringify(right.relatedContactIds ?? [])) return false
+      continue
+    }
+    // Web patch 661: the addresses after the primary one, by their values in order.
+    if (key === 'otherAddresses') {
+      if (!otherAddressesMatch(left.otherAddresses, right.otherAddresses)) return false
       continue
     }
     // How a removal applies (FB-0023) matters only with a removal, which relatedContactIds already shows.
@@ -517,6 +531,10 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       city: text(draft.city),
       state: text(stateForEditor(draft.state))?.toUpperCase() ?? null,
       postalCode: text(draft.postalCode),
+      // Web patch 661 (API patch 108): sent only when they changed, so a save from the Legacy design leaves them alone.
+      ...(otherAddressesMatch(draft.otherAddresses, draftFromContact(contact).otherAddresses)
+        ? {}
+        : { otherAddresses: (draft.otherAddresses ?? []).map((address) => ({ ...(address.id ? { id: address.id } : {}), addressLine1: text(address.addressLine1), addressLine2: text(address.addressLine2), city: text(address.city), state: text(stateForEditor(address.state))?.toUpperCase() ?? null, postalCode: text(address.postalCode) })) }),
       notes: text(draft.notes),
     }
     // FB-0015: the fields the API would refuse are named before anything is sent.
@@ -651,7 +669,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
               aria-busy={savingContact}
               aria-label={`Edit contact ${contact.displayName}`}
               aria-modal="true"
-              className={inline ? `${LAYOUT_STYLES.dialogInline} ${STYLES.dialogInline}` : `${LAYOUT_STYLES.dialog} ${STYLES.dialog}`}
+              className={inline ? `${LAYOUT_STYLES.dialogInline} ${STYLES.dialogInline}` : `${preview && ContactEditPreview ? LAYOUT_STYLES.dialogPreview : LAYOUT_STYLES.dialog} ${STYLES.dialog}`}
               data-kr-id="ContactDetailEditDialog"
               ref={dialogRef}
               role="dialog"

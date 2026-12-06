@@ -1,7 +1,7 @@
 # KR Homebase Web Agent Guide
 
-<small>Version 4.20</small><br>
-<small>Updated Dec 5, 2026 6:37pm</small>
+<small>Version 4.22</small><br>
+<small>Updated Dec 6, 2026 12:51am</small>
 
 ## Purpose
 
@@ -14,7 +14,7 @@
 3. **Browser calls** go to `/api/v1/...` on the same host name. `app/api/[...path]/route.ts` forwards them to the API Worker. That file holds no business rules.
 4. **Shapes come from `@krhomebase/contracts`.** Parse API replies with the shared zod descriptions; do not re-declare them.
 5. **No secrets in this app.** Secrets and provider keys belong to `apps/api`.
-6. **No test-only routes in the deployed app.** Test pages, prototypes and development-only API routes do not ship in `apps/web`. Put them in tests, or behind a development-only flag that is off in production. A screen still being designed goes in `apps/test` (web patch 659, `apps/test/README.md`): the working screen reaches it with a lazy `@test/...` import behind `process.env.NODE_ENV === 'development'`, which `pnpm build` leaves out.
+6. **No test-only routes in the deployed app.** Test pages, prototypes and development-only API routes do not ship in `apps/web`. Put them in tests, or behind a development-only flag that is off in production. A screen still being designed goes in `apps/test` (web patch 659, `apps/test/README.md`): the working screen reaches it with a lazy `@test/...` import behind `process.env.NODE_ENV === 'development'`, which `pnpm build` leaves out. The page `/test` (`app/test/page.tsx`, web patch 660) is the same kind of door, to `apps/test`'s index; a production build answers it with the 404 page. Its sub-pages follow `apps/test`'s folders, each its own door (`app/test/components/date-time-pickers/page.tsx`, web patch 661), and every `/test` page shows an orange T in the browser tab (`apps/test/route/useTestFavicon.client.ts`).
 
 ## How the API is reached
 

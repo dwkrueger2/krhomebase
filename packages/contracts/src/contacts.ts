@@ -77,6 +77,20 @@ export type ContactPhoto = z.infer<typeof ContactPhoto>
  * One matter of a contact's client account (API patch 62, the requester, Nov 25, 2026): the list carries them so the
  * browser's WorkStream matter tag (`##`) can find any client's matter without a request per client.
  */
+/**
+ * One more address of a contact, beside the primary one in `addressLine1` to `postalCode` (API patch 108; the requester,
+ * Dec 6, 2026: "Fix the API to add another address"). `id` is the address's own id; send it back to change that address.
+ */
+export const ContactOtherAddress = z.object({
+  id: z.string(),
+  addressLine1: z.string(),
+  addressLine2: z.string(),
+  city: z.string(),
+  state: z.string(),
+  postalCode: z.string(),
+})
+export type ContactOtherAddress = z.infer<typeof ContactOtherAddress>
+
 export const ContactMatter = z.object({
   id: z.string().describe('The matter id.'),
   matterNumber: z.string().describe('Its number (`077.1`).'),
@@ -132,6 +146,7 @@ const contactFields = {
   city: z.string(),
   state: z.string(),
   postalCode: z.string(),
+  otherAddresses: z.array(ContactOtherAddress).optional().describe("The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."),
   status: z.string(),
   notes: z.string().nullable(),
   isClient: z.boolean().describe('True when the contact has an active client account, directly or as a group member.'),

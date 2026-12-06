@@ -46,6 +46,16 @@ export interface KRContactPhoto {
   updatedAt: string
 }
 
+/** One more address of a contact (web patch 661). `id` is the address's id; a new one in a draft has none. */
+export interface KRContactAddress {
+  id?: string
+  addressLine1: string
+  addressLine2: string
+  city: string
+  state: string
+  postalCode: string
+}
+
 export interface KRContactRecord {
   id: string
   kind: KRContactKind
@@ -100,6 +110,8 @@ export interface KRContactRecord {
   city: string
   state: string
   postalCode: string
+  /** The addresses after the primary one (web patch 661, API patch 108); absent from an older API or cache. */
+  otherAddresses?: KRContactAddress[]
   status: string
   notes: string | null
   isClient: boolean
@@ -157,6 +169,8 @@ export interface KRContactDraft {
   city: string
   state: string
   postalCode: string
+  /** The addresses after the primary one (web patch 661): sent only when they differ from the saved ones. */
+  otherAddresses?: KRContactAddress[]
   notes: string
   isClient?: boolean
   pointOfContactId?: string | null

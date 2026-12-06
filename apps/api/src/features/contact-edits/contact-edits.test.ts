@@ -236,6 +236,35 @@ describe('PATCH /v1/contacts/{contactId}', () => {
     expect(rows("SELECT id FROM individual_relationship WHERE (individual_a_id = 'ind-ann' OR individual_b_id = 'ind-ann') AND valid_to IS NULL").length).toBe(0)
   })
 
+  // API patch 108 (the requester, Dec 6, 2026): more than one address.
+  it('adds, changes and takes off the addresses after the primary one, and leaves them alone when not sent', async () => {
+    const first = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, otherAddresses: [{ addressLine1: '1 Lake Rd', city: 'Shore', state: 'ok', postalCode: '74001' }, { addressLine1: ' ', city: '' }] })
+    expect(first.status).toBe(200)
+    const saved = ContactUpdateData.parse(((await first.json()) as { data: unknown }).data)
+    expect(saved.contact).toMatchObject({ addressLine1: '9 New Rd', otherAddresses: [{ addressLine1: '1 Lake Rd', city: 'Shore', state: 'OK', postalCode: '74001' }] })
+    const lake = saved.contact!.otherAddresses![0]!.id
+    expect(row('SELECT is_primary, valid_to FROM individual_address WHERE address_id = ?', lake)).toEqual({ is_primary: 0, valid_to: null })
+    // Left out: unchanged. Sent with its id: changed. A new one beside it: added.
+    await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', annEdit)
+    const second = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, otherAddresses: [{ id: lake, addressLine1: '2 Lake Rd', city: 'Shore', state: 'OK' }, { addressLine1: '5 Hill St', city: 'Ridge', state: 'KS' }] })
+    const again = ContactUpdateData.parse(((await second.json()) as { data: unknown }).data)
+    expect(again.contact!.otherAddresses!.map((address) => address.addressLine1)).toEqual(['2 Lake Rd', '5 Hill St'])
+    expect(again.contact!.otherAddresses![0]!.id).toBe(lake)
+    // Left out of a sent list: taken off (the link ends; the address row stays). The primary is never touched.
+    const third = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, otherAddresses: [] })
+    const none = ContactUpdateData.parse(((await third.json()) as { data: unknown }).data)
+    expect(none.contact).toMatchObject({ addressLine1: '9 New Rd', otherAddresses: [] })
+    expect(row<{ valid_to: string | null }>('SELECT valid_to FROM individual_address WHERE address_id = ?', lake).valid_to).not.toBeNull()
+    expect(row<{ street1: string }>('SELECT street1 FROM address WHERE id = ?', lake).street1).toBe('2 Lake Rd')
+  })
+
+  it('refuses an address id the contact does not hold, saving nothing', async () => {
+    const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, firstName: 'Anne', otherAddresses: [{ id: 'addr-someone-else', addressLine1: '1 Elsewhere' }] })
+    expect(res.status).toBe(422)
+    expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('VALIDATION_ADDRESS_NOT_FOUND')
+    expect(row<{ first_name: string }>("SELECT first_name FROM individual WHERE id = 'ind-ann'").first_name).toBe('Ann')
+  })
+
   // FB-0023 (API patch 57, migration 077): one shared row; removing from one list only marks that direction.
   // A super admin edits, since Bob is linked to a sign-in account.
   it('removes a related contact from one list only, puts it back, and ends the row when both lists drop it', async () => {

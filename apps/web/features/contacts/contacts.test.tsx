@@ -271,6 +271,21 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
     expect(draftsMatch({ ...draft, relatedContactIds: [] }, draft)).toBe(false)
   })
 
+  it('carries the addresses after the first, and notices one added, changed or taken off (web patch 661)', async () => {
+    const { draftFromContact, draftsMatch } = await import('./components/ContactEditDialog.client')
+    const { contactFromApiRow } = await import('./contactsStore.client')
+    const lake = { id: 'addr-1', addressLine1: '1 Lake Rd', addressLine2: '', city: 'Shore', state: 'OK', postalCode: '74001' }
+    const record = contactFromApiRow({ id: 'a', kind: 'individual', displayName: 'Ann Example', firstName: 'Ann', lastName: 'Example', addressLine1: '9 New Rd', otherAddresses: [lake, { addressLine1: 'no id' }] }, 0)
+    expect(record.otherAddresses).toEqual([lake])
+    const draft = draftFromContact(record)
+    expect(draftsMatch(draft, draftFromContact(record))).toBe(true)
+    expect(draftsMatch({ ...draft, otherAddresses: [...draft.otherAddresses!, { addressLine1: '5 Hill St', addressLine2: '', city: '', state: '', postalCode: '' }] }, draft)).toBe(false)
+    expect(draftsMatch({ ...draft, otherAddresses: [{ ...lake, city: 'Bay' }] }, draft)).toBe(false)
+    expect(draftsMatch({ ...draft, otherAddresses: [] }, draft)).toBe(false)
+    // An older API sends none: the draft holds an empty list, the same as a contact with none.
+    expect(draftFromContact(contactFromApiRow({ id: 'b', kind: 'individual', displayName: 'Bob' }, 0)).otherAddresses).toEqual([])
+  })
+
   it('checks fields as before', async () => {
     const { normalizePhoneNumber, validateEmailAddress } = await import('./contactValidators')
     expect(normalizePhoneNumber('555.010.0000').value).toBe('(555) 010-0000')

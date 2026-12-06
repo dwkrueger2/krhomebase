@@ -31,7 +31,7 @@ import { applyClientDataDelta, readClientDataCollection, upsertClientDataElement
 import { recordClientDataMetric } from '@/lib/client-data-store/metrics.client'
 import type { ClientContactElement, ClientDataCollection } from '@/lib/client-data-store/types'
 import { fetchContactList } from './api.client'
-import type { KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
+import type { KRContactAddress, KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
 
 const CONTACT_COLLECTION_SCHEMA_VERSION = 1
 
@@ -99,6 +99,14 @@ function relatedMatterFromApi(value: unknown): KRRelatedMatter | null {
 }
 
 /** The photo from the API, or null (FB-0019, web patch 586). */
+/** The addresses after the primary one (web patch 661); none from an older API. */
+function otherAddressesFromApi(value: unknown): KRContactAddress[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && typeof (item as Record<string, unknown>).id === 'string')
+    .map((item) => ({ id: String(item.id), addressLine1: String(item.addressLine1 ?? ''), addressLine2: String(item.addressLine2 ?? ''), city: String(item.city ?? ''), state: String(item.state ?? ''), postalCode: String(item.postalCode ?? '') }))
+}
+
 export function contactPhotoFromApi(value: unknown): KRContactPhoto | null {
   if (!value || typeof value !== 'object') return null
   const row = value as Record<string, unknown>
@@ -161,6 +169,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     city: String(row.city ?? ''),
     state: String(row.state ?? ''),
     postalCode: String(row.postalCode ?? row.postal_code ?? ''),
+    otherAddresses: otherAddressesFromApi(row.otherAddresses), // Changed: web patch 661.
     status: String(row.status ?? row.kind ?? 'active'),
     notes: typeof row.notes === 'string' ? row.notes : null,
     isClient: contactBoolean(row.isClient ?? row.is_client),
@@ -243,6 +252,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     city: contact.city || null,
     state: contact.state || null,
     postalCode: contact.postalCode || null,
+    otherAddresses: contact.otherAddresses ?? [], // Changed: web patch 661.
     status: contact.status,
     isMinor: contact.isMinor,
     isAttorney: contact.isAttorney,
@@ -296,6 +306,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     city: element.city ?? '',
     state: element.state ?? '',
     postalCode: element.postalCode ?? '',
+    otherAddresses: element.otherAddresses ? element.otherAddresses.map((address) => ({ ...address })) : [], // Changed: web patch 661.
     status: element.status,
     notes: null,
     isClient: element.isClient,
@@ -401,7 +412,7 @@ export function cacheLacksTaxIdDigits(cached: ClientDataCollection<ClientContact
  * no photo and no matters; it is reloaded in full once.
  */
 export function cacheLacksNewFields(cached: ClientDataCollection<ClientContactElement>): boolean {
-  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element))
+  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element))
 }
 
 /** Reconciles changed contacts from the server while retaining unchanged encrypted elements locally. */

@@ -304,6 +304,34 @@ function primaryAddress(
   return addressId ? addresses.find((address) => address.id === addressId) ?? null : null
 }
 
+/**
+ * A contact's current addresses after the primary one, oldest link first (API patch 108). The primary is the one
+ * `primaryAddress` picks, so the two never show the same address.
+ */
+function otherAddresses(
+  links: ContactAddressLinkRow[],
+  addresses: AddressRow[],
+  kind: 'individual' | 'entity',
+  contactId: string,
+): AddressRow[] {
+  const primary = primaryAddress(links, addresses, kind, contactId)
+  const seen = new Set<string>(primary ? [primary.id] : [])
+  const others: AddressRow[] = []
+  for (const link of links) {
+    if ((kind === 'individual' ? link.individual_id !== contactId : link.entity_id !== contactId) || link.valid_to || seen.has(link.address_id)) continue
+    const address = addresses.find((candidate) => candidate.id === link.address_id)
+    if (!address) continue
+    seen.add(address.id)
+    others.push(address)
+  }
+  return others
+}
+
+/** An address as the contact record carries it. */
+function otherAddressOf(address: AddressRow) {
+  return { id: address.id, addressLine1: address.street1 ?? '', addressLine2: address.street2 ?? '', city: address.city ?? '', state: address.state ?? '', postalCode: address.postal_code ?? '' }
+}
+
 function clientForContact(
   clients: ContactClientRow[],
   members: ContactClientMemberRow[],
@@ -359,6 +387,7 @@ export function serializeContacts(
   const individualContacts = individuals.map((row) => {
     const methods = individualMethods.filter((method) => method.individual_id === row.id)
     const address = primaryAddress(individualAddressLinks, addresses, 'individual', row.id)
+    const moreAddresses = otherAddresses(individualAddressLinks, addresses, 'individual', row.id)
     const fullName = [row.first_name, row.middle_name, row.last_name].filter(Boolean).join(' ')
     const client = clientForContact(clients, clientMembers, 'individual', row.id)
     const relatedContacts = individualRelationships
@@ -416,6 +445,7 @@ export function serializeContacts(
       city: address?.city ?? '',
       state: address?.state ?? '',
       postalCode: address?.postal_code ?? '',
+      otherAddresses: moreAddresses.map(otherAddressOf),
       status: 'individual',
       notes: row.notes,
       relatedContacts,
@@ -431,6 +461,7 @@ export function serializeContacts(
         row.updated_at,
         ...methods.map((method) => method.updated_at ?? method.created_at),
         address?.updated_at,
+        ...moreAddresses.map((other) => other.updated_at),
         client?.updated_at,
         client ? mattersOf.get(client.id)?.latest : null,
       ),
@@ -440,6 +471,7 @@ export function serializeContacts(
   const entityContacts = entities.map((row) => {
     const methods = entityMethods.filter((method) => method.entity_id === row.id)
     const address = primaryAddress(entityAddressLinks, addresses, 'entity', row.id)
+    const moreAddresses = otherAddresses(entityAddressLinks, addresses, 'entity', row.id)
     const client = clientForContact(clients, clientMembers, 'entity', row.id)
     const primaryContactLink = entityContactLinks
       .filter((link) => link.entity_id === row.id && !link.end_date && link.role_lookup_id === ENTITY_CONTACT_ROLE_PRINCIPAL)
@@ -507,6 +539,7 @@ export function serializeContacts(
       city: address?.city ?? '',
       state: address?.state ?? '',
       postalCode: address?.postal_code ?? '',
+      otherAddresses: moreAddresses.map(otherAddressOf),
       status: `${row.entity_subtype} / ${row.entity_status}`,
       notes: row.notes,
       relatedContacts,
@@ -522,6 +555,7 @@ export function serializeContacts(
         row.updated_at,
         ...methods.map((method) => method.updated_at ?? method.created_at),
         address?.updated_at,
+        ...moreAddresses.map((other) => other.updated_at),
         client ? mattersOf.get(client.id)?.latest : null,
         ...entityContactLinks
           .filter((link) => link.entity_id === row.id)

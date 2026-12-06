@@ -2,7 +2,7 @@
 /** Paste into a saved contact (web patch 657). Made-up people only. */
 
 import { describe, expect, it } from 'vitest'
-import { markedFields, pasteIntoDraft, pasteTone, revertAll, revertField, valuesFromText } from './contactEditPaste'
+import { markedFields, pasteIntoDraft, pasteTone, reapplyAll, revertAll, revertField, undoAll, valuesFromText } from './contactEditPaste'
 import type { KRContactDraft } from '@/features/contacts/types'
 
 const draft = (over: Partial<KRContactDraft> = {}): KRContactDraft =>
@@ -28,6 +28,18 @@ describe('paste into a saved contact', () => {
     expect(one.draft.email).toBe('old@example.com')
     expect(markedFields(one.draft, one.marks)).toEqual(['city'])
     expect(revertAll(second.draft, second.marks)).toMatchObject({ email: 'old@example.com', city: '' })
+  })
+
+  it('Revert all remembers the pasted values, and Re-apply puts them back with their marks', () => {
+    const pasted = pasteIntoDraft(draft(), 'individual', { email: 'new@example.com', city: 'Plano' }, ['city'], {})
+    const undo = undoAll(pasted.draft, pasted.marks)
+    expect(undo.draft).toMatchObject({ email: 'old@example.com', city: '' })
+    expect(undo.undone?.values).toEqual({ email: 'new@example.com', city: 'Plano' })
+    const again = reapplyAll(undo.draft, undo.undone!)
+    expect(again.draft).toMatchObject({ email: 'new@example.com', city: 'Plano' })
+    expect(markedFields(again.draft, again.marks).sort()).toEqual(['city', 'email'])
+    expect(again.marks.city?.unsure).toBe(true)
+    expect(undoAll(draft(), {}).undone).toBeNull()
   })
 
   it('a field typed back to its old value shows no mark', () => {
