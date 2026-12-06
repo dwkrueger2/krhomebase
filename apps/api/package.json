@@ -1,7 +1,7 @@
 {
   "name": "@krhomebase/api",
   "version": "1.2.0",
-  "patchNum": "109",
+  "patchNum": "110",
   "patchDate": "12-06",
   "private": true,
   "type": "module",

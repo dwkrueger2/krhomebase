@@ -138,7 +138,7 @@ const METHOD_COLUMNS = 'id, contact_type, value, label, is_primary, valid_to, cr
 const CLIENT_COLUMNS = 'id, client_number, client_type, individual_id, entity_id, display_name, status, updated_at'
 const MEMBER_COLUMNS = 'client_id, individual_id, entity_id, end_date, updated_at'
 const ADDRESS_COLUMNS = 'id, street1, street2, city, state, postal_code, created_at, updated_at'
-const ADDRESS_LINK_COLUMNS = 'id, address_id, is_primary, valid_to'
+const ADDRESS_LINK_COLUMNS = 'id, address_id, address_type_lookup_id, is_primary, valid_to'
 const ENTITY_CONTACT_COLUMNS = 'id, entity_id, individual_id, role_lookup_id, is_primary, end_date, created_at, updated_at'
 const RELATIONSHIP_COLUMNS =
   'id, individual_a_id, individual_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, relationship_status, valid_to, is_primary, updated_at, created_at'

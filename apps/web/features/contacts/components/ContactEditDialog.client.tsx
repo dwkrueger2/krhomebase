@@ -64,7 +64,8 @@ import { useClientOfficeChoice } from './ContactOfficeField.client'
 import { ContactApiError, fetchContactDetail, lookupClientNumber, setClientStatus, suggestClientNumber, updateContact } from '../contactEdits.client'
 import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '../contactValidators'
 import { contactSaveProblems, problemsFromApiDetails, problemSummary, stateForEditor, type ContactFieldProblems } from '../contactSaveProblems'
-import { websiteAddress, type ContactUpdateBody } from '@krhomebase/contracts'
+import { CONTACT_ADDRESS_TYPES, CONTACT_PHONE_KINDS, websiteAddress, type ContactAddressType, type ContactPhoneKind, type ContactUpdateBody } from '@krhomebase/contracts'
+import { shownPhoneKind } from '../contactEditPaste'
 import type { KRContactDraft, KRContactRecord } from '../types'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { getIndividualDisplayName } from './ContactEditParts.client'
@@ -148,6 +149,9 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     email: contact.email ?? '',
     phone: contact.phone ?? '',
     phoneSecondary: contact.phoneSecondary ?? '',
+    // Web patch 666 (API patch 110): empty when the saved label does not say; the card shows Office or Cell then.
+    phoneKind: contact.phoneKind ?? '',
+    phoneSecondaryKind: contact.phoneSecondaryKind ?? '',
     fax: contact.fax ?? '',
     website: contact.website ?? '',
     addressLine1: contact.addressLine1,
@@ -155,7 +159,8 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     city: contact.city,
     state: stateForEditor(contact.state),
     postalCode: contact.postalCode,
-    otherAddresses: (contact.otherAddresses ?? []).map((address) => ({ ...address, state: stateForEditor(address.state) })),
+    otherAddresses: (contact.otherAddresses ?? []).map((address) => ({ ...address, state: stateForEditor(address.state), addressType: address.addressType ?? '' })),
+    addressType: contact.addressType ?? '',
     notes: contact.notes ?? '',
     isClient: contact.isClient,
     clientNumber: contact.clientNumber ?? '',
@@ -165,7 +170,7 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
 
 /** True when two lists of extra addresses hold the same values in the same order (web patch 661). */
 export function otherAddressesMatch(left: KRContactDraft['otherAddresses'], right: KRContactDraft['otherAddresses']): boolean {
-  const key = (list: KRContactDraft['otherAddresses']) => JSON.stringify((list ?? []).map((address) => [address.id ?? '', address.addressLine1.trim(), address.addressLine2.trim(), address.city.trim(), address.state.trim().toUpperCase(), address.postalCode.trim()]))
+  const key = (list: KRContactDraft['otherAddresses']) => JSON.stringify((list ?? []).map((address) => [address.id ?? '', address.addressLine1.trim(), address.addressLine2.trim(), address.city.trim(), address.state.trim().toUpperCase(), address.postalCode.trim(), address.addressType ?? '']))
   return key(left) === key(right)
 }
 
@@ -184,11 +189,41 @@ export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolea
     }
     // How a removal applies (FB-0023) matters only with a removal, which relatedContactIds already shows.
     if (key === 'relatedContactsRemovedHereOnly') continue
+    // Web patch 666: a phone kind by the kind shown, so the default by place equals a label that never said one.
+    if (key === 'phoneKind' || key === 'phoneSecondaryKind') {
+      const field = key === 'phoneKind' ? 'phone' : 'phoneSecondary'
+      if (shownPhoneKind(field, left[key]) !== shownPhoneKind(field, right[key])) return false
+      continue
+    }
     const a = left[key] ?? ''
     const b = right[key] ?? ''
     if (a !== b) return false
   }
   return true
+}
+
+/** A draft's phone kind as the API takes it, or undefined (web patch 666). */
+function phoneKindOf(value: string): ContactPhoneKind | undefined {
+  return (CONTACT_PHONE_KINDS as readonly string[]).includes(value) ? (value as ContactPhoneKind) : undefined
+}
+
+/** A draft's address type as the API takes it, or null (web patch 666). */
+function addressTypeOf(value: string | undefined): ContactAddressType | null {
+  return value && (CONTACT_ADDRESS_TYPES as readonly string[]).includes(value) ? (value as ContactAddressType) : null
+}
+
+/**
+ * The phone kinds and the address type to send (web patch 666, API patch 110): each only when it differs from the saved
+ * one, so a label that never said a kind is left as it is.
+ */
+export function kindChanges(draft: KRContactDraft, saved: KRContactDraft): Pick<ContactUpdateBody, 'phoneKind' | 'phoneSecondaryKind' | 'addressType'> {
+  const changes: Pick<ContactUpdateBody, 'phoneKind' | 'phoneSecondaryKind' | 'addressType'> = {}
+  const phone = shownPhoneKind('phone', draft.phoneKind)
+  if (phone !== shownPhoneKind('phone', saved.phoneKind)) changes.phoneKind = phoneKindOf(phone)
+  const secondary = shownPhoneKind('phoneSecondary', draft.phoneSecondaryKind)
+  if (secondary !== shownPhoneKind('phoneSecondary', saved.phoneSecondaryKind)) changes.phoneSecondaryKind = phoneKindOf(secondary)
+  if ((draft.addressType ?? '') !== (saved.addressType ?? '')) changes.addressType = addressTypeOf(draft.addressType)
+  return changes
 }
 
 export interface ContactEditDialogProps {
@@ -499,6 +534,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       email: email.value || null,
       phone: phone.value || null,
       phoneSecondary: phoneSecondary.value || null,
+      ...kindChanges(draft, draftFromContact(contact)),
       fax: fax.value || null,
       website: website || null,
       addressLine1: text(draft.addressLine1),
@@ -509,7 +545,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       // Web patch 661 (API patch 108): sent only when they changed, so a save from the Legacy design leaves them alone.
       ...(otherAddressesMatch(draft.otherAddresses, draftFromContact(contact).otherAddresses)
         ? {}
-        : { otherAddresses: (draft.otherAddresses ?? []).map((address) => ({ ...(address.id ? { id: address.id } : {}), addressLine1: text(address.addressLine1), addressLine2: text(address.addressLine2), city: text(address.city), state: text(stateForEditor(address.state))?.toUpperCase() ?? null, postalCode: text(address.postalCode) })) }),
+        : { otherAddresses: (draft.otherAddresses ?? []).map((address) => ({ ...(address.id ? { id: address.id } : {}), addressLine1: text(address.addressLine1), addressLine2: text(address.addressLine2), city: text(address.city), state: text(stateForEditor(address.state))?.toUpperCase() ?? null, postalCode: text(address.postalCode), addressType: addressTypeOf(address.addressType) })) }),
       notes: text(draft.notes),
     }
     // FB-0015: the fields the API would refuse are named before anything is sent.

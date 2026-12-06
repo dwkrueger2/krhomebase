@@ -60,6 +60,14 @@
  *    (`pasteKinds`: Home, Office, Cell; the fax is Fax). A row already there takes the label's kind while it is marked.
  *  - Reverted (the field's revert, Revert all, Clear input): a row the paste added goes again when its number is back
  *    to empty, and a kind the paste set goes back to what it was.
+ *
+ * Web patch 666 (API patch 110; the requester, Dec 6, 2026: "Yes build the phone and address kind API"):
+ *  - **The phone kinds are saved.** The draft holds `phoneKind` and `phoneSecondaryKind`; the rows open with them (or
+ *    Office and Cell when the saved label does not say, `shownPhoneKind`) and write a changed kind back to the draft,
+ *    whether it was chosen or set by a paste. The API keeps it in the number's label. The notes above that say "not
+ *    saved yet" are history.
+ *  - **Each address has a Kind list** (Home, Mailing, Business, Billing, Registered office) in its heading, shown while
+ *    folded too; it is saved on the address's link (`address_type_lookup_id`).
  */
 
 import { useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
@@ -74,7 +82,7 @@ import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndivid
 import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
-import { markedFields, pasteTone, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
+import { markedFields, pasteTone, shownPhoneKind, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
 
 /** Prefix values of a person's name (the Legacy design's list). */
 const TITLE_PREFIX_OPTIONS = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Judge']
@@ -103,10 +111,16 @@ interface PhoneRow {
   savedKind?: string
 }
 
-/** The rows a contact opens with: the first phone always, then each other number that holds a value. */
-function phoneRowsOf(draft: Pick<KRContactDraft, 'phone' | 'phoneSecondary' | 'fax'>): PhoneRow[] {
-  const rows: PhoneRow[] = [{ slot: 0, kind: 'office' }]
-  if (draft.phoneSecondary?.trim()) rows.push({ slot: 1, kind: 'cell' })
+/** What an address is (web patch 666): the `address_type` values of the `lookup` table, in its order. */
+const ADDRESS_TYPE_OPTIONS = [['home', 'Home'], ['mailing', 'Mailing'], ['billing', 'Billing'], ['business', 'Business'], ['registered_office', 'Registered office']] as const
+
+/**
+ * The rows a contact opens with: the first phone always, then each other number that holds a value. Each phone row
+ * takes its saved kind, or Office and Cell when the label does not say (web patch 666).
+ */
+function phoneRowsOf(draft: Pick<KRContactDraft, 'phone' | 'phoneSecondary' | 'fax' | 'phoneKind' | 'phoneSecondaryKind'>): PhoneRow[] {
+  const rows: PhoneRow[] = [{ slot: 0, kind: shownPhoneKind('phone', draft.phoneKind) }]
+  if (draft.phoneSecondary?.trim()) rows.push({ slot: 1, kind: shownPhoneKind('phoneSecondary', draft.phoneSecondaryKind) })
   if (draft.fax?.trim()) rows.push({ slot: FAX_SLOT, kind: 'fax' })
   return rows
 }
@@ -222,6 +236,8 @@ const LAYOUT_STYLES = {
     phone: 'w-[118px]',
     phoneKind: 'w-[62px]',
     phoneKindFirst: 'w-[84px]',
+    // The Kind list in an address heading (web patch 666): "Registered office" fits.
+    addressType: 'w-[118px]',
     date: 'w-[128px]',
     status: 'w-[128px]',
     short: 'w-[150px]',
@@ -250,6 +266,8 @@ const LAYOUT_STYLES = {
   foldButton: 'h-[22px] px-0 gap-[4px] flex shrink-0 items-center',
   foldIcon: 'size-[12px]',
   addressHead: 'gap-[6px] flex min-w-0 items-center justify-between',
+  // The Kind list and the button at the end of an address heading (web patch 666)
+  headTools: 'gap-[3px] flex shrink-0 items-center',
   iconButton: 'size-[22px] p-0 grid shrink-0 place-items-center',
   // + Phone at the end of the last phone line
   pushRight: 'ml-auto',
@@ -381,6 +399,18 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     }
     if (rows !== phoneRows) setPhoneRows(rows)
   }, [draft.phone, draft.phoneSecondary, draft.fax, marks, pasteKinds])
+  // Web patch 666 (API patch 110): a phone row's kind is saved, so the draft follows the rows: a kind chosen, set by a
+  // paste or put back by a revert. A row that shows what the draft already shows writes nothing, so opening is clean.
+  useEffect(() => {
+    let next = draft
+    for (const row of phoneRows) {
+      if (row.slot === FAX_SLOT) continue
+      const field = PHONE_SLOTS[row.slot][0] === 'phone' ? 'phone' : 'phoneSecondary'
+      const kindField = field === 'phone' ? 'phoneKind' : 'phoneSecondaryKind'
+      if (shownPhoneKind(field, next[kindField]) !== row.kind) next = { ...next, [kindField]: row.kind }
+    }
+    if (next !== draft) onDraftChange(next)
+  }, [phoneRows])
   useEffect(() => {
     if (!pasteText) setPasteViewOpen(false)
   }, [pasteText])
@@ -539,7 +569,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         className={`${STYLES.input} ${width}`}
         data-kr-element={`contact-edit-phone-kind-${at}`}
         disabled={busy}
-        title="What this number is. Fax is saved as the fax number; Cell, Office, Home and Other are not saved yet."
+        title="What this number is, saved with it. Fax is saved as the fax number."
         value={row.kind}
         onChange={(event) => changePhoneKind(at, event.target.value)}
       >
@@ -579,6 +609,21 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   /** One box of a further address. */
   const otherInput = (at: number, field: Exclude<keyof KRContactAddress, 'id'>, words: string, width: string, limit = 200): ReactNode => (
     <input aria-label={`${words}, address ${at + 2}`} autoComplete="off" className={`${STYLES.input} ${width}`} data-kr-element={`contact-edit-other-${field}-${at}`} disabled={busy} maxLength={limit} placeholder={words} type="text" value={others[at]?.[field] ?? ''} onChange={(event) => changeOther(at, field, event.target.value)} />
+  )
+  /** The Kind list of an address (web patch 666), in its heading. `at` -1 is the first address. */
+  const addressType = (at: number): ReactNode => (
+    <select
+      aria-label={at < 0 ? 'Address kind' : `Address ${at + 2} kind`}
+      className={`${STYLES.input} ${LAYOUT_STYLES.width.addressType}`}
+      data-kr-element={at < 0 ? 'contact-edit-address-type' : `contact-edit-other-address-type-${at}`}
+      disabled={busy}
+      title="What this address is"
+      value={(at < 0 ? draft.addressType : others[at]?.addressType) ?? ''}
+      onChange={(event) => (at < 0 ? onDraftChange({ ...draft, addressType: event.target.value }) : changeOther(at, 'addressType', event.target.value))}
+    >
+      <option disabled value="">Kind</option>
+      {ADDRESS_TYPE_OPTIONS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+    </select>
   )
   const addOther = (): void => {
     if (others.length >= MAX_OTHER_ADDRESSES) return
@@ -819,9 +864,12 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         </button>
         <span className={`${LAYOUT_STYLES.spanRest} ${LAYOUT_STYLES.addressHead}`}>
           {showAddress ? <span /> : <span className={savedAddress ? STYLES.foldSummary : STYLES.foldNone} title={savedAddress}>{savedAddress || 'No address'}</span>}
-          <button aria-label="Add address" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-add-address" disabled={busy || others.length >= MAX_OTHER_ADDRESSES} title={others.length >= MAX_OTHER_ADDRESSES ? `At most ${MAX_OTHER_ADDRESSES + 1} addresses` : 'Add address'} type="button" onClick={addOther}>
-            <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="addAddress" />
-          </button>
+          <span className={LAYOUT_STYLES.headTools}>
+            {addressType(-1)}
+            <button aria-label="Add address" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-add-address" disabled={busy || others.length >= MAX_OTHER_ADDRESSES} title={others.length >= MAX_OTHER_ADDRESSES ? `At most ${MAX_OTHER_ADDRESSES + 1} addresses` : 'Add address'} type="button" onClick={addOther}>
+              <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="addAddress" />
+            </button>
+          </span>
         </span>
         {/* Drawn while folded, so a paste or a refusal can open it */}
         <div className={LAYOUT_STYLES.rows} hidden={!showAddress}>
@@ -848,9 +896,12 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
               </button>
               <span className={`${LAYOUT_STYLES.spanRest} ${LAYOUT_STYLES.addressHead}`}>
                 {open ? <span /> : <span className={summary ? STYLES.foldSummary : STYLES.foldNone} title={summary}>{summary || 'Empty: not saved'}</span>}
-                <button aria-label={`Remove address ${at + 2}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-address" disabled={busy} title="Remove this address (it is taken off the contact when you save)" type="button" onClick={() => removeOther(at)}>
-                  <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
-                </button>
+                <span className={LAYOUT_STYLES.headTools}>
+                  {addressType(at)}
+                  <button aria-label={`Remove address ${at + 2}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-address" disabled={busy} title="Remove this address (it is taken off the contact when you save)" type="button" onClick={() => removeOther(at)}>
+                    <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
+                  </button>
+                </span>
               </span>
               <div className={LAYOUT_STYLES.rows} hidden={!open}>
                 {label('Street')}

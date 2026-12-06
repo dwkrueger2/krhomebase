@@ -16,7 +16,7 @@
 
 import { z } from 'zod'
 import { ContactDuplicateCheck } from './contactDuplicates.ts'
-import { ContactDetail } from './contacts.ts'
+import { ContactAddressType, ContactDetail, ContactPhoneKind } from './contacts.ts'
 
 const text = (max: number) => z.string().trim().max(max)
 const optionalText = (max: number) => text(max).nullable().optional()
@@ -35,6 +35,7 @@ export const ContactOtherAddressInput = z
     city: optionalText(120),
     state: optionalText(2),
     postalCode: optionalText(20),
+    addressType: ContactAddressType.nullable().optional().describe('What this address is (API patch 110). Left out or null: unchanged on an address the contact holds, not said on a new one.'),
   })
   .strict()
 export type ContactOtherAddressInput = z.infer<typeof ContactOtherAddressInput>
@@ -59,6 +60,8 @@ export const ContactCreateBody = z
     phone: optionalText(40),
     // API patch 86 (the requester, Dec 2, 2026): a second phone and a website.
     phoneSecondary: optionalText(40).describe('A second phone number (the Cell phone of Edit contact).'),
+    phoneKind: ContactPhoneKind.nullable().optional().describe('What `phone` is (API patch 110). Left out: saved as a Primary phone.'),
+    phoneSecondaryKind: ContactPhoneKind.nullable().optional().describe('What `phoneSecondary` is (API patch 110). Left out: saved as an Additional phone.'),
     website: optionalText(200).describe('Web address; https:// is added when it was left out.'),
     notes: optionalText(4000),
     /** Also open a client account (with its General Matter). */
@@ -71,6 +74,7 @@ export const ContactCreateBody = z
     city: optionalText(120).describe('City.'),
     state: optionalText(2).describe('State, two letters.'),
     postalCode: optionalText(20).describe('ZIP code.'),
+    addressType: ContactAddressType.nullable().optional().describe('What the address is (API patch 110).'),
     duplicateCheck: ContactDuplicateCheck.optional(),
   })
   .strict()
@@ -131,6 +135,8 @@ export const ContactUpdateBody = z
     email: optionalText(254),
     phone: optionalText(40),
     phoneSecondary: optionalText(40),
+    phoneKind: ContactPhoneKind.nullable().optional().describe('What `phone` is (API patch 110): saved in its label. Left out or null: the label is unchanged.'),
+    phoneSecondaryKind: ContactPhoneKind.nullable().optional().describe('What `phoneSecondary` is (API patch 110), the same way.'),
     fax: optionalText(40),
     website: optionalText(200).describe('Web address (API patch 86). Left out: unchanged. Empty: removed.'),
     addressLine1: optionalText(200),
@@ -138,6 +144,7 @@ export const ContactUpdateBody = z
     city: optionalText(120),
     state: optionalText(2),
     postalCode: optionalText(20),
+    addressType: ContactAddressType.nullable().optional().describe('What the primary address is (API patch 110). Left out or null: unchanged.'),
     otherAddresses: z
       .array(ContactOtherAddressInput)
       .max(5)

@@ -22,7 +22,7 @@ const ADDRESS_LINK_TABLE = { individual: 'individual_address', entity: 'entity_a
 /** A contact-method row, as the edit rules need it. */
 export type MethodRow = { id: string; contact_type: string; value: string; label: string | null; is_primary: number; valid_to: string | null; created_at: string }
 /** An address link with its address id. */
-export type AddressLinkRow = { id: string; address_id: string; is_primary: number; valid_to: string | null }
+export type AddressLinkRow = { id: string; address_id: string; address_type_lookup_id?: string | null; is_primary: number; valid_to: string | null }
 /** An individual-to-individual relationship. */
 export type RelationshipRow = {
   id: string
@@ -184,11 +184,14 @@ export interface ContactEditQueries {
   updateIndividual(id: string, row: IndividualUpdate): D1PreparedStatement
   updateEntity(id: string, row: EntityUpdate): D1PreparedStatement
   insertMethod(kind: ContactKind, row: NewMethod): D1PreparedStatement
-  updateMethod(kind: ContactKind, id: string, value: string, isPrimary: 0 | 1, validTo: string | null, now: string): D1PreparedStatement
+  /** `label` null keeps the row's label; a text replaces it (a phone's kind, API patch 110). */
+  updateMethod(kind: ContactKind, id: string, value: string, isPrimary: 0 | 1, validTo: string | null, now: string, label?: string | null): D1PreparedStatement
   insertAddress(id: string, fields: AddressFields, now: string): D1PreparedStatement
   updateAddress(id: string, fields: AddressFields, now: string): D1PreparedStatement
   /** `isPrimary` 0: one more address (API patch 108); left out: the primary address. */
-  insertAddressLink(kind: ContactKind, id: string, contactId: string, addressId: string, useContext: string, now: string, isPrimary?: 0 | 1): D1PreparedStatement
+  insertAddressLink(kind: ContactKind, id: string, contactId: string, addressId: string, useContext: string, now: string, isPrimary?: 0 | 1, addressTypeLookupId?: string | null): D1PreparedStatement
+  /** Sets what an address is on its link: a `lookup` row of category `address_type` (API patch 110). */
+  setAddressLinkType(kind: ContactKind, id: string, addressTypeLookupId: string, now: string): D1PreparedStatement
   /** Takes an address off a contact: its link ends today (API patch 108). The address row is kept. */
   endAddressLink(kind: ContactKind, id: string, now: string): D1PreparedStatement
   endRelationship(id: string, now: string): D1PreparedStatement
@@ -247,8 +250,8 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
     addressLinksOf(kind, id) {
       const sql =
         kind === 'individual'
-          ? 'SELECT id, address_id, is_primary, valid_to FROM individual_address WHERE individual_id = ?1 ORDER BY created_at, id'
-          : 'SELECT id, address_id, is_primary, valid_to FROM entity_address WHERE entity_id = ?1 ORDER BY created_at, id'
+          ? 'SELECT id, address_id, address_type_lookup_id, is_primary, valid_to FROM individual_address WHERE individual_id = ?1 ORDER BY created_at, id'
+          : 'SELECT id, address_id, address_type_lookup_id, is_primary, valid_to FROM entity_address WHERE entity_id = ?1 ORDER BY created_at, id'
       return all<AddressLinkRow>(db.prepare(sql).bind(id))
     },
     relationshipsOf(individualId) {
@@ -382,8 +385,10 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
         )
         .bind(row.id, row.contactId, row.contactType, row.value, row.label, row.useContext, row.isPrimary, row.canText, row.now.slice(0, 10), row.now)
     },
-    updateMethod(kind, id, value, isPrimary, validTo, now) {
-      return db.prepare(`UPDATE ${METHOD_TABLE[kind]} SET value = ?2, is_primary = ?3, valid_to = ?4, updated_at = ?5 WHERE id = ?1`).bind(id, value, isPrimary, validTo, now)
+    updateMethod(kind, id, value, isPrimary, validTo, now, label = null) {
+      return db
+        .prepare(`UPDATE ${METHOD_TABLE[kind]} SET value = ?2, is_primary = ?3, valid_to = ?4, updated_at = ?5, label = COALESCE(?6, label) WHERE id = ?1`)
+        .bind(id, value, isPrimary, validTo, now, label)
     },
     insertAddress(id, fields, now) {
       return db
@@ -398,14 +403,17 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
         .prepare('UPDATE address SET street1 = ?2, street2 = ?3, city = ?4, state = ?5, postal_code = ?6, updated_at = ?7 WHERE id = ?1')
         .bind(id, fields.street1, fields.street2, fields.city, fields.state, fields.postalCode, now)
     },
-    insertAddressLink(kind, id, contactId, addressId, useContext, now, isPrimary = 1) {
+    insertAddressLink(kind, id, contactId, addressId, useContext, now, isPrimary = 1, addressTypeLookupId = null) {
       const identityColumn = kind === 'individual' ? 'individual_id' : 'entity_id'
       return db
         .prepare(
           `INSERT INTO ${ADDRESS_LINK_TABLE[kind]} (id, ${identityColumn}, address_id, address_type_lookup_id, use_context, is_primary, valid_from, valid_to, source, notes, created_at, updated_at)
-           VALUES (?1, ?2, ?3, NULL, ?4, ?7, ?5, NULL, 'kr-homebase-ui', NULL, ?6, ?6)`,
+           VALUES (?1, ?2, ?3, ?8, ?4, ?7, ?5, NULL, 'kr-homebase-ui', NULL, ?6, ?6)`,
         )
-        .bind(id, contactId, addressId, useContext, now.slice(0, 10), now, isPrimary)
+        .bind(id, contactId, addressId, useContext, now.slice(0, 10), now, isPrimary, addressTypeLookupId)
+    },
+    setAddressLinkType(kind, id, addressTypeLookupId, now) {
+      return db.prepare(`UPDATE ${ADDRESS_LINK_TABLE[kind]} SET address_type_lookup_id = ?2, updated_at = ?3 WHERE id = ?1`).bind(id, addressTypeLookupId, now)
     },
     endAddressLink(kind, id, now) {
       return db.prepare(`UPDATE ${ADDRESS_LINK_TABLE[kind]} SET valid_to = ?2, is_primary = 0, updated_at = ?3 WHERE id = ?1`).bind(id, now.slice(0, 10), now)

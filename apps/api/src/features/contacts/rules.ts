@@ -15,7 +15,7 @@
  * `changedSinceFloor`.
  */
 
-import type { ContactDetail, ContactListItem } from '@krhomebase/contracts'
+import { CONTACT_ADDRESS_TYPES, type ContactAddressType, type ContactDetail, type ContactListItem, type ContactPhoneKind } from '@krhomebase/contracts'
 import type { ContactMatterRow, ContactPhotoRow, ContactTables } from './queries.ts'
 
 /** A contact card before the login-account fields are added. */
@@ -134,6 +134,8 @@ export type ContactAddressLinkRow = {
   individual_id?: string | null
   entity_id?: string | null
   address_id: string
+  /** What the address is: an `address_type` row of the `lookup` table (API patch 110). Older reads may leave it out. */
+  address_type_lookup_id?: string | null
   is_primary: number
   valid_to?: string | null
 }
@@ -237,6 +239,54 @@ export type ContactMethodSlotRow = { id: string; contact_type: string; label?: s
 export const ADDITIONAL_PHONE_LABEL = 'Additional phone'
 
 /**
+ * The label a phone of each kind is saved with (API patch 110; the requester, Dec 6, 2026: "Yes build the phone and
+ * address kind API"). These are the labels imported rows already carry (Work, Mobile and Home phone), so old and new rows
+ * read the same way. No migration: the kind lives in the existing `label` column.
+ */
+export const PHONE_KIND_LABEL: Readonly<Record<ContactPhoneKind, string>> = { office: 'Work phone', cell: 'Mobile phone', home: 'Home phone', other: 'Other phone' }
+
+/**
+ * What a phone is, from its label: Mobile or Cell is cell; Work, Office, Business or Direct is office; Home is home; Other
+ * is other. Anything else (Phone, Primary phone, Additional phone, no label) is null: the label does not say, and the
+ * screen shows its default by position.
+ *
+ * @param label - The contact method's `label`.
+ * @returns The kind, or null.
+ */
+export function phoneKindOfLabel(label: string | null | undefined): ContactPhoneKind | null {
+  const words = (label ?? '').toLowerCase()
+  if (/\b(mobile|cell)/.test(words)) return 'cell'
+  if (/\b(work|office|business|direct)/.test(words)) return 'office'
+  if (/\bhome\b/.test(words)) return 'home'
+  if (/\bother\b/.test(words)) return 'other'
+  return null
+}
+
+// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+/** The `lookup` row id of an address type (category `address_type`): `lk_address_type_<value>` (API patch 110). */
+export function addressTypeLookupId(type: ContactAddressType): string {
+  return `lk_address_type_${type}`
+}
+
+/**
+ * The address type an address link names, or null when it names none or a row this API does not know.
+ *
+ * @param lookupId - The link's `address_type_lookup_id`.
+ * @returns The type, or null.
+ */
+export function addressTypeOfLookupId(lookupId: string | null | undefined): ContactAddressType | null {
+  const value = lookupId?.startsWith('lk_address_type_') ? lookupId.slice('lk_address_type_'.length) : ''
+  return (CONTACT_ADDRESS_TYPES as readonly string[]).includes(value) ? (value as ContactAddressType) : null
+}
+
+/** The type of one address of a contact, from its open link (API patch 110). */
+function addressTypeOf(links: ContactAddressLinkRow[], kind: 'individual' | 'entity', contactId: string, addressId: string | undefined): ContactAddressType | null {
+  if (!addressId) return null
+  const link = links.find((candidate) => (kind === 'individual' ? candidate.individual_id === contactId : candidate.entity_id === contactId) && candidate.address_id === addressId && !candidate.valid_to)
+  return addressTypeOfLookupId(link?.address_type_lookup_id)
+}
+
+/**
  * The rows behind the two slots of one contact type: the primary slot (Office phone, email, fax) and the additional
  * slot (Cell phone). The contacts read and the contact edit use this one rule, so a value saved in a slot is read back
  * in the same slot (FB-0012, API 1.2.0 patch 0).
@@ -327,9 +377,9 @@ function otherAddresses(
   return others
 }
 
-/** An address as the contact record carries it. */
-function otherAddressOf(address: AddressRow) {
-  return { id: address.id, addressLine1: address.street1 ?? '', addressLine2: address.street2 ?? '', city: address.city ?? '', state: address.state ?? '', postalCode: address.postal_code ?? '' }
+/** An address as the contact record carries it, with its type from the contact's link (API patch 110). */
+function otherAddressOf(address: AddressRow, addressType: ContactAddressType | null) {
+  return { id: address.id, addressLine1: address.street1 ?? '', addressLine2: address.street2 ?? '', city: address.city ?? '', state: address.state ?? '', postalCode: address.postal_code ?? '', addressType }
 }
 
 function clientForContact(
@@ -438,6 +488,8 @@ export function serializeContacts(
       email: primaryContactValue(methods, 'email'),
       phone: primaryContactValue(methods, 'phone'),
       phoneSecondary: secondaryContactValue(methods, 'phone'),
+      phoneKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').primary?.label),
+      phoneSecondaryKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').secondary?.label),
       fax: primaryContactValue(methods, 'fax'),
       website: primaryContactValue(methods, 'web'),
       addressLine1: address?.street1 ?? '',
@@ -445,7 +497,8 @@ export function serializeContacts(
       city: address?.city ?? '',
       state: address?.state ?? '',
       postalCode: address?.postal_code ?? '',
-      otherAddresses: moreAddresses.map(otherAddressOf),
+      addressType: addressTypeOf(individualAddressLinks, 'individual', row.id, address?.id),
+      otherAddresses: moreAddresses.map((other) => otherAddressOf(other, addressTypeOf(individualAddressLinks, 'individual', row.id, other.id))),
       status: 'individual',
       notes: row.notes,
       relatedContacts,
@@ -532,6 +585,8 @@ export function serializeContacts(
       email: primaryContactValue(methods, 'email'),
       phone: primaryContactValue(methods, 'phone'),
       phoneSecondary: secondaryContactValue(methods, 'phone'),
+      phoneKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').primary?.label),
+      phoneSecondaryKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').secondary?.label),
       fax: primaryContactValue(methods, 'fax'),
       website: primaryContactValue(methods, 'web'),
       addressLine1: address?.street1 ?? '',
@@ -539,7 +594,8 @@ export function serializeContacts(
       city: address?.city ?? '',
       state: address?.state ?? '',
       postalCode: address?.postal_code ?? '',
-      otherAddresses: moreAddresses.map(otherAddressOf),
+      addressType: addressTypeOf(entityAddressLinks, 'entity', row.id, address?.id),
+      otherAddresses: moreAddresses.map((other) => otherAddressOf(other, addressTypeOf(entityAddressLinks, 'entity', row.id, other.id))),
       status: `${row.entity_subtype} / ${row.entity_status}`,
       notes: row.notes,
       relatedContacts,

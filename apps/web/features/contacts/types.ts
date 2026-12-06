@@ -54,6 +54,8 @@ export interface KRContactAddress {
   city: string
   state: string
   postalCode: string
+  /** What the address is (web patch 666, API patch 110): an `address_type` value (home, mailing, business, billing, registered_office); empty or absent when never said. */
+  addressType?: string
 }
 
 export interface KRContactRecord {
@@ -102,6 +104,9 @@ export interface KRContactRecord {
   phone: string | null
   /** Optional second generic phone row; the schema does not assign it a semantic type. */
   phoneSecondary?: string | null
+  /** What `phone` and `phoneSecondary` are (office, cell, home, other), read from their labels; null when a label does not say (web patch 666, API patch 110). */
+  phoneKind?: string | null
+  phoneSecondaryKind?: string | null
   fax?: string | null
   /** Web address, `https://...` (web patch 635). */
   website?: string | null
@@ -112,6 +117,8 @@ export interface KRContactRecord {
   postalCode: string
   /** The addresses after the primary one (web patch 661, API patch 108); absent from an older API or cache. */
   otherAddresses?: KRContactAddress[]
+  /** What the primary address is (web patch 666, API patch 110); null when never said. */
+  addressType?: string | null
   status: string
   notes: string | null
   isClient: boolean
@@ -162,6 +169,9 @@ export interface KRContactDraft {
   email: string
   phone: string
   phoneSecondary?: string
+  /** The phone kinds (web patch 666): empty means the saved label does not say; the editor shows its default by place. */
+  phoneKind?: string
+  phoneSecondaryKind?: string
   fax?: string
   website?: string
   addressLine1: string
@@ -171,6 +181,8 @@ export interface KRContactDraft {
   postalCode: string
   /** The addresses after the primary one (web patch 661): sent only when they differ from the saved ones. */
   otherAddresses?: KRContactAddress[]
+  /** What the primary address is (web patch 666); empty when never said. */
+  addressType?: string
   notes: string
   isClient?: boolean
   pointOfContactId?: string | null

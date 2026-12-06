@@ -31,6 +31,9 @@ function seed(sqlite: DatabaseSync) {
     'lk_practice_area_miscellaneous',
     'lk_matter_status_open',
     'lk_party_role_primary_client',
+    'lk_address_type_home',
+    'lk_address_type_mailing',
+    'lk_address_type_business',
   ]) {
     run("INSERT INTO lookup (id, category, value, label) VALUES (?1, 'test', ?1, ?1)", id)
   }
@@ -154,6 +157,17 @@ describe('website and second phone (API patch 86)', () => {
     expect(await read(contactId)).toMatchObject({ phone: '(555) 010-0001', phoneSecondary: '(555) 010-0002', website: 'https://www.example.com', notes: 'No email found.' })
   })
 
+  // API patch 110: the kinds go with a new contact too.
+  it('saves the phone kinds and the address type with a new contact', async () => {
+    const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'New', phone: '5550100003', phoneKind: 'office', phoneSecondary: '5550100004', phoneSecondaryKind: 'home', addressLine1: '3 Oak St', city: 'Ridge', state: 'KS', addressType: 'mailing' })
+    const { contactId } = ContactCreateData.parse(((await res.json()) as { data: unknown }).data)
+    expect(await read(contactId)).toMatchObject({ phoneKind: 'office', phoneSecondaryKind: 'home', addressType: 'mailing' })
+    // Without kinds: the labels as before, read as no kind.
+    const plain = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Eve', lastName: 'New', phone: '5550100005', phoneSecondary: '5550100006' })
+    const second = ContactCreateData.parse(((await plain.json()) as { data: unknown }).data)
+    expect(await read(second.contactId)).toMatchObject({ phoneKind: null, phoneSecondaryKind: null, addressType: null })
+  })
+
   it('refuses what is not a web address, saving nothing', async () => {
     const before = rows('SELECT id FROM individual').length
     const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'New', website: 'javascript:alert(1)' })
@@ -256,6 +270,37 @@ describe('PATCH /v1/contacts/{contactId}', () => {
     expect(none.contact).toMatchObject({ addressLine1: '9 New Rd', otherAddresses: [] })
     expect(row<{ valid_to: string | null }>('SELECT valid_to FROM individual_address WHERE address_id = ?', lake).valid_to).not.toBeNull()
     expect(row<{ street1: string }>('SELECT street1 FROM address WHERE id = ?', lake).street1).toBe('2 Lake Rd')
+  })
+
+  // API patch 110 (the requester, Dec 6, 2026: "Yes build the phone and address kind API"): no migration.
+  it('saves each phone kind in its label and each address type on its link, and reads them back', async () => {
+    const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', {
+      ...annEdit,
+      phoneKind: 'home',
+      phoneSecondary: '5550100002',
+      phoneSecondaryKind: 'cell',
+      addressType: 'home',
+      otherAddresses: [{ addressLine1: '1 Lake Rd', city: 'Shore', state: 'OK', addressType: 'mailing' }],
+    })
+    expect(res.status).toBe(200)
+    const saved = ContactUpdateData.parse(((await res.json()) as { data: unknown }).data)
+    expect(saved.contact).toMatchObject({ phoneKind: 'home', phoneSecondaryKind: 'cell', addressType: 'home', otherAddresses: [{ addressLine1: '1 Lake Rd', addressType: 'mailing' }] })
+    expect(rows<{ label: string }>("SELECT label FROM individual_contact_method WHERE individual_id = 'ind-ann' AND contact_type = 'phone' ORDER BY is_primary DESC").map((method) => method.label)).toEqual(['Home phone', 'Mobile phone'])
+    expect(row<{ address_type_lookup_id: string }>("SELECT address_type_lookup_id FROM individual_address WHERE individual_id = 'ind-ann' AND is_primary = 1").address_type_lookup_id).toBe('lk_address_type_home')
+    // A new kind relabels the same row; left out, the label and the type stay.
+    const lake = saved.contact!.otherAddresses![0]!.id
+    const changed = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, phoneKind: 'office', phoneSecondary: '5550100002', otherAddresses: [{ id: lake, addressLine1: '1 Lake Rd', city: 'Shore', state: 'OK', addressType: 'business' }] })
+    const again = ContactUpdateData.parse(((await changed.json()) as { data: unknown }).data)
+    expect(again.contact).toMatchObject({ phoneKind: 'office', phoneSecondaryKind: 'cell', addressType: 'home', otherAddresses: [{ id: lake, addressType: 'business' }] })
+    expect(rows("SELECT id FROM individual_contact_method WHERE individual_id = 'ind-ann' AND contact_type = 'phone' AND valid_to IS NULL").length).toBe(2)
+  })
+
+  it('reads no kind when a label does not say one, and keeps an imported label that already says it', async () => {
+    env.sqlite.prepare("INSERT INTO individual_contact_method (id, individual_id, contact_type, value, label, is_primary, created_at, updated_at) VALUES ('m-ph', 'ind-ann', 'phone', '(555) 010-0001', 'Mobile', 1, ?1, ?1)").run(OLD)
+    const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, phoneKind: 'cell' })
+    const saved = ContactUpdateData.parse(((await res.json()) as { data: unknown }).data)
+    expect(saved.contact).toMatchObject({ phoneKind: 'cell', phoneSecondaryKind: null, addressType: null })
+    expect(row<{ label: string }>("SELECT label FROM individual_contact_method WHERE id = 'm-ph'").label).toBe('Mobile')
   })
 
   it('refuses an address id the contact does not hold, saving nothing', async () => {

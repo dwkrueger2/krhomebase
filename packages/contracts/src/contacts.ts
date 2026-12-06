@@ -81,6 +81,23 @@ export type ContactPhoto = z.infer<typeof ContactPhoto>
  * One more address of a contact, beside the primary one in `addressLine1` to `postalCode` (API patch 108; the requester,
  * Dec 6, 2026: "Fix the API to add another address"). `id` is the address's own id; send it back to change that address.
  */
+/**
+ * What a phone number is (API patch 110; the requester, Dec 6, 2026: "Yes build the phone and address kind API"). Saved in
+ * the contact method's `label` (Work phone, Mobile phone, Home phone, Other phone), as imported rows already were; no
+ * migration. A fax is its own number (`fax`), never a kind.
+ */
+export const CONTACT_PHONE_KINDS = ['office', 'cell', 'home', 'other'] as const
+export const ContactPhoneKind = z.enum(CONTACT_PHONE_KINDS).describe('What the phone is: office, cell, home or other.')
+export type ContactPhoneKind = z.infer<typeof ContactPhoneKind>
+
+/**
+ * What an address is (API patch 110): the `value` of an `address_type` row of the `lookup` table, saved as the address
+ * link's `address_type_lookup_id` (`lk_address_type_<value>`). No migration: the rows and the column already exist.
+ */
+export const CONTACT_ADDRESS_TYPES = ['home', 'mailing', 'business', 'billing', 'registered_office'] as const
+export const ContactAddressType = z.enum(CONTACT_ADDRESS_TYPES).describe('What the address is: home, mailing, business, billing or registered_office.')
+export type ContactAddressType = z.infer<typeof ContactAddressType>
+
 export const ContactOtherAddress = z.object({
   id: z.string(),
   addressLine1: z.string(),
@@ -88,6 +105,7 @@ export const ContactOtherAddress = z.object({
   city: z.string(),
   state: z.string(),
   postalCode: z.string(),
+  addressType: ContactAddressType.nullable().optional().describe('What the address is, or null when it was never said. API patch 110; optional so a browser can read an older API.'),
 })
 export type ContactOtherAddress = z.infer<typeof ContactOtherAddress>
 
@@ -139,6 +157,8 @@ const contactFields = {
   email: z.string().nullable(),
   phone: z.string().nullable(),
   phoneSecondary: z.string().nullable(),
+  phoneKind: ContactPhoneKind.nullable().optional().describe("What `phone` is, read from its label; null when the label does not say. API patch 110; optional so a browser can read an older API."),
+  phoneSecondaryKind: ContactPhoneKind.nullable().optional().describe('What `phoneSecondary` is, the same way. API patch 110.'),
   fax: z.string().nullable(),
   website: z.string().nullable().optional().describe('Web address (http or https). API patch 86; optional so a browser can read an older API.'),
   addressLine1: z.string(),
@@ -146,6 +166,7 @@ const contactFields = {
   city: z.string(),
   state: z.string(),
   postalCode: z.string(),
+  addressType: ContactAddressType.nullable().optional().describe('What the primary address is, or null when it was never said. API patch 110; optional so a browser can read an older API.'),
   otherAddresses: z.array(ContactOtherAddress).optional().describe("The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."),
   status: z.string(),
   notes: z.string().nullable(),

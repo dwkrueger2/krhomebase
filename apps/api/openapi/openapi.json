@@ -9158,6 +9158,34 @@
                                   "null"
                                 ]
                               },
+                              "phoneKind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "office",
+                                  "cell",
+                                  "home",
+                                  "other",
+                                  null
+                                ],
+                                "description": "What `phone` is, read from its label; null when the label does not say. API patch 110; optional so a browser can read an older API."
+                              },
+                              "phoneSecondaryKind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "office",
+                                  "cell",
+                                  "home",
+                                  "other",
+                                  null
+                                ],
+                                "description": "What `phoneSecondary` is, the same way. API patch 110."
+                              },
                               "fax": {
                                 "type": [
                                   "string",
@@ -9186,6 +9214,21 @@
                               "postalCode": {
                                 "type": "string"
                               },
+                              "addressType": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "home",
+                                  "mailing",
+                                  "business",
+                                  "billing",
+                                  "registered_office",
+                                  null
+                                ],
+                                "description": "What the primary address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
+                              },
                               "otherAddresses": {
                                 "type": "array",
                                 "items": {
@@ -9208,6 +9251,21 @@
                                     },
                                     "postalCode": {
                                       "type": "string"
+                                    },
+                                    "addressType": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "enum": [
+                                        "home",
+                                        "mailing",
+                                        "business",
+                                        "billing",
+                                        "registered_office",
+                                        null
+                                      ],
+                                      "description": "What the address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
                                     }
                                   },
                                   "required": [
@@ -9660,6 +9718,34 @@
                     "maxLength": 40,
                     "description": "A second phone number (the Cell phone of Edit contact)."
                   },
+                  "phoneKind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "office",
+                      "cell",
+                      "home",
+                      "other",
+                      null
+                    ],
+                    "description": "What `phone` is (API patch 110). Left out: saved as a Primary phone."
+                  },
+                  "phoneSecondaryKind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "office",
+                      "cell",
+                      "home",
+                      "other",
+                      null
+                    ],
+                    "description": "What `phoneSecondary` is (API patch 110). Left out: saved as an Additional phone."
+                  },
                   "website": {
                     "type": [
                       "string",
@@ -9724,6 +9810,21 @@
                     ],
                     "maxLength": 20,
                     "description": "ZIP code."
+                  },
+                  "addressType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "home",
+                      "mailing",
+                      "business",
+                      "billing",
+                      "registered_office",
+                      null
+                    ],
+                    "description": "What the address is (API patch 110)."
                   },
                   "duplicateCheck": {
                     "type": "object",
@@ -10624,6 +10725,34 @@
                                   "null"
                                 ]
                               },
+                              "phoneKind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "office",
+                                  "cell",
+                                  "home",
+                                  "other",
+                                  null
+                                ],
+                                "description": "What `phone` is, read from its label; null when the label does not say. API patch 110; optional so a browser can read an older API."
+                              },
+                              "phoneSecondaryKind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "office",
+                                  "cell",
+                                  "home",
+                                  "other",
+                                  null
+                                ],
+                                "description": "What `phoneSecondary` is, the same way. API patch 110."
+                              },
                               "fax": {
                                 "type": [
                                   "string",
@@ -10652,6 +10781,21 @@
                               "postalCode": {
                                 "type": "string"
                               },
+                              "addressType": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "home",
+                                  "mailing",
+                                  "business",
+                                  "billing",
+                                  "registered_office",
+                                  null
+                                ],
+                                "description": "What the primary address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
+                              },
                               "otherAddresses": {
                                 "type": "array",
                                 "items": {
@@ -10674,6 +10818,21 @@
                                     },
                                     "postalCode": {
                                       "type": "string"
+                                    },
+                                    "addressType": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "enum": [
+                                        "home",
+                                        "mailing",
+                                        "business",
+                                        "billing",
+                                        "registered_office",
+                                        null
+                                      ],
+                                      "description": "What the address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
                                     }
                                   },
                                   "required": [
@@ -11339,6 +11498,34 @@
                     ],
                     "maxLength": 40
                   },
+                  "phoneKind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "office",
+                      "cell",
+                      "home",
+                      "other",
+                      null
+                    ],
+                    "description": "What `phone` is (API patch 110): saved in its label. Left out or null: the label is unchanged."
+                  },
+                  "phoneSecondaryKind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "office",
+                      "cell",
+                      "home",
+                      "other",
+                      null
+                    ],
+                    "description": "What `phoneSecondary` is (API patch 110), the same way."
+                  },
                   "fax": {
                     "type": [
                       "string",
@@ -11389,6 +11576,21 @@
                     ],
                     "maxLength": 20
                   },
+                  "addressType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "home",
+                      "mailing",
+                      "business",
+                      "billing",
+                      "registered_office",
+                      null
+                    ],
+                    "description": "What the primary address is (API patch 110). Left out or null: unchanged."
+                  },
                   "otherAddresses": {
                     "type": "array",
                     "items": {
@@ -11435,6 +11637,21 @@
                             "null"
                           ],
                           "maxLength": 20
+                        },
+                        "addressType": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "home",
+                            "mailing",
+                            "business",
+                            "billing",
+                            "registered_office",
+                            null
+                          ],
+                          "description": "What this address is (API patch 110). Left out or null: unchanged on an address the contact holds, not said on a new one."
                         }
                       },
                       "additionalProperties": false
@@ -11907,6 +12124,34 @@
                                 "null"
                               ]
                             },
+                            "phoneKind": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "office",
+                                "cell",
+                                "home",
+                                "other",
+                                null
+                              ],
+                              "description": "What `phone` is, read from its label; null when the label does not say. API patch 110; optional so a browser can read an older API."
+                            },
+                            "phoneSecondaryKind": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "office",
+                                "cell",
+                                "home",
+                                "other",
+                                null
+                              ],
+                              "description": "What `phoneSecondary` is, the same way. API patch 110."
+                            },
                             "fax": {
                               "type": [
                                 "string",
@@ -11935,6 +12180,21 @@
                             "postalCode": {
                               "type": "string"
                             },
+                            "addressType": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "home",
+                                "mailing",
+                                "business",
+                                "billing",
+                                "registered_office",
+                                null
+                              ],
+                              "description": "What the primary address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
+                            },
                             "otherAddresses": {
                               "type": "array",
                               "items": {
@@ -11957,6 +12217,21 @@
                                   },
                                   "postalCode": {
                                     "type": "string"
+                                  },
+                                  "addressType": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "home",
+                                      "mailing",
+                                      "business",
+                                      "billing",
+                                      "registered_office",
+                                      null
+                                    ],
+                                    "description": "What the address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
                                   }
                                 },
                                 "required": [

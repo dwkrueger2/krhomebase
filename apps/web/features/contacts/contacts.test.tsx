@@ -276,7 +276,8 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
     const { contactFromApiRow } = await import('./contactsStore.client')
     const lake = { id: 'addr-1', addressLine1: '1 Lake Rd', addressLine2: '', city: 'Shore', state: 'OK', postalCode: '74001' }
     const record = contactFromApiRow({ id: 'a', kind: 'individual', displayName: 'Ann Example', firstName: 'Ann', lastName: 'Example', addressLine1: '9 New Rd', otherAddresses: [lake, { addressLine1: 'no id' }] }, 0)
-    expect(record.otherAddresses).toEqual([lake])
+    // Web patch 666: each carries its kind, empty when never said.
+    expect(record.otherAddresses).toEqual([{ ...lake, addressType: '' }])
     const draft = draftFromContact(record)
     expect(draftsMatch(draft, draftFromContact(record))).toBe(true)
     expect(draftsMatch({ ...draft, otherAddresses: [...draft.otherAddresses!, { addressLine1: '5 Hill St', addressLine2: '', city: '', state: '', postalCode: '' }] }, draft)).toBe(false)
@@ -284,6 +285,22 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
     expect(draftsMatch({ ...draft, otherAddresses: [] }, draft)).toBe(false)
     // An older API sends none: the draft holds an empty list, the same as a contact with none.
     expect(draftFromContact(contactFromApiRow({ id: 'b', kind: 'individual', displayName: 'Bob' }, 0)).otherAddresses).toEqual([])
+  })
+
+  // Web patch 666 (API patch 110; the requester, Dec 6, 2026: "Yes build the phone and address kind API").
+  it('reads the phone and address kinds, counts a kind change, and sends only the kinds that changed', async () => {
+    const { draftFromContact, draftsMatch, kindChanges } = await import('./components/ContactEditDialog.client')
+    const { contactFromApiRow } = await import('./contactsStore.client')
+    const record = contactFromApiRow({ id: 'a', kind: 'individual', displayName: 'Ann Example', phone: '(555) 010-0001', phoneKind: null, phoneSecondary: '(555) 010-0002', phoneSecondaryKind: 'home', addressType: 'mailing', otherAddresses: [{ id: 'addr-1', addressLine1: '1 Lake Rd', addressType: 'business' }] }, 0)
+    const draft = draftFromContact(record)
+    expect(draft).toMatchObject({ phoneKind: '', phoneSecondaryKind: 'home', addressType: 'mailing' })
+    expect(draft.otherAddresses?.[0]?.addressType).toBe('business')
+    // A label that never said a kind shows Office: choosing Office is no change, and nothing is sent for it.
+    expect(draftsMatch({ ...draft, phoneKind: 'office' }, draft)).toBe(true)
+    expect(kindChanges({ ...draft, phoneKind: 'office' }, draft)).toEqual({})
+    expect(draftsMatch({ ...draft, phoneKind: 'cell' }, draft)).toBe(false)
+    expect(kindChanges({ ...draft, phoneKind: 'cell', phoneSecondaryKind: 'other', addressType: 'home' }, draft)).toEqual({ phoneKind: 'cell', phoneSecondaryKind: 'other', addressType: 'home' })
+    expect(draftsMatch({ ...draft, otherAddresses: [{ ...draft.otherAddresses![0]!, addressType: 'home' }] }, draft)).toBe(false)
   })
 
   it('checks fields as before', async () => {

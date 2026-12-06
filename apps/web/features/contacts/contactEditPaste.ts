@@ -54,6 +54,21 @@ function sameValue(field: PasteDraftField, left: string, right: string): boolean
 /** What the phone numbers a paste or a reading filled are, by draft field (web patch 663). */
 export type PastedPhoneKinds = Partial<Record<'phone' | 'phoneSecondary', ContactPhoneKind>>
 
+/** The kind each phone number is shown as when its label does not say (web patch 666): Office, then Cell. */
+export const PHONE_DEFAULT_KIND = { phone: 'office', phoneSecondary: 'cell' } as const
+
+/**
+ * The kind a phone number shows: the draft's own, else its default by place (web patch 666, API patch 110). Two drafts
+ * that show the same kind hold the same kind, so a label that never said one is not changed by opening and saving.
+ *
+ * @param field - `phone` or `phoneSecondary`.
+ * @param kind - The draft's kind; empty when the saved label does not say.
+ * @returns The kind shown.
+ */
+export function shownPhoneKind(field: 'phone' | 'phoneSecondary', kind: string | null | undefined): string {
+  return kind || PHONE_DEFAULT_KIND[field]
+}
+
 const KIND_WORDS: Readonly<Record<ContactPhoneKind, string>> = { office: 'office', cell: 'cell', home: 'home', fax: 'fax', other: 'other' }
 
 /**

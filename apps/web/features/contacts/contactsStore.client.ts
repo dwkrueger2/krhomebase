@@ -104,7 +104,7 @@ function otherAddressesFromApi(value: unknown): KRContactAddress[] {
   if (!Array.isArray(value)) return []
   return value
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && typeof (item as Record<string, unknown>).id === 'string')
-    .map((item) => ({ id: String(item.id), addressLine1: String(item.addressLine1 ?? ''), addressLine2: String(item.addressLine2 ?? ''), city: String(item.city ?? ''), state: String(item.state ?? ''), postalCode: String(item.postalCode ?? '') }))
+    .map((item) => ({ id: String(item.id), addressLine1: String(item.addressLine1 ?? ''), addressLine2: String(item.addressLine2 ?? ''), city: String(item.city ?? ''), state: String(item.state ?? ''), postalCode: String(item.postalCode ?? ''), addressType: typeof item.addressType === 'string' ? item.addressType : '' }))
 }
 
 export function contactPhotoFromApi(value: unknown): KRContactPhoto | null {
@@ -162,6 +162,8 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     canEditLoginEmail: row.canEditLoginEmail === true,
     phone: typeof row.phone === 'string' ? row.phone : null,
     phoneSecondary: typeof row.phoneSecondary === 'string' ? row.phoneSecondary : null,
+    phoneKind: typeof row.phoneKind === 'string' ? row.phoneKind : null, // Changed: web patch 666 (API patch 110).
+    phoneSecondaryKind: typeof row.phoneSecondaryKind === 'string' ? row.phoneSecondaryKind : null,
     fax: typeof row.fax === 'string' ? row.fax : null,
     website: typeof row.website === 'string' ? row.website : null, // Changed: web patch 635.
     addressLine1: String(row.addressLine1 ?? row.address_line_1 ?? ''),
@@ -170,6 +172,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     state: String(row.state ?? ''),
     postalCode: String(row.postalCode ?? row.postal_code ?? ''),
     otherAddresses: otherAddressesFromApi(row.otherAddresses), // Changed: web patch 661.
+    addressType: typeof row.addressType === 'string' ? row.addressType : null, // Changed: web patch 666.
     status: String(row.status ?? row.kind ?? 'active'),
     notes: typeof row.notes === 'string' ? row.notes : null,
     isClient: contactBoolean(row.isClient ?? row.is_client),

@@ -41,9 +41,9 @@
  */
 
 import { CONTACT_POSSIBLE_DUPLICATE, contactDuplicateReasons, websiteAddress, type ContactDuplicateMatch, type ContactDuplicateSubject } from '@krhomebase/contracts'
-import type { ClientStatusBody, ClientStatusData, ContactCreateBody, ContactCreateData, ContactUpdateBody } from '@krhomebase/contracts'
-import type { AddressFields, ClientRow, ContactEditQueries, ContactKind, EntityContactRow, MethodRow, NewMethod, RelationshipRow, RelationshipSide } from './queries.ts'
-import { ADDITIONAL_PHONE_LABEL, contactMethodSlots, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
+import type { ClientStatusBody, ClientStatusData, ContactAddressType, ContactCreateBody, ContactCreateData, ContactPhoneKind, ContactUpdateBody } from '@krhomebase/contracts'
+import type { AddressFields, AddressLinkRow, ClientRow, ContactEditQueries, ContactKind, EntityContactRow, MethodRow, NewMethod, RelationshipRow, RelationshipSide } from './queries.ts'
+import { ADDITIONAL_PHONE_LABEL, addressTypeLookupId, contactMethodSlots, PHONE_KIND_LABEL, phoneKindOfLabel, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
 
 // ----------------------------------------------------------------------------------------------------------
 // Errors
@@ -340,14 +340,15 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
     }
     if (phone) {
       const id = newId(kind === 'individual' ? 'icm' : 'ecm')
-      statements.push(q.insertMethod(kind, { ...methodBase, id, contactType: 'phone', value: phone, label: 'Primary phone', canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      // API patch 110: the phone's kind, when given, is its label.
+      statements.push(q.insertMethod(kind, { ...methodBase, id, contactType: 'phone', value: phone, label: body.phoneKind ? PHONE_KIND_LABEL[body.phoneKind] : 'Primary phone', canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
       contactMethodCount += 1
     }
 
     // API patch 86: a second phone (the additional slot) and a website, saved like the first two.
     if (phoneSecondary) {
       const id = newId(kind === 'individual' ? 'icm' : 'ecm')
-      statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'phone', value: phoneSecondary, label: ADDITIONAL_PHONE_LABEL, canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'phone', value: phoneSecondary, label: body.phoneSecondaryKind ? PHONE_KIND_LABEL[body.phoneSecondaryKind] : ADDITIONAL_PHONE_LABEL, canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
       contactMethodCount += 1
     }
     if (website) {
@@ -356,7 +357,7 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       contactMethodCount += 1
     }
 
-    statements.push(...newAddressStatements(q, actor, kind, contactId, addressFieldsOf(body), now))
+    statements.push(...newAddressStatements(q, actor, kind, contactId, addressFieldsOf(body), now, body.addressType))
 
     let clientId: string | null = null
     if (clientNumber) {
@@ -391,7 +392,12 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
 // ----------------------------------------------------------------------------------------------------------
 // Update
 
-/** One slot of the edit card: primary email, office phone (primary), second phone, fax, website. */
+/**
+ * One slot of the edit card: primary email, office phone (primary), second phone, fax, website. A phone's `phoneKind`
+ * (API patch 110) is saved as its label (`PHONE_KIND_LABEL`); left out or null, the label stays (a new row gets Primary
+ * phone or Additional phone, as before). A row whose label already says that kind (an imported "Mobile" row read as
+ * cell) keeps its own words.
+ */
 function methodStatements(
   q: ContactEditQueries,
   actor: Actor,
@@ -402,6 +408,7 @@ function methodStatements(
   rawValue: string | null | undefined,
   isPrimary: boolean,
   now: string,
+  phoneKind?: ContactPhoneKind | null,
 ): D1PreparedStatement[] {
   // The current row for this slot, by the same rule the contacts read uses, so a saved value is read back in its slot
   // (FB-0012, API 1.2.0 patch 0). Before, the additional slot could pick the primary slot's row.
@@ -409,16 +416,19 @@ function methodStatements(
   const current = isPrimary ? slots.primary : slots.secondary
   const value = contactType === 'email' ? normalizeEmail(rawValue) : contactType === 'web' ? requireWebsite(rawValue) : normalizePhone(rawValue)
 
+  const kindLabel = contactType === 'phone' && phoneKind ? PHONE_KIND_LABEL[phoneKind] : null
   if (current) {
-    if (value === current.value && current.is_primary === (isPrimary ? 1 : 0)) return []
+    // A new kind only when the row's label does not already say it.
+    const newLabel = kindLabel && value && phoneKindOfLabel(current.label) !== phoneKind ? kindLabel : null
+    if (value === current.value && current.is_primary === (isPrimary ? 1 : 0) && !newLabel) return []
     return [
-      q.updateMethod(kind, current.id, value ?? '', value ? (isPrimary ? 1 : 0) : 0, value ? null : now.slice(0, 10), now),
-      auditFor(q, actor, 'UPDATE', `${kind}_contact_method`, current.id, { contactType, ended: !value }),
+      q.updateMethod(kind, current.id, value ?? '', value ? (isPrimary ? 1 : 0) : 0, value ? null : now.slice(0, 10), now, newLabel),
+      auditFor(q, actor, 'UPDATE', `${kind}_contact_method`, current.id, { contactType, ended: !value, ...(newLabel ? { phoneKind } : {}) }),
     ]
   }
   if (!value) return []
   const id = newId(kind === 'individual' ? 'icm' : 'ecm')
-  const label = contactType === 'email' ? 'Primary email' : contactType === 'fax' ? 'Primary fax' : contactType === 'web' ? WEBSITE_LABEL : isPrimary ? 'Primary phone' : ADDITIONAL_PHONE_LABEL
+  const label = kindLabel ?? (contactType === 'email' ? 'Primary email' : contactType === 'fax' ? 'Primary fax' : contactType === 'web' ? WEBSITE_LABEL : isPrimary ? 'Primary phone' : ADDITIONAL_PHONE_LABEL)
   const row: NewMethod = {
     id,
     contactId,
@@ -450,8 +460,26 @@ async function addressStatements(q: ContactEditQueries, actor: Actor, kind: Cont
   const links = await q.addressLinksOf(kind, contactId)
   const currentLink = links.find((link) => !link.valid_to && link.is_primary === 1) ?? links.find((link) => !link.valid_to)
   const fields = addressFieldsOf(body)
-  if (currentLink) return [q.updateAddress(currentLink.address_id, fields, now), auditFor(q, actor, 'UPDATE', 'address', currentLink.address_id)]
-  return newAddressStatements(q, actor, kind, contactId, fields, now)
+  if (currentLink) {
+    return [
+      q.updateAddress(currentLink.address_id, fields, now),
+      auditFor(q, actor, 'UPDATE', 'address', currentLink.address_id),
+      ...addressTypeStatements(q, actor, kind, currentLink, body.addressType, now),
+    ]
+  }
+  return newAddressStatements(q, actor, kind, contactId, fields, now, body.addressType)
+}
+
+/**
+ * Says what an address the contact holds is (API patch 110): its link's `address_type_lookup_id`. Nothing when no type
+ * is given or the link already names it.
+ */
+function addressTypeStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, link: AddressLinkRow, addressType: ContactAddressType | null | undefined, now: string): D1PreparedStatement[] {
+  if (!addressType) return []
+  // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+  const lookupId = addressTypeLookupId(addressType)
+  if (link.address_type_lookup_id === lookupId) return []
+  return [q.setAddressLinkType(kind, link.id, lookupId, now), auditFor(q, actor, 'UPDATE', `${kind}_address`, link.id, { addressType })]
 }
 
 /**
@@ -476,13 +504,13 @@ async function otherAddressStatements(q: ContactEditQueries, actor: Actor, kind:
       if (!link) throw new ContactEditError('VALIDATION_ADDRESS_NOT_FOUND', 422, 'An address in the list does not belong to this contact.')
       if (empty) continue
       kept.add(link.id)
-      statements.push(q.updateAddress(id, fields, now), auditFor(q, actor, 'UPDATE', 'address', id))
+      statements.push(q.updateAddress(id, fields, now), auditFor(q, actor, 'UPDATE', 'address', id), ...addressTypeStatements(q, actor, kind, link, entry.addressType, now))
     } else if (!empty) {
       const addressId = newId('addr')
       const linkId = newId(kind === 'individual' ? 'iad' : 'ead')
       statements.push(
         q.insertAddress(addressId, fields, now),
-        q.insertAddressLink(kind, linkId, contactId, addressId, kind === 'individual' ? 'client_contact' : 'business', now, 0),
+        q.insertAddressLink(kind, linkId, contactId, addressId, kind === 'individual' ? 'client_contact' : 'business', now, 0, entry.addressType ? addressTypeLookupId(entry.addressType) : null),
         auditFor(q, actor, 'CREATE', 'address', addressId),
         auditFor(q, actor, 'CREATE', `${kind}_address`, linkId),
       )
@@ -495,15 +523,15 @@ async function otherAddressStatements(q: ContactEditQueries, actor: Actor, kind:
   return statements
 }
 
-/** A contact's first address with its link and audit rows; nothing when every field is empty. */
-function newAddressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, fields: AddressFields, now: string): D1PreparedStatement[] {
+/** A contact's first address with its link and audit rows; nothing when every field is empty. `addressType`: API patch 110. */
+function newAddressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, fields: AddressFields, now: string, addressType?: ContactAddressType | null): D1PreparedStatement[] {
   const hasAddress = Object.values(fields).some(Boolean)
   if (!hasAddress) return []
   const addressId = newId('addr')
   const linkId = newId(kind === 'individual' ? 'iad' : 'ead')
   return [
     q.insertAddress(addressId, fields, now),
-    q.insertAddressLink(kind, linkId, contactId, addressId, kind === 'individual' ? 'client_contact' : 'business', now),
+    q.insertAddressLink(kind, linkId, contactId, addressId, kind === 'individual' ? 'client_contact' : 'business', now, 1, addressType ? addressTypeLookupId(addressType) : null),
     auditFor(q, actor, 'CREATE', 'address', addressId),
     auditFor(q, actor, 'CREATE', `${kind}_address`, linkId),
   ]
@@ -726,8 +754,9 @@ export async function updateContact(
   const methods = await q.methodsOf(kind, contactId)
   statements.push(
     ...methodStatements(q, actor, kind, contactId, methods, 'email', loginEmail ? loginEmail.email : body.email, true, now),
-    ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phone, true, now),
-    ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phoneSecondary, false, now),
+    // API patch 110: each phone's kind, when sent, is saved as its label.
+    ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phone, true, now, body.phoneKind),
+    ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phoneSecondary, false, now, body.phoneSecondaryKind),
     ...methodStatements(q, actor, kind, contactId, methods, 'fax', body.fax, true, now),
     // Left out by a browser older than web patch 635: the website stays as it is.
     ...(body.website === undefined ? [] : methodStatements(q, actor, kind, contactId, methods, 'web', body.website, true, now)),
