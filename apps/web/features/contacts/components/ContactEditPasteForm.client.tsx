@@ -429,6 +429,8 @@ const STYLES = {
   duplicateName: 'truncate text-[12px] font-bold text-(color:--kr-theme-text)',
   duplicateWhy: 'text-[11px] font-[780] uppercase tracking-[0.04em] text-(color:--kr-theme-text)',
   duplicateLine: 'truncate text-[11px] text-(color:--kr-theme-text-muted)',
+  // Use this one, on a likely duplicate's card (create mode, web patch 668)
+  use: 'cursor-pointer rounded-[2px] border border-(--kr-theme-brand-primary) bg-transparent text-[11px] font-bold text-(color:--kr-theme-text) transition-[background-color,color] duration-100 hover:bg-(--kr-theme-brand-primary) hover:text-(color:--kr-theme-text-inverse)',
 } as const
 
 /** Padding, spacing, display, and layout utilities of the people column. */
@@ -442,6 +444,7 @@ const LAYOUT_STYLES = {
   // The question's 2 by 2 grid of likely duplicates
   duplicates: 'mt-[8px] gap-[6px] grid grid-cols-2',
   duplicate: 'px-[6px] py-[4px] gap-[1px] grid min-w-0 content-start',
+  use: 'mt-[3px] h-[22px] px-[6px] justify-self-start',
 } as const
 
 /** The new person's name for the question: a business's legal name, or a person's names. */
@@ -452,7 +455,7 @@ function newPersonName(form: NewContactForm): string {
 }
 
 /** The likely duplicates, two to a row: who, why, and how to tell them apart (the editor's create mode uses it too). */
-export function DuplicateGrid({ warnings }: { warnings: readonly DuplicateWarning[] }) {
+export function DuplicateGrid({ onUse, useLabel = 'Use this one', warnings }: { warnings: readonly DuplicateWarning[]; /** Web patch 668 (create mode): a button on each card that uses that contact instead. */ onUse?: (contact: KRContactRecord) => void; useLabel?: string }) {
   return (
     <ul className={`${LAYOUT_STYLES.duplicates} m-0 list-none p-0`} data-kr-element="contact-edit-person-duplicates">
       {warnings.map(({ contact, why, strong }) => {
@@ -464,6 +467,11 @@ export function DuplicateGrid({ warnings }: { warnings: readonly DuplicateWarnin
             <span className={STYLES.duplicateLine}>{kind}</span>
             {contact.email ? <span className={STYLES.duplicateLine} title={contact.email}>{contact.email}</span> : null}
             {contact.phone ? <span className={STYLES.duplicateLine}>{contact.phone}</span> : null}
+            {onUse ? (
+              <button className={`${LAYOUT_STYLES.use} ${STYLES.use}`} data-kr-action="contact-create-use-existing" type="button" onClick={() => onUse(contact)}>
+                {useLabel}
+              </button>
+            ) : null}
           </li>
         )
       })}

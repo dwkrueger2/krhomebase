@@ -13,9 +13,12 @@
  *    and **Yes - Create**. Then one save, `POST /v1/contacts` (`newContactCreateBody`), which makes the lead in the
  *    same save for the Lead type. A refusal naming contacts the browser did not know asks the question again with them.
  *  - **Notes** are the contact's notes for every type (a lead's inquiry words are written on the lead later).
- *  - **Not yet:** the Default office (set after the contact is created, in the editor or in Billing). No screen opens
- *    this dialog in the deployed app yet: stage 4 replaces the create buttons. Under `pnpm dev` the top bar's Create
- *    new lists it ("Contact (new editor)").
+ *  - **Not yet:** the Default office (set after the contact is created, in the editor or in Billing).
+ *  - **Who opens it (web patch 668, docs/17 stage 4; the requester, Dec 6, 2026: "Start stage 4"):** Contacts → Add
+ *    contact and the top bar's Create new → Client or contact (Non-client), Create new → Lead and Leads → Add Lead
+ *    (Lead). It replaced `ContactCreateDialog` and Create Lead's form for a new person.
+ *  - **Use this one** (web patch 668): with `onUseExisting`, each likely duplicate in the question has a button that
+ *    uses that contact instead (the caller opens it, or makes the lead for that person), as the older forms offered.
  *  - Leaving with unsaved work asks "Leave without saving?" (Leave, Stay), and Log out asks too.
  */
 
@@ -72,10 +75,14 @@ export interface ContactCreateEditorDialogProps {
   onCreated: (contact: KRContactRecord, saved: ContactCreateData) => void | Promise<void>
   /** The type the editor opens on; Non-client when left out. */
   initialType?: NewContactType
+  /** A likely duplicate the person chose to use instead (the type chosen when they did); the dialog closes first. */
+  onUseExisting?: (contact: KRContactRecord, type: NewContactType) => void
+  /** The words of that button: "Use this person" for a lead, "Open" otherwise (left out). */
+  useLabel?: (type: NewContactType) => string
 }
 
 /** See the file comment. */
-export default function ContactCreateEditorDialog({ initialType = 'person', onClose, onCreated, open }: ContactCreateEditorDialogProps) {
+export default function ContactCreateEditorDialog({ initialType = 'person', onClose, onCreated, onUseExisting, open, useLabel }: ContactCreateEditorDialogProps) {
   const dataStore = useOptionalDataStore()
   const contacts = dataStore?.contacts ?? NO_CONTACTS
   const [type, setType] = useState<NewContactType>(initialType)
@@ -106,6 +113,11 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
     setAsk(null)
     setApiMatches([])
   }, [initialType])
+
+  // Each opening starts empty, on the type asked for (a screen may keep the dialog drawn between openings).
+  useEffect(() => {
+    if (open) reset()
+  }, [open, reset])
 
   const close = useCallback((): void => {
     reset()
@@ -262,7 +274,20 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
                 onCancel={() => setAsk(null)}
                 onConfirm={() => void create(ask.seen)}
               >
-                <DuplicateGrid warnings={ask.warnings} />
+                <DuplicateGrid
+                  onUse={
+                    onUseExisting
+                      ? (existing) => {
+                          L(`[CONTACT_CREATE_EDITOR:265] use existing type=${type} contactId=${existing.id}`)
+                          const chosenType = type
+                          close()
+                          onUseExisting(existing, chosenType)
+                        }
+                      : undefined
+                  }
+                  useLabel={useLabel?.(type) ?? 'Open'}
+                  warnings={ask.warnings}
+                />
               </U6ConfirmationDialog>
             </div>,
             document.body,

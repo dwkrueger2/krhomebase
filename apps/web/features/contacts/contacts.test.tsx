@@ -345,9 +345,11 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
   })
 })
 
-describe('Add contact (web patch 657, item 5)', () => {
+describe('Add contact (web patch 657, item 5; the contact editor since web patch 668)', () => {
   it('starts as Contact only: a client account is never the default', async () => {
-    const { initialDraft } = await import('./components/ContactCreateDialog.client')
-    expect(initialDraft().createClient).toBe(false)
+    const { emptyNewContactDraft, newContactCreateBody } = await import('./newContactDraft')
+    const draft = emptyNewContactDraft()
+    expect(draft.isClient).toBe(false)
+    expect(newContactCreateBody({ ...draft, firstName: 'Dee', lastName: 'Newton' }, { type: 'person', kind: 'individual' }).createClient).toBe(false)
   })
 })

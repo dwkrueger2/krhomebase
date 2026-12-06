@@ -1,7 +1,7 @@
 # Contact Creation Review: Every Way a Contact Is Made, and One Form
 
-<small>Version 1.6</small><br>
-<small>Updated Dec 6, 2026 5:13pm</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 6, 2026 5:27pm</small>
 
 The requester asked for this review on Dec 6, 2026: "Look through the code and identify all methods for creating a contact. We had this a little all over the place and plan for integration into one form. I think this new data-kr-id="ContactDetailEditDialog" is sufficient but I need a review."
 
@@ -98,16 +98,16 @@ Each stage is named by what it does, in the order suggested. Earlier versions of
      - no contact has it, or more than one does, or the one that has it is already another user: a new person is made, as today.
 4. **The create form and the edit form are one form** (the requester, Dec 6, 2026: "I thought that was understood that create and edit form was essentially identical. For example I was surprised to see that when we Click the Add Client Button on data-kr-action="create-new" we are using the old create client. I expected to have the new form we designed as edit client to work for creating the client. Am I right in saying that we need to take this client editor and make a uniform create Contact, Lead, or Entity dialogs?"). **Yes.** Today **Create new → Client or contact** (`data-kr-action="create-new"`, `CreateNewMenu`) and Contacts → Add contact still open the older `ContactCreateDialog`, and Create Lead its own `LeadCreateDialog`, because the editor can only open a saved contact. Stages 1, 3 and 4 make the editor the one form for a new person, business (entity), client or lead; stage 1 comes first because the create route takes fewer fields than the editor holds.
 
-## 5. Where the stages stand (checked Dec 6, 2026, after API patch 112 and web patch 667)
+## 5. Where the stages stand (checked Dec 6, 2026, after API patch 112 and web patch 668)
 
 The stages are about **making a new contact**. The work done in the same days (the paste reading, phone labels, the people in the text, the duplicate question, the move into `apps/web`, the saved kinds) was on the **edit** form, so most of the stages below are not started. Checked in the code:
 
 | Stage | Status | What the code shows |
 |---|---|---|
 | 1. The API saves a whole new contact in one save | **Done** (API patch 111) | `POST /v1/contacts` takes every field the edit card saves and, for a person, `lead`, in one batch; `POST /v1/leads` with `person` saves the person and the lead in one batch too. Section 7. No screen sends the new fields yet (stages 3 and 4). |
-| 2. One new-contact draft and one duplicate check | **Done** (web patch 667) | `newContactDraft.ts`: one draft, one check, one `POST /v1/contacts` body and one duplicate question, used by the editor's create mode, the New contact box and Create Lead's new person. Data Import keeps its own body until stage 7; Add contact's `ContactCreateDialog` goes in stage 4. Section 8. |
-| 3. The contact editor can create | **Done** (web patch 667) | `ContactCreateEditorDialog` draws the editor's form empty, with the type list first, the duplicate question and one save. Under `pnpm dev` only, Create new lists it as **Contact (new editor)**; stage 4 puts it behind the buttons. Section 8. |
-| 4. Add contact, Create new and Create Lead open the editor | Not started | `ContactCreateDialog` (Add contact; Create new → Client or contact) and `LeadCreateDialog` still have their own forms. |
+| 2. One new-contact draft and one duplicate check | **Done** (web patch 667) | `newContactDraft.ts`: one draft, one check, one `POST /v1/contacts` body and one duplicate question, used by the editor's create mode, the New contact box and Create Lead's new person. Data Import keeps its own body until stage 7; Add contact's `ContactCreateDialog` went in stage 4. Section 8. |
+| 3. The contact editor can create | **Done** (web patch 667) | `ContactCreateEditorDialog` draws the editor's form empty, with the type list first, the duplicate question and one save. Since stage 4 (web patch 668) it is behind the buttons. Section 8. |
+| 4. Add contact, Create new and Create Lead open the editor | **Done** (web patch 668) | Contacts → Add contact, Create new → Client or contact and Lead, and Leads → Add Lead open `ContactCreateEditorDialog`; `ContactCreateDialog` is deleted. Create Lead opens only for a person who already exists. Not yet: the people found in pasted text still use Create and relate, and Create Lead's unused new-person form is still in its file. Section 10. |
 | 5. The WorkStream quick box shares the draft | **Decided; waits for stage 2** | It stays the quick form (answer 1). The only work left is using stage 2's draft and check. |
 | 6. Add user and Google sign-in use the contact that has the email | Not started | `POST /v1/users` still inserts a new person (`apps/api/src/features/users/queries.ts`) without looking for a contact with the login email; Google sign-in still makes a person through the crud Worker. The rule to use is answer 3. |
 | 7. Data Import uses the API's duplicate check | Not started | Data Import still checks duplicates only with its own scoring. |
@@ -167,3 +167,22 @@ The requester, Dec 6, 2026: the contact's Notes (`contact-detail-body`) did not 
 - **Notes.** The browser's contact list never keeps notes (they stay off the computer, as the SSN and date of birth do), so the card showed none. It now reads the contact when it has no notes and its details were not loaded (`useContactNotes` in `ContactDetailCard`), once for each saved version.
 - **The header** reads "Edit Lead", "Edit Non-Client", "Edit Client" or "Edit Entity - LLC" (with "(Client)" for a business that is a client), following the Is Client box as it is changed (`contactTypeLabel`).
 - **The lead in the one-contact read (API patch 112, no migration):** `GET /v1/contacts/{contactId}` gives `leadLcid`, the LCID of the person's open lead (not converted), so the editor knows a lead. The list gives none, to keep it light.
+
+## 10. Add contact, Create new and Create Lead open the editor (built Dec 6, 2026: web patch 668)
+
+The requester, Dec 6, 2026: "Start stage 4", and that **Create new** (`data-kr-action="create-new"`) still opened the older, very different box (`ContactCreateDialog`) when the editor (`ContactDetailEditDialog`) in create mode was expected. Stage 2 had changed only how the request is built and checked, not the forms; this stage changes the buttons. No API change and no migration.
+
+- **Every button opens the editor** (`ContactCreateEditorDialog`, `data-kr-id="ContactDetailEditDialog"`, `data-kr-element="contact-create-editor"`):
+  - Contacts → **Add contact**, and the top bar's **Create new → Client or contact**: Non-client chosen;
+  - **Create new → Lead**, and Leads → **Add Lead**: Lead chosen.
+  After Create, a contact opens on its card; a lead opens in Leads (the top bar) or is selected in the list (Leads).
+- **A person who already exists.** In the duplicate question each card has a button: **Use this person** for a Lead (it opens Create Lead for that person, which opens the lead they already have), **Open** otherwise (it opens the contact). A client or a business is opened, not made a lead.
+- **Removed:** `ContactCreateDialog` (Add contact's own form) and the development-only choice **Contact (new editor)**. `LeadCreateDialog` is now opened only with a person chosen.
+- **What changed for staff:**
+  - every field of the editor when making a contact (the paste, Read with AI, addresses, the fax, a business's fields);
+  - a new Lead's notes are the person's notes, not the lead's inquiry words (section 8);
+  - the Default office is set after the contact is made.
+- **Not yet:**
+  - **The people found in pasted text** (the editor's Create and relate) keep their own quick save; opening the editor for them is left for later.
+  - **Create Lead's new-person form** (`LeadCreateDialog`: the name fields, its duplicate list and "Use this person") is no longer opened but is still in the file; removing it, with `leadCreateBody`'s new-person part and its test, is a cleanup for later.
+  - **Create was not pressed** in the browser, because `pnpm dev` writes the live database. The four buttons were opened and checked there.

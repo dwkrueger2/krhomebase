@@ -16,9 +16,9 @@
  * address form `?section=contacts&contactId=<id>` (bookmarks) still works: the contact is opened once the list loads.
  *
  * Add contact and the pencil (stage 1d-3): shown when the person may create or edit contacts
- * (`useContactCapabilities`). Add contact opens `ContactCreateDialog` (with the fuzzy duplicate check); a new contact
- * is loaded into the data store and opened, with the editor when the person chose "Enter details". The pencil opens
- * the contact and its editor.
+ * (`useContactCapabilities`). Add contact opens the contact editor for a new contact (`ContactCreateEditorDialog`, web
+ * patch 668, docs/17 stage 4; it replaced `ContactCreateDialog`); the new contact is loaded into the data store and
+ * opened. A likely duplicate the person chose to open instead is opened. The pencil opens the contact and its editor.
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -26,12 +26,11 @@ import { L } from '@/lib/KRUtilities'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { KRModuleHero } from '@/components/ui/KRModuleHero.client'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
-import { fetchContactDetail } from '../contactEdits.client'
 import { requestContactEdit } from '../contactEditRequests'
 import { openContact } from '../openContact'
 import type { KRContactRecord } from '../types'
 import { useContactCapabilities } from '../useContactCapabilities.client'
-import ContactCreateDialog, { type ContactCreatedResult } from './ContactCreateDialog.client'
+import ContactCreateEditorDialog from './ContactCreateEditorDialog.client'
 import ContactLedger from './ContactLedger.client'
 
 type ContactLedgerFilter = 'clients' | 'people' | 'entities' | 'trusts'
@@ -102,15 +101,12 @@ export default function ContactsPanel() {
   }, [contacts, dataStore?.syncState, navigation])
 
   /** Loads the new contact into the data store and opens it (with the editor when asked). */
-  async function handleContactCreated(result: ContactCreatedResult): Promise<void> {
-    setCreateOpen(false)
+  /** The editor read the new contact back; it goes into the data store without its SSN and date of birth, and opens. */
+  async function handleContactCreated(created: KRContactRecord): Promise<void> {
     setCreateError('')
-    setCreateStatus('Contact created. Loading the new contact detail…')
     try {
-      const created = await fetchContactDetail(result.contactId)
       const listForm = { ...created, ssn: null, dob: null, detailsLoaded: false }
       await dataStore?.upsertContact(listForm)
-      if (result.openEdit) requestContactEdit(created.id)
       openContact(navigation, listForm)
       setCreateStatus(`Created ${created.displayName}${created.clientNumber ? ` as client ${created.clientNumber}` : ''}.`)
     } catch (caught) {
@@ -152,15 +148,11 @@ export default function ContactsPanel() {
         onSelectContact={(contact) => openContact(navigation, contact)}
       />
       <p className={`${STYLES.status} ${error || createError ? STYLES.statusError : status ? STYLES.statusSuccess : ''}`}>{error || createError || createStatus || status}</p>
-      <ContactCreateDialog
-        contacts={contacts}
+      <ContactCreateEditorDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreated={handleContactCreated}
-        onSelectExisting={(contact) => {
-          setCreateOpen(false)
-          openContact(navigation, contact)
-        }}
+        onUseExisting={(contact) => openContact(navigation, contact)}
       />
     </section>
   )

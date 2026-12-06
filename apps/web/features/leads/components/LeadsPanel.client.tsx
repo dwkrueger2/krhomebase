@@ -8,7 +8,7 @@
  * Individuals and Leads filter cards, "Lead review and follow-up: [L007] Name" while a lead is open), the five-result
  * search above the full-width ledger, a lead row opens the lead, an individual row asks "Add Individual ... to the
  * Lead List?" and then opens Create Lead for that person (not for clients, and not for people who may not create
- * leads), Add Lead opens Create Lead for a new person, leads whose person is a client are left out, the status
+ * leads), Add Lead opens Create Lead for a new person (the contact editor with Lead chosen since web patch 668), leads whose person is a client are left out, the status
  * region's sentences, and the `data-kr-*` markers.
  *
  * Changed:
@@ -50,6 +50,9 @@ import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.clie
 import { openContact } from '@/features/contacts/openContact'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { useContactCapabilities } from '@/features/contacts/useContactCapabilities.client'
+import ContactCreateEditorDialog from '@/features/contacts/components/ContactCreateEditorDialog.client'
+import type { NewContactType } from '@/features/contacts/newContactForm'
+import type { ContactCreateData } from '@krhomebase/contracts'
 import { L } from '@/lib/KRUtilities'
 import { convertLead, fetchLead, fetchLeads, updateLead } from '../api.client'
 import { appendLeads, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadNumber, moreLeadsLine, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
@@ -126,6 +129,8 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
   const [editOpen, setEditOpen] = useState(false)
   const [createContact, setCreateContact] = useState<KRContactRecord | null>(null)
   const [createLeadOpen, setCreateLeadOpen] = useState(false)
+  // Add Lead: the contact editor for a new person, Lead chosen (web patch 668, docs/17 stage 4)
+  const [newPersonOpen, setNewPersonOpen] = useState(false)
   const [createPromptContact, setCreatePromptContact] = useState<KRContactRecord | null>(null)
   const [convertOpen, setConvertOpen] = useState(false)
   const [converting, setConverting] = useState(false)
@@ -246,12 +251,44 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     setCreatePromptContact(row.contact)
   }
 
-  /** Opens the lightweight Create Lead dialog for a new Individual. */
+  /**
+   * Add Lead: the contact editor for a new person, with Lead chosen (web patch 668, docs/17 stage 4; it replaced Create
+   * Lead's form for a new person). Create Lead stays for a person already here (the directory, Use this person).
+   */
   function openCreateLead(): void {
     setError('')
-    setStatus('Create a Lead for an Individual, or select an existing Individual from the directory.')
+    setStatus('Create a Lead for a new person, or select an existing Individual from the directory.')
     setActiveFilter('individuals')
-    setCreateContact(null)
+    setNewPersonOpen(true)
+  }
+
+  /** The editor saved a new contact: a lead opens; another type is only told (the data store learns of it). */
+  async function handleNewPersonCreated(created: KRContactRecord, saved: ContactCreateData): Promise<void> {
+    void dataStore?.refresh()
+    if (!saved.leadId) {
+      setStatus(`Created ${created.displayName}. It is not a Lead; find it in Clients & Contacts.`)
+      return
+    }
+    try {
+      const read = await fetchLead(saved.leadId)
+      await handleLeadCreated({ lead: read.lead, created: true })
+    } catch (caught) {
+      L(`[LEADS_PANEL:268] new lead could not be read leadId=${saved.leadId} error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      setStatus(`Created ${saved.lcid ?? 'the lead'} for ${created.displayName}. Refresh to see it in the list.`)
+    }
+  }
+
+  /** A likely duplicate chosen in the editor: a person who is not a client gets Create Lead; anyone else is told. */
+  function chooseExistingPerson(contact: KRContactRecord, type: NewContactType): void {
+    if (type !== 'lead' || contact.kind !== 'individual') {
+      openContact(navigation, contact)
+      return
+    }
+    if (contact.isClient) {
+      setStatus(`${contact.displayName} is already a Client and is not available as a Lead.`)
+      return
+    }
+    setCreateContact(contact)
     setCreateLeadOpen(true)
   }
 
@@ -392,6 +429,14 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
         ) : null}
         {error ? <p className={`${LAYOUT_STYLES.text} ${STYLES.error}`} role="alert">{error}</p> : null}
       </div> : null}
+      <ContactCreateEditorDialog
+        initialType="lead"
+        open={newPersonOpen}
+        onClose={() => setNewPersonOpen(false)}
+        onCreated={handleNewPersonCreated}
+        onUseExisting={chooseExistingPerson}
+        useLabel={(type) => (type === 'lead' ? 'Use this person' : 'Open')}
+      />
       <LeadCreateDialog
         contact={createContact}
         onClose={() => { setCreateContact(null); setCreateLeadOpen(false) }}

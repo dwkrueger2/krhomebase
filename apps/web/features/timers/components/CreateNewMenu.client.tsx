@@ -4,26 +4,25 @@
  * The top bar's Create new button (FB-0018, web patch 613; the requester, Dec 2, 2026: "not to redesign what we have
  * but ... a quick action shortcut"). Every choice opens a screen that already exists:
  *
- *  - **Client or contact:** Add contact (`ContactCreateDialog`), with its check for people already here. Shown only to
- *    people who may add contacts.
+ *  - **Client or contact:** the contact editor for a new contact (`ContactCreateEditorDialog`, Non-client chosen), with
+ *    its question about people already here. Shown only to people who may add contacts.
  *  - **Matter:** asks for the client, then opens Add Matter (`MatterEditCard`). The saved matter opens on the client.
- *  - **Lead:** the lead dialog (`LeadCreateDialog`), with its check for leads already here. The new lead opens in Leads.
+ *  - **Lead:** the same editor with Lead chosen; the new lead opens in Leads. **Use this person** on a likely duplicate
+ *    opens Create Lead for that person (`LeadCreateDialog`), which opens a lead they already have.
  *  - **Workstream note:** opens Workstream, where the note box is.
- *  - **Contact (new editor):** development only (web patch 667, docs/17 stage 3): the contact editor opened empty
- *    (`ContactCreateEditorDialog`), to try it before stage 4 replaces the create buttons. `pnpm build` leaves the choice
- *    out (`process.env.NODE_ENV`); the new contact opens as Add contact's does.
+ *
+ * Web patch 668 (docs/17 stage 4; the requester, Dec 6, 2026: "Start stage 4"): Client or contact and Lead open the
+ * contact editor, which replaced `ContactCreateDialog` and Create Lead's form for a new person. The development-only
+ * "Contact (new editor)" choice of web patch 667 is gone.
  *
  * The API decides what a person may do; a refusal is shown as one sentence.
  */
 
-import type { MatterChoice } from '@krhomebase/contracts'
+import type { ContactCreateData, MatterChoice } from '@krhomebase/contracts'
 import { useRef, useState } from 'react'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { useDismissablePopup } from '@/components/ui/useDismissablePopup.client'
-import { fetchContactDetail } from '@/features/contacts/contactEdits.client'
-import ContactCreateDialog, { type ContactCreatedResult } from '@/features/contacts/components/ContactCreateDialog.client'
 import ContactCreateEditorDialog from '@/features/contacts/components/ContactCreateEditorDialog.client'
-import { requestContactEdit } from '@/features/contacts/contactEditRequests'
 import { requestContactView } from '@/features/contacts/contactViewRequests'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { openContact } from '@/features/contacts/openContact'
@@ -63,22 +62,18 @@ const LAYOUT_STYLES = {
   error: 'm-0 px-[8px] py-[4px]',
 } as const
 
-type CreateChoice = 'contact' | 'contact-editor' | 'matter' | 'lead' | 'note'
+type CreateChoice = 'contact' | 'matter' | 'lead' | 'note'
 
 const CHOICES: readonly { id: CreateChoice; label: string }[] = [
   { id: 'contact', label: 'Client or contact' },
-  { id: 'contact-editor', label: 'Contact (new editor)' },
   { id: 'matter', label: 'Matter' },
   { id: 'lead', label: 'Lead' },
   { id: 'note', label: 'Workstream note' },
 ]
 
-/** The choices a person sees: a contact only when they may add one; the new editor only under `pnpm dev`. */
-export function createChoices(canCreateContact: boolean, development = process.env.NODE_ENV === 'development'): readonly { id: CreateChoice; label: string }[] {
-  return CHOICES.filter((choice) => {
-    if (choice.id === 'contact-editor') return canCreateContact && development
-    return choice.id !== 'contact' || canCreateContact
-  })
+/** The choices a person sees: a contact only when they may add one. */
+export function createChoices(canCreateContact: boolean): readonly { id: CreateChoice; label: string }[] {
+  return CHOICES.filter((choice) => choice.id !== 'contact' || canCreateContact)
 }
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
@@ -93,7 +88,9 @@ export default function CreateNewMenu() {
   const { canCreate } = useContactCapabilities()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'contact' | 'contact-editor' | 'lead' | 'matter-client' | null>(null)
+  const [dialog, setDialog] = useState<'contact' | 'lead' | 'lead-person' | 'matter-client' | null>(null)
+  // Use this person (a lead): the person Create Lead is opened for
+  const [leadPerson, setLeadPerson] = useState<KRContactRecord | null>(null)
   const [leadRows, setLeadRows] = useState<KRLeadContact[]>([])
   const [matter, setMatter] = useState<{ clientId: string; clientNumber: string | null; statuses: readonly MatterChoice[] } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -110,7 +107,6 @@ export default function CreateNewMenu() {
     setOpen(false)
     if (choice === 'note') navigation.openSection('communications')
     else if (choice === 'contact') setDialog('contact')
-    else if (choice === 'contact-editor') setDialog('contact-editor')
     else if (choice === 'matter') setDialog('matter-client')
     else {
       try {
@@ -124,14 +120,19 @@ export default function CreateNewMenu() {
     }
   }
 
-  /** Loads the new contact into the data store and opens it (with the editor when asked), as Clients & Contacts does. */
-  async function contactCreated(result: ContactCreatedResult): Promise<void> {
+  /**
+   * The editor read the new contact back: it goes into the data store without its SSN and date of birth, then a new
+   * lead opens in Leads and any other contact opens as Clients & Contacts opens one.
+   */
+  async function contactCreated(created: KRContactRecord, saved: ContactCreateData): Promise<void> {
     setDialog(null)
     try {
-      const created = await fetchContactDetail(result.contactId)
       const listForm = { ...created, ssn: null, dob: null, detailsLoaded: false }
       await dataStore?.upsertContact(listForm)
-      if (result.openEdit) requestContactEdit(created.id)
+      if (saved.lcid || saved.leadId) {
+        navigation.openSection('leads', saved.lcid ?? saved.leadId ?? undefined)
+        return
+      }
       openContact(navigation, listForm)
     } catch (caught) {
       fail(caught, 'The contact was created, but could not be opened.')
@@ -164,24 +165,29 @@ export default function CreateNewMenu() {
         </div>
       ) : null}
 
-      {/* Contact */}
-      <ContactCreateDialog
-        contacts={contacts}
-        onClose={() => setDialog(null)}
-        onCreated={contactCreated}
-        onSelectExisting={(contact) => {
-          setDialog(null)
-          openContact(navigation, contact)
-        }}
-        open={dialog === 'contact'}
-      />
+      {/* Contact or lead: the contact editor for a new contact */}
+      {dialog === 'contact' || dialog === 'lead' ? (
+        <ContactCreateEditorDialog
+          initialType={dialog === 'lead' ? 'lead' : 'person'}
+          open
+          onClose={() => setDialog(null)}
+          onCreated={contactCreated}
+          onUseExisting={(contact, type) => {
+            if (type === 'lead' && contact.kind === 'individual' && !contact.isClient) {
+              setLeadPerson(contact)
+              setDialog('lead-person')
+              return
+            }
+            setDialog(null)
+            openContact(navigation, contact)
+          }}
+          useLabel={(type) => (type === 'lead' ? 'Use this person' : 'Open')}
+        />
+      ) : null}
 
-      {/* Contact in the editor (development only, see the file comment) */}
-      {dialog === 'contact-editor' ? <ContactCreateEditorDialog open onClose={() => setDialog(null)} onCreated={(created) => contactCreated({ contactId: created.id, kind: created.kind, clientNumber: created.clientNumber })} /> : null}
-
-      {/* Lead */}
+      {/* Use this person: Create Lead for a person already here */}
       <LeadCreateDialog
-        contact={null}
+        contact={leadPerson}
         onClose={() => setDialog(null)}
         onCreated={(saved) => {
           setDialog(null)
@@ -191,7 +197,7 @@ export default function CreateNewMenu() {
           setDialog(null)
           navigation.openSection('leads', lead.lcid ?? lead.id)
         }}
-        open={dialog === 'lead'}
+        open={dialog === 'lead-person' && Boolean(leadPerson)}
         potentialLeads={leadRows}
       />
 
