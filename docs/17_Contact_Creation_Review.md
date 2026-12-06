@@ -1,11 +1,11 @@
 # Contact Creation Review: Every Way a Contact Is Made, and One Form
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 6, 2026 3:15pm</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 6, 2026 4:08pm</small>
 
 The requester asked for this review on Dec 6, 2026: "Look through the code and identify all methods for creating a contact. We had this a little all over the place and plan for integration into one form. I think this new data-kr-id="ContactDetailEditDialog" is sufficient but I need a review."
 
-This is a review and a plan. Nothing here is built, and every stage waits for the requester's approval. Versions 1.1 and 1.2 record the requester's answers of Dec 6, 2026 (section 4).
+This is a review and a plan. Nothing here is built, and every stage waits for the requester's approval. Versions 1.1 and 1.2 record the requester's answers of Dec 6, 2026 (section 4). Version 1.3 says where each stage stands (section 5) and what saving the phone and address kinds needs (section 6).
 
 ## 1. Where every contact is made
 
@@ -96,3 +96,29 @@ What it does not have yet:
    - **Linked at once, with no super admin step** (the requester, Dec 6, 2026: "a contact can have the same email as another user or contact. This needs to be allowed. And we don't need to have a SuperAdmin confrim this."). Two contacts, or a contact and a user, may share an email; nothing refuses that. The rule for Add user and sign-in (C6):
      - exactly one person contact has the login email and is not yet a user: the new user uses that contact;
      - no contact has it, or more than one does, or the one that has it is already another user: a new person is made, as today.
+
+## 5. Where the stages stand (checked Dec 6, 2026, after web patch 665)
+
+The stages are about **making a new contact**. The work done in the same days (the paste reading, phone labels, the people in the text, the duplicate question, the move into `apps/web`) was on the **edit** form, so most of the stages below are not started. Checked in the code:
+
+| Stage | Status | What the code shows |
+|---|---|---|
+| C1 One draft and one check | **Started** | The duplicate question (`personDuplicates.ts`) is in `features/contacts` since web patch 665. The four create drafts are still separate: `ContactCreateDraft` (Add contact), `LeadCreateDraft` with `leadCreateBody` (Create Lead), `NewContactForm` with `newContactProblem` and `newContactBody` (the New contact box), and Data Import's `contactApiBody`. |
+| C2 One create batch | Not started | `POST /v1/contacts` (`ContactCreateBody`) still takes names, email, two phones, website, one address, notes and the client account. It does not take the fax, date of birth, SSN, EIN, the business's compliance fields, related contacts, more addresses, the office or a lead. |
+| C3 The editor in `apps/web`, with a create mode | **Half done** | The move is done (web patch 665). The editor cannot make a new contact yet: it opens only a saved one. |
+| C4 Every entry point opens the one form | Not started | `ContactCreateDialog` (Add contact; Create new → Client or contact) and `LeadCreateDialog` still have their own forms. |
+| C5 WorkStream `++` | **Decided, nothing to build alone** | It stays the quick form (decision 1). The only work left is using C1's shared draft and check when C1 is done. |
+| C6 Users and sign-in look first | Not started | `POST /v1/users` still inserts a new person (`apps/api/src/features/users/queries.ts`) without looking for a contact with the login email; Google sign-in still makes a person through the crud Worker. The rule to use is in section 4, decision 3. |
+| C7 Data Import sends `duplicateCheck` | Not started | Data Import still checks duplicates only with its own scoring. |
+
+**In plain words:** today a contact can be made from four different forms, each with its own fields and checks. C1 to C7 would make one form and one check for all of them, so every new contact gets the same fields, the same duplicate question and one save. The suggested order is C2 (the API takes everything in one batch), then C1 and C3 (one draft; the editor's create mode), then C4 (Add contact and Create Lead open the editor), then C6 and C7. Each stage waits for the requester's word.
+
+**Accepted as it is** (the requester, Dec 6, 2026): in the editor, pasted text that has not changed a field yet does not count as unsaved work, so closing right after a paste does not ask first ("this is ok behavior").
+
+## 6. Saving the phone and address kinds (checked Dec 6, 2026)
+
+The editor names each phone row (Cell, Office, Home, Fax, Other) and each address, but only the numbers and addresses are saved: on the next open the rows are named by their place again (first Office, second Cell). **An API change is still needed for the kind to stay, and no migration:**
+
+- **Phones.** The contact-method tables already keep a phone's kind in `label`. In the live database (read-only count, Dec 6, 2026) about 70 open phone rows say "Mobile phone", "Home phone" or "Work phone" (from imports), and others say "Phone", "Primary phone" or "Additional phone". The change: the contact read gives `phoneKind` and `phoneSecondaryKind` from the label, and the create and update bodies take them and write the label ("Mobile phone", "Work phone", "Home phone", "Phone") and `can_text` for a cell. The rule that picks the Office and Cell slots (`contactMethodSlots`) is unchanged, since a saved row is marked primary or not.
+- **Addresses.** The address links have `address_type_lookup_id`, and `lookup` already holds `address_type` rows: home, mailing, business, billing, registered office. Almost every link has none set today. The change: the read and the update give and take an `addressType` for each address.
+- **Not covered:** a contact still holds two phones and a fax in the editor; a fourth number goes under Notes. Holding any number of phones would be a larger change (a list in place of the three slots).
