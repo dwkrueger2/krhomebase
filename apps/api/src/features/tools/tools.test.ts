@@ -438,6 +438,15 @@ describe('outside tools through the API', () => {
       expect(frame.status, JSON.stringify(frame.body)).toBe(201)
       expect(frame.body.data.displayName).toBe('Tool Writer')
 
+      // API patch 111: a lead in the same save needs leads:write as well, as POST /v1/leads does.
+      const noLead = await call('super_admin', 'POST', '/v1/contacts', { ...body, firstName: 'Lead', lead: {} }, { [TOOL_ID_HEADER]: tool.clientId })
+      expect(noLead.status).toBe(403)
+      expect(noLead.body.error.details).toMatchObject({ reason: 'scope_not_granted', needs: 'leads:write' })
+      const { tool: leadTool } = await register({ scopes: ['contacts:write', 'leads:write'] })
+      const withLead = await call('super_admin', 'POST', '/v1/contacts', { ...body, firstName: 'Leading', lead: {} }, { [TOOL_ID_HEADER]: leadTool.clientId })
+      expect(withLead.status, JSON.stringify(withLead.body)).toBe(201)
+      expect(withLead.body.data.lcid).toMatch(/^L\d{3,}$/)
+
       const { tool: unscopedTool } = await register({ scopes: [] })
       const deniedFrame = await call('super_admin', 'POST', '/v1/contacts', { ...body, firstName: 'No' }, { [TOOL_ID_HEADER]: unscopedTool.clientId })
       expect(deniedFrame.status).toBe(403)

@@ -107,16 +107,31 @@ export const LeadPerson = z.object({
 })
 export type LeadPerson = z.infer<typeof LeadPerson>
 
+/**
+ * What a new lead says about itself. Shared by `POST /v1/leads` and, since API patch 111, by `POST /v1/contacts`'s
+ * `lead` (the person and their lead in one save).
+ */
+const leadFields = {
+  inquirySummary: text(4000).optional().describe('What the lead asked about.'),
+  sourceDetail: text(500).optional().describe('More about the source; saved as a "Source detail:" first line of the summary (once).'),
+  practiceArea: text(200).optional().describe('Practice area.'),
+  source: LeadSource.optional().describe('Where it came from; Manual when left out.'),
+  status: LeadStatus.optional().describe('Status; New when left out.'),
+  urgency: LeadUrgency.optional().describe('Urgency; Normal when left out.'),
+}
+
+/** A lead made in the same save as a new person (`POST /v1/contacts` with `lead`; API patch 111). */
+export const ContactCreateLead = z
+  .object(leadFields)
+  .strict()
+  .describe('Also make this person a lead, in the same save: a person is never saved without the lead asked for. Individuals only.')
+export type ContactCreateLead = z.infer<typeof ContactCreateLead>
+
 export const LeadCreateBody = z
   .object({
     individualId: text(200).min(1).optional().describe('An existing person (or give `person`).'),
-    person: LeadPerson.optional().describe('A new person (or give `individualId`).'),
-    inquirySummary: text(4000).optional().describe('What the lead asked about.'),
-    sourceDetail: text(500).optional().describe('More about the source; saved as a "Source detail:" first line of the summary (once).'),
-    practiceArea: text(200).optional().describe('Practice area.'),
-    source: LeadSource.optional().describe('Where it came from; Manual when left out.'),
-    status: LeadStatus.optional().describe('Status; New when left out.'),
-    urgency: LeadUrgency.optional().describe('Urgency; Normal when left out.'),
+    person: LeadPerson.optional().describe('A new person (or give `individualId`); saved with the lead in one save (API patch 111).'),
+    ...leadFields,
     publicInquiryId: text(200).optional().describe('The public inquiry it came from (needs source `public_inquiry`); a repeat returns the existing lead.'),
   })
   .refine((body) => Boolean(body.individualId) !== Boolean(body.person), { message: 'Give an existing person (individualId) or a new one (person), not both.' })

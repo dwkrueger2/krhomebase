@@ -48,6 +48,9 @@ import { applyLinkedAccounts, serializeContactTables } from '../contacts/rules.t
 import { permissionQueriesFor } from '../permissions/queries.ts'
 import { isAuthorized } from '../permissions/rules.ts'
 import { contactEditQueriesFor } from './queries.ts'
+import { leadQueriesFor } from '../leads/queries.ts'
+import { createContactWithLead } from '../leads/rules.ts'
+import { scopeAllows } from '../tools/rules.ts'
 import { ContactEditError, createContact, nextClientNumber, normalizeClientNumber, serializeClient, setClientStatus, updateContact, type Actor } from './rules.ts'
 
 /** Office roles that may write people and matter records (old KR_API_V1_INTERNAL_WRITE_ROLES). */
@@ -80,19 +83,45 @@ export const createContactRoute = defineRoute({
   method: 'post',
   path: '/v1/contacts',
   feature: 'contacts',
-  summary: 'Create a person or entity with its email, phone and address; with createClient, also its client account and General Matter; with duplicateCheck, refuse one that looks like an existing contact. One batch.',
+  summary:
+    'Create a person or entity with every field the edit card saves (methods, addresses, related contacts, the compliance fields of a business); with createClient, also its client account, General Matter and Default office; with lead, also the lead of the person (an outside tool also needs leads:write); with duplicateCheck, refuse one that looks like an existing contact. One batch.',
   access: { roles: OFFICE_WRITE_ROLES },
   permission: { resource: 'contacts', action: 'create' },
   toolAccess: 'contacts:write',
   callNumber: 1,
   toolChannels: ['frame'],
-  errors: ['VALIDATION_MISSING_FIRST_NAME', 'VALIDATION_MISSING_LAST_NAME', 'VALIDATION_MISSING_LEGAL_NAME', 'VALIDATION_INVALID_CLIENT_NUMBER', 'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 'CONTACT_POSSIBLE_DUPLICATE', 'CONTACTS_UNAVAILABLE'],
-  sideEffects: ['Writes individual or entity', 'Writes individual_contact_method or entity_contact_method', 'With an address: writes address and individual_address or entity_address', 'With createClient: writes client, matter, matter_party', 'Writes audit_log'],
+  errors: [
+    'VALIDATION_MISSING_FIRST_NAME',
+    'VALIDATION_MISSING_LAST_NAME',
+    'VALIDATION_MISSING_LEGAL_NAME',
+    'VALIDATION_INVALID_CLIENT_NUMBER',
+    'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED',
+    'VALIDATION_INVALID_WEBSITE',
+    'VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND',
+    'VALIDATION_ADDRESS_NOT_FOUND',
+    'VALIDATION_OFFICE_NEEDS_CLIENT',
+    'VALIDATION_OFFICE_UNKNOWN',
+    'VALIDATION_LEAD_NEEDS_PERSON',
+    'LEAD_LCID_EXHAUSTED',
+    'CONTACT_POSSIBLE_DUPLICATE',
+    'TOOL_FORBIDDEN',
+    'CONTACTS_UNAVAILABLE',
+  ],
+  sideEffects: [
+    'Writes individual or entity',
+    'Writes individual_contact_method or entity_contact_method',
+    'With addresses: writes address and individual_address or entity_address',
+    'With related contacts: writes individual_relationship or entity_contact',
+    'With createClient: writes client, matter, matter_party',
+    'With lead: writes lead',
+    'Writes audit_log',
+  ],
   request: { body: { required: true, content: json(ContactCreateBody) } },
   responses: {
     201: { description: 'Created.', content: json(successEnvelope(ContactCreateData)) },
-    409: errorBody('With duplicateCheck: a contact with the same email, phone or name exists (CONTACT_POSSIBLE_DUPLICATE; its id and the reason in details.matches).'),
-    422: errorBody('A required name is missing, or the client number is invalid or taken.'),
+    403: errorBody('An outside tool sent `lead` without leads:write (TOOL_FORBIDDEN).'),
+    409: errorBody('With duplicateCheck: a contact with the same email, phone or name exists (CONTACT_POSSIBLE_DUPLICATE; its id and the reason in details.matches). With lead: no free LCID after eight tries (LEAD_LCID_EXHAUSTED).'),
+    422: errorBody('A required name is missing; the client number is invalid or taken; a chosen person does not exist; a more address has an id; the office is not one of the firm offices or comes without createClient; or a lead was asked for a business.'),
     503: errorBody('The database cannot be reached (CONTACTS_UNAVAILABLE).'),
   },
 })
@@ -231,9 +260,17 @@ export function registerContactEdits(app: OpenAPIHono<AppEnv>) {
     const queries = contactEditQueriesFor(c.env)
     if (!queries) return unavailable(c)
     const actor = actorOf(c)
+    const body = c.req.valid('json')
+    // API patch 111: with `lead`, the person and their lead are one save. An outside tool needs leads:write for it,
+    // as for POST /v1/leads.
+    const leads = body.lead ? leadQueriesFor(c.env) : null
+    if (body.lead && !leads) return unavailable(c)
+    const tool = c.get('tool')
+    const leadScope = body.lead && tool ? scopeAllows('leads:write', tool.scopes) : null
+    if (leadScope && !leadScope.ok) return failure(c, 403, 'TOOL_FORBIDDEN', 'The access token lacks the permission a lead needs.', { reason: leadScope.reason, needs: 'leads:write' })
     try {
-      const data = await createContact(queries, c.req.valid('json'), actor)
-      logLine('CONTACT_EDITS:created', actor.requestId, { kind: data.kind, client: Boolean(data.clientId) })
+      const data = leads ? await createContactWithLead(queries, leads, body, actor) : await createContact(queries, body, actor)
+      logLine('CONTACT_EDITS:created', actor.requestId, { kind: data.kind, client: Boolean(data.clientId), lead: Boolean(data.leadId) })
       return c.json({ ok: true as const, data, requestId: actor.requestId }, 201)
     } catch (error) {
       return refused(c, error, [409, 422] as const)

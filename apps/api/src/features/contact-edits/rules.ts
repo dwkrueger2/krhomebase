@@ -44,6 +44,8 @@ import { CONTACT_POSSIBLE_DUPLICATE, contactDuplicateReasons, websiteAddress, ty
 import type { ClientStatusBody, ClientStatusData, ContactAddressType, ContactCreateBody, ContactCreateData, ContactPhoneKind, ContactUpdateBody } from '@krhomebase/contracts'
 import type { AddressFields, AddressLinkRow, ClientRow, ContactEditQueries, ContactKind, EntityContactRow, MethodRow, NewMethod, RelationshipRow, RelationshipSide } from './queries.ts'
 import { ADDITIONAL_PHONE_LABEL, addressTypeLookupId, contactMethodSlots, PHONE_KIND_LABEL, phoneKindOfLabel, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
+import { isFirmOffice } from '../billing/office.ts'
+import { builtInProfile, readFirmProfile } from '../firm/rules.ts'
 
 // ----------------------------------------------------------------------------------------------------------
 // Errors
@@ -205,16 +207,26 @@ function auditFor(q: ContactEditQueries, actor: Actor, action: string, targetTab
 // Create
 
 /** The statements that open a client account with its General Matter. Shared by create and client status. */
-function clientAccountStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, clientNumber: string, displayName: string, prospectStatus: string, now: string) {
+function clientAccountStatements(
+  q: ContactEditQueries,
+  actor: Actor,
+  kind: ContactKind,
+  contactId: string,
+  clientNumber: string,
+  displayName: string,
+  prospectStatus: string,
+  now: string,
+  officeId: string | null = null,
+) {
   const clientId = newId('cli')
   const matterId = `mat_${crypto.randomUUID()}`
   return {
     clientId,
     statements: [
-      q.insertClient({ id: clientId, clientNumber, clientType: kind, contactId, displayName, prospectStatus, createdByUserId: actor.userId, now }),
+      q.insertClient({ id: clientId, clientNumber, clientType: kind, contactId, displayName, prospectStatus, createdByUserId: actor.userId, officeId, now }),
       q.insertGeneralMatter(matterId, clientNumber, actor.userId, now),
       q.insertPrimaryClientParty(`mpa_${crypto.randomUUID()}`, matterId, clientId, now),
-      auditFor(q, actor, 'CREATE', 'client', clientId, { clientNumber, clientType: kind, generalMatterNumber: `${clientNumber}.0` }, clientId),
+      auditFor(q, actor, 'CREATE', 'client', clientId, { clientNumber, clientType: kind, generalMatterNumber: `${clientNumber}.0`, ...(officeId ? { officeId } : {}) }, clientId),
     ],
   }
 }
@@ -256,11 +268,42 @@ export async function findDuplicateContacts(q: ContactEditQueries, subject: Cont
 }
 
 /**
- * Creates an individual or entity with its primary email, phone and address, and, when asked, its client account and
- * General Matter. One batch; retried with a new ICID/ECID if the code clashes. With `duplicateCheck`, a contact that
- * looks the same and is not in its approved list refuses the save (409 `CONTACT_POSSIBLE_DUPLICATE`).
+ * Rows saved in the same batch as a new contact (API patch 111): the person's lead, so a person is never saved without
+ * the lead asked for. Built again on each try, so a code it chooses (the LCID) is chosen again after a clash.
  */
-export async function createContact(q: ContactEditQueries, body: ContactCreateBody, actor: Actor): Promise<ContactCreateData> {
+export interface ContactCreateExtra {
+  /** The statements for this try, for the new contact `contactId`. */
+  statements(contactId: string, now: string): Promise<D1PreparedStatement[]>
+  /** True when the batch failed because of a code these rows chose (a taken LCID): try again. */
+  retryOn(error: unknown): boolean
+  /** The refusal when every try clashed on such a code. */
+  exhausted(): Error
+}
+
+/**
+ * The new contact's addresses (API patch 111): the first address, then `otherAddresses`, empty ones left out. The first
+ * one saved is the primary, so with no first address the first of the others becomes it. New addresses only.
+ */
+function newContactAddressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, body: ContactCreateBody, now: string): D1PreparedStatement[] {
+  const addresses = [
+    { fields: addressFieldsOf(body), addressType: body.addressType },
+    ...(body.otherAddresses ?? []).map((entry) => ({ fields: addressFieldsOf(entry), addressType: entry.addressType })),
+  ].filter((address) => Object.values(address.fields).some(Boolean))
+  return addresses.flatMap((address, index) => newAddressStatements(q, actor, kind, contactId, address.fields, now, address.addressType, index === 0 ? 1 : 0))
+}
+
+/**
+ * Creates an individual or entity with its email, phones, fax, website and addresses, and, when asked, its client
+ * account and General Matter. One batch; retried with a new ICID/ECID if the code clashes. With `duplicateCheck`, a
+ * contact that looks the same and is not in its approved list refuses the save (409 `CONTACT_POSSIBLE_DUPLICATE`).
+ *
+ * API patch 111 (docs/17, stage "The API saves a whole new contact in one save"): every field the edit card saves is
+ * saved here too, in the same batch: a person's title, date of birth and Social Security number; a business's EIN,
+ * formation and compliance fields, point of contact and registered agent; related contacts; more addresses; the new
+ * client's Default office. `extra` adds rows to the same batch (the person's lead, `leads/rules.ts`), so the contact
+ * and its lead are kept together or not at all.
+ */
+export async function createContact(q: ContactEditQueries, body: ContactCreateBody, actor: Actor, extra?: ContactCreateExtra): Promise<ContactCreateData> {
   const kind = body.kind
   const firstName = clean(body.firstName)
   const lastName = clean(body.lastName)
@@ -268,6 +311,12 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
   if (kind === 'individual' && !firstName) throw new ContactEditError('VALIDATION_MISSING_FIRST_NAME', 422, 'First name is required.')
   if (kind === 'individual' && !lastName) throw new ContactEditError('VALIDATION_MISSING_LAST_NAME', 422, 'Last name is required.')
   if (kind === 'entity' && !legalName) throw new ContactEditError('VALIDATION_MISSING_LEGAL_NAME', 422, 'Legal name is required.')
+  if (body.lead && kind !== 'individual') throw new ContactEditError('VALIDATION_LEAD_NEEDS_PERSON', 422, 'Only a person can be a lead.')
+  // The route gives the lead's rows (`createContactWithLead`); a lead asked for and not saved would be lost silently.
+  if (body.lead && !extra) throw new Error('createContact: a lead was asked for without its rows')
+  if ((body.otherAddresses ?? []).some((entry) => clean(entry.id))) {
+    throw new ContactEditError('VALIDATION_ADDRESS_NOT_FOUND', 422, 'A new contact holds no addresses yet: send more addresses without an id.')
+  }
 
   const preferredName = clean(body.preferredName)
   const displayName = kind === 'individual' ? individualDisplayName(firstName!, lastName!, preferredName) : legalName!
@@ -279,16 +328,23 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
     if (!clientNumber) throw new ContactEditError('VALIDATION_INVALID_CLIENT_NUMBER', 422, 'Client number must be a positive whole number.')
     await requireFreeClientNumber(q, clientNumber, null)
   }
+  const officeId = await checkedNewClientOffice(q, clean(body.officeId), Boolean(clientNumber))
 
   const email = normalizeEmail(body.email)
   const phone = normalizePhone(body.phone)
   const phoneSecondary = normalizePhone(body.phoneSecondary)
+  const fax = normalizePhone(body.fax)
   const website = requireWebsite(body.website)
   if (body.duplicateCheck) {
     const approved = new Set(body.duplicateCheck.approvedContactIds)
     const matches = (await findDuplicateContacts(q, { kind, firstName, lastName, preferredName, legalName, emails: [email], phones: [phone, phoneSecondary] })).filter((match) => !approved.has(match.contactId))
     if (matches.length) throw new ContactEditError(CONTACT_POSSIBLE_DUPLICATE, 409, 'A contact with the same email, phone or name already exists.', { matches })
   }
+  const relatedIds = idSet(body.relatedContactIds ?? [])
+  const pointOfContactId = kind === 'entity' ? clean(body.pointOfContactId) : null
+  const registeredAgentId = kind === 'entity' ? clean(body.registeredAgentId) : null
+  // Every chosen person must exist; refused here, before anything is saved.
+  await requireIndividuals(q, idSet([...relatedIds, pointOfContactId, registeredAgentId]))
   const contactId = newId(kind === 'individual' ? 'ind' : 'ent')
 
   for (let attempt = 1; attempt <= PUBLIC_CODE_MAX_ATTEMPTS; attempt += 1) {
@@ -296,6 +352,8 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
     const recordCode = generatePublicCode()
     const statements: D1PreparedStatement[] = []
     if (kind === 'individual') {
+      const ssn = clean(body.ssn)
+      const ssnDigits = ssn?.replace(/\D/g, '') ?? ''
       statements.push(
         q.insertIndividual({
           id: contactId,
@@ -307,11 +365,16 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
           preferredName,
           isAttorney: body.isAttorney ? 1 : 0,
           notes: clean(body.notes),
+          titlePrefix: clean(body.titlePrefix),
+          dob: clean(body.dob),
+          ssn,
+          ssnLast4: ssnDigits.length >= 4 ? ssnDigits.slice(-4) : null,
           now,
         }),
       )
     } else {
       const entitySubtype = enumOrFallback(body.entitySubtype, ENTITY_SUBTYPES, 'llc')
+      const ein = clean(body.ein)
       statements.push(
         q.insertEntity({
           id: contactId,
@@ -320,15 +383,25 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
           entitySubtype,
           // The legacy column predates `unknown`; new rows fill both (unchanged).
           entitySubtypeLegacy: entitySubtype === 'unknown' ? 'llc' : entitySubtype,
-          ein: null,
-          stateOfFormation: null,
-          entityStatus: 'active',
-          boiStatus: 'unknown',
+          ein,
+          einLast4: ein?.replace(/\D/g, '').slice(-4) || null,
+          stateOfFormation: clean(body.stateOfFormation)?.toUpperCase() ?? null,
+          entityStatus: enumOrFallback(body.entityStatus, ENTITY_STATUSES, 'active'),
+          boiStatus: enumOrFallback(body.boiStatus, BOI_STATUSES, 'unknown'),
           notes: clean(body.notes),
+          partnershipType: clean(body.partnershipType) ? enumOrFallback(body.partnershipType, PARTNERSHIP_TYPES, 'lp') : null,
+          managementStructure: clean(body.managementStructure) ? enumOrFallback(body.managementStructure, MANAGEMENT_STRUCTURES, 'unknown') : null,
+          formationDate: clean(body.formationDate),
+          sosFileNumber: clean(body.sosFileNumber),
+          stateTaxpayerNumber: clean(body.stateTaxpayerNumber),
+          xtNumber: clean(body.xtNumber),
+          registeredAgentName: clean(body.registeredAgentName),
+          boiConfirmationNumber: clean(body.boiConfirmationNumber),
           now,
         }),
       )
     }
+    // The audit row never carries the SSN or date of birth.
     statements.push(auditFor(q, actor, 'CREATE', kind, contactId, { kind, displayName, recordCode }))
 
     let contactMethodCount = 0
@@ -351,20 +424,33 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'phone', value: phoneSecondary, label: body.phoneSecondaryKind ? PHONE_KIND_LABEL[body.phoneSecondaryKind] : ADDITIONAL_PHONE_LABEL, canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
       contactMethodCount += 1
     }
+    // API patch 111: the fax, saved as the edit card saves it.
+    if (fax) {
+      const id = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(q.insertMethod(kind, { ...methodBase, id, contactType: 'fax', value: fax, label: 'Primary fax', canText: 0 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      contactMethodCount += 1
+    }
     if (website) {
       const id = newId(kind === 'individual' ? 'icm' : 'ecm')
       statements.push(q.insertMethod(kind, { ...methodBase, id, contactType: 'web', value: website, label: WEBSITE_LABEL, canText: 0 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
       contactMethodCount += 1
     }
 
-    statements.push(...newAddressStatements(q, actor, kind, contactId, addressFieldsOf(body), now, body.addressType))
+    statements.push(...newContactAddressStatements(q, actor, kind, contactId, body, now))
+
+    // API patch 111: related contacts, and a business's point of contact and registered agent, by the edit card's rules.
+    if (kind === 'individual' && relatedIds.length) statements.push(...(await individualRelationshipStatements(q, actor, contactId, relatedIds, [], now)))
+    if (kind === 'entity' && (relatedIds.length || pointOfContactId || registeredAgentId)) {
+      statements.push(...(await entityContactStatements(q, actor, contactId, pointOfContactId, registeredAgentId, relatedIds, now)))
+    }
 
     let clientId: string | null = null
     if (clientNumber) {
-      const account = clientAccountStatements(q, actor, kind, contactId, clientNumber, displayName, 'proposed', now)
+      const account = clientAccountStatements(q, actor, kind, contactId, clientNumber, displayName, 'proposed', now, officeId)
       clientId = account.clientId
       statements.push(...account.statements)
     }
+    if (extra) statements.push(...(await extra.statements(contactId, now)))
 
     try {
       await q.run(statements)
@@ -372,6 +458,10 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       if (isUniqueClash(error, kind, kind === 'individual' ? 'icid' : 'ecid') && attempt < PUBLIC_CODE_MAX_ATTEMPTS) continue
       if (clientNumber && isUniqueClash(error, 'client', 'client_number')) {
         throw new ContactEditError('VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 422, `Client number ${clientNumber} was just taken. Try again.`)
+      }
+      if (extra?.retryOn(error)) {
+        if (attempt < PUBLIC_CODE_MAX_ATTEMPTS) continue
+        throw extra.exhausted()
       }
       throw error
     }
@@ -387,6 +477,18 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
     }
   }
   throw new Error(`GENERATED_${kind === 'individual' ? 'ICID' : 'ECID'}_FAILED`)
+}
+
+/**
+ * A new client's Default office (API patch 111): an office of the firm profile, as the Billing Overview's choice is
+ * checked. Null when none is given. Refused without a client account, which is where the office is kept.
+ */
+async function checkedNewClientOffice(q: ContactEditQueries, officeId: string | null, opensClient: boolean): Promise<string | null> {
+  if (!officeId) return null
+  if (!opensClient) throw new ContactEditError('VALIDATION_OFFICE_NEEDS_CLIENT', 422, 'A Default office is kept on the client account: also open the client account (createClient).')
+  const profile = readFirmProfile(await q.firmProfile()) ?? builtInProfile()
+  if (!isFirmOffice(profile, officeId)) throw new ContactEditError('VALIDATION_OFFICE_UNKNOWN', 422, 'That office is not one of the firm\'s offices (Firm Settings, Firm Profile).')
+  return officeId
 }
 
 // ----------------------------------------------------------------------------------------------------------
@@ -523,15 +625,27 @@ async function otherAddressStatements(q: ContactEditQueries, actor: Actor, kind:
   return statements
 }
 
-/** A contact's first address with its link and audit rows; nothing when every field is empty. `addressType`: API patch 110. */
-function newAddressStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, fields: AddressFields, now: string, addressType?: ContactAddressType | null): D1PreparedStatement[] {
+/**
+ * A new address of a contact with its link and audit rows; nothing when every field is empty. `addressType`: API patch
+ * 110. `isPrimary`: the contact's first address (1), or one more (0; API patch 111, a create with more addresses).
+ */
+function newAddressStatements(
+  q: ContactEditQueries,
+  actor: Actor,
+  kind: ContactKind,
+  contactId: string,
+  fields: AddressFields,
+  now: string,
+  addressType?: ContactAddressType | null,
+  isPrimary: 0 | 1 = 1,
+): D1PreparedStatement[] {
   const hasAddress = Object.values(fields).some(Boolean)
   if (!hasAddress) return []
   const addressId = newId('addr')
   const linkId = newId(kind === 'individual' ? 'iad' : 'ead')
   return [
     q.insertAddress(addressId, fields, now),
-    q.insertAddressLink(kind, linkId, contactId, addressId, kind === 'individual' ? 'client_contact' : 'business', now, 1, addressType ? addressTypeLookupId(addressType) : null),
+    q.insertAddressLink(kind, linkId, contactId, addressId, kind === 'individual' ? 'client_contact' : 'business', now, isPrimary, addressType ? addressTypeLookupId(addressType) : null),
     auditFor(q, actor, 'CREATE', 'address', addressId),
     auditFor(q, actor, 'CREATE', `${kind}_address`, linkId),
   ]

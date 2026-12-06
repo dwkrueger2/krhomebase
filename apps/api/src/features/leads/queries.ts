@@ -88,6 +88,11 @@ export interface LeadQueries {
   highestLcidNumber(): Promise<number>
   /** Saves a new lead; false when its LCID was taken in between. */
   insert(row: LeadInsert, audit: AuditEntry): Promise<boolean>
+  /**
+   * The statements that save a new lead with its audit row, for a caller that saves them in its own batch (API patch
+   * 111: a new person and their lead in one save). A taken LCID fails that batch; `isLcidClash` tells it apart.
+   */
+  insertStatements(row: LeadInsert, audit: AuditEntry): D1PreparedStatement[]
   update(row: LeadUpdate, audit: AuditEntry): Promise<void>
   /** The client's `.0` matter id. */
   generalMatterId(clientId: string): Promise<string | null>
@@ -110,6 +115,12 @@ const LEAD_SELECT = `SELECT l.id, l.lcid, l.individual_id, l.public_inquiry_id, 
   LEFT JOIN individual ai ON ai.id = au.individual_id
   LEFT JOIN client c ON c.id = l.converted_client_id`
 
+/** True when a failed save was refused because its LCID was taken in between (the caller tries the next one). */
+export function isLcidClash(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /UNIQUE constraint failed: lead\.lcid/i.test(message)
+}
+
 export function createLeadQueries(db: D1Database): LeadQueries {
   async function run<T>(work: () => Promise<T>): Promise<T> {
     try {
@@ -117,6 +128,19 @@ export function createLeadQueries(db: D1Database): LeadQueries {
     } catch (error) {
       throw new LeadsUnavailableError(error)
     }
+  }
+
+  function leadInsertStatements(row: LeadInsert, audit: AuditEntry): D1PreparedStatement[] {
+    return [
+      db
+        .prepare(
+          `INSERT INTO lead (id, lcid, individual_id, public_inquiry_id, source, status, urgency, summary, practice_area, assigned_to_user_id,
+             received_at, last_action_at, converted_client_id, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?10, NULL, ?10, ?10)`,
+        )
+        .bind(row.id, row.lcid, row.individualId, row.publicInquiryId, row.source, row.status, row.urgency, row.summary, row.practiceArea, row.now),
+      auditStatement(db, audit),
+    ]
   }
 
   return {
@@ -152,22 +176,14 @@ export function createLeadQueries(db: D1Database): LeadQueries {
     highestLcidNumber: () =>
       run(async () => Number((await db.prepare("SELECT MAX(CAST(SUBSTR(lcid, 2) AS INTEGER)) AS max_number FROM lead WHERE lcid GLOB 'L[0-9]*'").first<{ max_number: number | null }>())?.max_number ?? 0)),
 
+    insertStatements: (row, audit) => leadInsertStatements(row, audit),
+
     async insert(row, audit) {
       try {
-        await db.batch([
-          db
-            .prepare(
-              `INSERT INTO lead (id, lcid, individual_id, public_inquiry_id, source, status, urgency, summary, practice_area, assigned_to_user_id,
-                 received_at, last_action_at, converted_client_id, created_at, updated_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, ?10, ?10, NULL, ?10, ?10)`,
-            )
-            .bind(row.id, row.lcid, row.individualId, row.publicInquiryId, row.source, row.status, row.urgency, row.summary, row.practiceArea, row.now),
-          auditStatement(db, audit),
-        ])
+        await db.batch(leadInsertStatements(row, audit))
         return true
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        if (/UNIQUE constraint failed: lead\.lcid/i.test(message)) return false
+        if (isLcidClash(error)) return false
         throw new LeadsUnavailableError(error)
       }
     },

@@ -1,17 +1,17 @@
 # Contact Creation Review: Every Way a Contact Is Made, and One Form
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 6, 2026 4:35pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 6, 2026 4:49pm</small>
 
 The requester asked for this review on Dec 6, 2026: "Look through the code and identify all methods for creating a contact. We had this a little all over the place and plan for integration into one form. I think this new data-kr-id="ContactDetailEditDialog" is sufficient but I need a review."
 
-This is a review and a plan. Every stage waits for the requester's approval. Versions 1.1 and 1.2 record the requester's answers of Dec 6, 2026 (section 4). Version 1.3 said where each stage stands (section 5) and what saving the phone and address kinds needs (section 6). Version 1.4 names the stages by what they do in place of the codes C1 to C7 (the requester: "try to me more descriptive in when describing stages rather than saying C1"), records that the editor is to be the one create form (section 4, answer 4), and records that the phone and address kinds are saved (section 6, built in API patch 110 and web patch 666).
+This is a review and a plan. Every stage waits for the requester's approval. Versions 1.1 and 1.2 record the requester's answers of Dec 6, 2026 (section 4). Version 1.3 said where each stage stands (section 5) and what saving the phone and address kinds needs (section 6). Version 1.4 names the stages by what they do in place of the codes C1 to C7 (the requester: "try to me more descriptive in when describing stages rather than saying C1"), records that the editor is to be the one create form (section 4, answer 4), and records that the phone and address kinds are saved (section 6, built in API patch 110 and web patch 666). Version 1.5 records stage 1 as built (section 7, API patch 111).
 
 ## 1. Where every contact is made
 
 Every screen ends in one API function, `createContact` (`apps/api/src/features/contact-edits/rules.ts`). Screens reach it through `POST /v1/contacts`, or through `POST /v1/leads` with `person`. It writes the person or business and its primary email, phone, second phone and website, one address, and the audit row. With `createClient`, the same batch also opens the client account and its `.0` General Matter.
 
-It does not take any of these, which only `PATCH` saves: Social Security number, date of birth, EIN, state of formation, related contacts, point of contact, registered agent, more addresses, or the Default office.
+Until API patch 111 it did not take any of these, which only `PATCH` saved: Social Security number, date of birth, EIN, state of formation, related contacts, point of contact, registered agent, more addresses, or the Default office. Since API patch 111 it takes them all, and a lead (stage 1, section 7); the screens below do not send them yet.
 
 | # | Where a person starts it | Component | Route | What it collects | Duplicate check | Client or lead at once |
 |---|---|---|---|---|---|---|
@@ -98,13 +98,13 @@ Each stage is named by what it does, in the order suggested. Earlier versions of
      - no contact has it, or more than one does, or the one that has it is already another user: a new person is made, as today.
 4. **The create form and the edit form are one form** (the requester, Dec 6, 2026: "I thought that was understood that create and edit form was essentially identical. For example I was surprised to see that when we Click the Add Client Button on data-kr-action="create-new" we are using the old create client. I expected to have the new form we designed as edit client to work for creating the client. Am I right in saying that we need to take this client editor and make a uniform create Contact, Lead, or Entity dialogs?"). **Yes.** Today **Create new → Client or contact** (`data-kr-action="create-new"`, `CreateNewMenu`) and Contacts → Add contact still open the older `ContactCreateDialog`, and Create Lead its own `LeadCreateDialog`, because the editor can only open a saved contact. Stages 1, 3 and 4 make the editor the one form for a new person, business (entity), client or lead; stage 1 comes first because the create route takes fewer fields than the editor holds.
 
-## 5. Where the stages stand (checked Dec 6, 2026, after web patch 666)
+## 5. Where the stages stand (checked Dec 6, 2026, after API patch 111)
 
 The stages are about **making a new contact**. The work done in the same days (the paste reading, phone labels, the people in the text, the duplicate question, the move into `apps/web`, the saved kinds) was on the **edit** form, so most of the stages below are not started. Checked in the code:
 
 | Stage | Status | What the code shows |
 |---|---|---|
-| 1. The API saves a whole new contact in one save | **Started** | `POST /v1/contacts` (`ContactCreateBody`) takes names, email, two phones with their kinds, website, one address with its kind, notes and the client account (kinds since API patch 110). It does not take the fax, date of birth, SSN, EIN, the business's compliance fields, related contacts, more addresses, the office or a lead. |
+| 1. The API saves a whole new contact in one save | **Done** (API patch 111) | `POST /v1/contacts` takes every field the edit card saves and, for a person, `lead`, in one batch; `POST /v1/leads` with `person` saves the person and the lead in one batch too. Section 7. No screen sends the new fields yet (stages 3 and 4). |
 | 2. One new-contact draft and one duplicate check | **Started** | The duplicate question (`personDuplicates.ts`) is in `features/contacts` since web patch 665. The four create drafts are still separate: `ContactCreateDraft` (Add contact), `LeadCreateDraft` with `leadCreateBody` (Create Lead), `NewContactForm` with `newContactProblem` and `newContactBody` (the New contact box), and Data Import's `contactApiBody`. |
 | 3. The contact editor can create | **Half done** | The move into `apps/web` is done (web patch 665). The editor cannot make a new contact yet: it opens only a saved one. |
 | 4. Add contact, Create new and Create Lead open the editor | Not started | `ContactCreateDialog` (Add contact; Create new → Client or contact) and `LeadCreateDialog` still have their own forms. |
@@ -125,3 +125,15 @@ The requester, Dec 6, 2026: "Yes build the phone and address kind API." No migra
 - **One change in what shows where:** a second phone saved with a kind no longer carries the "Additional phone" label. A contact whose only phone is such a number (the first number taken off) now shows it as the first phone, with its kind, instead of the second. Nothing is lost; the number moves up a row.
 - **Not covered:** a contact still holds two phones and a fax in the editor; a fourth number goes under Notes. Holding any number of phones would be a larger change (a list in place of the three slots).
 - **Tests:** `apps/api/src/features/contact-edits/contact-edits.test.ts` (save, relabel, keep, read back, create) and `apps/web/features/contacts/contacts.test.tsx` (draft, change check, what is sent).
+
+## 7. The API saves a whole new contact in one save (built Dec 6, 2026: API patch 111)
+
+The requester, Dec 6, 2026: "Yes, start stage 1". No migration: every column already existed. No screen changed.
+
+- **Every field of the edit card.** `POST /v1/contacts` (`ContactCreateBody`) now also takes the fax; a person's title, date of birth and Social Security number; a business's partnership type, management structure, EIN, state and date of formation, entity status, Secretary of State file number, state taxpayer number, XT number, registered agent name, BOI status and BOI confirmation number; a business's point of contact and registered agent (people); related contacts; more addresses (`otherAddresses`, up to five, each with its kind); and, with `createClient`, the client's **Default office** (`officeId`). The values are checked and stored by the edit card's own rules (the same lists of choices, the last four digits of the SSN and EIN, the related-contact rows that show on both people's lists). The audit row never carries the SSN or the date of birth.
+- **More addresses on a new contact** are new addresses only: an entry with an id is refused (`VALIDATION_ADDRESS_NOT_FOUND`). With no first address, the first of the others becomes the primary one.
+- **The Default office** must be one of the firm profile's offices (`VALIDATION_OFFICE_UNKNOWN`), and is refused without `createClient`, since it is kept on the client account (`VALIDATION_OFFICE_NEEDS_CLIENT`).
+- **The lead in the same save.** `lead` (source, status, urgency, summary, source detail, practice area; every field optional) makes the new person a lead in the same batch, with the next LCID; the reply gives `leadId` and `lcid`. A business cannot be a lead (`VALIDATION_LEAD_NEEDS_PERSON`). `POST /v1/leads` with `person` now saves the person and the lead in one batch as well: before, a refused lead could leave the person saved without it. An outside tool that sends `lead` needs `leads:write` as well as `contacts:write` (403 `TOOL_FORBIDDEN`), as `POST /v1/leads` does.
+- **All or nothing.** A refused part (a chosen person who does not exist, an office, an address id) saves nothing, and a taken LCID or ICID is tried again, up to eight times.
+- `duplicateCheck` stays optional, for outside tools.
+- **Tests:** `apps/api/src/features/contact-edits/contact-edits.test.ts` (a whole person, a whole business, more addresses without a first one, the office, the lead, the refusals saving nothing), `apps/api/src/features/leads/leads.test.ts` (a person and their lead together or not at all) and `apps/api/src/features/tools/tools.test.ts` (the `leads:write` check).

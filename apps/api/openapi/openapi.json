@@ -9625,8 +9625,8 @@
         }
       },
       "post": {
-        "summary": "Create a person or entity with its email, phone and address; with createClient, also its client account and General Matter; with duplicateCheck, refuse one that looks like an existing contact. One batch.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With an address: writes address and individual_address or entity_address; With createClient: writes client, matter, matter_party; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, CONTACT_POSSIBLE_DUPLICATE, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Create a person or entity with every field the edit card saves (methods, addresses, related contacts, the compliance fields of a business); with createClient, also its client account, General Matter and Default office; with lead, also the lead of the person (an outside tool also needs leads:write); with duplicateCheck, refuse one that looks like an existing contact. One batch.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With addresses: writes address and individual_address or entity_address; With related contacts: writes individual_relationship or entity_contact; With createClient: writes client, matter, matter_party; With lead: writes lead; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_INVALID_WEBSITE, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_OFFICE_NEEDS_CLIENT, VALIDATION_OFFICE_UNKNOWN, VALIDATION_LEAD_NEEDS_PERSON, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, TOOL_FORBIDDEN, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -9845,6 +9845,292 @@
                     ],
                     "additionalProperties": false,
                     "description": "Refuse the save when a contact with the same email, phone or name exists (409 CONTACT_POSSIBLE_DUPLICATE). Left out: no check."
+                  },
+                  "fax": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40,
+                    "description": "Fax number (API patch 111)."
+                  },
+                  "titlePrefix": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40,
+                    "description": "Individuals: a title before the name, such as Dr. (API patch 111)."
+                  },
+                  "dob": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 10,
+                    "description": "Individuals: date of birth, YYYY-MM-DD (API patch 111). Never written to the audit log."
+                  },
+                  "ssn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20,
+                    "description": "Individuals: Social Security number (API patch 111). Never written to the audit log."
+                  },
+                  "partnershipType": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 10,
+                    "description": "Entities: lp, llp, gp or lllp (API patch 111)."
+                  },
+                  "managementStructure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40,
+                    "description": "Entities: member_managed, manager_managed, board_managed or unknown (API patch 111)."
+                  },
+                  "ein": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20,
+                    "description": "Entities: the EIN (API patch 111)."
+                  },
+                  "stateOfFormation": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 2,
+                    "description": "Entities: the state of formation, two letters (API patch 111)."
+                  },
+                  "formationDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 10,
+                    "description": "Entities: the formation date, YYYY-MM-DD (API patch 111)."
+                  },
+                  "entityStatus": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20,
+                    "description": "Entities: active, inactive, dissolved, forfeited, reinstated or pending; Active when left out (API patch 111)."
+                  },
+                  "sosFileNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 60,
+                    "description": "Entities: the Secretary of State file number (API patch 111)."
+                  },
+                  "stateTaxpayerNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 60,
+                    "description": "Entities: the state taxpayer number (API patch 111)."
+                  },
+                  "xtNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 60,
+                    "description": "Entities: the XT number (API patch 111)."
+                  },
+                  "registeredAgentName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "Entities: the registered agent as written, when not a contact (API patch 111)."
+                  },
+                  "boiStatus": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20,
+                    "description": "Entities: filed, not_required, pending, unknown or exempt; Unknown when left out (API patch 111)."
+                  },
+                  "boiConfirmationNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80,
+                    "description": "Entities: the BOI confirmation number (API patch 111)."
+                  },
+                  "pointOfContactId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80,
+                    "description": "Entities: the person who is the point of contact, an individual id (API patch 111)."
+                  },
+                  "registeredAgentId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80,
+                    "description": "Entities: the person who is the registered agent, an individual id (API patch 111)."
+                  },
+                  "relatedContactIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "maxItems": 100,
+                    "description": "Related contacts, individual ids (API patch 111): for a person, both people show each other; for an entity, related people."
+                  },
+                  "otherAddresses": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 80
+                        },
+                        "addressLine1": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        },
+                        "addressLine2": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        },
+                        "city": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 120
+                        },
+                        "state": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 2
+                        },
+                        "postalCode": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 20
+                        },
+                        "addressType": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "home",
+                            "mailing",
+                            "business",
+                            "billing",
+                            "registered_office",
+                            null
+                          ],
+                          "description": "What this address is (API patch 110). Left out or null: unchanged on an address the contact holds, not said on a new one."
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 5,
+                    "description": "More addresses after the first (API patch 111). New addresses only: an entry with an id is refused. With no first address, the first of these becomes the primary one."
+                  },
+                  "officeId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80,
+                    "description": "With createClient: the client's Default office, an office of the firm profile (API patch 111). Left out: the office follows the address state."
+                  },
+                  "lead": {
+                    "type": "object",
+                    "properties": {
+                      "inquirySummary": {
+                        "type": "string",
+                        "maxLength": 4000,
+                        "description": "What the lead asked about."
+                      },
+                      "sourceDetail": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "More about the source; saved as a \"Source detail:\" first line of the summary (once)."
+                      },
+                      "practiceArea": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Practice area."
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "manual",
+                          "public_inquiry",
+                          "referral",
+                          "website",
+                          "other"
+                        ],
+                        "description": "Where it came from; Manual when left out."
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "contacted",
+                          "qualified",
+                          "proposal",
+                          "won",
+                          "lost",
+                          "archived"
+                        ],
+                        "description": "Status; New when left out."
+                      },
+                      "urgency": {
+                        "type": "string",
+                        "enum": [
+                          "low",
+                          "normal",
+                          "high",
+                          "urgent"
+                        ],
+                        "description": "Urgency; Normal when left out."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Also make this person a lead, in the same save: a person is never saved without the lead asked for. Individuals only."
                   }
                 },
                 "required": [
@@ -9908,6 +10194,20 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "leadId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "With `lead`: the new lead's id (API patch 111)."
+                        },
+                        "lcid": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "With `lead`: the new lead's LCID (API patch 111)."
                         }
                       },
                       "required": [
@@ -9977,7 +10277,7 @@
             }
           },
           "403": {
-            "description": "Signed in but not allowed (FORBIDDEN).",
+            "description": "An outside tool sent `lead` without leads:write (TOOL_FORBIDDEN).",
             "content": {
               "application/json": {
                 "schema": {
@@ -10019,7 +10319,7 @@
             }
           },
           "409": {
-            "description": "With duplicateCheck: a contact with the same email, phone or name exists (CONTACT_POSSIBLE_DUPLICATE; its id and the reason in details.matches).",
+            "description": "With duplicateCheck: a contact with the same email, phone or name exists (CONTACT_POSSIBLE_DUPLICATE; its id and the reason in details.matches). With lead: no free LCID after eight tries (LEAD_LCID_EXHAUSTED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -10061,7 +10361,7 @@
             }
           },
           "422": {
-            "description": "A required name is missing, or the client number is invalid or taken.",
+            "description": "A required name is missing; the client number is invalid or taken; a chosen person does not exist; a more address has an id; the office is not one of the firm offices or comes without createClient; or a lead was asked for a business.",
             "content": {
               "application/json": {
                 "schema": {
@@ -97463,7 +97763,7 @@
                       "firstName",
                       "lastName"
                     ],
-                    "description": "A new person (or give `individualId`)."
+                    "description": "A new person (or give `individualId`); saved with the lead in one save (API patch 111)."
                   },
                   "inquirySummary": {
                     "type": "string",

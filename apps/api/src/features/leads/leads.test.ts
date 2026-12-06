@@ -16,6 +16,9 @@ import { createApp } from '../../app.ts'
 import { clearPermissionCache } from '../permissions/rules.ts'
 import { clearSessionCache } from '../../platform/sessionClient.ts'
 import { createTestD1, SIGNED_IN_HEADERS, signedInEnv } from '../../../test/fakes.ts'
+import { createContactEditQueries } from '../contact-edits/queries.ts'
+import { createContact, type ContactCreateExtra } from '../contact-edits/rules.ts'
+import { isLcidClash } from './queries.ts'
 import { lcidFor, leadSummary } from './rules.ts'
 
 const app = createApp()
@@ -106,6 +109,30 @@ describe('POST /v1/leads', () => {
     expect(one("SELECT COUNT(*) AS n FROM lead")!.n).toBe(2)
     const saved = await data(await call('POST', '/v1/leads', { person: { ...person, duplicateCheck: { approvedContactIds: ['i-ann'] } } }), LeadSavedData)
     expect(one('SELECT a.street1, a.state FROM individual_address l JOIN address a ON a.id = l.address_id WHERE l.individual_id = ?', saved.lead.individualId)).toEqual({ street1: '9 New Rd', state: 'TX' })
+  })
+
+  it('saves a new person and their lead together or not at all, trying a taken LCID again (API patch 111)', async () => {
+    const people = () => Number(one('SELECT COUNT(*) AS n FROM individual')!.n)
+    const before = people()
+    let tries = 0
+    // A lead whose LCID is always taken: every try clashes, and the person is never saved without it.
+    const clashing: ContactCreateExtra = {
+      async statements(individualId) {
+        tries += 1
+        return [env.db.prepare(`INSERT INTO lead (id, lcid, individual_id, source, status, urgency, received_at) VALUES (?1, 'L007', ?2, 'manual', 'new', 'normal', '2026-12-06')`).bind(`lead-try-${tries}`, individualId)]
+      },
+      retryOn: isLcidClash,
+      exhausted: () => new Error('no free LCID'),
+    }
+    const actor = { userId: 'u-staff', email: 'sam@example.com', role: 'staff', requestId: 'req-test' }
+    await expect(createContact(createContactEditQueries(env.db), { kind: 'individual', firstName: 'Ivy', lastName: 'Clash' }, actor, clashing)).rejects.toThrow('no free LCID')
+    expect(tries).toBe(8)
+    expect(people()).toBe(before)
+
+    // Through the route: the person and the lead are both saved.
+    const saved = await data(await call('POST', '/v1/leads', { person: { firstName: 'Jo', lastName: 'Whole' }, urgency: 'high' }), LeadSavedData)
+    expect(saved).toMatchObject({ created: true, lead: { lcid: 'L009', displayName: 'Jo Whole', urgency: 'high' } })
+    expect(people()).toBe(before + 1)
   })
 
   it('returns the existing lead for the same person or public inquiry, and checks the source', async () => {

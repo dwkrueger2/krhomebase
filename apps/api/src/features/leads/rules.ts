@@ -5,7 +5,8 @@
  *
  * Kept from the old route: a lead is always a person; one lead per person (a repeat returns the person's lead with
  * `created: false`); a public inquiry makes at most one lead (a repeat returns it) and needs source `public_inquiry`;
- * a new person is created with their email and phone (now through `POST /v1/contacts`'s own rule, `createContact`);
+ * a new person is created with their email and phone (now through `POST /v1/contacts`'s own rule, `createContact`,
+ * and since API patch 111 in the same batch as the lead, so a person is never saved without it);
  * the summary starts with "Source detail: ..." when a source detail is given; LCID `L` and the highest number plus
  * one, at least three digits, retried on a clash (eight times).
  *
@@ -21,11 +22,11 @@
  *   could do neither.
  */
 
-import type { Lead, LeadConversionBody, LeadConvertedData, LeadCreateBody, LeadsData, LeadSavedData, LeadsQuery, LeadUpdateBody } from '@krhomebase/contracts'
+import type { ContactCreateBody, ContactCreateData, ContactCreateLead, Lead, LeadConversionBody, LeadConvertedData, LeadCreateBody, LeadsData, LeadSavedData, LeadsQuery, LeadUpdateBody } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import type { ContactEditQueries } from '../contact-edits/queries.ts'
-import { createContact, setClientStatus, type Actor } from '../contact-edits/rules.ts'
-import type { LeadQueries, LeadRow } from './queries.ts'
+import { ContactEditError, createContact, setClientStatus, type Actor, type ContactCreateExtra } from '../contact-edits/rules.ts'
+import { isLcidClash, type LeadQueries, type LeadRow } from './queries.ts'
 
 /** Office roles that may read leads (old `KR_API_V1_INTERNAL_READ_ROLES`). */
 export const LEAD_READ_ROLES = ['super_admin', 'admin', 'attorney', 'paralegal', 'staff', 'employee', 'billing', 'front_end_author'] as const
@@ -137,6 +138,49 @@ export async function getLead(q: LeadQueries, idOrLcid: string): Promise<LeadSav
 }
 
 /**
+ * The rows of a new person's lead, saved in the person's own batch (API patch 111). The LCID is chosen again on each
+ * try (`createContact` tries again when it was taken in between); `exhausted` is the refusal once every try clashed.
+ */
+function newLeadRows(q: LeadQueries, actor: Actor, fields: ContactCreateLead & { publicInquiryId?: string }, exhausted: () => Error) {
+  const id = `lead_${crypto.randomUUID()}`
+  const source = fields.source ?? 'manual'
+  let lcid = ''
+  const extra: ContactCreateExtra = {
+    async statements(individualId, now) {
+      lcid = lcidFor((await q.highestLcidNumber()) + 1)
+      return q.insertStatements(
+        {
+          id,
+          lcid,
+          individualId,
+          publicInquiryId: fields.publicInquiryId ?? null,
+          source,
+          status: fields.status ?? 'new',
+          urgency: fields.urgency ?? 'normal',
+          summary: leadSummary(fields.inquirySummary, fields.sourceDetail),
+          practiceArea: fields.practiceArea?.trim() || null,
+          now,
+        },
+        auditFor(actor, 'CREATE', id, { lcid, individualId, source, newPerson: true }),
+      )
+    },
+    retryOn: isLcidClash,
+    exhausted,
+  }
+  return { id, extra, lcid: () => lcid }
+}
+
+/**
+ * `POST /v1/contacts` with `lead` (API patch 111): the new person and their lead in one batch. The caller has checked
+ * that the person may create contacts (the same check as `POST /v1/leads`).
+ */
+export async function createContactWithLead(contacts: ContactEditQueries, q: LeadQueries, body: ContactCreateBody, actor: Actor): Promise<ContactCreateData> {
+  const lead = newLeadRows(q, actor, body.lead ?? {}, () => new ContactEditError('LEAD_LCID_EXHAUSTED', 409, 'An LCID could not be assigned. Try again.'))
+  const created = await createContact(contacts, body, actor, lead.extra)
+  return { ...created, leadId: lead.id, lcid: lead.lcid() }
+}
+
+/**
  * Creates a lead for an existing person or a new one. A repeat for the same person or the same public inquiry returns
  * the existing lead (`created: false`), as the old route did.
  */
@@ -154,14 +198,11 @@ export async function createLead(q: LeadQueries, contacts: ContactEditQueries, a
     const existing = await q.leadForIndividual(individualId)
     if (existing) return { lead: serializeLead(existing), created: false }
   } else {
-    const person = body.person!
-    const created = await createContact(
-      contacts,
-      // Every field of the new person goes through, its address and duplicate check too (API patch 86).
-      { kind: 'individual', ...person },
-      actor,
-    )
-    individualId = created.contactId
+    // API patch 111: the new person and the lead are one batch (`createContact` with the lead's rows), so a refused
+    // lead no longer leaves a person behind. Every field of the person goes through, its address and duplicate check too.
+    const lead = newLeadRows(q, actor, body, () => new LeadError('LEAD_LCID_EXHAUSTED', 409, 'An LCID could not be assigned. Try again.'))
+    await createContact(contacts, { kind: 'individual', ...body.person! }, actor, lead.extra)
+    return { lead: serializeLead(await requireLead(q, lead.id)), created: true }
   }
 
   const id = `lead_${crypto.randomUUID()}`

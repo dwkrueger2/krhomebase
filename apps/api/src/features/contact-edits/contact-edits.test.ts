@@ -9,12 +9,14 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { ClientStatusData, ContactCreateData, ContactDuplicateDetails, ContactUpdateData, ErrorEnvelope } from '@krhomebase/contracts'
+import { ClientStatusData, ContactCreateData, ContactDuplicateDetails, ContactUpdateData, DEFAULT_FIRM_PROFILE, ErrorEnvelope } from '@krhomebase/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../app.ts'
 import { clearSessionCache } from '../../platform/sessionClient.ts'
 import { clearPermissionCache } from '../permissions/rules.ts'
 import { createTestD1, SIGNED_IN_HEADERS, signedInEnv } from '../../../test/fakes.ts'
+import { FIRM_PROFILE_LOOKUP_ID } from '../firm/queries.ts'
+import { profileToSave } from '../firm/rules.ts'
 import { generatePublicCode, nextClientNumber, normalizeClientNumber, normalizePhone } from './rules.ts'
 
 const app = createApp()
@@ -190,6 +192,157 @@ describe('website and second phone (API patch 86)', () => {
     await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Sample Electric', phone: '5550100777' })
     const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Other Name', phoneSecondary: '5550100777', duplicateCheck: { approvedContactIds: [] } })
     expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('CONTACT_POSSIBLE_DUPLICATE')
+  })
+})
+
+describe('POST /v1/contacts: a whole new contact in one save (API patch 111)', () => {
+  const created = async (res: Response) => {
+    expect(res.status).toBe(201)
+    return ContactCreateData.parse(((await res.json()) as { data: unknown }).data)
+  }
+  const refusal = async (res: Response, status: number) => {
+    expect(res.status).toBe(status)
+    return ErrorEnvelope.parse(await res.json()).error.code
+  }
+  const count = (table: string) => (row<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)).n
+
+  it('saves a person with every field of the edit card: title, date of birth, SSN, fax, related contacts and more addresses', async () => {
+    const data = await created(
+      await send('POST', '/v1/contacts', 'user-editor', 'staff', {
+        kind: 'individual',
+        titlePrefix: 'Dr.',
+        firstName: 'Dee',
+        lastName: 'Whole',
+        dob: '1980-02-03',
+        ssn: '123-45-6789',
+        fax: '5550100009',
+        relatedContactIds: ['ind-ann'],
+        addressLine1: '1 First St',
+        city: 'Plano',
+        state: 'tx',
+        addressType: 'home',
+        otherAddresses: [{ addressLine1: '2 Second St', city: 'Pratt', state: 'KS', addressType: 'mailing' }, { addressLine1: '' }],
+      }),
+    )
+    expect(row('SELECT title_prefix, dob, ssn, ssn_last4 FROM individual WHERE id = ?', data.contactId)).toEqual({ title_prefix: 'Dr.', dob: '1980-02-03', ssn: '123-45-6789', ssn_last4: '6789' })
+    expect(row("SELECT value, label FROM individual_contact_method WHERE individual_id = ? AND contact_type = 'fax'", data.contactId)).toEqual({ value: '(555) 010-0009', label: 'Primary fax' })
+    expect(data.contactMethodCount).toBe(1)
+    // Both people show each other (one relationship row).
+    expect(row('SELECT individual_a_id, individual_b_id, a_to_b_relationship_lookup_id FROM individual_relationship WHERE individual_a_id = ?', data.contactId)).toEqual({ individual_a_id: data.contactId, individual_b_id: 'ind-ann', a_to_b_relationship_lookup_id: 'lk_relationship_related_contact' })
+    // The first address is the primary one; the empty one is left out.
+    expect(rows('SELECT a.street1, a.state, l.is_primary, l.address_type_lookup_id FROM individual_address l JOIN address a ON a.id = l.address_id WHERE l.individual_id = ? ORDER BY l.is_primary DESC', data.contactId)).toEqual([
+      { street1: '1 First St', state: 'TX', is_primary: 1, address_type_lookup_id: 'lk_address_type_home' },
+      { street1: '2 Second St', state: 'KS', is_primary: 0, address_type_lookup_id: 'lk_address_type_mailing' },
+    ])
+    // The audit row never carries the SSN or the date of birth.
+    const audit = row<{ new_json: string }>("SELECT new_json FROM audit_log WHERE target_table = 'individual' AND target_id = ?", data.contactId)
+    expect(audit.new_json).not.toMatch(/6789|1980/)
+    // The read shows them as the edit card does.
+    const read = (await (await send('GET', `/v1/contacts/${data.contactId}`, 'user-editor', 'staff')).json()) as { data: { contacts: Array<{ fax: string | null; otherAddresses?: unknown[] }> } }
+    expect(read.data.contacts[0]).toMatchObject({ fax: '(555) 010-0009' })
+    expect(read.data.contacts[0]!.otherAddresses).toHaveLength(1)
+  })
+
+  it('makes the first of the more addresses the primary one when no first address is given', async () => {
+    const data = await created(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ed', lastName: 'Only', otherAddresses: [{ addressLine1: '5 Fifth St' }, { addressLine1: '6 Sixth St' }] }))
+    expect(rows('SELECT a.street1, l.is_primary FROM individual_address l JOIN address a ON a.id = l.address_id WHERE l.individual_id = ? ORDER BY l.is_primary DESC', data.contactId)).toEqual([
+      { street1: '5 Fifth St', is_primary: 1 },
+      { street1: '6 Sixth St', is_primary: 0 },
+    ])
+  })
+
+  it('saves a business with its EIN, compliance fields, point of contact, registered agent and related people', async () => {
+    const data = await created(
+      await send('POST', '/v1/contacts', 'user-editor', 'staff', {
+        kind: 'entity',
+        legalName: 'Whole Test LLC',
+        entitySubtype: 'partnership',
+        partnershipType: 'llp',
+        managementStructure: 'manager_managed',
+        ein: '12-3456789',
+        stateOfFormation: 'tx',
+        formationDate: '2020-01-02',
+        entityStatus: 'pending',
+        sosFileNumber: 'SOS-1',
+        stateTaxpayerNumber: 'TAX-1',
+        xtNumber: 'XT-1',
+        registeredAgentName: 'Agent Co',
+        boiStatus: 'filed',
+        boiConfirmationNumber: 'BOI-1',
+        pointOfContactId: 'ind-ann',
+        registeredAgentId: 'ind-bob',
+        relatedContactIds: ['ind-cat'],
+      }),
+    )
+    expect(
+      row(
+        `SELECT entity_subtype, partnership_type, management_structure, ein, ein_last4, state_of_formation, formation_date, entity_status, sos_file_number,
+           state_taxpayer_number, xt_number, registered_agent_name, boi_status, boi_confirmation_number FROM entity WHERE id = ?`,
+        data.contactId,
+      ),
+    ).toEqual({
+      entity_subtype: 'partnership',
+      partnership_type: 'llp',
+      management_structure: 'manager_managed',
+      ein: '12-3456789',
+      ein_last4: '6789',
+      state_of_formation: 'TX',
+      formation_date: '2020-01-02',
+      entity_status: 'pending',
+      sos_file_number: 'SOS-1',
+      state_taxpayer_number: 'TAX-1',
+      xt_number: 'XT-1',
+      registered_agent_name: 'Agent Co',
+      boi_status: 'filed',
+      boi_confirmation_number: 'BOI-1',
+    })
+    expect(rows('SELECT individual_id, role_lookup_id, is_primary FROM entity_contact WHERE entity_id = ? ORDER BY individual_id', data.contactId)).toEqual([
+      { individual_id: 'ind-ann', role_lookup_id: 'lk_entity_contact_role_principal', is_primary: 1 },
+      { individual_id: 'ind-bob', role_lookup_id: 'lk_entity_contact_role_registered_agent', is_primary: 0 },
+      { individual_id: 'ind-cat', role_lookup_id: 'lk_entity_contact_role_related_contact', is_primary: 0 },
+    ])
+  })
+
+  it('saves the new client account with its Default office, checked against the firm profile', async () => {
+    const profile = profileToSave({
+      ...DEFAULT_FIRM_PROFILE,
+      locations: [{ id: 'office-ks', name: 'Kansas Office', addressLine1: '2 Main St', addressLine2: '', city: 'Pratt', state: 'KS', postalCode: '67000', phone: '', email: '', isPrimary: true, badgeLabel: '' }],
+    }).json
+    env.sqlite.prepare("INSERT INTO lookup (id, category, value, label, description, is_active) VALUES (?1, 'kr_firm_locations', 'profile', 'Firm profile', ?2, 1)").run(FIRM_PROFILE_LOOKUP_ID, profile)
+    const data = await created(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Fay', lastName: 'Client', createClient: true, officeId: 'office-ks' }))
+    expect(row('SELECT office_location_id FROM client WHERE id = ?', data.clientId!)).toEqual({ office_location_id: 'office-ks' })
+
+    const before = count('individual')
+    expect(await refusal(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Gus', lastName: 'Client', createClient: true, officeId: 'office-nowhere' }), 422)).toBe('VALIDATION_OFFICE_UNKNOWN')
+    expect(await refusal(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Gus', lastName: 'Client', officeId: 'office-ks' }), 422)).toBe('VALIDATION_OFFICE_NEEDS_CLIENT')
+    expect(count('individual')).toBe(before)
+  })
+
+  it('makes the person a lead in the same save, with the next LCID', async () => {
+    env.sqlite.prepare("INSERT INTO lead (id, lcid, individual_id, source, status, urgency, received_at) VALUES ('lead-old', 'L041', 'ind-ann', 'manual', 'new', 'normal', '2026-11-02T00:00:00Z')").run()
+    const data = await created(
+      await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Hal', lastName: 'Lead', email: 'hal@example.com', lead: { source: 'referral', urgency: 'high', sourceDetail: 'Friend', inquirySummary: 'Probate' } }),
+    )
+    expect(data).toMatchObject({ lcid: 'L042' })
+    expect(row('SELECT id, individual_id, source, status, urgency, summary FROM lead WHERE lcid = ?', 'L042')).toEqual({
+      id: data.leadId,
+      individual_id: data.contactId,
+      source: 'referral',
+      status: 'new',
+      urgency: 'high',
+      summary: 'Source detail: Friend\nProbate',
+    })
+    expect(row("SELECT resource, action FROM audit_log WHERE target_table = 'lead' AND target_id = ?", data.leadId!)).toEqual({ resource: 'leads', action: 'CREATE' })
+  })
+
+  it('refuses a lead for a business, and saves nothing when a part of the save is refused', async () => {
+    const before = { individuals: count('individual'), entities: count('entity'), leads: count('lead'), addresses: count('address') }
+    expect(await refusal(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'No Lead LLC', lead: {} }), 422)).toBe('VALIDATION_LEAD_NEEDS_PERSON')
+    expect(await refusal(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ida', lastName: 'Gone', addressLine1: '7 Main', relatedContactIds: ['ind-nobody'], lead: {} }), 422)).toBe(
+      'VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND',
+    )
+    expect(await refusal(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ida', lastName: 'Gone', otherAddresses: [{ id: 'addr-other', addressLine1: '8 Main' }] }), 422)).toBe('VALIDATION_ADDRESS_NOT_FOUND')
+    expect({ individuals: count('individual'), entities: count('entity'), leads: count('lead'), addresses: count('address') }).toEqual(before)
   })
 })
 

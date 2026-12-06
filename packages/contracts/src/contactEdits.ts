@@ -12,11 +12,16 @@
  *    client party are saved together or not at all. The old app made two calls through two routes.
  *  - Every request body is checked against these shapes; unknown keys are refused. The old routes also accepted
  *    snake_case duplicates (`first_name`); the browser never sent them, so they are gone.
+ *  - API patch 111 (docs/17, stage "The API saves a whole new contact in one save"; the requester, Dec 6, 2026): a
+ *    create takes every field the edit card saves (fax, Social Security number, date of birth, a business's EIN and
+ *    compliance fields, its point of contact and registered agent, related contacts, more addresses, the client's
+ *    Default office), and can make the person a lead (`lead`), all in the same batch.
  */
 
 import { z } from 'zod'
 import { ContactDuplicateCheck } from './contactDuplicates.ts'
 import { ContactAddressType, ContactDetail, ContactPhoneKind } from './contacts.ts'
+import { ContactCreateLead } from './leads.ts'
 
 const text = (max: number) => z.string().trim().max(max)
 const optionalText = (max: number) => text(max).nullable().optional()
@@ -76,6 +81,37 @@ export const ContactCreateBody = z
     postalCode: optionalText(20).describe('ZIP code.'),
     addressType: ContactAddressType.nullable().optional().describe('What the address is (API patch 110).'),
     duplicateCheck: ContactDuplicateCheck.optional(),
+    // API patch 111: every other field the edit card saves, so a new contact is whole in one save.
+    fax: optionalText(40).describe('Fax number (API patch 111).'),
+    titlePrefix: optionalText(40).describe('Individuals: a title before the name, such as Dr. (API patch 111).'),
+    dob: optionalText(10).describe('Individuals: date of birth, YYYY-MM-DD (API patch 111). Never written to the audit log.'),
+    ssn: optionalText(20).describe('Individuals: Social Security number (API patch 111). Never written to the audit log.'),
+    partnershipType: optionalText(10).describe('Entities: lp, llp, gp or lllp (API patch 111).'),
+    managementStructure: optionalText(40).describe('Entities: member_managed, manager_managed, board_managed or unknown (API patch 111).'),
+    ein: optionalText(20).describe('Entities: the EIN (API patch 111).'),
+    stateOfFormation: optionalText(2).describe('Entities: the state of formation, two letters (API patch 111).'),
+    formationDate: optionalText(10).describe('Entities: the formation date, YYYY-MM-DD (API patch 111).'),
+    entityStatus: optionalText(20).describe('Entities: active, inactive, dissolved, forfeited, reinstated or pending; Active when left out (API patch 111).'),
+    sosFileNumber: optionalText(60).describe('Entities: the Secretary of State file number (API patch 111).'),
+    stateTaxpayerNumber: optionalText(60).describe('Entities: the state taxpayer number (API patch 111).'),
+    xtNumber: optionalText(60).describe('Entities: the XT number (API patch 111).'),
+    registeredAgentName: optionalText(200).describe('Entities: the registered agent as written, when not a contact (API patch 111).'),
+    boiStatus: optionalText(20).describe('Entities: filed, not_required, pending, unknown or exempt; Unknown when left out (API patch 111).'),
+    boiConfirmationNumber: optionalText(80).describe('Entities: the BOI confirmation number (API patch 111).'),
+    pointOfContactId: optionalText(80).describe('Entities: the person who is the point of contact, an individual id (API patch 111).'),
+    registeredAgentId: optionalText(80).describe('Entities: the person who is the registered agent, an individual id (API patch 111).'),
+    relatedContactIds: z
+      .array(z.string().trim().min(1).max(80))
+      .max(100)
+      .optional()
+      .describe('Related contacts, individual ids (API patch 111): for a person, both people show each other; for an entity, related people.'),
+    otherAddresses: z
+      .array(ContactOtherAddressInput)
+      .max(5)
+      .optional()
+      .describe('More addresses after the first (API patch 111). New addresses only: an entry with an id is refused. With no first address, the first of these becomes the primary one.'),
+    officeId: optionalText(80).describe('With createClient: the client\'s Default office, an office of the firm profile (API patch 111). Left out: the office follows the address state.'),
+    lead: ContactCreateLead.optional(),
   })
   .strict()
 export type ContactCreateBody = z.infer<typeof ContactCreateBody>
@@ -90,6 +126,8 @@ export const ContactCreateData = z.object({
   clientId: z.string().nullable(),
   clientNumber: z.string().nullable(),
   generalMatterNumber: z.string().nullable(),
+  leadId: z.string().nullable().optional().describe('With `lead`: the new lead\'s id (API patch 111).'),
+  lcid: z.string().nullable().optional().describe('With `lead`: the new lead\'s LCID (API patch 111).'),
 })
 export type ContactCreateData = z.infer<typeof ContactCreateData>
 

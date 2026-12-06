@@ -10,9 +10,13 @@
  *
  * Every statement is fixed SQL with bound values. Where the individual and entity tables differ, the SQL is picked
  * from a constant map by the contact's kind, never built from request text. Id lists go through `json_each`.
+ *
+ * API patch 111: `firmProfile` reads the firm profile's `lookup` row (through `firm/queries.ts`), so a new client's
+ * Default office is checked against the firm's offices.
  */
 
 import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
+import { createFirmQueries } from '../firm/queries.ts'
 
 export type ContactKind = 'individual' | 'entity'
 
@@ -67,6 +71,11 @@ export type NewIndividual = {
   preferredName: string | null
   isAttorney: 0 | 1
   notes: string | null
+  // API patch 111: the rest of the edit card, saved with the new person.
+  titlePrefix: string | null
+  dob: string | null
+  ssn: string | null
+  ssnLast4: string | null
   now: string
 }
 
@@ -82,6 +91,16 @@ export type NewEntity = {
   entityStatus: string
   boiStatus: string
   notes: string | null
+  // API patch 111: the rest of the edit card, saved with the new entity.
+  einLast4: string | null
+  partnershipType: string | null
+  managementStructure: string | null
+  formationDate: string | null
+  sosFileNumber: string | null
+  stateTaxpayerNumber: string | null
+  xtNumber: string | null
+  registeredAgentName: string | null
+  boiConfirmationNumber: string | null
   now: string
 }
 
@@ -147,6 +166,8 @@ export type NewClient = {
   displayName: string
   prospectStatus: string
   createdByUserId: string
+  /** The client's Default office (`office_location_id`, migration 118); null follows the address state. API patch 111. */
+  officeId?: string | null
   now: string
 }
 
@@ -177,6 +198,8 @@ export interface ContactEditQueries {
   generalMatterIdsFor(clientId: string, matterNumber: string): Promise<string[]>
   /** Every contact still in use, with its names, and every current email and phone (one trip; API patch 86). */
   duplicateCandidates(): Promise<{ contacts: DuplicateContactRow[]; methods: DuplicateMethodRow[] }>
+  /** The firm profile row's JSON (its offices), or null: a new client's Default office is checked against it (API patch 111). */
+  firmProfile(): Promise<string | null>
 
   // ---- writes (statements only)
   insertIndividual(row: NewIndividual): D1PreparedStatement
@@ -296,6 +319,10 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
       const rows = await all<{ client_number: string | null }>(db.prepare('SELECT client_number FROM client'))
       return rows.map((row) => row.client_number ?? '').filter(Boolean)
     },
+    async firmProfile() {
+      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      return (await createFirmQueries(db).profileRow().catch(() => null))?.description ?? null
+    },
     async generalMatterIdsFor(clientId, matterNumber) {
       // A matter belongs to a client through matter_party (matter has no client_id column).
       const rows = await all<{ id: string }>(
@@ -327,18 +354,41 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
     insertIndividual(row) {
       return db
         .prepare(
-          `INSERT INTO individual (id, icid, first_name, middle_name, last_name, suffix, preferred_name, dob, ssn_last4, is_minor, is_attorney, notes, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, NULL, 0, ?8, ?9, ?10, ?10)`,
+          `INSERT INTO individual (id, icid, first_name, middle_name, last_name, suffix, preferred_name, dob, ssn_last4, is_minor, is_attorney, notes, created_at, updated_at,
+             title_prefix, ssn)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?11, ?12, 0, ?8, ?9, ?10, ?10, ?13, ?14)`,
         )
-        .bind(row.id, row.icid, row.firstName, row.middleName, row.lastName, row.suffix, row.preferredName, row.isAttorney, row.notes, row.now)
+        .bind(row.id, row.icid, row.firstName, row.middleName, row.lastName, row.suffix, row.preferredName, row.isAttorney, row.notes, row.now, row.dob, row.ssnLast4, row.titlePrefix, row.ssn)
     },
     insertEntity(row) {
       return db
         .prepare(
-          `INSERT INTO entity (id, ecid, legal_name, entity_subtype_legacy, entity_subtype, ein, ein_last4, state_of_formation, entity_status, boi_status, notes, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10, ?11, ?11)`,
+          `INSERT INTO entity (id, ecid, legal_name, entity_subtype_legacy, entity_subtype, ein, ein_last4, state_of_formation, entity_status, boi_status, notes, created_at, updated_at,
+             partnership_type, management_structure, formation_date, sos_file_number, state_taxpayer_number, xt_number, registered_agent_name, boi_confirmation_number)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?12, ?7, ?8, ?9, ?10, ?11, ?11, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)`,
         )
-        .bind(row.id, row.ecid, row.legalName, row.entitySubtypeLegacy, row.entitySubtype, row.ein, row.stateOfFormation, row.entityStatus, row.boiStatus, row.notes, row.now)
+        .bind(
+          row.id,
+          row.ecid,
+          row.legalName,
+          row.entitySubtypeLegacy,
+          row.entitySubtype,
+          row.ein,
+          row.stateOfFormation,
+          row.entityStatus,
+          row.boiStatus,
+          row.notes,
+          row.now,
+          row.einLast4,
+          row.partnershipType,
+          row.managementStructure,
+          row.formationDate,
+          row.sosFileNumber,
+          row.stateTaxpayerNumber,
+          row.xtNumber,
+          row.registeredAgentName,
+          row.boiConfirmationNumber,
+        )
     },
     updateIndividual(id, row) {
       return db
@@ -477,10 +527,11 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
       const entityId = row.clientType === 'entity' ? row.contactId : null
       return db
         .prepare(
-          `INSERT INTO client (id, client_number, client_type, individual_id, entity_id, display_name, card_image_media_id, prospect_status, intake_date, status, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, NULL, 'active', ?8, ?8)`,
+          `INSERT INTO client (id, client_number, client_type, individual_id, entity_id, display_name, card_image_media_id, prospect_status, intake_date, status, created_at, updated_at,
+             office_location_id)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, NULL, 'active', ?8, ?8, ?9)`,
         )
-        .bind(row.id, row.clientNumber, row.clientType, individualId, entityId, row.displayName, row.prospectStatus, row.now)
+        .bind(row.id, row.clientNumber, row.clientType, individualId, entityId, row.displayName, row.prospectStatus, row.now, row.officeId ?? null)
     },
     insertGeneralMatter(id, clientNumber, createdByUserId, now) {
       return db
