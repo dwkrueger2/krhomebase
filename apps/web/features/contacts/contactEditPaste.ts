@@ -18,7 +18,32 @@
 
 import type { ContactReading } from '@krhomebase/contracts'
 import { readContactText, type ContactPhoneKind } from '@/features/contacts/contactPaste'
-import type { KRContactDraft, KRContactKind } from '@/features/contacts/types'
+import type { KRContactDraft, KRContactKind, KRContactRecord } from '@/features/contacts/types'
+
+/** The kinds of business, in the editor's Entity type list (`entity.entity_subtype`). */
+export const ENTITY_SUBTYPE_OPTIONS = [['llc', 'LLC'], ['corporation', 'Corporation'], ['partnership', 'Partnership'], ['trust', 'Trust'], ['estate', 'Estate'], ['nonprofit', 'Nonprofit'], ['government', 'Government'], ['sole_prop', 'Sole proprietorship'], ['unknown', 'Unknown']] as const
+
+/**
+ * What kind of contact the editor holds, for its header (web patch 667; the requester, Dec 6, 2026: "the header row would
+ * do well to state the type of contact we are dealing with ... Lead, Non-Client, Client, Entity (Say "Entity - [Entity
+ * Type]"). From the draft, so it follows a change before it is saved:
+ *  - a business: "Entity - LLC" (its type's words), with "(Client)" when it holds an open client account;
+ *  - a person with an open client account (or the box ticked): "Client";
+ *  - a person with a lead not yet converted (`leadLcid`, read with the contact): "Lead";
+ *  - anyone else: "Non-Client".
+ * A closed client account counts as no account.
+ */
+export function contactTypeLabel(contact: Pick<KRContactRecord, 'kind' | 'isClient' | 'clientStatus' | 'leadLcid'>, draft: Pick<KRContactDraft, 'entitySubtype' | 'isClient'>): string {
+  const openAccount = contact.isClient && contact.clientStatus !== 'inactive'
+  const client = draft.isClient ?? openAccount
+  if (contact.kind === 'entity') {
+    const subtype = draft.entitySubtype || 'unknown'
+    const words = ENTITY_SUBTYPE_OPTIONS.find(([value]) => value === subtype)?.[1] ?? subtype
+    return `Entity - ${words}${client ? ' (Client)' : ''}`
+  }
+  if (client) return 'Client'
+  return contact.leadLcid ? 'Lead' : 'Non-Client'
+}
 
 /** The draft fields a paste may change. A business name is the draft's `displayName`. */
 export type PasteDraftField = 'firstName' | 'middleName' | 'lastName' | 'suffix' | 'displayName' | 'entitySubtype' | 'email' | 'phone' | 'phoneSecondary' | 'fax' | 'website' | 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode' | 'notes'

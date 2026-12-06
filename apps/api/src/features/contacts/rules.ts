@@ -50,6 +50,8 @@ export type IndividualRow = {
   notes: string | null
   created_at: string
   updated_at: string | null
+  /** The newest lead not yet converted (API patch 112); read only with one contact, null in the list. */
+  lead_lcid?: string | null
 }
 
 /** Entity row projection used by contacts aggregation. */
@@ -485,6 +487,7 @@ export function serializeContacts(
       ssnLast4: row.ssn_last4,
       isMinor: row.is_minor === 1,
       isAttorney: row.is_attorney === 1,
+      leadLcid: row.lead_lcid ?? null,
       email: primaryContactValue(methods, 'email'),
       phone: primaryContactValue(methods, 'phone'),
       phoneSecondary: secondaryContactValue(methods, 'phone'),
@@ -582,6 +585,7 @@ export function serializeContacts(
       ssnLast4: null,
       isMinor: false,
       isAttorney: false,
+      leadLcid: null,
       email: primaryContactValue(methods, 'email'),
       phone: primaryContactValue(methods, 'phone'),
       phoneSecondary: secondaryContactValue(methods, 'phone'),

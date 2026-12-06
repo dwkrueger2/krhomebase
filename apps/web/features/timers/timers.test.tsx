@@ -87,6 +87,9 @@ describe('the top bar', () => {
   it('offers a contact only to people who may add one', () => {
     expect(createChoices(true).map((choice) => choice.id)).toEqual(['contact', 'matter', 'lead', 'note'])
     expect(createChoices(false).map((choice) => choice.id)).toEqual(['matter', 'lead', 'note'])
+    // Web patch 667: the contact editor's create mode is offered only under pnpm dev, to people who may add contacts.
+    expect(createChoices(true, true).map((choice) => choice.id)).toEqual(['contact', 'contact-editor', 'matter', 'lead', 'note'])
+    expect(createChoices(false, true).map((choice) => choice.id)).toEqual(['matter', 'lead', 'note'])
   })
 
   it('draws the buttons, and the breadcrumb after the title, search and actions', () => {

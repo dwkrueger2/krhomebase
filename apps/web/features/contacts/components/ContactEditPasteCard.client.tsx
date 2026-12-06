@@ -82,13 +82,12 @@ import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndivid
 import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
-import { markedFields, pasteTone, shownPhoneKind, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
+import { contactTypeLabel, ENTITY_SUBTYPE_OPTIONS, markedFields, pasteTone, shownPhoneKind, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
 
 /** Prefix values of a person's name (the Legacy design's list). */
 const TITLE_PREFIX_OPTIONS = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Judge']
 
 // The business lists, kept from the Legacy editor's `EntityEditSections` (removed in web patch 665).
-const ENTITY_SUBTYPE_OPTIONS = [['llc', 'LLC'], ['corporation', 'Corporation'], ['partnership', 'Partnership'], ['trust', 'Trust'], ['estate', 'Estate'], ['nonprofit', 'Nonprofit'], ['government', 'Government'], ['sole_prop', 'Sole proprietorship'], ['unknown', 'Unknown']] as const
 const PARTNERSHIP_OPTIONS = [['', '(none)'], ['lp', 'LP'], ['llp', 'LLP'], ['gp', 'GP'], ['lllp', 'LLLP']] as const
 const MANAGEMENT_OPTIONS = [['', '(none)'], ['member_managed', 'Member managed'], ['manager_managed', 'Manager managed'], ['board_managed', 'Board managed'], ['unknown', 'Unknown']] as const
 const ENTITY_STATUS_OPTIONS = [['active', 'Active'], ['inactive', 'Inactive'], ['pending', 'Pending'], ['dissolved', 'Dissolved'], ['forfeited', 'Forfeited'], ['reinstated', 'Reinstated']] as const
@@ -304,6 +303,12 @@ export interface ContactEditPasteCardBaseProps {
   headerControls?: ReactNode
   onEditRelatedContact?: (contactId: string) => void
   plain?: boolean
+  /** Create mode (web patch 667, docs/17 stage 3): the header's words ("New Lead"); left out, "Edit <type>". */
+  title?: string
+  /** Create mode: the save button's words ("Create"); left out, "Save Changes". */
+  saveLabel?: string
+  /** Create mode: the type list, drawn first in the form. */
+  typeControl?: ReactNode
   // The client account, as in the Legacy design
   clientNumberAvailability?: ClientNumberAvailability
   clientNumberAvailabilityNumber?: string | null
@@ -351,7 +356,7 @@ function optionWords(options: ReadonlyArray<readonly [string, string]>, value: s
 
 /** See the file comment. */
 export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
-  const { contact, draft, onDraftChange, savingContact = false, dirty, canSave, onSave, onClose, errorMessage = '', fieldProblems = NO_FIELD_PROBLEMS, headerControls = null, office, onEditRelatedContact, plain = false, marks, onRevert, onRevertAll, reapplyCount = 0, onReapply, pasteText, pasteStatus, onPasteText, onClearPaste, aiOn, aiReading, aiStatus, onReadWithAi, onStopAi, people = null, personActive = false, pasteKinds } = props
+  const { contact, draft, onDraftChange, savingContact = false, dirty, canSave, onSave, onClose, errorMessage = '', fieldProblems = NO_FIELD_PROBLEMS, headerControls = null, office, onEditRelatedContact, plain = false, title, saveLabel = 'Save Changes', typeControl = null, marks, onRevert, onRevertAll, reapplyCount = 0, onReapply, pasteText, pasteStatus, onPasteText, onClearPaste, aiOn, aiReading, aiStatus, onReadWithAi, onStopAi, people = null, personActive = false, pasteKinds } = props
   const person = contact.kind === 'individual'
   const busy = savingContact || aiReading
   const marked = markedFields(draft, marks)
@@ -704,14 +709,14 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     <KRModuleCard
       krId="ContactEditPasteCard-Dialog"
       plain={plain}
-      title="Edit contact"
+      title={title ?? `Edit ${contactTypeLabel(contact, draft)}`}
       bodyClassName={LAYOUT_STYLES.body}
       actions={
         <span className={LAYOUT_STYLES.headerControls} data-kr-element="contact-edit-actions">
           {headerControls}
           {/* Save Changes: Active Blue while there is something to save; its place is kept */}
           <button className={`${LAYOUT_STYLES.button} ${STYLES.save} ${dirty ? '' : LAYOUT_STYLES.hidden}`} data-kr-element="contact-save" disabled={!dirty || !canSave || savingContact} type="button" onClick={onSave}>
-            {savingContact ? 'Saving...' : 'Save Changes'}
+            {savingContact ? 'Saving...' : saveLabel}
           </button>
           <button className={`${LAYOUT_STYLES.button} ${STYLES.close}`} data-kr-element="contact-edit-close" disabled={savingContact} type="button" onClick={onClose}>Close</button>
         </span>
@@ -720,6 +725,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       <div className={LAYOUT_STYLES.checkArea}>
       <div className={people ? LAYOUT_STYLES.columnsSide : LAYOUT_STYLES.columns}>
       <div className={`${LAYOUT_STYLES.main} ${LAYOUT_STYLES.popupFrame} ${personActive ? STYLES.formAside : ''}`} data-kr-element="contact-edit-main">
+      {typeControl}
       {/* Linked account checkpoint: a person's email is also their login */}
       {contact.linkedUserId ? (
         <div className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} role="status">

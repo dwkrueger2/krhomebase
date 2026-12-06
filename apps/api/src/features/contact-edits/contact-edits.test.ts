@@ -333,6 +333,12 @@ describe('POST /v1/contacts: a whole new contact in one save (API patch 111)', (
       summary: 'Source detail: Friend\nProbate',
     })
     expect(row("SELECT resource, action FROM audit_log WHERE target_table = 'lead' AND target_id = ?", data.leadId!)).toEqual({ resource: 'leads', action: 'CREATE' })
+
+    // API patch 112: one contact's read says the person is a lead; the list does not.
+    const one = (await (await send('GET', `/v1/contacts/${data.contactId}`, 'user-editor', 'staff')).json()) as { data: { contacts: Array<{ leadLcid?: string | null }> } }
+    expect(one.data.contacts[0]?.leadLcid).toBe('L042')
+    const list = (await (await send('GET', '/v1/contacts', 'user-editor', 'staff')).json()) as { data: { contacts: Array<{ id: string; leadLcid?: string | null }> } }
+    expect(list.data.contacts.find((contact) => contact.id === data.contactId)?.leadLcid ?? null).toBeNull()
   })
 
   it('refuses a lead for a business, and saves nothing when a part of the save is refused', async () => {

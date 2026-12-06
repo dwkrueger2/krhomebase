@@ -4,7 +4,8 @@
 import { ContactCreateBody, LeadCreateBody } from '@krhomebase/contracts'
 import { describe, expect, it } from 'vitest'
 import { buildContactFuzzyIndexes } from './contactSearchIndex'
-import { duplicateReasonWords, findDuplicatesOf, findPossibleDuplicates, newContactBody, newContactDirty, newContactForm, newContactProblem, newLeadBody, pasteCount, withField, withPaste } from './newContactForm'
+import { newContactBody, newContactProblem, newLeadBody } from './newContactDraft'
+import { duplicateReasonWords, findDuplicatesOf, findPossibleDuplicates, newContactDirty, newContactForm, pasteCount, withField, withPaste } from './newContactForm'
 import type { KRContactRecord } from './types'
 
 const contact = (over: Partial<KRContactRecord>) =>

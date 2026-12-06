@@ -15,10 +15,9 @@
  * shows Check; what the person typed stays; notes go in only when Notes is empty.
  */
 
-import { contactDuplicateReasons, usStateCode, websiteAddress, type ContactCreateBody, type ContactDuplicateReason, type ContactReading, type LeadCreateBody } from '@krhomebase/contracts'
+import { contactDuplicateReasons, type ContactDuplicateReason, type ContactReading } from '@krhomebase/contracts'
 import { buildContactMatchQuery, findContactMatches, matchEvidenceLabel, type ContactFuzzyIndexes } from './contactSearchIndex'
 import { isBusinessName, readContactText, readPersonName, businessSubtype, type ContactPasteField, type ContactPasteFields } from './contactPaste'
-import { normalizePhoneNumber, validateEmailAddress } from './contactValidators'
 import type { KRContactRecord } from './types'
 
 /** What the new contact is. A client may be a person or a business. */
@@ -169,59 +168,8 @@ export function newContactDirty(form: NewContactForm, start: NewContactForm): bo
   return form.type !== start.type || (form.type === 'client' && form.clientKind !== start.clientKind) || (Object.keys(EMPTY_FIELDS) as NewContactField[]).some((name) => form.fields[name].trim() !== start.fields[name].trim())
 }
 
-/** What must be put right before the save, or null. */
-export function newContactProblem(form: NewContactForm): string | null {
-  const { fields } = form
-  if (isBusinessForm(form)) {
-    if (!fields.legalName.trim()) return 'Business name is required.'
-  } else {
-    if (!fields.firstName.trim()) return 'First name is required.'
-    if (!fields.lastName.trim()) return 'Last name is required.'
-  }
-  const email = validateEmailAddress(fields.email)
-  if (!email.ok) return email.message ?? 'Email format is invalid.'
-  const phone = normalizePhoneNumber(fields.phone)
-  if (!phone.ok) return phone.message ?? 'Phone is invalid.'
-  const second = normalizePhoneNumber(fields.phoneSecondary)
-  if (!second.ok) return `Phone 2: ${second.message ?? 'Phone is invalid.'}`
-  if (websiteAddress(fields.website) === null) return 'Website must be a web address, for example example.com.'
-  if (usStateCode(fields.state) === null) return 'State must be a U.S. state, for example TX.'
-  return null
-}
-
-/** The address and contact details every body shares; empty fields are left out. */
-function sharedBody({ fields }: NewContactForm) {
-  const kept = (value: string) => value.trim() || undefined
-  return {
-    email: validateEmailAddress(fields.email).value || undefined,
-    phone: normalizePhoneNumber(fields.phone).value || undefined,
-    phoneSecondary: normalizePhoneNumber(fields.phoneSecondary).value || undefined,
-    website: websiteAddress(fields.website) || undefined,
-    addressLine1: kept(fields.addressLine1),
-    addressLine2: kept(fields.addressLine2),
-    city: kept(fields.city),
-    state: usStateCode(fields.state) || undefined,
-    postalCode: kept(fields.postalCode),
-  }
-}
-
-/** The person's names; empty ones are left out. */
-function personNames({ fields }: NewContactForm) {
-  return { firstName: fields.firstName.trim(), middleName: fields.middleName.trim() || undefined, lastName: fields.lastName.trim(), suffix: fields.suffix.trim() || undefined }
-}
-
-/** The body for `POST /v1/contacts` (a person, a business or a client), with the duplicate check. */
-export function newContactBody(form: NewContactForm, approvedContactIds: string[]): ContactCreateBody {
-  const shared = { ...sharedBody(form), notes: form.fields.notes.trim() || undefined, createClient: form.type === 'client', duplicateCheck: { approvedContactIds } }
-  return isBusinessForm(form)
-    ? { kind: 'entity', legalName: form.fields.legalName.trim(), entitySubtype: form.fields.entitySubtype || 'unknown', ...shared }
-    : { kind: 'individual', ...personNames(form), ...shared }
-}
-
-/** The body for `POST /v1/leads` (a new person), with the duplicate check. The notes go where Create Lead puts them. */
-export function newLeadBody(form: NewContactForm, approvedContactIds: string[]): LeadCreateBody {
-  return { person: { ...personNames(form), ...sharedBody(form), duplicateCheck: { approvedContactIds } }, inquirySummary: form.fields.notes.trim() || undefined }
-}
+// Web patch 667 (docs/17 stage 2): `newContactProblem`, `newContactBody` and `newLeadBody` moved to `newContactDraft.ts`,
+// where they go through the one new-contact draft, check and body every way of making a contact shares.
 
 /** One contact that may be the same one. */
 export interface PossibleDuplicate {

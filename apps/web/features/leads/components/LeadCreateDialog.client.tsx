@@ -38,6 +38,7 @@ import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.clie
 import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
 import { joinDuplicates, refusedDuplicates, refusedDuplicateWords } from '@/features/contacts/duplicateMatches.client'
 import { duplicateMatchWords, findDuplicatesOf, type PossibleDuplicate } from '@/features/contacts/newContactForm'
+import { emptyNewContactDraft, leadPersonOf, newContactCreateBody } from '@/features/contacts/newContactDraft'
 import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '@/features/contacts/contactValidators'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
@@ -176,10 +177,13 @@ export function displayNameFromDraft(draft: Pick<LeadCreateDraft, 'preferredName
  */
 export function leadCreateBody(contact: Pick<KRContactRecord, 'id'> | null, draft: LeadCreateDraft, approvedContactIds: string[] = []): LeadCreateBody {
   const optional = (value: string) => value.trim() || undefined
+  // A new person goes through the one new-contact body (web patch 667, docs/17 stage 2), as the contact editor's does.
+  const person = () => {
+    const fields = { ...emptyNewContactDraft(), firstName: draft.firstName, middleName: draft.middleName, lastName: draft.lastName, preferredName: draft.preferredName, email: draft.email, phone: draft.phone }
+    return leadPersonOf(newContactCreateBody(fields, { type: 'lead', kind: 'individual', approvedContactIds, notesTo: 'lead' }))
+  }
   return {
-    ...(contact
-      ? { individualId: contact.id }
-      : { person: { firstName: draft.firstName.trim(), middleName: optional(draft.middleName), lastName: draft.lastName.trim(), preferredName: optional(draft.preferredName), email: optional(draft.email), phone: optional(draft.phone), duplicateCheck: { approvedContactIds } } }),
+    ...(contact ? { individualId: contact.id } : { person: person() }),
     inquirySummary: optional(draft.notes),
     source: 'manual',
     status: 'new',

@@ -4,7 +4,7 @@
  * Saves one New contact form (web patch 657; moved out of `WorkstreamNewContact`, which saved it alone before, so the
  * contact editor's "people in the text" saves the same way).
  *
- *  - Checks the form first (`newContactProblem`); a lead goes to `POST /v1/leads`, anything else to `POST /v1/contacts`
+ *  - Checks the form first (`newContactProblem`, `newContactDraft.ts` since web patch 667); a lead goes to `POST /v1/leads`, anything else to `POST /v1/contacts`
  *    (`createClient` only for the Client type).
  *  - The saved contact is read back into the browser's list; a failure there only delays it until the next refresh.
  *  - A duplicate the API found that the browser's list did not have is read and kept in `apiMatches`; nothing is saved
@@ -18,7 +18,8 @@ import { createLead, LeadsApiError } from '@/features/leads/api.client'
 import { useOptionalDataStore } from './DataStoreProvider.client'
 import { ContactApiError, createContact, fetchContactDetail } from './contactEdits.client'
 import { refusedDuplicates, refusedDuplicateWords, withoutPrivateNumbers } from './duplicateMatches.client'
-import { newContactBody, newContactProblem, newLeadBody, type NewContactForm, type PossibleDuplicate } from './newContactForm'
+import { newContactBody, newContactProblem, newLeadBody } from './newContactDraft'
+import type { NewContactForm, PossibleDuplicate } from './newContactForm'
 import type { KRContactRecord } from './types'
 
 /** What a save made: a lead, or a contact (with its client account when it is a client). */

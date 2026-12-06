@@ -107,6 +107,8 @@ export interface KRContactRecord {
   /** What `phone` and `phoneSecondary` are (office, cell, home, other), read from their labels; null when a label does not say (web patch 666, API patch 110). */
   phoneKind?: string | null
   phoneSecondaryKind?: string | null
+  /** A person who is a lead: their newest lead's LCID, not yet converted (web patch 667; read only with one contact). */
+  leadLcid?: string | null
   fax?: string | null
   /** Web address, `https://...` (web patch 635). */
   website?: string | null

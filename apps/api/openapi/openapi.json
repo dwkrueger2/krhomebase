@@ -9186,6 +9186,13 @@
                                 ],
                                 "description": "What `phoneSecondary` is, the same way. API patch 110."
                               },
+                              "leadLcid": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A person who is a lead: the LCID of their newest lead not yet converted to a client. Read only with one contact (GET /v1/contacts/{contactId}); null in the list and for a business. API patch 112."
+                              },
                               "fax": {
                                 "type": [
                                   "string",
@@ -11053,6 +11060,13 @@
                                 ],
                                 "description": "What `phoneSecondary` is, the same way. API patch 110."
                               },
+                              "leadLcid": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A person who is a lead: the LCID of their newest lead not yet converted to a client. Read only with one contact (GET /v1/contacts/{contactId}); null in the list and for a business. API patch 112."
+                              },
                               "fax": {
                                 "type": [
                                   "string",
@@ -12451,6 +12465,13 @@
                                 null
                               ],
                               "description": "What `phoneSecondary` is, the same way. API patch 110."
+                            },
+                            "leadLcid": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "A person who is a lead: the LCID of their newest lead not yet converted to a client. Read only with one contact (GET /v1/contacts/{contactId}); null in the list and for a business. API patch 112."
                             },
                             "fax": {
                               "type": [

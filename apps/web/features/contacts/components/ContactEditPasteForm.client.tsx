@@ -451,8 +451,8 @@ function newPersonName(form: NewContactForm): string {
   return name.trim() || 'without a name'
 }
 
-/** The likely duplicates, two to a row: who, why, and how to tell them apart. */
-function DuplicateGrid({ warnings }: { warnings: readonly DuplicateWarning[] }) {
+/** The likely duplicates, two to a row: who, why, and how to tell them apart (the editor's create mode uses it too). */
+export function DuplicateGrid({ warnings }: { warnings: readonly DuplicateWarning[] }) {
   return (
     <ul className={`${LAYOUT_STYLES.duplicates} m-0 list-none p-0`} data-kr-element="contact-edit-person-duplicates">
       {warnings.map(({ contact, why, strong }) => {

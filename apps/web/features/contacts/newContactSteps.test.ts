@@ -3,7 +3,8 @@
 
 import { ContactCreateBody, type ContactReadingOther } from '@krhomebase/contracts'
 import { describe, expect, it } from 'vitest'
-import { newContactBody, newContactForm, withPaste, withReading } from './newContactForm'
+import { newContactBody } from './newContactDraft'
+import { newContactForm, withPaste, withReading } from './newContactForm'
 import { MAX_DISCOVERED_CONTACTS, mainStep, nextOpenStep, otherSteps, readingForContact, stepLabel, stepResults } from './newContactSteps'
 
 const other = (fields: ContactReadingOther['fields'], kind: ContactReadingOther['kind'] = 'individual', relation = ''): ContactReadingOther => ({ kind, fields, dropped: [], relation })

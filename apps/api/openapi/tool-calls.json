@@ -864,7 +864,7 @@
       "callNumber": 1,
       "tools": "tools granted contacts:read.",
       "people": "Any signed-in user. Permission: contacts.read.",
-      "tables": ["address","client","client_member","contact_photo","contact_resolution","entity","entity_address","entity_contact","entity_contact_method","individual","individual_address","individual_contact_method","individual_relationship","matter","matter_party","media_asset","user"],
+      "tables": ["address","client","client_member","contact_photo","contact_resolution","entity","entity_address","entity_contact","entity_contact_method","individual","individual_address","individual_contact_method","individual_relationship","lead","matter","matter_party","media_asset","user"],
       "request": {
         "query.mode": {"required":false,"type":["string"],"enum":["delta"]},
         "query.since": {"required":false,"type":["string"],"minLength":10,"maxLength":40}
@@ -963,6 +963,7 @@
           "reply.data.contacts[].phoneSecondary": {"required":true,"type":["null","string"]},
           "reply.data.contacts[].phoneKind": {"required":false,"type":["null","string"],"enum":["office","cell","home","other",null]},
           "reply.data.contacts[].phoneSecondaryKind": {"required":false,"type":["null","string"],"enum":["office","cell","home","other",null]},
+          "reply.data.contacts[].leadLcid": {"required":false,"type":["null","string"]},
           "reply.data.contacts[].fax": {"required":true,"type":["null","string"]},
           "reply.data.contacts[].website": {"required":false,"type":["null","string"]},
           "reply.data.contacts[].addressLine1": {"required":true,"type":["string"]},
@@ -1093,7 +1094,7 @@
       "callNumber": 1,
       "tools": "tools granted contacts:read.",
       "people": "Any signed-in user.",
-      "tables": ["address","client","client_member","contact_photo","contact_resolution","entity","entity_address","entity_contact","entity_contact_method","individual","individual_address","individual_contact_method","individual_relationship","matter","matter_party","media_asset","user"],
+      "tables": ["address","client","client_member","contact_photo","contact_resolution","entity","entity_address","entity_contact","entity_contact_method","individual","individual_address","individual_contact_method","individual_relationship","lead","matter","matter_party","media_asset","user"],
       "request": {
         "path.contactId": {"required":true,"type":["string"],"minLength":1,"maxLength":80},
         "query.includeRelatedContacts": {"required":false,"type":["string"],"enum":["0","1"]}
@@ -1192,6 +1193,7 @@
           "reply.data.contacts[].phoneSecondary": {"required":true,"type":["null","string"]},
           "reply.data.contacts[].phoneKind": {"required":false,"type":["null","string"],"enum":["office","cell","home","other",null]},
           "reply.data.contacts[].phoneSecondaryKind": {"required":false,"type":["null","string"],"enum":["office","cell","home","other",null]},
+          "reply.data.contacts[].leadLcid": {"required":false,"type":["null","string"]},
           "reply.data.contacts[].fax": {"required":true,"type":["null","string"]},
           "reply.data.contacts[].website": {"required":false,"type":["null","string"]},
           "reply.data.contacts[].addressLine1": {"required":true,"type":["string"]},
@@ -1232,7 +1234,7 @@
       "callNumber": 1,
       "tools": "tools granted contacts:write (frame channel only).",
       "people": "Any signed-in user.",
-      "tables": ["address","audit_log","client","client_member","contact_photo","contact_resolution","entity","entity_address","entity_contact","entity_contact_method","individual","individual_address","individual_contact_method","individual_relationship","kr_session","matter","matter_party","media_asset","user","user_invite"],
+      "tables": ["address","audit_log","client","client_member","contact_photo","contact_resolution","entity","entity_address","entity_contact","entity_contact_method","individual","individual_address","individual_contact_method","individual_relationship","kr_session","lead","matter","matter_party","media_asset","user","user_invite"],
       "request": {
         "path.contactId": {"required":true,"type":["string"],"minLength":1,"maxLength":80},
         "body": {"required":true,"type":["object"],"closed":true},
@@ -1375,6 +1377,7 @@
           "reply.data.contact.phoneSecondary": {"required":true,"type":["null","string"]},
           "reply.data.contact.phoneKind": {"required":false,"type":["null","string"],"enum":["office","cell","home","other",null]},
           "reply.data.contact.phoneSecondaryKind": {"required":false,"type":["null","string"],"enum":["office","cell","home","other",null]},
+          "reply.data.contact.leadLcid": {"required":false,"type":["null","string"]},
           "reply.data.contact.fax": {"required":true,"type":["null","string"]},
           "reply.data.contact.website": {"required":false,"type":["null","string"]},
           "reply.data.contact.addressLine1": {"required":true,"type":["string"]},

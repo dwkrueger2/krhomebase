@@ -1,0 +1,292 @@
+'use client'
+// file: apps/web/features/contacts/components/ContactCreateEditorDialog.client.tsx
+/**
+ * The contact editor for a new contact (web patch 667; docs/17 stage 3, "The contact editor can create"; the requester,
+ * Dec 6, 2026: "Yes build Stage 2 and 3"). The same form as editing (`ContactEditPasteForm` with `ContactEditPasteCard`:
+ * the paste, Read with AI, the people in the text, every field), opened empty:
+ *
+ *  - **Type first:** Non-client (chosen at first), Lead, Business, Client; a client is a person or a business. The
+ *    **Is Client** box follows the type and the type follows the box (`newContactTypeForClientBox`). The header names
+ *    the type ("New Lead", `newContactTitle`).
+ *  - **Create:** the draft is checked (`newContactDraftProblem`), then the one duplicate question
+ *    (`newContactWarnings`): likely duplicates are shown two to a row (`DuplicateGrid`) with **Oops - Don't Create**
+ *    and **Yes - Create**. Then one save, `POST /v1/contacts` (`newContactCreateBody`), which makes the lead in the
+ *    same save for the Lead type. A refusal naming contacts the browser did not know asks the question again with them.
+ *  - **Notes** are the contact's notes for every type (a lead's inquiry words are written on the lead later).
+ *  - **Not yet:** the Default office (set after the contact is created, in the editor or in Billing). No screen opens
+ *    this dialog in the deployed app yet: stage 4 replaces the create buttons. Under `pnpm dev` the top bar's Create
+ *    new lists it ("Contact (new editor)").
+ *  - Leaving with unsaved work asks "Leave without saving?" (Leave, Stay), and Log out asks too.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
+import SaveDialog from '@/components/ui/SaveDialog.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
+import { L } from '@/lib/KRUtilities'
+import type { ContactCreateData } from '@krhomebase/contracts'
+import type { ClientOfficeChoice } from './ContactOfficeField.client'
+import { getIndividualDisplayName } from './ContactEditParts.client'
+import ContactEditPasteForm, { DuplicateGrid } from './ContactEditPasteForm.client'
+import { draftsMatch } from './ContactEditDialog.client'
+import { ContactApiError, createContact, fetchContactDetail } from '../contactEdits.client'
+import { buildContactFuzzyIndexes } from '../contactSearchIndex'
+import { useOptionalDataStore } from '../DataStoreProvider.client'
+import { refusedDuplicates } from '../duplicateMatches.client'
+import { emptyNewContactDraft, newContactCreateBody, newContactDraftProblem, newContactKind, newContactRecord, newContactTitle, newContactTypeForClientBox, newContactWarnings } from '../newContactDraft'
+import { NEW_CONTACT_TYPES, type NewContactType, type PossibleDuplicate } from '../newContactForm'
+import type { DuplicateWarning } from '../personDuplicates'
+import type { KRContactDraft, KRContactKind, KRContactRecord } from '../types'
+
+/** Padding, spacing, display, and layout utilities. */
+const LAYOUT_STYLES = {
+  backdrop: 'py-[10px] px-(--kr-theme-padding-2-6) fixed inset-0 z-[1000] overflow-y-auto',
+  viewport: 'flex min-h-full items-center justify-center',
+  dialog: 'p-(--kr-theme-padding-2-6) relative w-fit max-w-[calc(100vw-12px)] max-h-[calc(100vh-20px)] max-[640px]:max-h-screen overflow-y-auto',
+  // The type row: its label in the editor's label column, the lists beside it
+  typeRow: 'mb-[4px] gap-x-[3px] grid grid-cols-[92px_minmax(0,1fr)] items-center',
+  typeLists: 'gap-[6px] flex min-w-0 items-center',
+  typeList: 'min-h-[24px] px-[4px] w-[132px]',
+} as const
+
+/** Color, type, border, and general-esthetic utilities. */
+const STYLES = {
+  backdrop: 'bg-[color-mix(in_srgb,var(--kr-theme-brand-secondary)_68%,transparent)]',
+  dialog:
+    'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-(family-name:--kr-theme-font-body) text-(color:--kr-theme-text) shadow-[0_16px_42px_rgba(0,30,58,0.28)]',
+  typeLabel: 'text-[11px] font-[780] text-(color:--kr-theme-text-muted)',
+  typeList:
+    'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-60',
+} as const
+
+/** The office is not offered while a contact is new (see the file comment): the row stays hidden. */
+const NO_OFFICE: ClientOfficeChoice = { record: null, value: '', setValue: () => undefined, changed: false, save: async () => undefined }
+
+const NO_CONTACTS: readonly KRContactRecord[] = []
+
+export interface ContactCreateEditorDialogProps {
+  open: boolean
+  onClose: () => void
+  /** Called with the new contact as saved (with SSN and date of birth; the caller strips them before caching). */
+  onCreated: (contact: KRContactRecord, saved: ContactCreateData) => void | Promise<void>
+  /** The type the editor opens on; Non-client when left out. */
+  initialType?: NewContactType
+}
+
+/** See the file comment. */
+export default function ContactCreateEditorDialog({ initialType = 'person', onClose, onCreated, open }: ContactCreateEditorDialogProps) {
+  const dataStore = useOptionalDataStore()
+  const contacts = dataStore?.contacts ?? NO_CONTACTS
+  const [type, setType] = useState<NewContactType>(initialType)
+  const [clientKind, setClientKind] = useState<KRContactKind>('individual')
+  const [draft, setDraft] = useState<KRContactDraft>(() => ({ ...emptyNewContactDraft(), isClient: initialType === 'client' }))
+  const [saving, setSaving] = useState(false)
+  const [savePhase, setSavePhase] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const [error, setError] = useState('')
+  const [discardOpen, setDiscardOpen] = useState(false)
+  // The duplicate question is open with these warnings; `seen` are the contacts the person was shown.
+  const [ask, setAsk] = useState<{ warnings: readonly DuplicateWarning[]; seen: readonly string[] } | null>(null)
+  // Contacts the API named when it refused a save, which the browser's list may not have.
+  const [apiMatches, setApiMatches] = useState<readonly PossibleDuplicate[]>([])
+  const dialogRef = useRef<HTMLElement>(null)
+
+  const kind = newContactKind(type, clientKind)
+  const record = useMemo(() => newContactRecord(kind), [kind])
+  const dirty = !draftsMatch(draft, { ...emptyNewContactDraft(), isClient: draft.isClient })
+  const indexes = useMemo(() => (open ? buildContactFuzzyIndexes(contacts) : null), [contacts, open])
+  useReportUnsavedChanges('contact-create-editor', open && dirty)
+
+  /** Back to an empty Non-client (or the type it opens on), for the next time it opens. */
+  const reset = useCallback((): void => {
+    setType(initialType)
+    setClientKind('individual')
+    setDraft({ ...emptyNewContactDraft(), isClient: initialType === 'client' })
+    setError('')
+    setAsk(null)
+    setApiMatches([])
+  }, [initialType])
+
+  const close = useCallback((): void => {
+    reset()
+    onClose()
+  }, [onClose, reset])
+
+  /** Close, outside click or Escape: with unsaved work, ask first. */
+  const requestClose = useCallback((): void => {
+    if (saving) return
+    if (dirty) setDiscardOpen(true)
+    else close()
+  }, [close, dirty, saving])
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return undefined
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !discardOpen && !ask) requestClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ask, discardOpen, open, requestClose])
+
+  /** A type chosen from the list: the Is Client box follows it. */
+  function chooseType(next: NewContactType): void {
+    setType(next)
+    setDraft((current) => ({ ...current, isClient: next === 'client' }))
+    setError('')
+  }
+
+  /** A change from the form: a ticked or cleared Is Client box changes the type. */
+  function changeDraft(next: KRContactDraft): void {
+    if ((next.isClient ?? false) !== (draft.isClient ?? false)) setType(newContactTypeForClientBox(type, kind, next.isClient ?? false))
+    setDraft(next)
+    setError('')
+  }
+
+  /** Create: check the draft, ask about likely duplicates, then save. */
+  function requestCreate(): void {
+    if (saving) return
+    const problem = newContactDraftProblem(draft, kind)
+    if (problem) return setError(problem)
+    if (!indexes) return setError('The contact list is still loading. Try Create again in a moment.')
+    const { found, warnings } = newContactWarnings(draft, kind, contacts, indexes, apiMatches)
+    const seen = [...new Set([...found.exact, ...found.similar].map((match) => match.contact.id))]
+    if (warnings.length) {
+      L(`[CONTACT_CREATE_EDITOR:139] duplicate question type=${type} warnings=${warnings.length}`)
+      return setAsk({ warnings, seen })
+    }
+    void create(seen)
+  }
+
+  /** The one save (`POST /v1/contacts`), then the contact as saved for the caller. */
+  async function create(approvedContactIds: readonly string[]): Promise<void> {
+    setAsk(null)
+    setSaving(true)
+    setSavePhase('saving')
+    setError('')
+    const body = newContactCreateBody(draft, { type, kind, approvedContactIds, ...(type === 'lead' ? { lead: { source: 'manual', status: 'new', urgency: 'normal' } } : {}) })
+    try {
+      L(`[CONTACT_CREATE_EDITOR:152] create start type=${type} kind=${kind}`)
+      const saved = await createContact(body)
+      L(`[CONTACT_CREATE_EDITOR:154] created contactId=${saved.contactId} client=${saved.clientNumber ?? 'none'} lead=${saved.lcid ?? 'none'}`)
+      const created = await fetchContactDetail(saved.contactId).catch(() => ({ ...newContactRecord(kind), id: saved.contactId, displayName: saved.displayName, detailsLoaded: false }))
+      await onCreated(created, saved)
+      setSavePhase('saved')
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 650))
+      close()
+    } catch (caught) {
+      const refused = await refusedDuplicates(caught, contacts)
+      if (refused) {
+        L(`[CONTACT_CREATE_EDITOR:163] refused as a possible duplicate matches=${refused.length}`)
+        setApiMatches(refused)
+        setError(refused.length ? 'Not created: this may already be in KR Homebase. Press Create to see the matches.' : 'Not created: the same contact may already exist. Refresh the contacts and try again.')
+      } else {
+        const code = caught instanceof ContactApiError ? caught.code : 'unknown'
+        L(`[CONTACT_CREATE_EDITOR:168] create failed code=${code}`)
+        setError(caught instanceof Error ? caught.message : 'The contact was not created.')
+      }
+    } finally {
+      setSaving(false)
+      setSavePhase('idle')
+    }
+  }
+
+  if (!open || typeof document === 'undefined') return null
+
+  const newName = kind === 'individual' ? getIndividualDisplayName(draft) : draft.displayName.trim()
+  const typeControl = (
+    <div className={LAYOUT_STYLES.typeRow} data-kr-element="contact-create-type-row">
+      <span className={STYLES.typeLabel}>Type</span>
+      <span className={LAYOUT_STYLES.typeLists}>
+        <select aria-label="Type of contact" className={`${LAYOUT_STYLES.typeList} ${STYLES.typeList}`} data-kr-element="contact-create-type" disabled={saving} title={NEW_CONTACT_TYPES.find((option) => option.value === type)?.title} value={type} onChange={(event) => chooseType(event.target.value as NewContactType)}>
+          {NEW_CONTACT_TYPES.map((option) => <option key={option.value} title={option.title} value={option.value}>{option.label}</option>)}
+        </select>
+        {type === 'client' ? (
+          <select aria-label="Client is a person or a business" className={`${LAYOUT_STYLES.typeList} ${STYLES.typeList}`} data-kr-element="contact-create-client-kind" disabled={saving} value={clientKind} onChange={(event) => setClientKind(event.target.value as KRContactKind)}>
+            <option value="individual">Person</option>
+            <option value="entity">Business</option>
+          </select>
+        ) : null}
+      </span>
+    </div>
+  )
+
+  const dialog = (
+    <div
+      className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`}
+      data-kr-theme-scope="krhomebase"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (saving) return
+        const target = event.target
+        // Only a press on the backdrop's own page elements; a press in a portal (a hover card) is not outside.
+        if (!(target instanceof Node) || !event.currentTarget.contains(target)) return
+        if (!dialogRef.current?.contains(target)) requestClose()
+      }}
+    >
+      <div className={LAYOUT_STYLES.viewport}>
+        {/* The editor's own marker, so its help tour finds it; the create marker says which mode */}
+        <section aria-busy={saving} aria-label="New contact" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-element="contact-create-editor" data-kr-id="ContactDetailEditDialog" ref={dialogRef} role="dialog">
+          <ContactEditPasteForm
+            canSave={!saving}
+            contact={record}
+            dirty={dirty}
+            draft={draft}
+            errorMessage={error}
+            office={NO_OFFICE}
+            saveLabel="Create"
+            savingContact={saving}
+            title={newContactTitle(type, kind, draft)}
+            typeControl={typeControl}
+            onClose={requestClose}
+            onDraftChange={changeDraft}
+            onSave={requestCreate}
+          />
+          <SaveDialog contained label={savePhase === 'saved' ? 'Contact created' : 'Creating contact'} message={savePhase === 'saved' ? 'Contact created.' : 'Creating contact...'} open={saving} />
+        </section>
+      </div>
+    </div>
+  )
+
+  return (
+    <>
+      {createPortal(dialog, document.body)}
+      {ask
+        ? createPortal(
+            <div data-kr-theme-scope="krhomebase">
+              <U6ConfirmationDialog
+                cancelLabel="Oops - Don't Create"
+                confirmLabel="Yes - Create"
+                description="Warning: this appears to be a duplicate of a contact already saved:"
+                open
+                title={`Create ${newName || 'this contact'}?`}
+                onCancel={() => setAsk(null)}
+                onConfirm={() => void create(ask.seen)}
+              >
+                <DuplicateGrid warnings={ask.warnings} />
+              </U6ConfirmationDialog>
+            </div>,
+            document.body,
+          )
+        : null}
+      {discardOpen
+        ? createPortal(
+            <div data-kr-theme-scope="krhomebase">
+              <U6ConfirmationDialog
+                cancelLabel="Stay"
+                confirmLabel="Leave"
+                description="This new contact is not saved. Leave the editor and lose it?"
+                open
+                title="Leave without saving?"
+                onCancel={() => setDiscardOpen(false)}
+                onConfirm={() => {
+                  setDiscardOpen(false)
+                  close()
+                }}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  )
+}

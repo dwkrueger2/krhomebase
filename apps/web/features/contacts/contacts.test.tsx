@@ -324,8 +324,24 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
     expect(renderToStaticMarkup(<ContactDetailWorkspace canMaintain contact={record} />)).toContain('>Danger Zone</button>')
     const noop = (): void => undefined
     const card = renderToStaticMarkup(<ContactEditPasteCard aiOn={false} aiReading={false} aiStatus="" canSave contact={record} dirty={false} draft={draftFromContact(record)} marks={{}} pasteStatus="" pasteText="" onClose={noop} onDraftChange={noop} onPasteText={noop} onReadWithAi={noop} onRevert={noop} onRevertAll={noop} onSave={noop} onStopAi={noop} />)
-    expect(card).toContain('Edit contact')
+    // Web patch 667: the header says what kind of contact this is.
+    expect(card).toContain('>Edit Non-Client</h3>')
     expect(card).toContain('data-kr-element="contact-edit-close"')
+  })
+
+  it('names the kind of contact in the editor header (web patch 667)', async () => {
+    const { contactTypeLabel } = await import('./contactEditPaste')
+    const person = { kind: 'individual' as const, isClient: false, clientStatus: null, leadLcid: null }
+    expect(contactTypeLabel(person, {})).toBe('Non-Client')
+    expect(contactTypeLabel({ ...person, leadLcid: 'L007' }, {})).toBe('Lead')
+    expect(contactTypeLabel({ ...person, leadLcid: 'L007', isClient: true, clientStatus: 'active' }, {})).toBe('Client')
+    expect(contactTypeLabel({ ...person, isClient: true, clientStatus: 'inactive' }, {})).toBe('Non-Client')
+    // The draft wins: ticking the client box says Client before it is saved.
+    expect(contactTypeLabel(person, { isClient: true })).toBe('Client')
+    const business = { kind: 'entity' as const, isClient: false, clientStatus: null, leadLcid: null }
+    expect(contactTypeLabel(business, { entitySubtype: 'llc' })).toBe('Entity - LLC')
+    expect(contactTypeLabel(business, { entitySubtype: 'estate', isClient: true })).toBe('Entity - Estate (Client)')
+    expect(contactTypeLabel(business, {})).toBe('Entity - Unknown')
   })
 })
 

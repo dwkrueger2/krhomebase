@@ -159,6 +159,11 @@ const contactFields = {
   phoneSecondary: z.string().nullable(),
   phoneKind: ContactPhoneKind.nullable().optional().describe("What `phone` is, read from its label; null when the label does not say. API patch 110; optional so a browser can read an older API."),
   phoneSecondaryKind: ContactPhoneKind.nullable().optional().describe('What `phoneSecondary` is, the same way. API patch 110.'),
+  leadLcid: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('A person who is a lead: the LCID of their newest lead not yet converted to a client. Read only with one contact (GET /v1/contacts/{contactId}); null in the list and for a business. API patch 112.'),
   fax: z.string().nullable(),
   website: z.string().nullable().optional().describe('Web address (http or https). API patch 86; optional so a browser can read an older API.'),
   addressLine1: z.string(),

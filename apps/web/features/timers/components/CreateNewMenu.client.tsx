@@ -9,6 +9,9 @@
  *  - **Matter:** asks for the client, then opens Add Matter (`MatterEditCard`). The saved matter opens on the client.
  *  - **Lead:** the lead dialog (`LeadCreateDialog`), with its check for leads already here. The new lead opens in Leads.
  *  - **Workstream note:** opens Workstream, where the note box is.
+ *  - **Contact (new editor):** development only (web patch 667, docs/17 stage 3): the contact editor opened empty
+ *    (`ContactCreateEditorDialog`), to try it before stage 4 replaces the create buttons. `pnpm build` leaves the choice
+ *    out (`process.env.NODE_ENV`); the new contact opens as Add contact's does.
  *
  * The API decides what a person may do; a refusal is shown as one sentence.
  */
@@ -19,6 +22,7 @@ import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { useDismissablePopup } from '@/components/ui/useDismissablePopup.client'
 import { fetchContactDetail } from '@/features/contacts/contactEdits.client'
 import ContactCreateDialog, { type ContactCreatedResult } from '@/features/contacts/components/ContactCreateDialog.client'
+import ContactCreateEditorDialog from '@/features/contacts/components/ContactCreateEditorDialog.client'
 import { requestContactEdit } from '@/features/contacts/contactEditRequests'
 import { requestContactView } from '@/features/contacts/contactViewRequests'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
@@ -59,18 +63,22 @@ const LAYOUT_STYLES = {
   error: 'm-0 px-[8px] py-[4px]',
 } as const
 
-type CreateChoice = 'contact' | 'matter' | 'lead' | 'note'
+type CreateChoice = 'contact' | 'contact-editor' | 'matter' | 'lead' | 'note'
 
 const CHOICES: readonly { id: CreateChoice; label: string }[] = [
   { id: 'contact', label: 'Client or contact' },
+  { id: 'contact-editor', label: 'Contact (new editor)' },
   { id: 'matter', label: 'Matter' },
   { id: 'lead', label: 'Lead' },
   { id: 'note', label: 'Workstream note' },
 ]
 
-/** The choices a person sees: a contact only when they may add one. */
-export function createChoices(canCreateContact: boolean): readonly { id: CreateChoice; label: string }[] {
-  return CHOICES.filter((choice) => choice.id !== 'contact' || canCreateContact)
+/** The choices a person sees: a contact only when they may add one; the new editor only under `pnpm dev`. */
+export function createChoices(canCreateContact: boolean, development = process.env.NODE_ENV === 'development'): readonly { id: CreateChoice; label: string }[] {
+  return CHOICES.filter((choice) => {
+    if (choice.id === 'contact-editor') return canCreateContact && development
+    return choice.id !== 'contact' || canCreateContact
+  })
 }
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
@@ -85,7 +93,7 @@ export default function CreateNewMenu() {
   const { canCreate } = useContactCapabilities()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'contact' | 'lead' | 'matter-client' | null>(null)
+  const [dialog, setDialog] = useState<'contact' | 'contact-editor' | 'lead' | 'matter-client' | null>(null)
   const [leadRows, setLeadRows] = useState<KRLeadContact[]>([])
   const [matter, setMatter] = useState<{ clientId: string; clientNumber: string | null; statuses: readonly MatterChoice[] } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -102,6 +110,7 @@ export default function CreateNewMenu() {
     setOpen(false)
     if (choice === 'note') navigation.openSection('communications')
     else if (choice === 'contact') setDialog('contact')
+    else if (choice === 'contact-editor') setDialog('contact-editor')
     else if (choice === 'matter') setDialog('matter-client')
     else {
       try {
@@ -166,6 +175,9 @@ export default function CreateNewMenu() {
         }}
         open={dialog === 'contact'}
       />
+
+      {/* Contact in the editor (development only, see the file comment) */}
+      {dialog === 'contact-editor' ? <ContactCreateEditorDialog open onClose={() => setDialog(null)} onCreated={(created) => contactCreated({ contactId: created.id, kind: created.kind, clientNumber: created.clientNumber })} /> : null}
 
       {/* Lead */}
       <LeadCreateDialog

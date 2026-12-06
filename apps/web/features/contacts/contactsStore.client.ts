@@ -173,6 +173,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     postalCode: String(row.postalCode ?? row.postal_code ?? ''),
     otherAddresses: otherAddressesFromApi(row.otherAddresses), // Changed: web patch 661.
     addressType: typeof row.addressType === 'string' ? row.addressType : null, // Changed: web patch 666.
+    leadLcid: typeof row.leadLcid === 'string' ? row.leadLcid : null, // Changed: web patch 667 (one contact's read only).
     status: String(row.status ?? row.kind ?? 'active'),
     notes: typeof row.notes === 'string' ? row.notes : null,
     isClient: contactBoolean(row.isClient ?? row.is_client),

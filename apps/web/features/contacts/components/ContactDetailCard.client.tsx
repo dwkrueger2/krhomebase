@@ -8,9 +8,17 @@
  * Changes: the close button (×) closes the open contact through the frame. The billing button opens Billing; until
  * Billing is ported (plan stages 2 to 4) that is its holding panel, and the old hover prefetch of the client's
  * billing data comes back with it.
+ *
+ * Web patch 667 (the requester, Dec 6, 2026: "the data-kr-element="contact-detail-body" contact Notes was not
+ * displaying what was put in the notes section of the Contact Editor"): the browser cache never holds notes (privacy:
+ * `contactsStore.client.ts`), so a contact read from the cache has none, and the card said "No notes recorded" for a
+ * contact that has them. Such a contact's notes are now read from the API (`useContactNotes`), once per saved version.
  */
 
+import { useEffect, useState } from 'react'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
+import { L } from '@/lib/KRUtilities'
+import { fetchContactDetail } from '../contactEdits.client'
 import type { KRContactRecord } from '../types'
 import IndividualSummaryDetails from './IndividualSummaryDetails.client'
 
@@ -49,7 +57,43 @@ export interface ContactDetailCardProps {
   onOpenBilling?: (clientId: string) => void
 }
 
+/** What the notes card shows while the notes are read, when they could not be read, and when there are none. */
+const NOTES_LOADING = 'Loading notes...'
+const NOTES_FAILED = 'The notes could not be loaded. Reopen the contact to try again.'
+const NOTES_NONE = 'No notes recorded for this contact.'
+
+/**
+ * The contact's notes. A contact read from the API (or just saved) carries them; one read from the browser cache does
+ * not (`notes` null, `detailsLoaded` not true), so its notes are read from `GET /v1/contacts/{id}` once for each saved
+ * version (`updatedAt`). The SSN and date of birth in that reply are not kept.
+ */
+function useContactNotes(contact: KRContactRecord): string {
+  const needsRead = contact.notes == null && contact.detailsLoaded !== true
+  const key = `${contact.id}|${contact.updatedAt ?? ''}`
+  const [read, setRead] = useState<{ key: string; notes: string | null; failed: boolean } | null>(null)
+  useEffect(() => {
+    if (!needsRead) return
+    let cancelled = false
+    fetchContactDetail(contact.id)
+      .then((loaded) => {
+        if (!cancelled) setRead({ key, notes: loaded.notes ?? null, failed: false })
+      })
+      .catch((error: unknown) => {
+        L(`[CONTACT_DETAIL:84] notes not loaded contactId=${contact.id} error=${error instanceof Error ? error.message : String(error)}`)
+        if (!cancelled) setRead({ key, notes: null, failed: true })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [contact.id, key, needsRead])
+  if (!needsRead) return contact.notes || NOTES_NONE
+  if (read?.key !== key) return NOTES_LOADING
+  if (read.failed) return NOTES_FAILED
+  return read.notes || NOTES_NONE
+}
+
 export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatter, onOpenContact, onOpenBilling }: ContactDetailCardProps) {
+  const notes = useContactNotes(contact)
   return (
     <div className={`${LAYOUT_STYLES.cardShell} ${STYLES.cardShell}`} data-kr-id="ContactDetailCard" data-kr-component="ContactDetailCard">
       {onClose ? <KRCloseCardButton ariaLabel={`Close ${contact.displayName} contact card`} dataKrElement="contact-detail-close-button" onClick={onClose} title="Close contact card" /> : null}
@@ -60,7 +104,9 @@ export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatt
         <div className={LAYOUT_STYLES.detailGrid}>
           <article className={`${LAYOUT_STYLES.infoCard} ${STYLES.infoCard}`}>
             <h3 className={`${LAYOUT_STYLES.sectionTitle} ${STYLES.sectionTitle}`}>Contact notes</h3>
-            <p className={`${LAYOUT_STYLES.infoCardText} ${STYLES.infoCardText}`}>{contact.notes || 'No notes recorded for this contact.'}</p>
+            <p className={`${LAYOUT_STYLES.infoCardText} ${STYLES.infoCardText}`} data-kr-element="contact-detail-notes">
+              {notes}
+            </p>
           </article>
           <button
             className={`${LAYOUT_STYLES.infoCard} ${STYLES.billingButton}`}

@@ -126,12 +126,16 @@ async function loadPhotos(db: D1Database, ids: string | null, stats: ContactLoad
 
 // ── column lists ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** Individual columns for the list: the full SSN and date of birth are never read. */
+/** Individual columns for the list: the full SSN and date of birth are never read, nor the lead (API patch 112). */
 const INDIVIDUAL_LIST_COLUMNS =
-  'id, icid, title_prefix, first_name, middle_name, last_name, suffix, preferred_name, NULL AS dob, NULL AS ssn, ssn_last4, is_minor, is_attorney, notes, created_at, updated_at'
-/** Individual columns for one contact (Edit Details): includes the full SSN and date of birth. */
+  'id, icid, title_prefix, first_name, middle_name, last_name, suffix, preferred_name, NULL AS dob, NULL AS ssn, ssn_last4, is_minor, is_attorney, notes, created_at, updated_at, NULL AS lead_lcid'
+/**
+ * Individual columns for one contact (Edit Details): includes the full SSN and date of birth, and (API patch 112) the
+ * LCID of the person's newest lead not yet converted (index `idx_lead_individual`), so the editor can say "Lead".
+ */
 const INDIVIDUAL_DETAIL_COLUMNS =
-  'id, icid, title_prefix, first_name, middle_name, last_name, suffix, preferred_name, dob, ssn, ssn_last4, is_minor, is_attorney, notes, created_at, updated_at'
+  'id, icid, title_prefix, first_name, middle_name, last_name, suffix, preferred_name, dob, ssn, ssn_last4, is_minor, is_attorney, notes, created_at, updated_at, ' +
+  '(SELECT l.lcid FROM lead l WHERE l.individual_id = individual.id AND l.converted_client_id IS NULL ORDER BY l.received_at DESC LIMIT 1) AS lead_lcid'
 const ENTITY_COLUMNS =
   'id, ecid, legal_name, entity_subtype, partnership_type, management_structure, ein, ein_last4, state_of_formation, formation_date, entity_status, sos_file_number, state_taxpayer_number, xt_number, registered_agent_name, boi_status, boi_confirmation_number, notes, created_at, updated_at'
 const METHOD_COLUMNS = 'id, contact_type, value, label, is_primary, valid_to, created_at, updated_at'

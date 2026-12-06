@@ -1,7 +1,7 @@
 # Contact Creation Review: Every Way a Contact Is Made, and One Form
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 6, 2026 4:49pm</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 6, 2026 5:13pm</small>
 
 The requester asked for this review on Dec 6, 2026: "Look through the code and identify all methods for creating a contact. We had this a little all over the place and plan for integration into one form. I think this new data-kr-id="ContactDetailEditDialog" is sufficient but I need a review."
 
@@ -98,15 +98,15 @@ Each stage is named by what it does, in the order suggested. Earlier versions of
      - no contact has it, or more than one does, or the one that has it is already another user: a new person is made, as today.
 4. **The create form and the edit form are one form** (the requester, Dec 6, 2026: "I thought that was understood that create and edit form was essentially identical. For example I was surprised to see that when we Click the Add Client Button on data-kr-action="create-new" we are using the old create client. I expected to have the new form we designed as edit client to work for creating the client. Am I right in saying that we need to take this client editor and make a uniform create Contact, Lead, or Entity dialogs?"). **Yes.** Today **Create new → Client or contact** (`data-kr-action="create-new"`, `CreateNewMenu`) and Contacts → Add contact still open the older `ContactCreateDialog`, and Create Lead its own `LeadCreateDialog`, because the editor can only open a saved contact. Stages 1, 3 and 4 make the editor the one form for a new person, business (entity), client or lead; stage 1 comes first because the create route takes fewer fields than the editor holds.
 
-## 5. Where the stages stand (checked Dec 6, 2026, after API patch 111)
+## 5. Where the stages stand (checked Dec 6, 2026, after API patch 112 and web patch 667)
 
 The stages are about **making a new contact**. The work done in the same days (the paste reading, phone labels, the people in the text, the duplicate question, the move into `apps/web`, the saved kinds) was on the **edit** form, so most of the stages below are not started. Checked in the code:
 
 | Stage | Status | What the code shows |
 |---|---|---|
 | 1. The API saves a whole new contact in one save | **Done** (API patch 111) | `POST /v1/contacts` takes every field the edit card saves and, for a person, `lead`, in one batch; `POST /v1/leads` with `person` saves the person and the lead in one batch too. Section 7. No screen sends the new fields yet (stages 3 and 4). |
-| 2. One new-contact draft and one duplicate check | **Started** | The duplicate question (`personDuplicates.ts`) is in `features/contacts` since web patch 665. The four create drafts are still separate: `ContactCreateDraft` (Add contact), `LeadCreateDraft` with `leadCreateBody` (Create Lead), `NewContactForm` with `newContactProblem` and `newContactBody` (the New contact box), and Data Import's `contactApiBody`. |
-| 3. The contact editor can create | **Half done** | The move into `apps/web` is done (web patch 665). The editor cannot make a new contact yet: it opens only a saved one. |
+| 2. One new-contact draft and one duplicate check | **Done** (web patch 667) | `newContactDraft.ts`: one draft, one check, one `POST /v1/contacts` body and one duplicate question, used by the editor's create mode, the New contact box and Create Lead's new person. Data Import keeps its own body until stage 7; Add contact's `ContactCreateDialog` goes in stage 4. Section 8. |
+| 3. The contact editor can create | **Done** (web patch 667) | `ContactCreateEditorDialog` draws the editor's form empty, with the type list first, the duplicate question and one save. Under `pnpm dev` only, Create new lists it as **Contact (new editor)**; stage 4 puts it behind the buttons. Section 8. |
 | 4. Add contact, Create new and Create Lead open the editor | Not started | `ContactCreateDialog` (Add contact; Create new → Client or contact) and `LeadCreateDialog` still have their own forms. |
 | 5. The WorkStream quick box shares the draft | **Decided; waits for stage 2** | It stays the quick form (answer 1). The only work left is using stage 2's draft and check. |
 | 6. Add user and Google sign-in use the contact that has the email | Not started | `POST /v1/users` still inserts a new person (`apps/api/src/features/users/queries.ts`) without looking for a contact with the login email; Google sign-in still makes a person through the crud Worker. The rule to use is answer 3. |
@@ -137,3 +137,33 @@ The requester, Dec 6, 2026: "Yes, start stage 1". No migration: every column alr
 - **All or nothing.** A refused part (a chosen person who does not exist, an office, an address id) saves nothing, and a taken LCID or ICID is tried again, up to eight times.
 - `duplicateCheck` stays optional, for outside tools.
 - **Tests:** `apps/api/src/features/contact-edits/contact-edits.test.ts` (a whole person, a whole business, more addresses without a first one, the office, the lead, the refusals saving nothing), `apps/api/src/features/leads/leads.test.ts` (a person and their lead together or not at all) and `apps/api/src/features/tools/tools.test.ts` (the `leads:write` check).
+
+## 8. One new-contact draft, and the editor creates (built Dec 6, 2026: web patch 667)
+
+The requester, Dec 6, 2026: "Yes build Stage 2 and 3." No migration; the API change of the same day is only the lead in the one-contact read (section 9).
+
+- **One draft (stage 2).** `apps/web/features/contacts/newContactDraft.ts` holds, for every way of making a contact:
+  - `newContactDraftProblem`: what must be put right first (the names the API requires, the email, the phones and fax, the website, each state);
+  - `newContactCreateBody`: the one `POST /v1/contacts` body, with every field stage 1 takes (fax, title, date of birth, SSN, a business's compliance fields, point of contact and registered agent, related contacts, more addresses with their kinds, the phone kinds, the client number and office, the lead);
+  - `newContactWarnings`: the one duplicate question (`personDuplicates.ts`: the same email or phone first, then a name more than 80% alike, four at most), with the contacts the API named when it refused a save.
+  The New contact box now builds its body through it (`draftFromNewContactForm`, `newContactBody`, `newLeadBody`), and so does Create Lead for a new person (`leadPersonOf`). What they send is unchanged.
+- **The editor creates (stage 3).** `ContactCreateEditorDialog` draws the editor's own form (`ContactEditPasteForm` and `ContactEditPasteCard`: the paste, Read with AI, the people in the text, every field) for a contact not yet saved:
+  - the **Type** row comes first, with **Non-client** chosen (Non-client, Lead, Business, Client; a client is a person or a business); the **Is Client** box and the type follow each other;
+  - the header names the type: New Non-Client, New Lead, New Client, New Entity - LLC;
+  - **Create** checks the draft, asks about likely duplicates ("Create ...?", the 2 by 2 grid, **Oops - Don't Create** or **Yes - Create**), then makes one save; a Lead is made in the same save (stage 1);
+  - leaving with unsaved work asks "Leave without saving?".
+  It is a dialog of its own around the same form, not a mode of `ContactEditDialog`: that dialog is about a saved contact (its load, revision, login email, client account and office), and was already past the length the guide allows.
+- **Not yet:**
+  - **No screen opens it in the deployed app.** Under `pnpm dev` the top bar's Create new lists **Contact (new editor)** (development only) to try it; stage 4 puts it behind Add contact, Create new and Create Lead.
+  - **The Default office** is not offered while the contact is new; it is set after, in the editor or in Billing.
+  - **Notes** are the contact's notes for every type, also a Lead (the New contact box and Create Lead keep a lead's notes as its inquiry).
+  - It was opened and its types checked in the browser; **Create was not pressed** there, because `pnpm dev` writes the live database.
+- **Tests:** `apps/web/features/contacts/newContactDraft.test.ts` (the check, the bodies, the lead, the duplicate question, the header and the Is Client box) and `apps/web/features/timers/timers.test.tsx` (the development-only choice).
+
+## 9. Notes on the contact card, and the type in the editor's header (web patch 667, API patch 112)
+
+The requester, Dec 6, 2026: the contact's Notes (`contact-detail-body`) did not show what was saved in the editor, and the editor's header (`ContactEditPasteCard-Dialog-header`) should say what kind of contact it is.
+
+- **Notes.** The browser's contact list never keeps notes (they stay off the computer, as the SSN and date of birth do), so the card showed none. It now reads the contact when it has no notes and its details were not loaded (`useContactNotes` in `ContactDetailCard`), once for each saved version.
+- **The header** reads "Edit Lead", "Edit Non-Client", "Edit Client" or "Edit Entity - LLC" (with "(Client)" for a business that is a client), following the Is Client box as it is changed (`contactTypeLabel`).
+- **The lead in the one-contact read (API patch 112, no migration):** `GET /v1/contacts/{contactId}` gives `leadLcid`, the LCID of the person's open lead (not converted), so the editor knows a lead. The list gives none, to keep it light.
