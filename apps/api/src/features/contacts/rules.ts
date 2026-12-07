@@ -399,13 +399,41 @@ function clientForContact(
 ): ContactClientRow | null {
   const matching = clients.filter((client) => kind === 'individual' ? client.individual_id === contactId : client.entity_id === contactId)
   if (matching.length) return matching.find((client) => client.status === 'active') ?? matching[0] ?? null
-  const memberClientIds = new Set(
-    members
-      .filter((member) => (kind === 'individual' ? member.individual_id === contactId : member.entity_id === contactId) && !member.end_date)
-      .map((member) => member.client_id),
+  // API patch 119 (the requester, Dec 7, 2026: "Clint still shows up as client 091. Do we want that?"): a contact with no
+  // account of its own is the Client of an account only where it is a client there (Primary, Spouse, Co-client). An
+  // Executor, Trustee, Agent or a business's Member acts for the account without being its Client, so it shows only as a
+  // membership pill ("Executor 091"). Several such accounts are chosen the same way every time: an active one, the
+  // Primary first, then Spouse, then Co-client, then the lowest number (before, the first row read won).
+  const clientMemberships = members.filter(
+    (member) => (kind === 'individual' ? member.individual_id === contactId : member.entity_id === contactId) && !member.end_date && memberIsClient(member),
   )
-  const memberClients = clients.filter((client) => memberClientIds.has(client.id))
-  return memberClients.find((client) => client.status === 'active') ?? memberClients[0] ?? null
+  const ranked = clientMemberships
+    .map((member) => ({ member, client: clients.find((client) => client.id === member.client_id) }))
+    .filter((entry): entry is { member: ContactClientMemberRow; client: ContactClientRow } => Boolean(entry.client))
+    .sort(
+      (left, right) =>
+        Number(right.client.status === 'active') - Number(left.client.status === 'active') ||
+        memberClientRank(left.member) - memberClientRank(right.member) ||
+        left.client.client_number.localeCompare(right.client.client_number),
+    )
+  return ranked[0]?.client ?? null
+}
+
+/**
+ * The account roles that make a member a Client of the account (API patch 119). The role decides, not `is_primary`: an
+ * estate's Executor is its primary member and still not its Client. A row read without its role counts, as before.
+ */
+const CLIENT_MEMBER_CLIENT_ROLES = ['primary', 'spouse', 'co_client'] as const
+
+function memberIsClient(member: ContactClientMemberRow): boolean {
+  if (member.member_role === undefined) return true
+  return (CLIENT_MEMBER_CLIENT_ROLES as readonly string[]).includes(member.member_role ?? '')
+}
+
+function memberClientRank(member: ContactClientMemberRow): number {
+  if (Number(member.is_primary) === 1 || member.member_role === 'primary') return 0
+  const index = (CLIENT_MEMBER_CLIENT_ROLES as readonly string[]).indexOf(member.member_role ?? '')
+  return index < 0 ? CLIENT_MEMBER_CLIENT_ROLES.length : index
 }
 
 /**

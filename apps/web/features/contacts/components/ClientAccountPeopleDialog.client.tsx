@@ -16,6 +16,11 @@
  * draft differs). Leaving with changes asks "Leave without saving?" (Leave, Stay); Log out asks too
  * (`useReportUnsavedChanges`). Saves go to the live database, also under `pnpm dev`.
  *
+ * **Before the account exists (web patch 676; the requester, Dec 7, 2026: "the People Button for the Create/Edit
+ * dialogs"):** the contact editor opens this dialog with `pending` (a contact being made a client, in create mode or
+ * by ticking Is Client): nothing is read or saved here; **Keep Changes** hands the rows back (`onKeep`), and the editor
+ * saves them once the account is made. Make joint account and the account name wait until the account exists.
+ *
  * Styling decision: a portal dialog with component-local `STYLES` and `LAYOUT_STYLES` maps (AGENTS_05), the same
  * look as `BillToDialog`; dense rows per the Density Contract; no CSS file.
  */
@@ -100,8 +105,12 @@ const LAYOUT_STYLES = {
 
 /** Props for {@link ClientAccountPeopleDialog}. */
 export interface ClientAccountPeopleDialogProps {
-  /** The client account (`client.id`). */
-  clientId: string
+  /** The client account (`client.id`); left out with `pending`. */
+  clientId?: string
+  /** An account not saved yet (`pendingAccount`): nothing is read or saved; Keep Changes calls `onKeep`. */
+  pending?: ClientAccountData
+  /** With `pending`: the rows chosen (the editor saves them after the account is made). */
+  onKeep?: (members: AccountMemberDraft[]) => void
   /** Read only: the table shows, nothing changes. */
   readOnly?: boolean
   onClose: () => void
@@ -110,7 +119,7 @@ export interface ClientAccountPeopleDialogProps {
 }
 
 /** Renders the Account people dialog for one client account. */
-export default function ClientAccountPeopleDialog({ clientId, readOnly = false, onClose, onSaved }: ClientAccountPeopleDialogProps) {
+export default function ClientAccountPeopleDialog({ clientId = '', pending, onKeep, readOnly = false, onClose, onSaved }: ClientAccountPeopleDialogProps) {
   const store = useOptionalDataStore()
   const contacts = store?.contacts ?? NO_CONTACTS
   const [account, setAccount] = useState<ClientAccountData | null>(null)
@@ -123,6 +132,12 @@ export default function ClientAccountPeopleDialog({ clientId, readOnly = false, 
   const [listOpen, setListOpen] = useState(false)
 
   useEffect(() => {
+    // An account not saved yet is shown as given; nothing is read.
+    if (pending) {
+      setAccount(pending)
+      setDraft(accountDraftOf(pending))
+      return undefined
+    }
     let live = true
     fetchClientAccount(clientId)
       .then((read) => {
@@ -134,6 +149,8 @@ export default function ClientAccountPeopleDialog({ clientId, readOnly = false, 
     return () => {
       live = false
     }
+    // `pending` is read once, when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId])
 
   const dirty = Boolean(account && draft && accountDraftChanged(account, draft))
@@ -185,6 +202,11 @@ export default function ClientAccountPeopleDialog({ clientId, readOnly = false, 
   }
   async function save(): Promise<void> {
     if (!account || !draft || problems.length || saving) return
+    if (pending) {
+      onKeep?.(draft.members)
+      onClose()
+      return
+    }
     setSaving(true)
     setSaveError(null)
     try {
@@ -208,7 +230,7 @@ export default function ClientAccountPeopleDialog({ clientId, readOnly = false, 
         <header className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
           <div>
             <h2 className={STYLES.title} id="client-account-people-title">Account people</h2>
-            <p className={STYLES.subtitle}>{account ? `Client ${account.clientNumber} · ${account.displayName} · ${typeWords}` : 'Reading the account...'}</p>
+            <p className={STYLES.subtitle}>{pending ? `New client account · ${account?.displayName ?? ''} · ${typeWords} · saved with the contact` : account ? `Client ${account.clientNumber} · ${account.displayName} · ${typeWords}` : 'Reading the account...'}</p>
           </div>
           <button aria-label="Close Account people" className={STYLES.secondaryButton} data-kr-action="client-account-people-close" type="button" onClick={leave}>Close</button>
         </header>
@@ -219,7 +241,7 @@ export default function ClientAccountPeopleDialog({ clientId, readOnly = false, 
         ) : (
           <div className={LAYOUT_STYLES.body}>
             {/* Name row: a joint account's name ("Brian Yeang and Jennifer Yeang"); an estate "Estate of ..., Deceased". */}
-            {accountType !== 'individual' ? (
+            {accountType !== 'individual' && !pending ? (
               <div className={LAYOUT_STYLES.fieldRow} data-kr-element="client-account-name-row">
                 <label className={STYLES.label} htmlFor="client-account-name">Account name</label>
                 <input className={STYLES.field} disabled={readOnly} id="client-account-name" maxLength={200} value={draft.displayName} onChange={(event) => change({ ...draft, displayName: event.target.value })} />
@@ -357,14 +379,14 @@ export default function ClientAccountPeopleDialog({ clientId, readOnly = false, 
         {/* Actions: Make joint account on the left; Cancel and Save Changes (while changed) on the right. */}
         <footer className={`${LAYOUT_STYLES.footer} ${STYLES.footer}`}>
           <div className={LAYOUT_STYLES.leftActions}>
-            {!readOnly && account?.clientType === 'individual' && draft && !draft.makeJoint ? (
+            {!readOnly && !pending && account?.clientType === 'individual' && draft && !draft.makeJoint ? (
               <button className={STYLES.secondaryButton} data-kr-action="client-account-make-joint" title="Make this person's account a joint account: the number, matters and billing stay" type="button" onClick={makeJoint}>Make joint account</button>
             ) : null}
             {saving ? <RainbowBusySpinner busy label="Saving..." size={14} /> : null}
           </div>
           <button className={STYLES.secondaryButton} data-kr-action="client-account-cancel" type="button" onClick={leave}>{dirty ? 'Cancel' : 'Close'}</button>
           {readOnly ? null : (
-            <button className={`${STYLES.saveButton} ${dirty ? '' : 'invisible'}`} data-kr-action="client-account-save" disabled={saving || problems.length > 0} type="button" onClick={() => void save()}>Save Changes</button>
+            <button className={`${STYLES.saveButton} ${dirty ? '' : 'invisible'}`} data-kr-action="client-account-save" disabled={saving || problems.length > 0} title={pending ? 'Keep these people; they are saved when the contact is saved' : undefined} type="button" onClick={() => void save()}>{pending ? 'Keep Changes' : 'Save Changes'}</button>
           )}
         </footer>
       </section>

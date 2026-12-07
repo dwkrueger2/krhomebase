@@ -50,6 +50,16 @@
  * editor"): the Paste & fill design is the only contact editor. It moved into `features/contacts`
  * (`ContactEditPasteForm`, `ContactEditPasteCard`); the Legacy card (`ContactEditCard`), the **Test design** switch and
  * the lazy `apps/test` import are gone. The dialog sets no width of its own: the editor is as wide as its columns.
+ *
+ * Changed Dec 7, 2026 (web patch 676; the requester: "I would like the People Button for the Create/Edit dialogs ...
+ * the load on ContactDetailEditDialog was a bit slow"):
+ *  - **People** in the client side opens Account people (`ClientAccountPeopleDialog`) for the contact's client account.
+ *    For a contact being made a client in this save, the dialog opens on the account to be made (`pendingAccount`):
+ *    the people chosen are kept here, count as unsaved work, and are saved after the client account
+ *    (`savePendingMembers`). A refusal there is told; the contact stays saved. Not offered in a pop-out window.
+ *  - **One load:** the dialog shows "Loading contact details…" from its first draw (`loadedId`), so the form is drawn
+ *    once, after the read, instead of once before it and again after (which asked for the AI switch and the billing
+ *    record twice). The client's billing record (the Default office) is read beside the contact, not after it.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -61,7 +71,9 @@ import SaveDialog from '@/components/ui/SaveDialog.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { L } from '@/lib/KRUtilities'
 import { useClientOfficeChoice } from './ContactOfficeField.client'
-import { ContactApiError, fetchContactDetail, setClientStatus, updateContact } from '../contactEdits.client'
+import { ContactApiError, fetchContactDetail, savePendingMembers, setClientStatus, updateContact } from '../contactEdits.client'
+import { pendingAccount, type AccountMemberDraft } from '../clientAccountDraft'
+import ClientAccountPeopleDialog from './ClientAccountPeopleDialog.client'
 import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '../contactValidators'
 import { contactSaveProblems, problemsFromApiDetails, problemSummary, stateForEditor, type ContactFieldProblems } from '../contactSaveProblems'
 import { CONTACT_ADDRESS_TYPES, CONTACT_PHONE_KINDS, websiteAddress, type ContactAddressType, type ContactPhoneKind, type ContactUpdateBody } from '@krhomebase/contracts'
@@ -236,7 +248,12 @@ export default function ContactEditDialog({ contact: listContact, inline = false
   const [relatedWindow, setRelatedWindow] = useState<RelatedContactWindow | null>(null)
   const [contact, setContact] = useState<KRContactRecord>(listContact)
   const [draft, setDraft] = useState<KRContactDraft>(() => draftFromContact(listContact))
-  const [detailsLoading, setDetailsLoading] = useState(false)
+  // Web patch 676: the contact whose details were read in this opening; until then the form is not drawn.
+  const [loadedId, setLoadedId] = useState<string | null>(null)
+  const detailsLoading = open && loadedId !== listContact.id
+  // Web patch 676: Account people, and the people kept for an account this save will make.
+  const [peopleOpen, setPeopleOpen] = useState(false)
+  const [pendingMembers, setPendingMembers] = useState<AccountMemberDraft[]>([])
   const [savingContact, setSavingContact] = useState(false)
   const [savePhase, setSavePhase] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [error, setError] = useState('')
@@ -244,7 +261,9 @@ export default function ContactEditDialog({ contact: listContact, inline = false
   const [fieldProblems, setFieldProblems] = useState<ContactFieldProblems>({})
   const [emailConfirmOpen, setEmailConfirmOpen] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
-  const office = useClientOfficeChoice(contact.clientId, open && !detailsLoading && contact.detailsLoaded === true)
+  // Read beside the contact (web patch 676): the list's account first, then the account as read or saved.
+  const officeClientId = contact.id === listContact.id && contact.detailsLoaded === true ? contact.clientId : listContact.clientId
+  const office = useClientOfficeChoice(officeClientId, open)
 
   const unchanged = draftsMatch(draft, draftFromContact(contact))
   // The client number: the next free one suggested for a new client, and a changed one checked (web patch 669: shared
@@ -261,7 +280,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
   const isSelf = Boolean(contact.isCurrentUser)
   const loginEmailChanged = Boolean(contact.linkedUserId && draft.email.trim().toLowerCase() !== (contact.email ?? '').trim().toLowerCase())
   // Something to save: the draft or the office.
-  const nothingToSave = unchanged && !office.changed
+  const nothingToSave = unchanged && !office.changed && pendingMembers.length === 0
   const unsavedWork = !nothingToSave
   useReportUnsavedChanges('contact-edit-dialog', open && unsavedWork)
 
@@ -274,6 +293,8 @@ export default function ContactEditDialog({ contact: listContact, inline = false
 
   /** A change from the card: the changed fields lose their red mark. */
   function changeDraft(next: KRContactDraft): void {
+    // People kept for a new account go when Is Client is cleared (web patch 676).
+    if (!next.isClient && pendingMembers.length) setPendingMembers([])
     setFieldProblems((current) => {
       const before = draft as unknown as Record<string, unknown>
       const after = next as unknown as Record<string, unknown>
@@ -287,11 +308,11 @@ export default function ContactEditDialog({ contact: listContact, inline = false
   useEffect(() => {
     if (!open || typeof window === 'undefined') return undefined
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !discardOpen && !emailConfirmOpen) requestClose()
+      if (event.key === 'Escape' && !discardOpen && !emailConfirmOpen && !peopleOpen) requestClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [discardOpen, emailConfirmOpen, open, requestClose])
+  }, [discardOpen, emailConfirmOpen, open, peopleOpen, requestClose])
 
   /**
    * Opens a related contact in a pop-out window. The window is opened here, in the click, or the browser blocks it.
@@ -338,11 +359,16 @@ export default function ContactEditDialog({ contact: listContact, inline = false
 
   // Opening: load the full contact (with SSN, date of birth and related contacts).
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      // Closed: the next opening reads again (web patch 676).
+      setLoadedId(null)
+      setPeopleOpen(false)
+      setPendingMembers([])
+      return
+    }
     let cancelled = false
     setError('')
     setFieldProblems({})
-    setDetailsLoading(true)
     const startedAt = performance.now()
     fetchContactDetail(listContact.id)
       .then((loaded) => {
@@ -355,7 +381,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
         if (!cancelled) setError('Contact details could not be loaded. Close and reopen Edit Details to retry.')
       })
       .finally(() => {
-        if (!cancelled) setDetailsLoading(false)
+        if (!cancelled) setLoadedId(listContact.id)
       })
     return () => {
       cancelled = true
@@ -538,6 +564,18 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       setContact(savedContact)
       setDraft(draftFromContact(savedContact))
       await onSaved(savedContact)
+      // Web patch 676: the people chosen before the account existed, now that it does.
+      if (pendingMembers.length && savedContact.clientId) {
+        try {
+          await savePendingMembers(savedContact.clientId, pendingMembers)
+          setPendingMembers([])
+          void dataStore?.refresh()
+        } catch (caught) {
+          L(`[CONTACT_EDIT:560] account people not saved contactId=${contact.id} client=${savedContact.clientId}`)
+          setError(`The contact was saved, but the account people were not: ${caught instanceof Error ? caught.message : 'the account could not be saved.'} Open People to try again.`)
+          return
+        }
+      }
       // FB-0023: a related contact added or removed also changes the other person's list; read the changes since the
       // last sync so their card shows it too (the API marks both people changed).
       const relatedBefore = contact.relatedContacts.map((related) => related.id).sort().join(',')
@@ -588,6 +626,14 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     onSave: () => void save(),
     plain: inline,
     savingContact,
+    // Web patch 676: People, for a client (not in a pop-out window, where the dialog could not be drawn).
+    ...(inline || !draft.isClient || contact.detailsLoaded !== true
+      ? {}
+      : {
+          onOpenPeople: () => setPeopleOpen(true),
+          peopleCount: contact.clientId ? undefined : pendingMembers.length,
+          peopleTitle: contact.clientId ? 'Account people: who belongs to this client account (saved at once in its own window)' : 'Account people for the client account this save makes (saved with the contact)',
+        }),
   }
 
   const dialog = (
@@ -630,6 +676,17 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     <>
       {inline ? dialog : createPortal(dialog, document.body)}
       {relatedWindowContent}
+      {peopleOpen ? (
+        contact.clientId ? (
+          <ClientAccountPeopleDialog clientId={contact.clientId} onClose={() => setPeopleOpen(false)} onSaved={() => void dataStore?.refresh()} />
+        ) : (
+          <ClientAccountPeopleDialog
+            pending={pendingAccount(contact.kind === 'entity' ? 'entity' : 'individual', contact.kind === 'individual' ? getIndividualDisplayName(draft) : draft.displayName, pendingMembers, contact.id)}
+            onClose={() => setPeopleOpen(false)}
+            onKeep={setPendingMembers}
+          />
+        )
+      ) : null}
       {discardOpen
         ? createPortal(
             <div data-kr-theme-scope="krhomebase">
@@ -644,6 +701,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
                   setDiscardOpen(false)
                   setDraft(draftFromContact(contact))
                   setFieldProblems({})
+                  setPendingMembers([])
                   office.setValue(office.record?.client.officeId ?? '')
                   onClose()
                 }}

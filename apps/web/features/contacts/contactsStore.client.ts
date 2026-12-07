@@ -240,6 +240,8 @@ export interface ContactsSyncResult {
   readonly fetchedAt: string
   /** Collection envelope retained for a subsequent delta synchronization. */
   readonly collection?: ClientDataCollection<ClientContactElement>
+  /** A delta: how many contacts it changed or removed (web patch 676; 0 lets a quiet refresh redraw nothing). */
+  readonly changedCount?: number
 }
 
 /** Converts an API contact row into the deliberately limited encrypted browser projection. */
@@ -457,7 +459,7 @@ export async function syncContacts(scope: string, cached: ClientDataCollection<C
   }, fetchedAt, CONTACT_COLLECTION_SCHEMA_VERSION)
   const collection: ClientDataCollection<ClientContactElement> = { ...cached, collectionVersion, fetchedAt, elements }
   recordClientDataMetric({ collectionId: 'contacts', operation: 'sync', durationMs: window.performance.now() - startedAt, elementCount: changed.length })
-  return { contacts: elements.map(fromClientContactElement), source: 'delta', collectionVersion: collection.collectionVersion, fetchedAt: collection.fetchedAt, collection }
+  return { contacts: elements.map(fromClientContactElement), source: 'delta', collectionVersion: collection.collectionVersion, fetchedAt: collection.fetchedAt, collection, changedCount: changedById.size + deletedIds.length }
 }
 
 /** Updates one encrypted contact element after a canonical server save response. */

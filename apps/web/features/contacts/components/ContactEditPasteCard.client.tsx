@@ -316,6 +316,15 @@ export interface ContactEditPasteCardBaseProps {
   clientNumberSuggestionLoading?: boolean
   clientNumberChanged?: boolean
   onCheckClientNumberAvailability?: () => void | Promise<void>
+  /**
+   * Web patch 676 (the requester, Dec 7, 2026: "the People Button for the Create/Edit dialogs"): opens Account people
+   * for this client account, or, before it exists, for the account the save will make. Left out: no People button.
+   */
+  onOpenPeople?: () => void
+  /** The people on the account (saved, or kept for the save), shown on the button. */
+  peopleCount?: number
+  /** The button's tip: what it opens and when the people are saved. */
+  peopleTitle?: string
 }
 
 export interface ContactEditPasteCardProps extends ContactEditPasteCardBaseProps {
@@ -781,6 +790,11 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
               onChange={(event) => onDraftChange({ ...draft, clientNumber: event.target.value.replace(/[^0-9]/g, '') })}
             />
             {found}
+            {props.onOpenPeople ? (
+              <button className={`${LAYOUT_STYLES.checkButton} ${STYLES.smallButton}`} data-kr-action="contact-edit-people" disabled={busy} title={props.peopleTitle ?? 'Account people: who belongs to this client account'} type="button" onClick={props.onOpenPeople}>
+                People{props.peopleCount ? ` (${props.peopleCount})` : ''}
+              </button>
+            ) : null}
             {person ? (
               <label className={`${LAYOUT_STYLES.check} ${STYLES.check}`} data-kr-element="contact-attorney-status-row">
                 <input checked={draft.isAttorney ?? false} className={STYLES.checkBox} disabled={busy} type="checkbox" onChange={(event) => onDraftChange({ ...draft, isAttorney: event.target.checked })} />

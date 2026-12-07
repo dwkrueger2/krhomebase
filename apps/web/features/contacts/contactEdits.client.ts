@@ -39,6 +39,7 @@ import {
 } from '@krhomebase/contracts'
 import { z } from 'zod'
 import { contactFromApiRow } from './contactsStore.client'
+import { pendingMembersBody, type AccountMemberDraft } from './clientAccountDraft'
 import type { KRContactRecord } from './types'
 
 /** A refused or failed call, with the API's error code. */
@@ -132,6 +133,17 @@ export function fetchClientAccount(clientId: string) {
 /** Saves the whole member list (and the name; `makeJoint` turns a person's account into a joint account). */
 export function saveClientAccount(clientId: string, body: ClientAccountBody) {
   return call(`/v1/clients/${encodeURIComponent(clientId)}/account`, ClientAccountData, { method: 'PUT', body })
+}
+
+/**
+ * Gives a client account made in this save the people chosen before it existed (web patch 676): reads the account
+ * (its `updatedAt`), then saves the whole list. Nothing when nobody was chosen. Throws the API's refusal.
+ */
+export async function savePendingMembers(clientId: string, members: readonly AccountMemberDraft[]): Promise<ClientAccountData | null> {
+  if (!members.length) return null
+  const account = await fetchClientAccount(clientId)
+  const body = pendingMembersBody(account, members)
+  return body ? saveClientAccount(clientId, body) : account
 }
 
 /** Opens a new joint account for two or more people already saved, with its General Matter. */

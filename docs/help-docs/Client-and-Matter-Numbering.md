@@ -1,7 +1,7 @@
 # Client and Matter Numbering
 
-<small>Version 1.3.0</small><br>
-<small>Updated Dec 7, 2026 1:54am</small>
+<small>Version 1.3.1</small><br>
+<small>Updated Dec 7, 2026 2:36am</small>
 
 Copied on Nov 13, 2026 from the old repository (`docs/help-docs/Client-and-Matter-Numbering.md`, updated Sep 14, 2026), at the requester's direction: this is the numbering pattern KR Homebase follows. The rules are unchanged. Only the "Developer specification" describes the old app's plumbing: in this repository the API (`apps/api`) writes the database itself, in one batch with its audit rows, instead of sending `create_general_matter` and `generate_matter_number` controls to the crud Worker. Where this repository does each step:
 
@@ -61,6 +61,10 @@ Who the Client is decides the account. There are four cases, below. In each, the
 2. On the contact's **Detail** tab, the card at the top shows the contact's name and, under it, a row of small pills: the Client pill (such as "Client 291").
 3. Press **People** at the end of that row. The **Account people** window opens.
 4. A person who belongs to someone else's account has a pill such as "Executor 091" or "Spouse 291" in the same row; its pencil opens that account's **Account people** window.
+5. The same **People** button is in the contact editor (the pencil on the card), at the end of the **Is Client** row, while Is Client is ticked.
+6. For a new client account (Is Client just ticked, or Contacts → **Add contact** with Client chosen) the window says "saved with the contact": choose the people, press **Keep Changes**, and they are saved right after the contact and its account, by the editor's own Save or Create.
+
+A person without an account of their own shows as the Client of an account only where their role is **Primary**, **Spouse** or **Co-client** (an active account first, then Primary, Spouse, Co-client, then the lowest number). Any other role (Executor, Trustee, Agent and the others) shows only as a pill, so Clint Yates, Executor of the estate's `091`, is not shown as Client `091`.
 
 The window has one row for each person on the account, with these columns:
 

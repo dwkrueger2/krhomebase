@@ -160,3 +160,48 @@ export function accountBody(account: ClientAccountData, draft: AccountDraft): Cl
 export function accountDraftChanged(account: ClientAccountData, draft: AccountDraft): boolean {
   return JSON.stringify(accountDraftOf(account)) !== JSON.stringify(draft)
 }
+
+/**
+ * A client account that is not saved yet (web patch 676): the contact editor's **People** for a contact being made a
+ * client, before the account exists. The dialog shows it as a real account would be shown; its people are kept by the
+ * editor and saved once the account is made (`pendingMembersBody`). `members` are the rows kept from an earlier opening;
+ * `ownerId` is the contact's id when it is already saved (an existing contact being made a client), so it cannot be added.
+ */
+export function pendingAccount(clientType: 'individual' | 'entity', ownerName: string, members: readonly AccountMemberDraft[] = [], ownerId: string | null = null): ClientAccountData {
+  return {
+    id: '',
+    clientNumber: '',
+    clientType,
+    typeLabel: clientType === 'entity' ? 'Business, trust or estate' : 'Person',
+    displayName: ownerName.trim() || 'New client',
+    status: 'pending',
+    ownerKind: clientType,
+    ownerId,
+    ownerName: ownerName.trim() || null,
+    members: members.map((member) => ({
+      id: '',
+      kind: member.kind,
+      contactId: member.contactId,
+      name: member.name,
+      code: member.code,
+      email: null,
+      dateOfDeath: member.dateOfDeath,
+      role: member.role,
+      roleLabel: member.role,
+      isPrimary: member.isPrimary,
+      receivesBills: member.receivesBills,
+      signsEngagement: member.signsEngagement,
+      startDate: null,
+    })),
+    updatedAt: null,
+  }
+}
+
+/**
+ * The save that gives a newly made account the people chosen before it existed (web patch 676): the whole list, with
+ * the account's `updatedAt` as read just after it was made. Null when nobody was chosen.
+ */
+export function pendingMembersBody(account: Pick<ClientAccountData, 'updatedAt'>, members: readonly AccountMemberDraft[]): ClientAccountBody | null {
+  if (!members.length) return null
+  return { members: memberInputs(members), expectedUpdatedAt: account.updatedAt }
+}

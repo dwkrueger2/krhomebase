@@ -34,7 +34,8 @@
  * plan 12, stage F2), which opens the Feedback pop-out; the API decides who is an Internal Developer.
  * Over the frame it places the code-link host (`overlays`, web patch 571, "Following a code": a followed WSID, task,
  * client, matter, lead or contact code opens its target; `features/code-links/CodeLinkHost.client.tsx`).
- * Beside it, `TaskPrefetch` reads the open tasks once the page is idle (web patch 631).
+ * Beside it, `TaskPrefetch` reads the open tasks once the page is idle (web patch 631), and `ChangeFeedHost` keeps
+ * open Contacts, Leads and Billing current when other people save, behind the scenes (web patch 676).
  * Above the top bar it places the maintenance feature's `MaintenanceBanner` (`topNotice`; repository patch 34): the
  * countdown before a deploy and the sign-out at its end, or the "updated" notice after a hot deploy.
  * Around the frame it places the help tours (`TrainerProvider`, given `trainerTours.ts` and whether the person is a super
@@ -68,6 +69,7 @@ import CreateNewMenu from '@/features/timers/components/CreateNewMenu.client'
 import TopBarTimers from '@/features/timers/components/TopBarTimers.client'
 import CodeLinkHost from '@/features/code-links/CodeLinkHost.client'
 import TaskPrefetch from '@/features/tasks/components/TaskPrefetch.client'
+import ChangeFeedHost from '@/features/changes/ChangeFeedHost.client'
 import DashboardPreferencesPage from '@/features/preferences/components/DashboardPreferencesPage.client'
 import PreferencesPage from '@/features/preferences/components/PreferencesPage.client'
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider.client'
@@ -244,6 +246,7 @@ export default async function HomePage() {
             <CodeLinkHost viewer={viewer} />
             <TrainerSectionOpeners />
             {session.role === 'client' || session.role === 'external_cpa' ? null : <TaskPrefetch />}
+            {session.role === 'client' || session.role === 'external_cpa' ? null : <ChangeFeedHost />}
           </>
         }
         openItemPanels={{ contacts: <ContactDetailPanel viewer={viewer} />, billing: <BillingClientPanel /> }}

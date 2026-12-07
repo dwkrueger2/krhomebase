@@ -111,7 +111,7 @@ describe('GET /v1/contacts (the list)', () => {
 
   it("gives a joint client's members the client account's own name", async () => {
     env.sqlite.prepare(`INSERT INTO client (id, client_number, client_type, display_name, status, created_at) VALUES ('cl-joint', '0077', 'group', 'Sam & Pat Staff', 'active', ?1)`).run(OLD)
-    env.sqlite.prepare(`INSERT INTO client_member (id, client_id, individual_id) VALUES ('cm-1', 'cl-joint', 'ind-staff')`).run()
+    env.sqlite.prepare(`INSERT INTO client_member (id, client_id, individual_id, member_role) VALUES ('cm-1', 'cl-joint', 'ind-staff', 'spouse')`).run()
     const res = await call('/v1/contacts', 'user-reader')
     const data = ContactListData.parse(((await res.json()) as { data: unknown }).data)
     expect(data.contacts.find((contact) => contact.id === 'ind-staff')).toMatchObject({
@@ -121,6 +121,19 @@ describe('GET /v1/contacts (the list)', () => {
       clientNumber: '0077',
       clientDisplayName: 'Sam & Pat Staff',
     })
+  })
+
+  it('makes an Executor a Client only of their own joint account, never of the estate they act for (API patch 119)', async () => {
+    const run = (sql: string) => env.sqlite.prepare(sql).run(OLD)
+    run(`INSERT INTO client (id, client_number, client_type, display_name, status, created_at) VALUES ('cl-estate', '091', 'group', 'Estate of Pat Staff', 'active', ?1)`)
+    env.sqlite.prepare(`INSERT INTO client_member (id, client_id, individual_id, member_role, is_primary, receives_bills) VALUES ('cm-ex', 'cl-estate', 'ind-staff', 'executor', 1, 1)`).run()
+    const read = async () => ContactListData.parse(((await (await call('/v1/contacts', 'user-reader')).json()) as { data: unknown }).data).contacts.find((contact) => contact.id === 'ind-staff')
+    // Only the estate: not a Client, the membership pill names the role.
+    expect(await read()).toMatchObject({ isClient: false, clientId: null, accountMemberships: [expect.objectContaining({ clientNumber: '091', role: 'executor' })] })
+    // Their own joint account later: that one is theirs, whatever order the rows are read in.
+    run(`INSERT INTO client (id, client_number, client_type, display_name, status, created_at) VALUES ('cl-own', '300', 'group', 'Sam and Emily Staff', 'active', ?1)`)
+    env.sqlite.prepare(`INSERT INTO client_member (id, client_id, individual_id, member_role, is_primary) VALUES ('cm-own', 'cl-own', 'ind-staff', 'primary', 1)`).run()
+    expect(await read()).toMatchObject({ isClient: true, clientId: 'cl-own', clientNumber: '300' })
   })
 
   it('with mode=delta returns only changed contacts and every current id', async () => {

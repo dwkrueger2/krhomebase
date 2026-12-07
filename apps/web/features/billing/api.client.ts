@@ -235,6 +235,30 @@ export function loadBilling(clientId: string, options: LoadBillingOptions = {}):
   return tracked
 }
 
+/**
+ * Another person changed these clients' billing (web patch 676; `features/changes`): a client shown on screen (with a
+ * listener) is read again behind the scenes, its tabs redrawing from the fresh record; a copy no screen shows is only
+ * dropped, so the next opening reads it. `'all'`: every client in the cache. The caller waits while the person has
+ * unsaved work, so a dialog is never redrawn under them.
+ */
+export async function reloadBillingQuietly(clientIds: readonly string[] | 'all'): Promise<void> {
+  const ids = clientIds === 'all' ? [...billingCache.keys()] : clientIds.filter((id) => billingCache.has(id))
+  await Promise.all(
+    ids.map(async (clientId) => {
+      if (!billingListeners.get(clientId)?.size) {
+        billingCache.delete(clientId)
+        return
+      }
+      try {
+        await loadBilling(clientId, { force: true })
+        if (payLinksCache.has(clientId)) await refreshPayLinks(clientId, { post: false }).catch(() => undefined)
+      } catch (caught) {
+        L(`[KR_BILLING_API:quiet] quiet reload failed clientId=${clientId} error=${caught instanceof Error ? caught.message : String(caught)}`)
+      }
+    }),
+  )
+}
+
 /** Starts a load before the client's screen opens (on hover and on click). Errors wait for the real load. */
 export function prefetchBilling(clientId: string | null | undefined): void {
   if (!clientId || billingCache.has(clientId) || billingInFlight.has(clientId)) return

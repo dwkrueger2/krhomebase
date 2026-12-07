@@ -14,6 +14,13 @@
  * Changed (plan decision 3), marked "Changed:": the billing client list is built from the synchronized
  * contacts (`billingClientsFromContacts`) instead of the old `loadBillingClients()` request, which stopped at
  * 100 clients. It is still cached on its own (collection `clients`) so it shows at once on the next load.
+ *
+ * Changed Dec 7, 2026 (web patch 676; the requester: open Contacts, Leads and Billing must not show stale data, and
+ * the reload "should happen behind the scenes and not disrupt the user"): `refreshQuiet` reads only the changes
+ * since the last sync, from the collection kept in memory (the encrypted cache is not read and decrypted again), never
+ * shows "updating", and changes nothing on screen when nothing changed. The feed of other people's changes
+ * (`features/changes`, `ChangeFeedHost`) calls it within about 30 seconds of a change; the 5-minute interval and
+ * the focus refresh use it too.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -21,7 +28,8 @@ import { readClientDataCollection, writeClientDataCollection } from '@/lib/clien
 import { recordClientDataMetric } from '@/lib/client-data-store/metrics.client'
 import type { ClientClientElement } from '@/lib/client-data-store/types'
 import { billingClientsFromContacts, type BillingClient } from './billingClients'
-import { readCachedContacts, syncContacts, syncFullContacts, upsertCachedContact } from './contactsStore.client'
+import { readCachedContacts, syncContacts, syncFullContacts, upsertCachedContact, type ContactsSyncResult } from './contactsStore.client'
+import { L } from '@/lib/KRUtilities'
 import type { KRContactRecord } from './types'
 
 const CLIENT_COLLECTION_SCHEMA_VERSION = 1
@@ -47,6 +55,8 @@ export interface DataStoreContextValue {
   readonly refresh: () => Promise<void>
   /** Requests a complete network refresh of the contacts and Billing projections. */
   readonly refreshFull: () => Promise<void>
+  /** Reads the changes since the last sync behind the scenes: no "updating", no redraw when nothing changed (web patch 676). */
+  readonly refreshQuiet: () => Promise<void>
   /** Applies one canonical contact save to memory and encrypted cache. */
   readonly upsertContact: (contact: KRContactRecord) => Promise<void>
 }
@@ -120,6 +130,8 @@ export function DataStoreProvider({ userId, children }: { userId: string; childr
   const inFlightRef = useRef(false)
   const hasUsableDataRef = useRef(false)
   const lastRefreshStartedRef = useRef(0)
+  // The collection as last synchronized, for a quiet delta read (web patch 676).
+  const collectionRef = useRef<ContactsSyncResult['collection'] | null>(null)
 
   const refresh = useCallback(async (forceFull = false): Promise<void> => {
     if (inFlightRef.current) return
@@ -137,6 +149,7 @@ export function DataStoreProvider({ userId, children }: { userId: string; childr
       try {
         contactCache = await readCachedContacts(userId)
         if (contactCache) {
+          collectionRef.current = contactCache.collection ?? null
           setContacts(contactCache.contacts)
           setLastSyncedAt(contactCache.fetchedAt)
           hadUsableData = true
@@ -164,6 +177,7 @@ export function DataStoreProvider({ userId, children }: { userId: string; childr
     ])
 
     if (contactsResult.status === 'fulfilled') {
+      collectionRef.current = contactsResult.value.collection ?? null
       setContacts(contactsResult.value.contacts)
       setLastSyncedAt(contactsResult.value.fetchedAt)
       hadUsableData = true
@@ -198,6 +212,34 @@ export function DataStoreProvider({ userId, children }: { userId: string; childr
     inFlightRef.current = false
   }, [userId])
 
+  /**
+   * The changes since the last sync, behind the scenes (web patch 676; see the file comment). Without a collection in
+   * memory (the first load has not finished) it is the ordinary refresh. A failure keeps what is shown and is logged.
+   */
+  const refreshQuiet = useCallback(async (): Promise<void> => {
+    const cached = collectionRef.current
+    if (!cached || !hasUsableDataRef.current) return refresh()
+    if (inFlightRef.current) return
+    inFlightRef.current = true
+    lastRefreshStartedRef.current = Date.now()
+    try {
+      const result = await syncContacts(userId, cached)
+      collectionRef.current = result.collection ?? null
+      if (result.source === 'delta' && result.changedCount === 0) return
+      const nextBillingClients = billingClientsFromContacts(result.contacts)
+      setContacts(result.contacts)
+      setBillingClients(nextBillingClients)
+      setLastSyncedAt(result.fetchedAt)
+      setSyncState('current')
+      setSyncError('')
+      await writeCachedBillingClients(userId, nextBillingClients).catch(() => undefined)
+    } catch (error) {
+      L(`[DATA_STORE:quiet] quiet refresh failed error=${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      inFlightRef.current = false
+    }
+  }, [refresh, userId])
+
   /** Performs a complete network refresh, replacing the cached projections atomically. */
   const refreshFull = useCallback(async (): Promise<void> => {
     await refresh(true)
@@ -213,10 +255,11 @@ export function DataStoreProvider({ userId, children }: { userId: string; childr
   }, [refresh])
 
   useEffect(() => {
-    const interval = window.setInterval(() => { void refresh() }, 5 * 60 * 1000)
+    // Web patch 676: both behind the scenes (`refreshQuiet`), so the status light no longer blinks "updating".
+    const interval = window.setInterval(() => { void refreshQuiet() }, 5 * 60 * 1000)
     const refreshIfDue = (): void => {
       if (Date.now() - lastRefreshStartedRef.current < FOCUS_REFRESH_MIN_INTERVAL_MS) return
-      void refresh()
+      void refreshQuiet()
     }
     const handleFocus = (): void => { refreshIfDue() }
     const handleVisibilityChange = (): void => {
@@ -229,7 +272,7 @@ export function DataStoreProvider({ userId, children }: { userId: string; childr
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [refresh])
+  }, [refreshQuiet])
 
   const upsertContact = useCallback(async (contact: KRContactRecord): Promise<void> => {
     // Changed: the billing list is rebuilt from the updated contacts, so a joint client stays listed while
@@ -261,8 +304,9 @@ export function DataStoreProvider({ userId, children }: { userId: string; childr
     contactsLoading: syncState === 'updating' && contacts.length === 0,
     refresh,
     refreshFull,
+    refreshQuiet,
     upsertContact,
-  }), [billingClients, contacts, lastSyncedAt, refresh, refreshFull, syncError, syncState, upsertContact])
+  }), [billingClients, contacts, lastSyncedAt, refresh, refreshFull, refreshQuiet, syncError, syncState, upsertContact])
 
   return <DataStoreContext.Provider value={contextValue}>{children}</DataStoreContext.Provider>
 }

@@ -138,7 +138,8 @@ describe('what the rest of KR Homebase sees', () => {
     const contacts = ContactListData.parse(((await response.json()) as { data: unknown }).data).contacts
     const bobContact = contacts.find((contact) => contact.id === 'ind-bob')!
     expect(bobContact.accountMemberships).toMatchObject([{ clientNumber: '050', roleLabel: 'Executor', receivesBills: true }])
-    expect(bobContact.clientNumber).toBe('050')
+    // API patch 119: an Executor is only a membership, never the estate's Client (contacts/rules.ts clientForContact).
+    expect(bobContact.clientNumber).toBeNull()
     expect(contacts.find((contact) => contact.id === 'ind-gus')?.dateOfDeath).toBe('2024-05-01')
   })
 

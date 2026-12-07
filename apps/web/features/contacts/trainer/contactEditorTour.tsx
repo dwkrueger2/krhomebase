@@ -51,7 +51,7 @@ export const contactEditorTour: TrainerTour = {
       id: 'client',
       target: ['contact-edit-paste-client'],
       title: 'The client account',
-      body: '**Is Client** opens a client account with its number. The **Default office** puts its letterhead on invoices, statements and receipts.',
+      body: '**Is Client** opens a client account with its number. **People** chooses who else is on the account and who receives bills. The **Default office** puts its letterhead on invoices, statements and receipts.',
       summary: { text: 'Client number and the office letterhead.', place: 'below' },
     },
     {

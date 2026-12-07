@@ -72,6 +72,7 @@ export const fetchContactReadingSettings = () => send(ContactReadingSettingsData
 export const saveContactReadingSettings = async (settings: ContactReadingSettings) => {
   const saved = await send(ContactReadingSettingsData, 'PUT', SETTINGS_PATH, { settings })
   switchedOn = saved.settings.enabled
+  switchAsk = { at: Date.now(), answer: Promise.resolve(saved.settings.enabled) }
   return saved
 }
 /** Has the AI model read one pasted text. Creates nothing. */
@@ -82,17 +83,42 @@ export const testContactReading = (body: ContactReadingTestBody) => send(Contact
 /** Whether it is switched on, as last heard on this page; null until asked. */
 let switchedOn: boolean | null = null
 
+/** How long one answer about the switch is used before it is asked again (web patch 676). */
+const SWITCH_ANSWER_MS = 60_000
+/** The question being asked, or the last answer, and when it was asked. */
+let switchAsk: { at: number; answer: Promise<boolean> } | null = null
+
+/**
+ * Whether Read with AI is on, asked once a minute at most (web patch 676: the contact editor asked on every opening,
+ * twice). A failed question is not kept, so the next opening asks again.
+ */
+function readingSwitch(): Promise<boolean> {
+  if (switchAsk && Date.now() - switchAsk.at < SWITCH_ANSWER_MS) return switchAsk.answer
+  const ask = {
+    at: Date.now(),
+    answer: fetchContactReadingSettings().then(
+      ({ settings }) => {
+        switchedOn = settings.enabled
+        return settings.enabled
+      },
+      () => {
+        if (switchAsk === ask) switchAsk = null
+        return switchedOn === true
+      },
+    ),
+  }
+  switchAsk = ask
+  return ask.answer
+}
+
 /** True when Read with AI is switched on. Off until the API says so, so the button never appears and then refuses. */
 export function useContactReadingOn(): boolean {
   const [on, setOn] = useState(switchedOn === true)
   useEffect(() => {
     let cancelled = false
-    fetchContactReadingSettings()
-      .then(({ settings }) => {
-        switchedOn = settings.enabled
-        if (!cancelled) setOn(settings.enabled)
-      })
-      .catch(() => undefined)
+    void readingSwitch().then((enabled) => {
+      if (!cancelled) setOn(enabled)
+    })
     return () => {
       cancelled = true
     }

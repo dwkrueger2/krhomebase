@@ -6,7 +6,7 @@
 
 import type { ClientAccountData } from '@krhomebase/contracts'
 import { describe, expect, it } from 'vitest'
-import { accountBody, accountDraftChanged, accountDraftOf, accountDraftProblems, jointName, startJoint, withMember, withPrimary } from './clientAccountDraft'
+import { accountBody, accountDraftChanged, accountDraftOf, accountDraftProblems, jointName, pendingAccount, pendingMembersBody, startJoint, withMember, withPrimary } from './clientAccountDraft'
 
 const PERSON_ACCOUNT: ClientAccountData = {
   id: 'cli_1',
@@ -89,5 +89,28 @@ describe('an estate and its people', () => {
     const added = withMember(accountDraftOf(ESTATE_ACCOUNT), contact('ind_gone', 'Lee Example', '2025-03-01'), 'entity')
     const billed = { ...added, displayName: ' ', members: added.members.map((member) => (member.contactId === 'ind_gone' ? { ...member, receivesBills: true } : member)) }
     expect(accountDraftProblems(ESTATE_ACCOUNT, billed)).toEqual(['Lee Example has died and cannot receive bills.', 'Give the account a name.'])
+  })
+})
+
+describe('an account not saved yet (web patch 676)', () => {
+  it('shows a new estate with no people, then the kept Executor as unchanged when opened again', () => {
+    const empty = pendingAccount('entity', 'Estate of Lee Example, Deceased')
+    expect(empty).toMatchObject({ id: '', clientType: 'entity', ownerId: null, displayName: 'Estate of Lee Example, Deceased', members: [], updatedAt: null })
+    const draft = withMember(accountDraftOf(empty), contact('ind_exec', 'Sam Example'), 'entity')
+    const kept = draft.members.map((member) => ({ ...member, role: 'executor' as const, receivesBills: true }))
+    expect(accountDraftProblems(empty, { ...draft, members: kept })).toEqual([])
+    const again = pendingAccount('entity', 'Estate of Lee Example, Deceased', kept)
+    expect(accountDraftChanged(again, accountDraftOf(again))).toBe(false)
+    expect(accountDraftOf(again).members[0]).toMatchObject({ contactId: 'ind_exec', role: 'executor', receivesBills: true })
+  })
+
+  it("saves the kept people with the new account's revision, and nothing when nobody was chosen", () => {
+    const members = accountDraftOf(pendingAccount('entity', 'Estate', [])).members
+    expect(pendingMembersBody({ updatedAt: '2026-12-07T10:00:00.000Z' }, members)).toBeNull()
+    const kept = withMember(accountDraftOf(pendingAccount('entity', 'Estate')), contact('ind_exec', 'Sam Example'), 'entity').members
+    expect(pendingMembersBody({ updatedAt: '2026-12-07T10:00:00.000Z' }, kept)).toEqual({
+      members: [{ individualId: 'ind_exec', role: 'authorized_contact', isPrimary: false, receivesBills: false, signsEngagement: false }],
+      expectedUpdatedAt: '2026-12-07T10:00:00.000Z',
+    })
   })
 })

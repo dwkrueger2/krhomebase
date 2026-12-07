@@ -242,9 +242,11 @@ export default function ContactEditPasteForm(props: ContactEditPasteFormProps) {
 
   // The other people in the text: the step on screen, its matches, and its save.
   const contacts = dataStore?.contacts ?? NO_CONTACTS
-  const indexes = useMemo(() => buildContactFuzzyIndexes(contacts), [contacts])
+  // Web patch 676: built only once the text names other people (it was built on every opening, and twice).
+  const hasPeople = people.length > 0
+  const indexes = useMemo(() => (hasPeople ? buildContactFuzzyIndexes(contacts) : null), [contacts, hasPeople])
   const personStep = personAt > 0 ? (people[personAt - 1] ?? null) : null
-  const personFound = useMemo(() => (personStep && !personStep.result ? findPossibleDuplicates(personStep.form, contacts, indexes) : { exact: [], similar: [] }), [contacts, indexes, personStep])
+  const personFound = useMemo(() => (personStep && !personStep.result && indexes ? findPossibleDuplicates(personStep.form, contacts, indexes) : { exact: [], similar: [] }), [contacts, indexes, personStep])
   const personExact = useMemo(() => joinDuplicates(personFound.exact, personSaver.apiMatches).filter((match) => match.contact.id !== contact.id), [contact.id, personFound.exact, personSaver.apiMatches])
 
   /** The person on screen changed. */

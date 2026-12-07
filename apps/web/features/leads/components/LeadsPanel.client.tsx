@@ -38,9 +38,15 @@
  * Nov 18, 2026 (web patch 571, "Following a code"): a followed lead code (`KRCodeLink`, an LCID or a lead id) opens
  * Leads with `?lead=<code>`; the panel opens that lead, reading it on its own (`fetchLead`) when it is not in the loaded
  * page.
+ *
+ * Dec 7, 2026 (web patch 676; the requester: open Leads must not show stale data, reloaded "behind the scenes"): when
+ * another person changes a lead (`features/changes`, `subscribeChanges`), the first page is read again quietly and
+ * merged (`mergeFreshLeads`): changed leads are replaced and new ones put first, older pages stay, no spinner or status
+ * line. The lead open in its edit dialog is left as it is, so the draft is never reset.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { newsTouches, subscribeChanges } from '@/features/changes/changeFeed.client'
 import type { Lead, LeadsData } from '@krhomebase/contracts'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
@@ -55,7 +61,7 @@ import type { NewContactType } from '@/features/contacts/newContactForm'
 import type { ContactCreateData } from '@krhomebase/contracts'
 import { L } from '@/lib/KRUtilities'
 import { convertLead, fetchLead, fetchLeads, updateLead } from '../api.client'
-import { appendLeads, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadNumber, moreLeadsLine, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
+import { appendLeads, mergeFreshLeads, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadNumber, moreLeadsLine, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
 import LeadConvertDialog from './LeadConvertDialog.client'
 import LeadCreateDialog from './LeadCreateDialog.client'
 import LeadDetailCard from './LeadDetailCard.client'
@@ -174,6 +180,23 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     void loadLeads()
     return () => { cancelled = true }
   }, [includeConverted, initialData])
+
+  // Web patch 676: other people's lead changes, read quietly (see the file comment).
+  const quietRef = useRef({ includeConverted, keepId: null as string | null, loading })
+  quietRef.current = { includeConverted, keepId: editOpen ? selectedLeadId : null, loading }
+  useEffect(() => {
+    if (initialData) return undefined
+    return subscribeChanges((news) => {
+      if (!newsTouches(news, 'leads') || quietRef.current.loading) return
+      const asked = quietRef.current.includeConverted
+      fetchLeads({ includeConverted: asked, limit: LEADS_PAGE })
+        .then((response) => {
+          if (quietRef.current.includeConverted !== asked) return
+          setLeads((current) => mergeFreshLeads(current, response.leads, quietRef.current.keepId))
+        })
+        .catch((caught: unknown) => L(`[LEADS_PANEL:quiet] quiet reload failed error=${caught instanceof Error ? caught.message : 'unknown'}`))
+    })
+  }, [initialData])
 
   // A request made while Leads is already showing.
   useEffect(() => {

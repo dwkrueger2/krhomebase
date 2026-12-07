@@ -25,6 +25,13 @@
  *  - **Use this one** (web patch 668): with `onUseExisting`, each likely duplicate in the question has a button that
  *    uses that contact instead (the caller opens it, or makes the lead for that person), as the older forms offered.
  *  - Leaving with unsaved work asks "Leave without saving?" (Leave, Stay), and Log out asks too.
+ *  - **People** (web patch 676; the requester, Dec 7, 2026: "the People Button for the Create/Edit dialogs"): for a
+ *    Client, Account people opens on the account Create will make (`pendingAccount`); an estate or a trust lists its
+ *    Executor or Trustee there. The people are kept here (unsaved work) and saved right after the contact
+ *    (`savePendingMembers`); a refusal there is told and the editor is emptied, so nothing is created twice: the
+ *    people are added from the saved contact's own People.
+ *  - **Lighter opening** (web patch 676): the duplicate check's search index is built when Create is pressed, not on
+ *    every opening and every contact list change.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -39,7 +46,9 @@ import { getIndividualDisplayName } from './ContactEditParts.client'
 import ContactEditPasteForm, { DuplicateGrid } from './ContactEditPasteForm.client'
 import { draftsMatch } from './ContactEditDialog.client'
 import { clientNumberProblem, useClientNumberCheck } from './useClientNumberCheck.client'
-import { ContactApiError, createContact, fetchContactDetail } from '../contactEdits.client'
+import { ContactApiError, createContact, fetchContactDetail, savePendingMembers } from '../contactEdits.client'
+import { pendingAccount, type AccountMemberDraft } from '../clientAccountDraft'
+import ClientAccountPeopleDialog from './ClientAccountPeopleDialog.client'
 import { buildContactFuzzyIndexes } from '../contactSearchIndex'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { refusedDuplicates } from '../duplicateMatches.client'
@@ -103,12 +112,14 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
   // Contacts the API named when it refused a save, which the browser's list may not have.
   const [apiMatches, setApiMatches] = useState<readonly PossibleDuplicate[]>([])
   const dialogRef = useRef<HTMLElement>(null)
+  // Web patch 676: Account people for the account Create makes, and the people kept for it.
+  const [peopleOpen, setPeopleOpen] = useState(false)
+  const [pendingMembers, setPendingMembers] = useState<AccountMemberDraft[]>([])
 
   const kind = newContactKind(type, clientKind)
   const record = useMemo(() => newContactRecord(kind), [kind])
   // The suggested client number alone is not unsaved work.
-  const dirty = !draftsMatch({ ...draft, clientNumber: '' }, { ...emptyNewContactDraft(), isClient: draft.isClient })
-  const indexes = useMemo(() => (open ? buildContactFuzzyIndexes(contacts) : null), [contacts, open])
+  const dirty = !draftsMatch({ ...draft, clientNumber: '' }, { ...emptyNewContactDraft(), isClient: draft.isClient }) || pendingMembers.length > 0
   useReportUnsavedChanges('contact-create-editor', open && dirty)
   const clientNumber = useClientNumberCheck({
     open,
@@ -128,6 +139,8 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
     setError('')
     setAsk(null)
     setApiMatches([])
+    setPeopleOpen(false)
+    setPendingMembers([])
   }, [initialType])
 
   // Each opening starts empty, on the type asked for (a screen may keep the dialog drawn between openings).
@@ -150,22 +163,24 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
   useEffect(() => {
     if (!open || typeof window === 'undefined') return undefined
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !discardOpen && !ask) requestClose()
+      if (event.key === 'Escape' && !discardOpen && !ask && !peopleOpen) requestClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ask, discardOpen, open, requestClose])
+  }, [ask, discardOpen, open, peopleOpen, requestClose])
 
   /** A type chosen from the list: the Is Client box follows it. */
   function chooseType(next: NewContactType): void {
     setType(next)
     setDraft((current) => ({ ...current, isClient: next === 'client' }))
+    if (next !== 'client') setPendingMembers([])
     setError('')
   }
 
   /** A change from the form: a ticked or cleared Is Client box changes the type. */
   function changeDraft(next: KRContactDraft): void {
     if ((next.isClient ?? false) !== (draft.isClient ?? false)) setType(newContactTypeForClientBox(type, kind, next.isClient ?? false))
+    if (!next.isClient) setPendingMembers([])
     setDraft(next)
     setError('')
   }
@@ -177,7 +192,9 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
     if (problem) return setError(problem)
     const numberProblem = clientNumberProblem(type === 'client', draft.clientNumber ?? '', clientNumber.availability)
     if (numberProblem) return setError(numberProblem)
-    if (!indexes) return setError('The contact list is still loading. Try Create again in a moment.')
+    if (!contacts.length) return setError('The contact list is still loading. Try Create again in a moment.')
+    // Built here, when asked (web patch 676), not on every opening.
+    const indexes = buildContactFuzzyIndexes(contacts)
     const { found, warnings } = newContactWarnings(draft, kind, contacts, indexes, apiMatches)
     const seen = [...new Set([...found.exact, ...found.similar].map((match) => match.contact.id))]
     if (warnings.length) {
@@ -200,6 +217,19 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
       L(`[CONTACT_CREATE_EDITOR:154] created contactId=${saved.contactId} client=${saved.clientNumber ?? 'none'} lead=${saved.lcid ?? 'none'}`)
       const created = await fetchContactDetail(saved.contactId).catch(() => ({ ...newContactRecord(kind), id: saved.contactId, displayName: saved.displayName, detailsLoaded: false }))
       await onCreated(created, saved)
+      // Web patch 676: the account's people, now that the account exists. The contact stands if this is refused.
+      if (pendingMembers.length && saved.clientId) {
+        try {
+          await savePendingMembers(saved.clientId, pendingMembers)
+          void dataStore?.refresh()
+        } catch (caught) {
+          L(`[CONTACT_CREATE_EDITOR:200] account people not saved client=${saved.clientId}`)
+          setError(`${saved.displayName} was created as client ${saved.clientNumber ?? ''}, but the account people were not saved: ${caught instanceof Error ? caught.message : 'the account could not be saved.'} Open the contact and press People to add them.`)
+          setPendingMembers([])
+          setDraft({ ...emptyNewContactDraft(), isClient: false })
+          return
+        }
+      }
       setSavePhase('saved')
       await new Promise<void>((resolve) => window.setTimeout(resolve, 650))
       close()
@@ -274,6 +304,9 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
             typeControl={typeControl}
             onCheckClientNumberAvailability={clientNumber.check}
             onClose={requestClose}
+            onOpenPeople={type === 'client' ? () => setPeopleOpen(true) : undefined}
+            peopleCount={pendingMembers.length}
+            peopleTitle="Account people for the client account Create makes (an estate's Executor, a trust's Trustee; saved with the contact)"
             onDraftChange={changeDraft}
             onSave={requestCreate}
           />
@@ -286,6 +319,9 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
   return (
     <>
       {createPortal(dialog, document.body)}
+      {peopleOpen ? (
+        <ClientAccountPeopleDialog pending={pendingAccount(kind === 'entity' ? 'entity' : 'individual', newName, pendingMembers)} onClose={() => setPeopleOpen(false)} onKeep={setPendingMembers} />
+      ) : null}
       {ask
         ? createPortal(
             <div data-kr-theme-scope="krhomebase">

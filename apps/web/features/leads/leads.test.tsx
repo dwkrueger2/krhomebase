@@ -24,6 +24,7 @@ import {
   directoryRows,
   directoryStatusLabel,
   draftFromLead,
+  mergeFreshLeads,
   moreLeadsLine,
   noteTitle,
   searchLeadRows,
@@ -240,5 +241,25 @@ describe('first draws', () => {
     expect(html).toContain('Make Lee Lead (L007) a client?')
     expect(html).toContain('Client number')
     expect(html).toContain('Leave blank for the next free number.')
+  })
+})
+
+describe('leads read again behind the scenes (web patch 676)', () => {
+  const older = lead('lead_1', 'L001', 'ind_1', 'Ann Example', { updatedAt: '2026-12-07T10:00:00.000Z' })
+  const open = lead('lead_2', 'L002', 'ind_2', 'Bo Example', { updatedAt: '2026-12-07T10:00:00.000Z' })
+
+  it('keeps the same list when nothing changed, so nothing redraws', () => {
+    const current = [older, open]
+    expect(mergeFreshLeads(current, [{ ...older }, { ...open }])).toBe(current)
+  })
+
+  it('replaces a changed lead, puts a new one first, and leaves the lead being edited alone', () => {
+    const changed = { ...older, updatedAt: '2026-12-07T10:05:00.000Z', status: 'contacted' as Lead['status'] }
+    const editedElsewhere = { ...open, updatedAt: '2026-12-07T10:06:00.000Z' }
+    const added = lead('lead_3', 'L003', 'ind_3', 'Cy Example', { updatedAt: '2026-12-07T10:07:00.000Z' })
+    const merged = mergeFreshLeads([older, open], [added, changed, editedElsewhere], 'lead_2')
+    expect(merged.map((item) => item.id)).toEqual(['lead_3', 'lead_1', 'lead_2'])
+    expect(merged[1]).toBe(changed)
+    expect(merged[2]).toBe(open)
   })
 })

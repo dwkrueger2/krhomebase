@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.12</small><br>
-<small>Updated Dec 7, 2026 2:11am</small>
+<small>Version 2.13</small><br>
+<small>Updated Dec 7, 2026 2:37am</small>
 
 ## Purpose
 
@@ -119,6 +119,11 @@ The contract test gives write routes a full-schema test database (the maintenanc
 - **Recipients** (`workstream/rules.ts` `emailRecipients`, used by WorkStream and Billing documents): `primary` is a primary email of the account's own contact or of a member who receives bills, of any account type; deceased people are left out; each carries `receivesBills` and `role`. A sent email's WorkStream entry names each person (`namedAddresses`: "Email to Ann Client: ...", "Invoice #12 emailed to ...", and a `To:` line).
 - **Guarantor:** `BillTo.label` `guarantor` is written into `bill_to_json` only when chosen; documents print it as the payer's heading (`billToHeading`).
 - **Tests:** `clientAccounts.test.ts`; the test database applies migration 137 with `fullSchema`.
+- **Which account a member is the Client of (API patch 119, the requester, Dec 7, 2026):** a person without an account of their own is the Client (`clientId` on the contact read, `clientForContact` in `contacts/rules.ts`) only of accounts where their role is `primary`, `spouse` or `co_client` (`CLIENT_MEMBER_CLIENT_ROLES`); with several, an active account first, then Primary, Spouse, Co-client, then the lowest number (`memberClientRank`). Every other role (executor, trustee, agent, guardian and the rest) is only an `accountMemberships` entry, so an Executor is never shown as the estate's Client. Tests in `contacts.test.ts`.
+
+## Changes (what other people saved)
+
+`src/features/changes/` (API patch 119, the requester, Dec 7, 2026: "the dataset should be pushing a reload so that open Contacts, Leads, and Billing does not have stale data"): `GET /v1/changes?since=` (staff roles, `WORKSTREAM_ROLES`; closed to tools; writes nothing). A Worker cannot push to a browser, so the browser asks every 30 seconds while its tab is shown. The answer is read from `audit_log` (every API write has a row; index `idx_audit_created_at`): the latest successful write per resource and client since `since` minus 10 seconds (`CHANGES_OVERLAP_MS`, for rows saved in the same moment), at most 200 (`CHANGES_LIMIT`), mapped to the areas `contacts`, `leads` and `billing` (`RESOURCE_AREAS` in `rules.ts`: contacts, contact-maintenance and users → contacts; clients and matters → contacts and that client's billing; leads → leads and contacts; billing → that client's billing). It answers `now` (the next `since`), `changes` (area, client, time; never what changed or who) and `more` (too many, or `since` older than 1 hour, `CHANGES_MAX_REACH_MS`, or not a time: reload everything). Without `since` it answers only `now`. A write made outside the API (the crud Worker at sign-in) is not seen. 503 `CHANGES_UNAVAILABLE`. Shapes in `packages/contracts/src/changes.ts`; tests in `changes.test.ts`.
 
 ## Projects & Matters
 

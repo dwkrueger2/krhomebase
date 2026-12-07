@@ -209,3 +209,27 @@ export function searchLeadRows(query: string, rows: readonly KRLeadContact[]): L
     .sort((left, right) => right.rank - left.rank || right.matchPercent - left.matchPercent || left.row.displayName.localeCompare(right.row.displayName))
     .slice(0, 5)
 }
+
+/**
+ * Leads read again behind the scenes (web patch 676): a lead whose `updatedAt` changed is replaced, a new one goes
+ * first, and `keepId` (the lead open in its edit dialog) is left as it is so the person's draft is not reset. The
+ * same list comes back when nothing changed, so nothing redraws.
+ */
+export function mergeFreshLeads<T extends readonly Lead[]>(current: T, fresh: readonly Lead[], keepId: string | null = null): T | Lead[] {
+  const byId = new Map(current.map((lead) => [lead.id, lead]))
+  let changed = false
+  const added: Lead[] = []
+  const replaced = new Map<string, Lead>()
+  for (const lead of fresh) {
+    const known = byId.get(lead.id)
+    if (!known) {
+      added.push(lead)
+      changed = true
+    } else if (lead.id !== keepId && known.updatedAt !== lead.updatedAt) {
+      replaced.set(lead.id, lead)
+      changed = true
+    }
+  }
+  if (!changed) return current
+  return [...added, ...current.map((lead) => replaced.get(lead.id) ?? lead)]
+}
