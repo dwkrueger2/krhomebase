@@ -43,7 +43,9 @@ const addresses = z.array(address).max(25)
 export const BillingEmailRecipient = z.object({
   email: z.string().describe('Email address.'),
   label: z.string().describe('Whose address it is.'),
-  primary: z.boolean().describe('The primary address.'),
+  primary: z.boolean().describe("Suggested in To: a primary address of the account's own contact, or of a member who receives bills (API patch 116)."),
+  receivesBills: z.boolean().optional().describe("The account's own contact or a member marked to receive bills. API patch 116."),
+  role: z.string().nullable().optional().describe("What they are to the account: 'Account', or the member's role label (Spouse, Executor). API patch 116."),
 })
 export type BillingEmailRecipient = z.infer<typeof BillingEmailRecipient>
 

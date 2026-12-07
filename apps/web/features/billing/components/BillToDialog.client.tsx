@@ -11,10 +11,13 @@
  * The dialog saves nothing: Set Bill To hands the values to the form that opened it, which saves them with its own
  * button. Leaving with changes asks "Leave without saving?" (root AGENTS.md, Unsaved Changes Standard).
  *
+ * Heading (web patch 673, the requester, Dec 7, 2026: "it would be nice for the user to have the choice"): the bill
+ * names the payer "Bill to" or "Guarantor" (`BillTo.label`); a guarantor is billed, while the work stays the client's.
+ *
  * There is no `<form>` here: React passes a submit event up through a portal, which would submit the matter's form.
  */
 
-import { sameBillTo, type BillTo } from '@krhomebase/contracts'
+import { billToHeading, sameBillTo, type BillTo, type BillToLabel } from '@krhomebase/contracts'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
@@ -126,7 +129,8 @@ export default function BillToDialog({ value, clientName, subject, onCancel, onS
     setProblem(null)
   }
   function choose(contact: KRContactRecord): void {
-    setDraft(billToDraftFromContact(contact))
+    // The heading chosen stays: choosing a contact fills in only who it is.
+    setDraft((current) => ({ ...billToDraftFromContact(contact), label: current.label }))
     setQuery('')
     setListOpen(false)
     setProblem(null)
@@ -216,7 +220,15 @@ export default function BillToDialog({ value, clientName, subject, onCancel, onS
               ) : null}
             </div>
           </div>
-          {/* Name row: printed after "Bill to". */}
+          {/* Heading row: what the bill calls the payer (Bill to or Guarantor). */}
+          <div className={LAYOUT_STYLES.fieldRow} data-kr-element="bill-to-heading-row">
+            <label className={STYLES.label} htmlFor="bill-to-heading">Heading</label>
+            <select className={STYLES.field} id="bill-to-heading" value={draft.label} onChange={(event) => update({ label: event.target.value as BillToLabel })}>
+              <option value="bill_to">Bill to</option>
+              <option value="guarantor">Guarantor</option>
+            </select>
+          </div>
+          {/* Name row: printed after the heading. */}
           <div className={LAYOUT_STYLES.fieldRow} data-kr-element="bill-to-name-row">
             <label className={STYLES.label} htmlFor="bill-to-name">Name</label>
             <input className={STYLES.field} id="bill-to-name" maxLength={200} value={draft.name} onChange={(event) => update({ name: event.target.value })} />
@@ -231,7 +243,7 @@ export default function BillToDialog({ value, clientName, subject, onCancel, onS
             <label className={STYLES.label} htmlFor="bill-to-email">Email</label>
             <input className={STYLES.field} id="bill-to-email" maxLength={254} type="email" value={draft.email} onChange={(event) => update({ email: event.target.value })} />
           </div>
-          <p className={STYLES.hint}>The bill reads “Bill to” this person and “For” {clientName}. Its pay link pays only that bill and shows none of the client’s other balances.</p>
+          <p className={STYLES.hint}>The bill reads “{billToHeading(draft)}” this person and “For” {clientName}. Its pay link pays only that bill and shows none of the client’s other balances.</p>
           {problem ? <p className={STYLES.error} role="alert">{problem}</p> : null}
         </div>
         {/* Actions: back to billing the client on the left; Cancel and Set Bill To (while changed) on the right. */}

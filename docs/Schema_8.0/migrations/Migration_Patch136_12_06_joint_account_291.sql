@@ -12,8 +12,8 @@
 --       draft invoice 12 (billed_to_client_id is the same account id) do not change.
 --   client_member: two new rows (the people of the account, Client-and-Matter-Numbering.md "Shared Client accounts"):
 --       Brian Yeang     primary, is_primary 1, receives_bills 1, signs_engagement 1
---       Jennifer Yeang  spouse,  is_primary 0, receives_bills 1, signs_engagement 0
---       Change Jennifer's signs_engagement to 1 below BEFORE applying if she signed the engagement letter.
+--       Jennifer Yeang  spouse,  is_primary 0, receives_bills 1, signs_engagement 1
+--       (She signed the engagement letter: the requester set signs_engagement to 1 before applying, Dec 6, 2026.)
 --   individual_relationship irel_9c338073-98df-4aac-aee8-26e470f6ab9e (Jennifer -> Brian)
 --       'related contact' both ways -> 'spouse' both ways.
 --
@@ -46,8 +46,10 @@
 --
 -- Verify afterwards (read-only):
 --   pnpm.cmd exec wrangler d1 execute $Db --remote --config kr-api-wrangler.jsonc --command "SELECT id, applied_at FROM kr_schema_migration WHERE id = '136'; SELECT client_number, client_type, individual_id, display_name FROM client WHERE id = 'cli_8b8d77b3-782f-4215-9e98-274a5658c952'; SELECT i.first_name, cm.member_role, cm.is_primary, cm.receives_bills, cm.signs_engagement FROM client_member cm JOIN individual i ON i.id = cm.individual_id WHERE cm.client_id = 'cli_8b8d77b3-782f-4215-9e98-274a5658c952' ORDER BY cm.is_primary DESC; SELECT a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id FROM individual_relationship WHERE id = 'irel_9c338073-98df-4aac-aee8-26e470f6ab9e'; SELECT invoice_number, status, billed_to_client_id FROM invoice WHERE invoice_number = '12';"
---     must list 136; 291, group, null, Brian Yeang and Jennifer Yeang; Brian primary 1 1 1 and Jennifer spouse 0 1 0
---     (or 1 if changed); lk_relationship_spouse both ways; invoice 12 still draft on the same account id.
+--     must list 136; 291, group, null, Brian Yeang and Jennifer Yeang; Brian primary 1 1 1 and Jennifer spouse 0 1 1;
+--     lk_relationship_spouse both ways; invoice 12 still draft on the same account id.
+--
+-- Applied by the requester on Dec 6, 2026 (recorded in repository patch 137).
 
 -- First statement: this migration's own row. A second run stops here (AGENTS_06, "The migration log").
 INSERT INTO kr_schema_migration (id, file_name, applied_at, recorded_at, applied_by, summary) VALUES

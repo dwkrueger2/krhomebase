@@ -257,7 +257,7 @@ function InvoiceSummaryGrid({ data }: InvoiceReportOption1Props) {
       </div>
       {/* Party row */}
       <div className={LAYOUT_STYLES.partyBlock} data-kr-element="invoice-bill-to">
-        <span className={STYLES.sectionLabel}>Bill to</span>
+        <span className={STYLES.sectionLabel}>{data.billTo.heading ?? 'Bill to'}</span>
         <span className={STYLES.partyName}>{data.billTo.name}</span>
         <div className={LAYOUT_STYLES.partyLines}>
           {data.billTo.addressLines.map((line) => (

@@ -55,6 +55,7 @@
 
 import {
   cleanNoteHtml,
+  clientMemberRoleLabel,
   tagEmailSubject,
   WORKSTREAM_SUBGROUPS,
   workstreamDateLocked,
@@ -686,20 +687,50 @@ export async function listAssignees(q: WorkstreamQueries): Promise<WorkstreamAss
   return { users: users.sort((left, right) => left.displayName.localeCompare(right.displayName)) }
 }
 
-/** A client's current email addresses (its own, or each active member's for a group), primary first. */
+/**
+ * A client's current email addresses: its own person's or business's, and every open member's (an estate's Executor,
+ * a joint account's people), suggested first.
+ *
+ * API patch 116 (the requester, Dec 7, 2026: "User needs to control who gets sent the emails"): `primary` (the
+ * addresses a Send dialog starts with) is a primary address of the account's own contact or of a member marked
+ * "receives bills"; other members' addresses are offered but not filled in. A person with a date of death is left
+ * out (the query). Before, every primary address of a group's members was filled in, and members of a person's or a
+ * business's account were not offered at all.
+ */
 export async function emailRecipients(q: WorkstreamQueries, clientId: string): Promise<WorkstreamEmailRecipientsData> {
   const client = await requireClient(q, clientId)
   const seen = new Set<string>()
   const recipients = (await q.clientEmailMethods(client))
-    .map((row) => ({
-      email: row.value.trim().toLowerCase(),
-      label: row.owner_kind === 'entity' ? row.legal_name?.trim() || client.display_name || 'Entity' : personName({ preferred_name: row.preferred_name, first_name: row.first_name, middle_name: null, last_name: row.last_name }, client.display_name || 'Client'),
-      primary: Number(row.is_primary) === 1,
-    }))
+    .map((row) => {
+      const receivesBills = row.receives_bills == null ? true : Number(row.receives_bills) === 1
+      const role = row.member_role == null || row.member_role === 'account' ? 'Account' : clientMemberRoleLabel(row.member_role)
+      return {
+        email: row.value.trim().toLowerCase(),
+        label: row.owner_kind === 'entity' ? row.legal_name?.trim() || client.display_name || 'Entity' : personName({ preferred_name: row.preferred_name, first_name: row.first_name, middle_name: null, last_name: row.last_name }, client.display_name || 'Client'),
+        primary: Number(row.is_primary) === 1 && receivesBills,
+        receivesBills,
+        role,
+      }
+    })
     .filter((row) => EMAIL_ADDRESS.test(row.email))
-    .sort((left, right) => Number(right.primary) - Number(left.primary))
+    .sort((left, right) => Number(right.primary) - Number(left.primary) || Number(right.receivesBills) - Number(left.receivesBills))
     .filter((row) => (seen.has(row.email) ? false : (seen.add(row.email), true)))
   return { clientId: client.id, clientNumber: client.client_number, clientDisplayName: client.display_name, recipients }
+}
+
+/**
+ * The addresses an email went to, with whose each is ("Brian Yeang <brian@example.com>"), for the WorkStream entry
+ * (API patch 116: "the email note in the work stream needs to reflect who gets sent the invoice"). An address the
+ * account does not hold is shown alone.
+ */
+export function namedAddresses(recipients: readonly { email: string; label: string }[], addresses: readonly string[]): { names: string; lines: string } {
+  const named = addresses.map((address) => {
+    const person = recipients.find((recipient) => recipient.email === address.trim().toLowerCase())
+    return { address, name: person?.label ?? null }
+  })
+  const people = Array.from(new Set(named.map((entry) => entry.name ?? entry.address)))
+  const names = people.length <= 2 ? people.join(' and ') : `${people.slice(0, -1).join(', ')} and ${people[people.length - 1]}`
+  return { names, lines: named.map((entry) => (entry.name ? `${entry.name} <${entry.address}>` : entry.address)).join(', ') }
 }
 
 /** Cleans a list of addresses; null when any is not an address. */
@@ -752,6 +783,9 @@ export async function sendEmail(q: WorkstreamQueries, mailer: Mailer, actor: Wor
   }
   let workstreamWsid: string | null = null
   let workstreamError: string | null = null
+  // Who it went to, by name (API patch 116); the addresses alone when the account's people cannot be read.
+  const known = (await emailRecipients(q, client.id).catch(() => null))?.recipients ?? []
+  const sentTo = namedAddresses(known, to)
   try {
     const saved = await createActivity(
       q,
@@ -760,8 +794,8 @@ export async function sendEmail(q: WorkstreamQueries, mailer: Mailer, actor: Wor
         subgroup: 'Emails',
         clientId: client.id,
         matterId: matter.id,
-        title: `Email to ${to.join(', ')}: ${subject}`,
-        note: [`Sent by ${actor.displayName} via KR Homebase.`, cc.length ? `Cc: ${cc.join(', ')}` : '', '', message, '', result.messageId ? `Gmail message id: ${result.messageId}` : ''].join('\n').trim(),
+        title: `Email to ${sentTo.names}: ${subject}`.slice(0, 300),
+        note: [`Sent by ${actor.displayName} via KR Homebase.`, `To: ${sentTo.lines}`, cc.length ? `Cc: ${namedAddresses(known, cc).lines}` : '', '', message, '', result.messageId ? `Gmail message id: ${result.messageId}` : ''].join('\n').trim(),
       },
       now,
     )

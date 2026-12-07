@@ -8,6 +8,8 @@
  * or the browser cache always have them as null; see packages/contracts/src/contacts.ts for why.
  */
 
+import type { ContactAccountMembership } from '@krhomebase/contracts'
+
 export type KRContactKind = 'individual' | 'entity'
 
 export interface KRRelatedMatter {
@@ -96,6 +98,10 @@ export interface KRContactRecord {
   ssnLast4: string | null
   isMinor: boolean
   isAttorney: boolean
+  /** A person who has died: the date of death, YYYY-MM-DD (web patch 673, API patch 116); null otherwise. */
+  dateOfDeath?: string | null
+  /** The accounts this contact belongs to as a member: a joint account, an estate it acts for (web patch 673, API patch 116). */
+  accountMemberships?: ContactAccountMembership[]
   email: string | null
   /** Linked login account, resolved by individual_id on the server. */
   linkedUserId?: string | null
@@ -166,6 +172,8 @@ export interface KRContactDraft {
   suffix?: string
   preferredName?: string
   dob?: string
+  /** A person's date of death, YYYY-MM-DD; empty for none (web patch 673). */
+  dateOfDeath?: string
   ssn?: string
   isAttorney?: boolean
   email: string

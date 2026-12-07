@@ -494,7 +494,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   }
 
   /** A date field: the family's date picker (`YYYY-MM-DD`; a date of birth or a formation date is never after today). */
-  const dateInput = (field: 'dob' | 'formationDate', label: string): ReactNode => {
+  const dateInput = (field: 'dob' | 'dateOfDeath' | 'formationDate', label: string): ReactNode => {
     const problem = contactFieldMark(fieldProblems, field)
     return (
       <KRDatePicker
@@ -811,6 +811,8 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
             {shortLabel('Born', 'dob')}
             <span className={LAYOUT_STYLES.rest}>
               {dateInput('dob', 'Date of birth')}
+              {/* Date of death (web patch 673): a vital record; a person who has died is never offered as a recipient */}
+              {group('Died', dateInput('dateOfDeath', 'Date of death'), 'dateOfDeath')}
               {group('SSN', plainInput('ssn', 'SSN', { width: LAYOUT_STYLES.width.taxId, onBlur: () => {
                 const formatted = formatTaxId('individual', draft.ssn)
                 if (formatted !== (draft.ssn ?? '')) onDraftChange({ ...draft, ssn: formatted })

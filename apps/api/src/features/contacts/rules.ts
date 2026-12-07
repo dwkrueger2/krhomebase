@@ -15,7 +15,7 @@
  * `changedSinceFloor`.
  */
 
-import { CONTACT_ADDRESS_TYPES, type ContactAddressType, type ContactDetail, type ContactListItem, type ContactPhoneKind } from '@krhomebase/contracts'
+import { CONTACT_ADDRESS_TYPES, clientMemberRoleLabel, type ContactAccountMembership, type ContactAddressType, type ContactDetail, type ContactListItem, type ContactPhoneKind } from '@krhomebase/contracts'
 import type { ContactMatterRow, ContactPhotoRow, ContactTables } from './queries.ts'
 
 /** A contact card before the login-account fields are added. */
@@ -52,6 +52,8 @@ export type IndividualRow = {
   updated_at: string | null
   /** The newest lead not yet converted (API patch 112); read only with one contact, null in the list. */
   lead_lcid?: string | null
+  /** The date of death (migration 137, API patch 116), or null. */
+  date_of_death?: string | null
 }
 
 /** Entity row projection used by contacts aggregation. */
@@ -162,6 +164,11 @@ export type ContactClientMemberRow = {
   entity_id: string | null
   end_date: string | null
   updated_at?: string | null
+  /** API patch 116 (the list and slice loads read them; the delta's id-only reads do not). */
+  member_role?: string | null
+  is_primary?: number | null
+  receives_bills?: number | null
+  signs_engagement?: number | null
 }
 
 /** Durable source-to-target mapping used to suppress resolved duplicates. */
@@ -401,6 +408,33 @@ function clientForContact(
   return memberClients.find((client) => client.status === 'active') ?? memberClients[0] ?? null
 }
 
+/**
+ * The accounts a contact belongs to as an open member, besides its own (API patch 116): a joint account, the estate
+ * an executor acts for. Number order.
+ */
+function accountMembershipsOf(clients: ContactClientRow[], members: ContactClientMemberRow[], kind: 'individual' | 'entity', contactId: string): ContactAccountMembership[] {
+  return members
+    .filter((member) => (kind === 'individual' ? member.individual_id === contactId : member.entity_id === contactId) && !member.end_date)
+    .map((member) => {
+      const client = clients.find((candidate) => candidate.id === member.client_id)
+      if (!client) return null
+      return {
+        clientId: client.id,
+        clientNumber: client.client_number,
+        displayName: client.display_name ?? null,
+        clientType: client.client_type,
+        role: member.member_role ?? 'member',
+        roleLabel: clientMemberRoleLabel(member.member_role),
+        isPrimary: Number(member.is_primary) === 1,
+        receivesBills: Number(member.receives_bills) === 1,
+        signsEngagement: Number(member.signs_engagement) === 1,
+      }
+    })
+    .filter((membership): membership is ContactAccountMembership => Boolean(membership))
+    .filter((membership, index, all) => all.findIndex((other) => other.clientId === membership.clientId) === index)
+    .sort((left, right) => left.clientNumber.localeCompare(right.clientNumber))
+}
+
 /** Returns the newest usable source timestamp for a contact projection. */
 export function latestContactTimestamp(...timestamps: Array<string | null | undefined>): string | null {
   const usable = timestamps.filter((timestamp): timestamp is string => Boolean(timestamp))
@@ -487,6 +521,8 @@ export function serializeContacts(
       ssnLast4: row.ssn_last4,
       isMinor: row.is_minor === 1,
       isAttorney: row.is_attorney === 1,
+      dateOfDeath: row.date_of_death ?? null,
+      accountMemberships: accountMembershipsOf(clients, clientMembers, 'individual', row.id),
       leadLcid: row.lead_lcid ?? null,
       email: primaryContactValue(methods, 'email'),
       phone: primaryContactValue(methods, 'phone'),
@@ -520,6 +556,8 @@ export function serializeContacts(
         ...moreAddresses.map((other) => other.updated_at),
         client?.updated_at,
         client ? mattersOf.get(client.id)?.latest : null,
+        // A membership saved or ended (API patch 116) changes the contact's account numbers.
+        ...clientMembers.filter((member) => member.individual_id === row.id).map((member) => member.updated_at),
       ),
     }
   })
@@ -553,6 +591,8 @@ export function serializeContacts(
       id: row.id,
       kind: 'entity' as const,
       relatedEntities: [],
+      dateOfDeath: null,
+      accountMemberships: accountMembershipsOf(clients, clientMembers, 'entity', row.id),
       photo: photoOf('entity', row.id),
       ecid: row.ecid ?? null,
       entitySubtype: row.entity_subtype,

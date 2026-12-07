@@ -49,6 +49,15 @@ describe('the rules behind the Bill to dialog', () => {
     expect(billToSummary(PAYER)).toBe('Morgan Payer · 100 Example Rd, Dallas, TX, 75001 · morgan@example.com')
   })
 
+  it('keeps the Guarantor heading through the draft, and writes nothing for an ordinary Bill to', () => {
+    const guarantor: BillTo = { ...PAYER, label: 'guarantor' }
+    const draft = billToDraftOf(guarantor)
+    expect(draft.label).toBe('guarantor')
+    expect(billToFromDraft(draft, 'Pat Sample')).toEqual({ billTo: guarantor, problem: null })
+    expect(billToDraftOf(PAYER).label).toBe('bill_to')
+    expect(billToFromDraft(billToDraftOf(PAYER), 'Pat Sample').billTo).not.toHaveProperty('label')
+  })
+
   it('takes typed values with no contact, and no address or email', () => {
     const result = billToFromDraft({ ...billToDraftOf(null), name: ' Estate of Morgan Payer ' }, 'Pat Sample')
     expect(result.billTo).toEqual({ name: 'Estate of Morgan Payer', addressLines: [], email: null, contactKind: null, contactId: null })

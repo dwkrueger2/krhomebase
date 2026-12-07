@@ -325,9 +325,19 @@ export type WorkstreamEmailRecipientsQuery = z.infer<typeof WorkstreamEmailRecip
 export const WorkstreamEmailRecipient = z.object({
   email: z.string().describe('Address.'),
   label: z.string().describe('Whose address it is.'),
-  primary: z.boolean().describe('The person\'s primary address.'),
+  primary: z.boolean().describe("Suggested in To: a primary address of the account's own contact, or of a member who receives bills (API patch 116; before, any primary address)."),
+  receivesBills: z.boolean().optional().describe("The account's own contact or a member marked to receive bills. API patch 116."),
+  role: z.string().nullable().optional().describe("What they are to the account: 'Account', or the member's role label (Spouse, Executor). API patch 116."),
 })
 export type WorkstreamEmailRecipient = z.infer<typeof WorkstreamEmailRecipient>
+
+/**
+ * The words a Send dialog shows for a suggested address: the name, and the role when it is a member's
+ * ("Jennifer Yeang (Spouse)", "Clint Edward Yates (Executor)"). The account's own contact shows its name alone.
+ */
+export function recipientSuggestionLabel(recipient: { label: string; role?: string | null }): string {
+  return recipient.role && recipient.role !== 'Account' ? `${recipient.label} (${recipient.role})` : recipient.label
+}
 
 export const WorkstreamEmailRecipientsData = z.object({
   clientId: z.string().describe('Client account id.'),

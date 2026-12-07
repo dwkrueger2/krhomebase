@@ -130,6 +130,7 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     suffix: contact.suffix ?? '',
     preferredName: contact.preferredName ?? '',
     dob: dateInputValue(contact.dob),
+    dateOfDeath: dateInputValue(contact.dateOfDeath),
     ssn: contact.ssn ?? '',
     isAttorney: contact.isAttorney,
     email: contact.email ?? '',
@@ -469,6 +470,8 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       suffix: text(draft.suffix),
       preferredName: text(draft.preferredName),
       dob: text(draft.dob),
+      // Web patch 673 (API patch 116): a person's date of death; empty clears it.
+      ...(contact.kind === 'entity' ? {} : { dateOfDeath: text(draft.dateOfDeath) }),
       ssn: text(draft.ssn),
       isAttorney: draft.isAttorney ?? false,
       email: email.value || null,

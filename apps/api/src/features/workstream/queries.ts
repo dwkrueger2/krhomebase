@@ -125,6 +125,10 @@ export interface EmailMethodRow {
   first_name: string | null
   last_name: string | null
   legal_name: string | null
+  /** 1 for the account's own person or business, else the member's `client_member.receives_bills` (API patch 116). */
+  receives_bills?: number | null
+  /** 'account' for the account's own person or business, else the member's `member_role` (API patch 116). */
+  member_role?: string | null
 }
 
 /** Where a list looks: one owner (and maybe one matter), or every entry (the feed). */
@@ -559,22 +563,24 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
 
     clientEmailMethods: (client) =>
       run(async () => {
-        // A client's own individual or entity; a group client's active members (old krEmailRecipients.ts).
+        // A client's own individual or entity, and every open member of the account (old krEmailRecipients.ts read
+        // members only for a group). API patch 116: each owner carries whether it receives bills and its role, and a
+        // person with a date of death is never offered (migration 137).
         const result = await db
           .prepare(
-            `WITH owners(kind, owner_id) AS (
-               SELECT 'individual', ?2 WHERE ?2 IS NOT NULL
-               UNION SELECT 'entity', ?3 WHERE ?3 IS NOT NULL
-               UNION SELECT 'individual', cm.individual_id FROM client_member cm WHERE cm.client_id = ?1 AND cm.individual_id IS NOT NULL AND cm.end_date IS NULL AND ?2 IS NULL AND ?3 IS NULL
-               UNION SELECT 'entity', cm.entity_id FROM client_member cm WHERE cm.client_id = ?1 AND cm.entity_id IS NOT NULL AND cm.end_date IS NULL AND ?2 IS NULL AND ?3 IS NULL
+            `WITH owners(kind, owner_id, receives_bills, member_role) AS (
+               SELECT 'individual', ?2, 1, 'account' WHERE ?2 IS NOT NULL
+               UNION SELECT 'entity', ?3, 1, 'account' WHERE ?3 IS NOT NULL
+               UNION SELECT 'individual', cm.individual_id, cm.receives_bills, cm.member_role FROM client_member cm WHERE cm.client_id = ?1 AND cm.individual_id IS NOT NULL AND cm.end_date IS NULL
+               UNION SELECT 'entity', cm.entity_id, cm.receives_bills, cm.member_role FROM client_member cm WHERE cm.client_id = ?1 AND cm.entity_id IS NOT NULL AND cm.end_date IS NULL
              )
              SELECT 'individual' AS owner_kind, icm.individual_id AS owner_id, icm.value, icm.is_primary,
-                    i.preferred_name, i.first_name, i.last_name, NULL AS legal_name
+                    i.preferred_name, i.first_name, i.last_name, NULL AS legal_name, o.receives_bills, o.member_role
                FROM individual_contact_method icm JOIN owners o ON o.kind = 'individual' AND o.owner_id = icm.individual_id
                LEFT JOIN individual i ON i.id = icm.individual_id
-              WHERE icm.contact_type = 'email' AND icm.valid_to IS NULL
+              WHERE icm.contact_type = 'email' AND icm.valid_to IS NULL AND i.date_of_death IS NULL
              UNION ALL
-             SELECT 'entity', ecm.entity_id, ecm.value, ecm.is_primary, NULL, NULL, NULL, en.legal_name
+             SELECT 'entity', ecm.entity_id, ecm.value, ecm.is_primary, NULL, NULL, NULL, en.legal_name, o.receives_bills, o.member_role
                FROM entity_contact_method ecm JOIN owners o ON o.kind = 'entity' AND o.owner_id = ecm.entity_id
                LEFT JOIN entity en ON en.id = ecm.entity_id
               WHERE ecm.contact_type = 'email' AND ecm.valid_to IS NULL

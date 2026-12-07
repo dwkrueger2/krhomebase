@@ -34,6 +34,7 @@ import { useClientMatters } from '@/features/matters/useClientMatters.client'
 import TasksPanel from '@/features/tasks/components/TasksPanel.client'
 import { useContactViewRequest } from '../contactViewRequests'
 import type { KRContactRecord } from '../types'
+import ContactAccountsHelp from './ContactAccountsHelp.client'
 import ContactDetailCard from './ContactDetailCard.client'
 import ContactDetailPlaceholder from './ContactDetailPlaceholder.client'
 import ContactMaintenanceCard from './ContactMaintenanceCard.client'
@@ -154,6 +155,8 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
       label: 'Documents',
       card: <ContactDetailPlaceholder title="Documents" description="Contact documents and document relationships will be connected here." />,
     },
+    // Help (web patch 673): the four kinds of client account and their people, from the help document.
+    { id: 'help', label: 'Help', card: <ContactAccountsHelp /> },
     ...(canMaintain ? [{ id: 'danger-zone', label: 'Danger Zone', tone: 'orange' as const, card: <ContactMaintenanceCard contact={contact} onResolved={onResolved} /> }] : []),
   ]
 

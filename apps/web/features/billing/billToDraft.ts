@@ -8,7 +8,7 @@
  * client, and a later change to the contact does not change a bill.
  */
 
-import { BillTo, BILL_TO_MAX_ADDRESS_LINES } from '@krhomebase/contracts'
+import { BillTo, BILL_TO_MAX_ADDRESS_LINES, recipientSuggestionLabel, type BillToLabel } from '@krhomebase/contracts'
 import type { EmailRecipientSuggestion } from '@/components/dialogs/emailTypes'
 import { contactAddressLines } from '@/features/contacts/contactCopyText'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -20,6 +20,8 @@ export interface BillToDraft {
   email: string
   contactKind: BillTo['contactKind']
   contactId: string | null
+  /** What the payer is called on the bill: Bill to or Guarantor (web patch 673; API patch 116). */
+  label: BillToLabel
 }
 
 /** The working copy of a saved Bill to; blank for none. */
@@ -30,6 +32,7 @@ export function billToDraftOf(billTo: BillTo | null | undefined): BillToDraft {
     email: billTo?.email ?? '',
     contactKind: billTo?.contactKind ?? null,
     contactId: billTo?.contactId ?? null,
+    label: billTo?.label ?? 'bill_to',
   }
   return rVal
 }
@@ -44,6 +47,7 @@ export function billToDraftFromContact(
     email: contact.email?.trim() ?? '',
     contactKind: contact.kind,
     contactId: contact.id,
+    label: 'bill_to',
   }
   return rVal
 }
@@ -64,7 +68,7 @@ export function billToFromDraft(draft: BillToDraft, clientName: string): { billT
   if (!name) return { billTo: null, problem: 'Enter the name the bill is titled to.' }
   if (name.toLowerCase() === clientName.trim().toLowerCase()) return { billTo: null, problem: 'That is the client. Press Bill the Client instead.' }
   if (addressLines.length > BILL_TO_MAX_ADDRESS_LINES) return { billTo: null, problem: `Use at most ${BILL_TO_MAX_ADDRESS_LINES} address lines.` }
-  const parsed = BillTo.safeParse({ name, addressLines, email: draft.email.trim() || null, contactKind: draft.contactKind, contactId: draft.contactId })
+  const parsed = BillTo.safeParse({ name, addressLines, email: draft.email.trim() || null, contactKind: draft.contactKind, contactId: draft.contactId, ...(draft.label === 'guarantor' ? { label: 'guarantor' } : {}) })
   if (!parsed.success) return { billTo: null, problem: parsed.error.issues[0]?.message ?? 'Check the Bill to.' }
   return { billTo: parsed.data, problem: null }
 }
@@ -79,11 +83,14 @@ export function billToSummary(billTo: BillTo): string {
  * The addresses a send dialog offers. With a payer who is not the client, the payer's address comes first and is the
  * only one chosen; the client's addresses stay on offer but are not chosen.
  */
-export function billToSuggestions(recipients: readonly EmailRecipientSuggestion[], billTo: { name: string; email: string | null } | null | undefined): EmailRecipientSuggestion[] {
-  if (!billTo) return recipients.map((item) => ({ email: item.email, label: item.label, primary: item.primary }))
+export function billToSuggestions(
+  recipients: readonly (EmailRecipientSuggestion & { role?: string | null })[],
+  billTo: { name: string; email: string | null; label?: BillToLabel | null } | null | undefined,
+): EmailRecipientSuggestion[] {
+  if (!billTo) return recipients.map((item) => ({ email: item.email, label: recipientSuggestionLabel(item), primary: item.primary }))
   const payerEmail = billTo.email?.toLowerCase() ?? ''
-  const others = recipients.filter((item) => item.email.toLowerCase() !== payerEmail).map((item) => ({ email: item.email, label: item.label, primary: false }))
-  const rVal = billTo.email ? [{ email: billTo.email, label: `${billTo.name} (billed to)`, primary: true }, ...others] : others
+  const others = recipients.filter((item) => item.email.toLowerCase() !== payerEmail).map((item) => ({ email: item.email, label: recipientSuggestionLabel(item), primary: false }))
+  const rVal = billTo.email ? [{ email: billTo.email, label: `${billTo.name} (${billTo.label === 'guarantor' ? 'guarantor' : 'billed to'})`, primary: true }, ...others] : others
   return rVal
 }
 

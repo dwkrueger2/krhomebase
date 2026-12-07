@@ -1,11 +1,12 @@
 # Client and Matter Numbering
 
-<small>Version 1.1.5</small><br>
-<small>Updated Nov 13, 2026 12:06pm</small>
+<small>Version 1.2.0</small><br>
+<small>Updated Dec 7, 2026 12:36am</small>
 
 Copied on Nov 13, 2026 from the old repository (`docs/help-docs/Client-and-Matter-Numbering.md`, updated Sep 14, 2026), at the requester's direction: this is the numbering pattern KR Homebase follows. The rules are unchanged. Only the "Developer specification" describes the old app's plumbing: in this repository the API (`apps/api`) writes the database itself, in one batch with its audit rows, instead of sending `create_general_matter` and `generate_matter_number` controls to the crud Worker. Where this repository does each step:
 
 - Client create with its `.0` General Matter and primary Client party: `POST /v1/contacts` (`apps/api/src/features/contact-edits/`).
+- Account people (joint accounts, an estate's Executor, who receives bills): `GET` and `PUT /v1/clients/{clientId}/account`, `POST /v1/clients/joint` (`apps/api/src/features/client-accounts/`; Dec 7, 2026, repository patch 137). "Shared Client accounts" below was rewritten into four cases then.
 - Matter create, change, delete check and delete: `/v1/clients/{clientId}/matters` and `/v1/matters/{matterId}` (`apps/api/src/features/matters/`), from the Contact Detail "Projects & Matters" tab.
 
 ## What the numbers mean
@@ -52,18 +53,41 @@ Matter Numbers are unique across the database. A Matter cannot be created withou
 
 ## Shared Client accounts
 
-When multiple people or entities share one financial or engagement relationship, create one **group Client** account and add the people or entities as Client Members. This keeps one Client Number and one billing relationship while preserving each person’s identity and role.
+Who the Client is decides the account. There are four cases. In each, the account keeps one Client Number and one billing relationship; the people connected to it are **account people** (Client Members), each with a role. Open them from the contact card: **People** beside the Client pill, or the pencil on a pill such as "Spouse 291".
 
-For a husband-and-wife account, for example:
+### 1. A joint account (a married couple)
 
-- Create one group Client account, such as Client `120`.
-- Add exactly one **Primary** Client Member. This is the person who is the principal Client for account ownership, default billing responsibility, and the primary engagement relationship.
-- Add the other spouse as a **Spouse** or **Co-client**, depending on the legal and business relationship.
-- Use **Guarantor** only when the person is actually guaranteeing an obligation. Guarantor is not a default synonym for spouse, co-client, or household member.
+Both people are Clients of one account, for example Client `291`, "Brian Yeang and Jennifer Yeang".
 
-The same pattern applies to entities with several owners, trustees, officers, or authorized representatives. The group Client is the account owner; Client Members describe the people or entities connected to that account. A Member does not automatically become a Matter owner merely because they are associated with the Client.
+- If one of them already has an account, open **People** on their card and press **Make joint account**. They become the **Primary** person; add the other as **Spouse** (or **Co-client**). The number, the matters and the billing stay.
+- Exactly one person is **Primary**: the person named first, the main contact for the account.
+- Tick **Receives bills** for everyone who should get invoices and statements. Send starts with only those people's primary emails; anyone else can still be added by hand.
+- Tick **Signs** for everyone who signs the engagement letter.
+- Each person's card then shows both numbers: their own (if they have one) and the joint account's, such as "Spouse 291".
 
-For an entity that is itself the Client, create an entity Client account. Add related individuals through the entity and Client Member relationships when they need to be recorded as owners, representatives, trustees, or contacts.
+### 2. Someone else pays: Bill to or Guarantor
+
+When a person who is not the Client pays a bill, the Client stays the Client and the payer is named on the matter or the invoice with **Bill to** (Change, beside the Bill to row). The payer does not become a Client.
+
+- **Heading** chooses what the bill calls them: **Bill to** (the default) or **Guarantor**.
+- Use **Guarantor** only when the person is actually guaranteeing the obligation. Guarantor is not a word for a spouse, a co-client or a family member.
+
+### 3. An estate or a trust is the Client
+
+The estate or the trust is the Client, as a business-type contact ("Estate of Goldie Fay Yates, Deceased"). The person who acts for it is an account person in that capacity:
+
+- An estate: **Executor** (named in a will) or **Administrator** (appointed by the court without one). A trust: **Trustee**.
+- Mark that person **Primary**, **Receives bills** and **Signs**. The firm represents them in that capacity ("Clint Edward Yates, Independent Executor of the Estate of Goldie Fay Yates, Deceased").
+- Beneficiaries and heirs are **not** Clients of the estate account and are not added as account people. Record them as related contacts if needed.
+- Record the person who died: open their contact, enter the **Date of death** (Died row). Their card shows "Deceased" and they are never offered as a bill recipient.
+
+### 4. One person
+
+A person's own account, such as Client `120`. Nobody else is listed. Use **People** only if someone else should receive the bills (for example an **Agent** under a power of attorney, or a **Guardian**).
+
+### Roles
+
+Primary, Spouse, Co-client, Executor, Administrator, Trustee, Guardian, Agent, Authorized contact, Billing contact, Member and Other. A Member does not automatically become a Matter owner merely because they are connected to the Client account.
 
 ## Billing and invoicing
 

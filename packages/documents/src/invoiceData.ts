@@ -23,7 +23,7 @@
  *    the other lines and a closing note. Every line, a whole amount too, stays in `lines`, so the totals are unchanged.
  */
 
-import { invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry } from '@krhomebase/contracts'
+import { billToHeading, invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry } from '@krhomebase/contracts'
 import { addDaysLong, formatLongDate, formatShortDate, readCalendarDate, isoDateOf, roundMoney } from './format.ts'
 import type { InvoiceLineKind, InvoicePlanProgress, InvoicePlanSection, InvoicePlanSummary, InvoiceReportData, InvoiceReportLine, LetterheadProfile, PayOnlineInfo } from './types.ts'
 
@@ -400,7 +400,7 @@ export function buildInvoiceReportData({
     terms: invoiceTermsLabel(invoice.dateInvoiced, invoice.dueDate),
     // Bill to (Dec 2, 2026): the payer the bill is titled to, and "For" the client; otherwise the client, as before.
     billTo: invoice.billTo
-      ? { name: invoice.billTo.name, addressLines: invoice.billTo.addressLines, ...(invoice.billTo.email ? { email: invoice.billTo.email } : {}) }
+      ? { ...(invoice.billTo.label === 'guarantor' ? { heading: billToHeading(invoice.billTo) } : {}), name: invoice.billTo.name, addressLines: invoice.billTo.addressLines, ...(invoice.billTo.email ? { email: invoice.billTo.email } : {}) }
       : { name: invoice.clientLabel, addressLines: billToAddressLines, ...(billToEmail ? { email: billToEmail } : {}) },
     forClient: invoice.billTo ? invoice.clientLabel : null,
     matterNumber: invoice.matterNumber,

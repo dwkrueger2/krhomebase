@@ -181,7 +181,7 @@ describe('assignees and email', () => {
 
   it('lists a client\'s current addresses and previews the tagged email', async () => {
     const recipients = await data(await call('GET', '/v1/workstream/email/recipients?clientId=cl-55'), WorkstreamEmailRecipientsData)
-    expect(recipients.recipients).toEqual([{ email: 'ann@example.com', label: 'Ann Client', primary: true }])
+    expect(recipients.recipients).toEqual([{ email: 'ann@example.com', label: 'Ann Client', primary: true, receivesBills: true, role: 'Account' }])
     const preview = await data(await call('POST', '/v1/workstream/email/preview', { clientId: 'cl-55', to: [], subject: 'Hello [KR 999.9]', message: 'Hi' }), WorkstreamEmailPreviewData)
     expect(preview.subject).toBe('Hello [KR 055.0]')
     expect(preview.html).toContain('data:image/png;base64,')
@@ -199,7 +199,9 @@ describe('assignees and email', () => {
     expect(result).toMatchObject({ sent: true, messageId: 'gm-1', to: ['ann@example.com'], subject: 'Docs [KR 055.1]', matterNumber: '055.1', workstreamError: null })
     expect(sent[0]).toMatchObject({ sender: 'firm', headers: { 'X-KR-Doc': 'workstream', 'X-KR-Client': '055', 'X-KR-Matter': '055.1' } })
     expect(sent[0]?.inlineImages?.[0]?.contentId).toBe('krhomebase-logo@kruegerrichard.com')
-    expect(one(`SELECT subgroup, matter_id, subject FROM workstream_activity WHERE wsid = ?`, result.workstreamWsid)).toEqual({ subgroup: 'Emails', matter_id: 'm55-1', subject: 'Email to ann@example.com: Docs [KR 055.1]' })
+    expect(one(`SELECT subgroup, matter_id, subject FROM workstream_activity WHERE wsid = ?`, result.workstreamWsid)).toEqual({ subgroup: 'Emails', matter_id: 'm55-1', subject: 'Email to Ann Client: Docs [KR 055.1]' })
+    // API patch 116: the note names who it went to.
+    expect(String(one(`SELECT note_body FROM workstream_activity WHERE wsid = ?`, result.workstreamWsid)?.note_body)).toContain('To: Ann Client <ann@example.com>')
   })
 
   it('keeps the date of an entry KR Homebase wrote itself, and lets a typed entry move (API patch 62)', async () => {

@@ -32,7 +32,7 @@
  * - Logs name the client id and the error code only.
  */
 
-import { tagEmailSubject, type WorkstreamEmailBody } from '@krhomebase/contracts'
+import { recipientSuggestionLabel, tagEmailSubject, type WorkstreamEmailBody } from '@krhomebase/contracts'
 import { useEffect, useId, useMemo, useState } from 'react'
 import SendEmailDialog from '@/components/dialogs/SendEmailDialog.client'
 import type { EmailDraft, EmailPreview, EmailRecipientSuggestion, EmailSendOutcome } from '@/components/dialogs/emailTypes'
@@ -203,7 +203,7 @@ export default function WorkstreamEmailDialog({
     fetchEmailRecipients(clientId)
       .then((data) => {
         if (cancelled) return
-        setSuggestions(data.recipients.map((item) => ({ email: item.email, label: item.label, primary: item.primary })))
+        setSuggestions(data.recipients.map((item) => ({ email: item.email, label: recipientSuggestionLabel(item), primary: item.primary })))
         if (data.clientNumber) setResolvedClientNumber(data.clientNumber)
       })
       .catch((caught: unknown) => {

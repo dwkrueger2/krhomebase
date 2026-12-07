@@ -174,7 +174,7 @@ export function buildInvoiceEmailHtml({ report, message, footerHtml, includeInvo
                 </tr>
                 <tr>
                   <td colspan="2" style="vertical-align:top;padding:4px 0;">
-                    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:${CAMEL};font-weight:600;">Bill to</div>
+                    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:${CAMEL};font-weight:600;">${escapeHtml(report.billTo.heading ?? 'Bill to')}</div>
                     <div style="font-size:14px;color:${NAVY};font-weight:600;margin-top:3px;">${escapeHtml(report.billTo.name)}</div>
                     <div style="font-size:12px;color:${TEXT};">${report.billTo.addressLines.map(escapeHtml).join('<br>')}</div>${report.forClient ? `
                     <div style="font-size:12px;color:${TEXT};margin-top:3px;">For: ${escapeHtml(report.forClient)}</div>` : ''}
@@ -391,7 +391,7 @@ export function buildInvoiceEmailText({ report, message, footerText, includeInvo
     ? `
 INVOICE ${report.invoiceNumber}${plan ? ' (Billing plan invoice)' : ''} — ${report.firm.legalName} (${report.firm.stateName})
 Invoice date: ${report.invoiceDate}   Due: ${report.dueDate}   Terms: ${report.terms}
-Bill to: ${report.billTo.name}
+${report.billTo.heading ?? 'Bill to'}: ${report.billTo.name}
 ${report.forClient ? `For: ${report.forClient}\n` : ''}Matter: ${report.matterNumber} ${report.matterTitle}
 ${plan ? planInvoiceText(plan) : ''}
 ${plan && lines ? 'OTHER SERVICES\n' : ''}${lines}

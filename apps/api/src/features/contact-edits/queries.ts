@@ -161,8 +161,10 @@ export type AddressFields = { street1: string | null; street2: string | null; ci
 export type NewClient = {
   id: string
   clientNumber: string
-  clientType: ContactKind
-  contactId: string
+  /** `group` (a joint account, API patch 116) points at no person or business. */
+  clientType: ContactKind | 'group'
+  /** The person or business of the account; ignored for a group. */
+  contactId: string | null
   displayName: string
   prospectStatus: string
   createdByUserId: string
@@ -205,6 +207,8 @@ export interface ContactEditQueries {
   insertIndividual(row: NewIndividual): D1PreparedStatement
   insertEntity(row: NewEntity): D1PreparedStatement
   updateIndividual(id: string, row: IndividualUpdate): D1PreparedStatement
+  /** Sets or clears a person's date of death (API patch 116, migration 137). */
+  setDateOfDeath(id: string, dateOfDeath: string | null, now: string): D1PreparedStatement
   updateEntity(id: string, row: EntityUpdate): D1PreparedStatement
   insertMethod(kind: ContactKind, row: NewMethod): D1PreparedStatement
   /** `label` null keeps the row's label; a text replaces it (a phone's kind, API patch 110). */
@@ -397,6 +401,9 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
              dob = ?8, ssn = ?9, ssn_last4 = ?10, is_attorney = ?11, notes = ?12, updated_at = ?13 WHERE id = ?1`,
         )
         .bind(id, row.titlePrefix, row.firstName, row.middleName, row.lastName, row.suffix, row.preferredName, row.dob, row.ssn, row.ssnLast4, row.isAttorney, row.notes, row.now)
+    },
+    setDateOfDeath(id, dateOfDeath, now) {
+      return db.prepare('UPDATE individual SET date_of_death = ?2, updated_at = ?3 WHERE id = ?1').bind(id, dateOfDeath, now)
     },
     updateEntity(id, row) {
       return db

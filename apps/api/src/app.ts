@@ -38,6 +38,7 @@ import { registerTasks } from './features/tasks/routes.ts'
 import { registerSiteFeedback } from './features/site-feedback/routes.ts'
 import { registerHomebaseFeedback } from './features/homebase-feedback/routes.ts'
 import { registerIt } from './features/it/routes.ts'
+import { registerClientAccounts } from './features/client-accounts/routes.ts'
 
 export const openApiInfo = {
   openapi: '3.1.0',
@@ -80,6 +81,7 @@ export function createApp() {
   registerTools(app)
   registerContacts(app)
   registerContactEdits(app)
+  registerClientAccounts(app)
   registerContactPhotos(app)
   registerContactMaintenance(app)
   registerBilling(app)

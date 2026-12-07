@@ -41,8 +41,21 @@ function formatShortDate(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
 }
 
+/** Other accounts' numbers the contact belongs to (a joint account member, an estate's Executor), never its own. */
+function memberNumbers(row: KRContactRecord): string[] {
+  const own = row.clientNumber?.trim() ?? ''
+  return (row.accountMemberships ?? []).map((membership) => membership.clientNumber).filter((number) => number && number !== own)
+}
+
+/** The Client Num cell: the contact's own number (or NC), then each other account's number, so both numbers show (repository patch 137). */
+function clientNumbersLabel(row: KRContactRecord): string {
+  const own = row.clientNumber?.trim() || 'NC'
+  const others = memberNumbers(row)
+  return others.length ? `${own} / ${others.join(' / ')}` : own
+}
+
 const columns: Array<KRLedgerColumn<KRContactRecord>> = [
-  { id: 'clientNumber', label: 'Client Num', accessor: 'clientNumber', sortable: true, width: '86px', render: (row) => row.clientNumber?.trim() || 'NC' },
+  { id: 'clientNumber', label: 'Client Num', accessor: 'clientNumber', sortable: true, width: '86px', render: (row) => clientNumbersLabel(row) },
   { id: 'displayName', label: 'Name', accessor: 'displayName', sortable: true, width: '220px', render: (row) => renderCopyableContactValue(row.displayName, 'name') },
   { id: 'typeLabel', label: 'Type', accessor: 'typeLabel', sortable: true, width: '112px' },
   { id: 'email', label: 'Email', accessor: 'email', sortable: true, width: '190px', render: (row) => renderCopyableContactValue(row.email ?? '', 'email') },
@@ -79,7 +92,7 @@ function contactSearchText(row: KRContactRecord): string {
 function searchContactRows(query: string, rows: KRContactRecord[]): KRContactRecord[] {
   const normalizedQuery = query.trim().toLowerCase()
   if (/^\d{3}$/.test(normalizedQuery)) {
-    return rows.filter((row) => row.clientNumber?.trim().toLowerCase() === normalizedQuery)
+    return rows.filter((row) => row.clientNumber?.trim().toLowerCase() === normalizedQuery || memberNumbers(row).includes(normalizedQuery))
   }
   if (/^\d{3}\.\d+$/.test(normalizedQuery)) {
     return rows.filter((row) => row.relatedMatters.some((matter) => matter.matterNumber.trim().toLowerCase() === normalizedQuery))

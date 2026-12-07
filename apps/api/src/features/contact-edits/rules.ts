@@ -231,6 +231,20 @@ function clientAccountStatements(
   }
 }
 
+/**
+ * A date of death as saved: YYYY-MM-DD, a real date, not after today; null for empty (API patch 116, migration 137).
+ * Anything else refuses the save (422 VALIDATION_INVALID_DATE_OF_DEATH).
+ */
+export function dateOfDeathValue(value: string | null | undefined, now: string): string | null {
+  const text = clean(value)
+  if (!text) return null
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null
+  if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text || text > now.slice(0, 10)) {
+    throw new ContactEditError('VALIDATION_INVALID_DATE_OF_DEATH', 422, 'Enter the date of death as a real date, not after today.')
+  }
+  return text
+}
+
 /** Throws when a client number is not free. */
 async function requireFreeClientNumber(q: ContactEditQueries, clientNumber: string, exceptClientId: string | null): Promise<void> {
   const assigned = (await q.clientsByNumber(clientNumber)).find((row) => row.id !== exceptClientId)
@@ -381,6 +395,9 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
           now,
         }),
       )
+      // A person entered after they died (an estate's decedent; API patch 116).
+      const dateOfDeath = dateOfDeathValue(body.dateOfDeath, now)
+      if (dateOfDeath) statements.push(q.setDateOfDeath(contactId, dateOfDeath, now))
     } else {
       const entitySubtype = enumOrFallback(body.entitySubtype, ENTITY_SUBTYPES, 'llc')
       const ein = clean(body.ein)
@@ -838,6 +855,11 @@ export async function updateContact(
       // The audit row never carries the SSN or date of birth.
       auditFor(q, actor, 'UPDATE', 'individual', contactId, { fields: 'edit card' }),
     )
+    // Date of death (API patch 116): left out keeps it, so an older browser never clears one.
+    if (body.dateOfDeath !== undefined) {
+      const dateOfDeath = dateOfDeathValue(body.dateOfDeath, now)
+      statements.push(q.setDateOfDeath(contactId, dateOfDeath, now), auditFor(q, actor, 'UPDATE', 'individual', contactId, { dateOfDeath }))
+    }
     displayName = individualDisplayName(firstName, lastName, preferredName)
     statements.push(...(await individualRelationshipStatements(q, actor, contactId, idSet(body.relatedContactIds ?? []), idSet(body.relatedContactsRemovedHereOnly ?? []), now)))
   } else {

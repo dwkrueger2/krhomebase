@@ -85,6 +85,7 @@ export const ContactCreateBody = z
     fax: optionalText(40).describe('Fax number (API patch 111).'),
     titlePrefix: optionalText(40).describe('Individuals: a title before the name, such as Dr. (API patch 111).'),
     dob: optionalText(10).describe('Individuals: date of birth, YYYY-MM-DD (API patch 111). Never written to the audit log.'),
+    dateOfDeath: optionalText(10).describe('Individuals: the date of death, YYYY-MM-DD, for a person who has died (API patch 116, migration 137).'),
     ssn: optionalText(20).describe('Individuals: Social Security number (API patch 111). Never written to the audit log.'),
     partnershipType: optionalText(10).describe('Entities: lp, llp, gp or lllp (API patch 111).'),
     managementStructure: optionalText(40).describe('Entities: member_managed, manager_managed, board_managed or unknown (API patch 111).'),
@@ -149,6 +150,8 @@ export const ContactUpdateBody = z
     suffix: optionalText(40),
     preferredName: optionalText(200),
     dob: optionalText(10),
+    /** Individuals: the date of death, YYYY-MM-DD; empty clears it; left out keeps it (API patch 116, migration 137). */
+    dateOfDeath: optionalText(10),
     ssn: optionalText(20),
     isAttorney: z.boolean().optional(),
     entitySubtype: optionalText(40),

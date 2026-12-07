@@ -13,6 +13,16 @@
 
 import { z } from 'zod'
 
+/** What the payer box is called on a bill (API patch 116): `bill_to` prints "Bill to", `guarantor` prints "Guarantor". */
+export const BILL_TO_LABELS = ['bill_to', 'guarantor'] as const
+export const BillToLabel = z.enum(BILL_TO_LABELS)
+export type BillToLabel = z.infer<typeof BillToLabel>
+
+/** The heading a bill prints over its payer: "Guarantor" when chosen, else "Bill to". */
+export function billToHeading(billTo: { label?: BillToLabel | null } | null | undefined): string {
+  return billTo?.label === 'guarantor' ? 'Guarantor' : 'Bill to'
+}
+
 /** The most address lines a Bill to keeps (street, unit, city line, country and so on). */
 export const BILL_TO_MAX_ADDRESS_LINES = 6
 
@@ -26,6 +36,7 @@ export const BillTo = z
     email: z.string().trim().max(254).email('Enter a full email address.').nullable().describe("The payer's email, used first when the bill or its receipt is emailed; null when none."),
     contactKind: z.enum(['individual', 'entity']).nullable().describe('The kind of contact this was filled in from; null when it was typed.'),
     contactId: z.string().trim().min(1).max(120).nullable().describe('That contact (`individual.id` or `entity.id`); null when it was typed. Information only.'),
+    label: BillToLabel.optional().describe('What the payer is called on the bill: "Bill to" (left out) or "Guarantor" (the requester, Dec 7, 2026: "it would be nice for the user to have the choice"). API patch 116.'),
   })
   .strict()
 export type BillTo = z.infer<typeof BillTo>
@@ -54,6 +65,8 @@ export function billToJson(billTo: BillTo | null | undefined): string | null {
       email: billTo.email,
       contactKind: billTo.contactKind,
       contactId: billTo.contactId,
+      // Written only when chosen, so a Bill to saved before API patch 116 reads back as the same text.
+      ...(billTo.label === 'guarantor' ? { label: 'guarantor' } : {}),
     })
   }
   return rVal

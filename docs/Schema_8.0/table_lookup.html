@@ -47,7 +47,7 @@
       <tr><td><code>document_category</code> (4)</td><td><code>lk_document_category_employee_file</code></td><td>document_record, requested_document <code>document_category_lookup_id</code></td></tr>
       <tr><td><code>employee_certification_type</code> (2)</td><td><code>lk_employee_cert_law_license</code></td><td>employee_certification <code>certification_type_lookup_id</code></td></tr>
       <tr><td><code>employee_time_type</code> (6)</td><td><code>lk_employee_time_holiday</code></td><td>Attendance time types</td></tr>
-      <tr><td><code>entity_contact_role</code> (3)</td><td><code>lk_entity_contact_role_principal</code></td><td>entity_contact <code>role_lookup_id</code></td></tr>
+      <tr><td><code>entity_contact_role</code> (3; 6 after migration 137, Dec 7, 2026)</td><td><code>lk_entity_contact_role_principal</code></td><td>entity_contact <code>role_lookup_id</code>. Migration 137 adds <code>lk_entity_contact_role_executor</code>, <code>_administrator</code> and <code>_trustee</code>: the person who acts for an estate or a trust.</td></tr>
       <tr><td><code>event_type</code> (4)</td><td><code>lk_event_type_call</code></td><td>event, entity_event <code>event_type_lookup_id</code></td></tr>
       <tr><td><code>fee_arrangement</code> (4)</td><td><code>lk_fee_arrangement_flat_fee</code></td><td>matter fee arrangements</td></tr>
       <tr><td><code>hr_policy_type</code> (3)</td><td><code>lk_hr_policy_holiday_pay</code></td><td>hr_policy</td></tr>
@@ -57,7 +57,7 @@
       <tr><td><code>party_role</code> (7)</td><td><code>lk_party_role_billing_contact</code></td><td>matter_party <code>party_role_lookup_id</code></td></tr>
       <tr><td><code>payment_type</code> (7)</td><td><code>lk_payment_type_ach</code></td><td>payment, ledger_entry <code>payment_type_lookup_id</code></td></tr>
       <tr><td><code>practice_area</code> (11)</td><td><code>lk_practice_area_accounting</code></td><td>matter <code>practice_area_lookup_id</code></td></tr>
-      <tr><td><code>relationship_type</code> (9)</td><td><code>lk_relationship_child</code></td><td>individual_relationship <code>a_to_b</code> / <code>b_to_a_relationship_lookup_id</code></td></tr>
+      <tr><td><code>relationship_type</code> (9; 11 after migration 137, Dec 7, 2026)</td><td><code>lk_relationship_child</code></td><td>individual_relationship <code>a_to_b</code> / <code>b_to_a_relationship_lookup_id</code>. Migration 137 adds <code>lk_relationship_grandparent</code> and <code>lk_relationship_grandchild</code>.</td></tr>
       <tr><td><code>relationship_side</code> (1, migration 077, Nov 23, 2026)</td><td><code>lk_relationship_side_removed</code></td><td>individual_relationship <code>a_to_b</code> / <code>b_to_a_relationship_lookup_id</code>: the direction of a relationship removed from that person's Related Contacts only (FB-0023). Not a relationship type; never listed as a choice.</td></tr>
       <tr><td><code>task_priority</code> (4), <code>task_status</code> (5)</td><td><code>lk_task_priority_high</code></td><td>tasks</td></tr>
       <tr><td><code>time_billing_mode</code> (5)</td><td><code>lk_time_billing_flat_fee_billable</code></td><td>time entries</td></tr>

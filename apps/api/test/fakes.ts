@@ -64,6 +64,8 @@ export const TASK_DESCRIPTION_HTML_MIGRATION = join(here, '..', '..', '..', 'doc
 export const BILLING_PLAN_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch116_12_04_billing_plan.sql')
 /** Migration 118: how a plan divides an amount, a plan billed as a whole, and the office of clients and invoices. Built with fullSchema. */
 export const PLAN_INVOICES_OFFICE_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch118_12_04_plan_invoices_office.sql')
+/** Migration 137: a person's date of death, the account roles (executor, trustee...), grandparent and executor lookup rows. Built with fullSchema. */
+export const ACCOUNT_PEOPLE_MIGRATION = join(here, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch137_12_07_account_people_date_of_death.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -180,6 +182,7 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
   if (options.fullSchema) sqlite.exec(withoutOpeningLogRow(readFileSync(TASK_DESCRIPTION_HTML_MIGRATION, 'utf8')))
   if (options.fullSchema) sqlite.exec(withoutOpeningLogRow(readFileSync(BILLING_PLAN_MIGRATION, 'utf8')))
   if (options.fullSchema) sqlite.exec(withoutOpeningLogRow(readFileSync(PLAN_INVOICES_OFFICE_MIGRATION, 'utf8')))
+  if (options.fullSchema) sqlite.exec(withoutOpeningLogRow(readFileSync(ACCOUNT_PEOPLE_MIGRATION, 'utf8')))
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))
   sqlite.exec(withoutLogRow(readFileSync(TOOL_PERMITTED_USERS_MIGRATION, 'utf8')))

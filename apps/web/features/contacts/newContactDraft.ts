@@ -152,6 +152,7 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     suffix: kept(draft.suffix),
     preferredName: kept(draft.preferredName),
     dob: kept(draft.dob),
+    dateOfDeath: kept(draft.dateOfDeath),
     ssn: kept(draft.ssn),
     ...(draft.isAttorney ? { isAttorney: true } : {}),
     ...shared,

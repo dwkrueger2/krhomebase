@@ -9137,6 +9137,63 @@
                               "isMinor": {
                                 "type": "boolean"
                               },
+                              "dateOfDeath": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A person who has died: the date of death (`individual.date_of_death`, an ISO date); null otherwise and for a business. API patch 116; optional so a browser can read an older API."
+                              },
+                              "accountMemberships": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "clientId": {
+                                      "type": "string"
+                                    },
+                                    "clientNumber": {
+                                      "type": "string"
+                                    },
+                                    "displayName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "clientType": {
+                                      "type": "string"
+                                    },
+                                    "role": {
+                                      "type": "string"
+                                    },
+                                    "roleLabel": {
+                                      "type": "string"
+                                    },
+                                    "isPrimary": {
+                                      "type": "boolean"
+                                    },
+                                    "receivesBills": {
+                                      "type": "boolean"
+                                    },
+                                    "signsEngagement": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "clientId",
+                                    "clientNumber",
+                                    "displayName",
+                                    "clientType",
+                                    "role",
+                                    "roleLabel",
+                                    "isPrimary",
+                                    "receivesBills",
+                                    "signsEngagement"
+                                  ]
+                                },
+                                "description": "The accounts this contact belongs to as a member (a joint account, an estate it acts for), open ones only. API patch 116; optional so a browser can read an older API."
+                              },
                               "isAttorney": {
                                 "type": "boolean"
                               },
@@ -9633,7 +9690,7 @@
       },
       "post": {
         "summary": "Create a person or entity with every field the edit card saves (methods, addresses, related contacts, the compliance fields of a business); with createClient, also its client account, General Matter and Default office; with lead, also the lead of the person (an outside tool also needs leads:write); with duplicateCheck, refuse one that looks like an existing contact. One batch.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With addresses: writes address and individual_address or entity_address; With related contacts: writes individual_relationship or entity_contact; With createClient: writes client, matter, matter_party; With lead: writes lead; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_INVALID_WEBSITE, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_OFFICE_NEEDS_CLIENT, VALIDATION_OFFICE_UNKNOWN, VALIDATION_LEAD_NEEDS_PERSON, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, TOOL_FORBIDDEN, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With addresses: writes address and individual_address or entity_address; With related contacts: writes individual_relationship or entity_contact; With createClient: writes client, matter, matter_party; With lead: writes lead; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_INVALID_WEBSITE, VALIDATION_INVALID_DATE_OF_DEATH, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_OFFICE_NEEDS_CLIENT, VALIDATION_OFFICE_UNKNOWN, VALIDATION_LEAD_NEEDS_PERSON, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, TOOL_FORBIDDEN, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -9876,6 +9933,14 @@
                     ],
                     "maxLength": 10,
                     "description": "Individuals: date of birth, YYYY-MM-DD (API patch 111). Never written to the audit log."
+                  },
+                  "dateOfDeath": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 10,
+                    "description": "Individuals: the date of death, YYYY-MM-DD, for a person who has died (API patch 116, migration 137)."
                   },
                   "ssn": {
                     "type": [
@@ -11011,6 +11076,63 @@
                               "isMinor": {
                                 "type": "boolean"
                               },
+                              "dateOfDeath": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A person who has died: the date of death (`individual.date_of_death`, an ISO date); null otherwise and for a business. API patch 116; optional so a browser can read an older API."
+                              },
+                              "accountMemberships": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "clientId": {
+                                      "type": "string"
+                                    },
+                                    "clientNumber": {
+                                      "type": "string"
+                                    },
+                                    "displayName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "clientType": {
+                                      "type": "string"
+                                    },
+                                    "role": {
+                                      "type": "string"
+                                    },
+                                    "roleLabel": {
+                                      "type": "string"
+                                    },
+                                    "isPrimary": {
+                                      "type": "boolean"
+                                    },
+                                    "receivesBills": {
+                                      "type": "boolean"
+                                    },
+                                    "signsEngagement": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "clientId",
+                                    "clientNumber",
+                                    "displayName",
+                                    "clientType",
+                                    "role",
+                                    "roleLabel",
+                                    "isPrimary",
+                                    "receivesBills",
+                                    "signsEngagement"
+                                  ]
+                                },
+                                "description": "The accounts this contact belongs to as a member (a joint account, an estate it acts for), open ones only. API patch 116; optional so a browser can read an older API."
+                              },
                               "isAttorney": {
                                 "type": "boolean"
                               },
@@ -11560,7 +11682,7 @@
       },
       "patch": {
         "summary": "Save the contact edit card in one batch. Needs contacts.update, or the contact must be your own. Refuses a stale expectedUpdatedAt.",
-        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact; When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact; When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_INVALID_DATE_OF_DEATH, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -11652,6 +11774,13 @@
                     "maxLength": 200
                   },
                   "dob": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 10
+                  },
+                  "dateOfDeath": {
                     "type": [
                       "string",
                       "null"
@@ -12416,6 +12545,63 @@
                             },
                             "isMinor": {
                               "type": "boolean"
+                            },
+                            "dateOfDeath": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "A person who has died: the date of death (`individual.date_of_death`, an ISO date); null otherwise and for a business. API patch 116; optional so a browser can read an older API."
+                            },
+                            "accountMemberships": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "clientId": {
+                                    "type": "string"
+                                  },
+                                  "clientNumber": {
+                                    "type": "string"
+                                  },
+                                  "displayName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "clientType": {
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "roleLabel": {
+                                    "type": "string"
+                                  },
+                                  "isPrimary": {
+                                    "type": "boolean"
+                                  },
+                                  "receivesBills": {
+                                    "type": "boolean"
+                                  },
+                                  "signsEngagement": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "clientId",
+                                  "clientNumber",
+                                  "displayName",
+                                  "clientType",
+                                  "role",
+                                  "roleLabel",
+                                  "isPrimary",
+                                  "receivesBills",
+                                  "signsEngagement"
+                                ]
+                              },
+                              "description": "The accounts this contact belongs to as a member (a joint account, an estate it acts for), open ones only. API patch 116; optional so a browser can read an older API."
                             },
                             "isAttorney": {
                               "type": "boolean"
@@ -14036,6 +14222,1562 @@
           },
           "422": {
             "description": "The client number is invalid or taken, or the account belongs to someone else.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (CONTACTS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/clients/joint": {
+      "post": {
+        "summary": "Create a joint client account (two or more people together, exactly one Primary) with its General Matter and its members, in one batch.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes client; Writes matter and matter_party (the General Matter); Writes client_member; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_CLIENT_MEMBERS, CLIENT_MEMBER_NOT_FOUND, CLIENT_MEMBER_DECEASED, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "contacts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The account name (\"Brian Yeang and Jennifer Yeang\")."
+                  },
+                  "clientNumber": {
+                    "type": "string",
+                    "maxLength": 10,
+                    "description": "A free client number; left out, the next one."
+                  },
+                  "prospectStatus": {
+                    "type": "string",
+                    "enum": [
+                      "prospect",
+                      "proposed",
+                      "memo_sent",
+                      "engagement_sent",
+                      "intake_complete",
+                      "engaged"
+                    ],
+                    "description": "Left out: engaged."
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "individualId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The person (`individual.id`). Give this or entityId."
+                        },
+                        "entityId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The business (`entity.id`). Give this or individualId."
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "primary",
+                            "spouse",
+                            "co_client",
+                            "executor",
+                            "administrator",
+                            "trustee",
+                            "guardian",
+                            "agent",
+                            "authorized_contact",
+                            "billing_contact",
+                            "member",
+                            "other"
+                          ],
+                          "description": "What the member is to the account."
+                        },
+                        "isPrimary": {
+                          "type": "boolean",
+                          "description": "The account's main person; a joint account has exactly one."
+                        },
+                        "receivesBills": {
+                          "type": "boolean",
+                          "description": "Invoices, statements and receipts are addressed to them by default."
+                        },
+                        "signsEngagement": {
+                          "type": "boolean",
+                          "description": "Signs the engagement letter."
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "isPrimary",
+                        "receivesBills",
+                        "signsEngagement"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 2,
+                    "maxItems": 20,
+                    "description": "At least two people; exactly one Primary."
+                  }
+                },
+                "required": [
+                  "displayName",
+                  "members"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "clientNumber": {
+                          "type": "string"
+                        },
+                        "clientType": {
+                          "type": "string",
+                          "enum": [
+                            "individual",
+                            "entity",
+                            "group"
+                          ]
+                        },
+                        "typeLabel": {
+                          "type": "string",
+                          "description": "Person, Business, trust or estate, or Joint account."
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "ownerKind": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "individual",
+                            "entity",
+                            null
+                          ],
+                          "description": "The account's own contact: a person's or an entity's account; null for a joint account."
+                        },
+                        "ownerId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ownerName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "members": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "The `client_member` row."
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "individual",
+                                  "entity"
+                                ]
+                              },
+                              "contactId": {
+                                "type": "string",
+                                "description": "The person or business."
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Their ICID or ECID."
+                              },
+                              "email": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Their primary email."
+                              },
+                              "dateOfDeath": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A person who has died: the date; never a recipient."
+                              },
+                              "role": {
+                                "type": "string",
+                                "description": "`member_role`."
+                              },
+                              "roleLabel": {
+                                "type": "string"
+                              },
+                              "isPrimary": {
+                                "type": "boolean"
+                              },
+                              "receivesBills": {
+                                "type": "boolean"
+                              },
+                              "signsEngagement": {
+                                "type": "boolean"
+                              },
+                              "startDate": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "contactId",
+                              "name",
+                              "code",
+                              "email",
+                              "dateOfDeath",
+                              "role",
+                              "roleLabel",
+                              "isPrimary",
+                              "receivesBills",
+                              "signsEngagement",
+                              "startDate"
+                            ]
+                          },
+                          "description": "The open members, Primary first."
+                        },
+                        "updatedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "clientNumber",
+                        "clientType",
+                        "typeLabel",
+                        "displayName",
+                        "status",
+                        "ownerKind",
+                        "ownerId",
+                        "ownerName",
+                        "members",
+                        "updatedAt"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The list cannot be saved, a person does not exist or has died and was marked to receive bills, or the client number is invalid or taken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (CONTACTS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/clients/{clientId}/account": {
+      "get": {
+        "summary": "Read a client account and its people: each open member with their role, Primary, receives bills and signs the engagement.",
+        "description": "Any signed-in user.\n\nPermission: contacts.read.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, CLIENT_ACCOUNT_NOT_FOUND, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "contacts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The client account."
+            },
+            "required": true,
+            "description": "The client account.",
+            "name": "clientId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "clientNumber": {
+                          "type": "string"
+                        },
+                        "clientType": {
+                          "type": "string",
+                          "enum": [
+                            "individual",
+                            "entity",
+                            "group"
+                          ]
+                        },
+                        "typeLabel": {
+                          "type": "string",
+                          "description": "Person, Business, trust or estate, or Joint account."
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "ownerKind": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "individual",
+                            "entity",
+                            null
+                          ],
+                          "description": "The account's own contact: a person's or an entity's account; null for a joint account."
+                        },
+                        "ownerId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ownerName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "members": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "The `client_member` row."
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "individual",
+                                  "entity"
+                                ]
+                              },
+                              "contactId": {
+                                "type": "string",
+                                "description": "The person or business."
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Their ICID or ECID."
+                              },
+                              "email": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Their primary email."
+                              },
+                              "dateOfDeath": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A person who has died: the date; never a recipient."
+                              },
+                              "role": {
+                                "type": "string",
+                                "description": "`member_role`."
+                              },
+                              "roleLabel": {
+                                "type": "string"
+                              },
+                              "isPrimary": {
+                                "type": "boolean"
+                              },
+                              "receivesBills": {
+                                "type": "boolean"
+                              },
+                              "signsEngagement": {
+                                "type": "boolean"
+                              },
+                              "startDate": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "contactId",
+                              "name",
+                              "code",
+                              "email",
+                              "dateOfDeath",
+                              "role",
+                              "roleLabel",
+                              "isPrimary",
+                              "receivesBills",
+                              "signsEngagement",
+                              "startDate"
+                            ]
+                          },
+                          "description": "The open members, Primary first."
+                        },
+                        "updatedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "clientNumber",
+                        "clientType",
+                        "typeLabel",
+                        "displayName",
+                        "status",
+                        "ownerKind",
+                        "ownerId",
+                        "ownerName",
+                        "members",
+                        "updatedAt"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account (CLIENT_ACCOUNT_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (CONTACTS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save a client account's people (the whole list: a member left out is ended), its name, or make a person's account a joint account (makeJoint). The number, matters and billing stay on the account. One batch.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.update.\n\nSide effects: Writes client; Writes client_member; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, CLIENT_ACCOUNT_NOT_FOUND, CLIENT_ACCOUNT_CONFLICT, CLIENT_ACCOUNT_NOT_A_PERSON, CLIENT_ACCOUNT_OWNER_MISSING, VALIDATION_CLIENT_MEMBERS, CLIENT_MEMBER_NOT_FOUND, CLIENT_MEMBER_DECEASED, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "contacts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The client account."
+            },
+            "required": true,
+            "description": "The client account.",
+            "name": "clientId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "A new name for the account (left out: unchanged)."
+                  },
+                  "makeJoint": {
+                    "type": "boolean",
+                    "description": "A person's account becomes a joint account. The person must be one of `members`; the number, the matters and the billing stay."
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "individualId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The person (`individual.id`). Give this or entityId."
+                        },
+                        "entityId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "description": "The business (`entity.id`). Give this or individualId."
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "primary",
+                            "spouse",
+                            "co_client",
+                            "executor",
+                            "administrator",
+                            "trustee",
+                            "guardian",
+                            "agent",
+                            "authorized_contact",
+                            "billing_contact",
+                            "member",
+                            "other"
+                          ],
+                          "description": "What the member is to the account."
+                        },
+                        "isPrimary": {
+                          "type": "boolean",
+                          "description": "The account's main person; a joint account has exactly one."
+                        },
+                        "receivesBills": {
+                          "type": "boolean",
+                          "description": "Invoices, statements and receipts are addressed to them by default."
+                        },
+                        "signsEngagement": {
+                          "type": "boolean",
+                          "description": "Signs the engagement letter."
+                        }
+                      },
+                      "required": [
+                        "role",
+                        "isPrimary",
+                        "receivesBills",
+                        "signsEngagement"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20,
+                    "description": "The whole list of open members: a member left out is ended (its row kept with an end date)."
+                  },
+                  "expectedUpdatedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The account's `updatedAt` when the editor opened; a different value refuses the save."
+                  }
+                },
+                "required": [
+                  "members"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "clientNumber": {
+                          "type": "string"
+                        },
+                        "clientType": {
+                          "type": "string",
+                          "enum": [
+                            "individual",
+                            "entity",
+                            "group"
+                          ]
+                        },
+                        "typeLabel": {
+                          "type": "string",
+                          "description": "Person, Business, trust or estate, or Joint account."
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "ownerKind": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "individual",
+                            "entity",
+                            null
+                          ],
+                          "description": "The account's own contact: a person's or an entity's account; null for a joint account."
+                        },
+                        "ownerId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ownerName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "members": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "The `client_member` row."
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "individual",
+                                  "entity"
+                                ]
+                              },
+                              "contactId": {
+                                "type": "string",
+                                "description": "The person or business."
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Their ICID or ECID."
+                              },
+                              "email": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Their primary email."
+                              },
+                              "dateOfDeath": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A person who has died: the date; never a recipient."
+                              },
+                              "role": {
+                                "type": "string",
+                                "description": "`member_role`."
+                              },
+                              "roleLabel": {
+                                "type": "string"
+                              },
+                              "isPrimary": {
+                                "type": "boolean"
+                              },
+                              "receivesBills": {
+                                "type": "boolean"
+                              },
+                              "signsEngagement": {
+                                "type": "boolean"
+                              },
+                              "startDate": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "contactId",
+                              "name",
+                              "code",
+                              "email",
+                              "dateOfDeath",
+                              "role",
+                              "roleLabel",
+                              "isPrimary",
+                              "receivesBills",
+                              "signsEngagement",
+                              "startDate"
+                            ]
+                          },
+                          "description": "The open members, Primary first."
+                        },
+                        "updatedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "clientNumber",
+                        "clientType",
+                        "typeLabel",
+                        "displayName",
+                        "status",
+                        "ownerKind",
+                        "ownerId",
+                        "ownerName",
+                        "members",
+                        "updatedAt"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such account (CLIENT_ACCOUNT_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved the account since it was opened (CLIENT_ACCOUNT_CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The list cannot be saved (the sentence and details.problems), a person does not exist or has died and was marked to receive bills, or makeJoint was asked for an account that is not a person's or without its person.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19459,6 +21201,14 @@
                                     "minLength": 1,
                                     "maxLength": 120,
                                     "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "enum": [
+                                      "bill_to",
+                                      "guarantor"
+                                    ],
+                                    "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                                   }
                                 },
                                 "required": [
@@ -19731,6 +21481,14 @@
                                     "minLength": 1,
                                     "maxLength": 120,
                                     "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "enum": [
+                                      "bill_to",
+                                      "guarantor"
+                                    ],
+                                    "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                                   }
                                 },
                                 "required": [
@@ -23198,6 +24956,14 @@
                         "minLength": 1,
                         "maxLength": 120,
                         "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      },
+                      "label": {
+                        "type": "string",
+                        "enum": [
+                          "bill_to",
+                          "guarantor"
+                        ],
+                        "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                       }
                     },
                     "required": [
@@ -23751,6 +25517,14 @@
                         "minLength": 1,
                         "maxLength": 120,
                         "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      },
+                      "label": {
+                        "type": "string",
+                        "enum": [
+                          "bill_to",
+                          "guarantor"
+                        ],
+                        "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                       }
                     },
                     "required": [
@@ -30783,7 +32557,18 @@
                               },
                               "primary": {
                                 "type": "boolean",
-                                "description": "The primary address."
+                                "description": "Suggested in To: a primary address of the account's own contact, or of a member who receives bills (API patch 116)."
+                              },
+                              "receivesBills": {
+                                "type": "boolean",
+                                "description": "The account's own contact or a member marked to receive bills. API patch 116."
+                              },
+                              "role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "What they are to the account: 'Account', or the member's role label (Spouse, Executor). API patch 116."
                               }
                             },
                             "required": [
@@ -32208,7 +33993,18 @@
                               },
                               "primary": {
                                 "type": "boolean",
-                                "description": "The primary address."
+                                "description": "Suggested in To: a primary address of the account's own contact, or of a member who receives bills (API patch 116)."
+                              },
+                              "receivesBills": {
+                                "type": "boolean",
+                                "description": "The account's own contact or a member marked to receive bills. API patch 116."
+                              },
+                              "role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "What they are to the account: 'Account', or the member's role label (Spouse, Executor). API patch 116."
                               }
                             },
                             "required": [
@@ -33629,7 +35425,18 @@
                               },
                               "primary": {
                                 "type": "boolean",
-                                "description": "The primary address."
+                                "description": "Suggested in To: a primary address of the account's own contact, or of a member who receives bills (API patch 116)."
+                              },
+                              "receivesBills": {
+                                "type": "boolean",
+                                "description": "The account's own contact or a member marked to receive bills. API patch 116."
+                              },
+                              "role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "What they are to the account: 'Account', or the member's role label (Spouse, Executor). API patch 116."
                               }
                             },
                             "required": [
@@ -35136,7 +36943,18 @@
                               },
                               "primary": {
                                 "type": "boolean",
-                                "description": "The primary address."
+                                "description": "Suggested in To: a primary address of the account's own contact, or of a member who receives bills (API patch 116)."
+                              },
+                              "receivesBills": {
+                                "type": "boolean",
+                                "description": "The account's own contact or a member marked to receive bills. API patch 116."
+                              },
+                              "role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "What they are to the account: 'Account', or the member's role label (Spouse, Executor). API patch 116."
                               }
                             },
                             "required": [
@@ -81947,6 +83765,14 @@
                                     "minLength": 1,
                                     "maxLength": 120,
                                     "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "enum": [
+                                      "bill_to",
+                                      "guarantor"
+                                    ],
+                                    "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                                   }
                                 },
                                 "required": [
@@ -82430,6 +84256,14 @@
                         "minLength": 1,
                         "maxLength": 120,
                         "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      },
+                      "label": {
+                        "type": "string",
+                        "enum": [
+                          "bill_to",
+                          "guarantor"
+                        ],
+                        "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                       }
                     },
                     "required": [
@@ -82645,6 +84479,14 @@
                                   "minLength": 1,
                                   "maxLength": 120,
                                   "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "enum": [
+                                    "bill_to",
+                                    "guarantor"
+                                  ],
+                                  "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                                 }
                               },
                               "required": [
@@ -83103,6 +84945,14 @@
                         "minLength": 1,
                         "maxLength": 120,
                         "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                      },
+                      "label": {
+                        "type": "string",
+                        "enum": [
+                          "bill_to",
+                          "guarantor"
+                        ],
+                        "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                       }
                     },
                     "required": [
@@ -83318,6 +85168,14 @@
                                   "minLength": 1,
                                   "maxLength": 120,
                                   "description": "That contact (`individual.id` or `entity.id`); null when it was typed. Information only."
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "enum": [
+                                    "bill_to",
+                                    "guarantor"
+                                  ],
+                                  "description": "What the payer is called on the bill: \"Bill to\" (left out) or \"Guarantor\" (the requester, Dec 7, 2026: \"it would be nice for the user to have the choice\"). API patch 116."
                                 }
                               },
                               "required": [
@@ -85616,7 +87474,18 @@
                               },
                               "primary": {
                                 "type": "boolean",
-                                "description": "The person's primary address."
+                                "description": "Suggested in To: a primary address of the account's own contact, or of a member who receives bills (API patch 116; before, any primary address)."
+                              },
+                              "receivesBills": {
+                                "type": "boolean",
+                                "description": "The account's own contact or a member marked to receive bills. API patch 116."
+                              },
+                              "role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "What they are to the account: 'Account', or the member's role label (Spouse, Executor). API patch 116."
                               }
                             },
                             "required": [

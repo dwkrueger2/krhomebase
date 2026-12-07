@@ -35,6 +35,7 @@ export const CONTACT_FIELD_LABELS: Record<keyof ContactUpdateBody, string> = {
   suffix: 'Suffix',
   preferredName: 'Preferred name',
   dob: 'Date of birth',
+  dateOfDeath: 'Date of death',
   ssn: 'SSN',
   isAttorney: 'Is Attorney',
   entitySubtype: 'Entity type',

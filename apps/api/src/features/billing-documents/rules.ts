@@ -114,7 +114,7 @@ import {
   type PayLinkContext,
 } from '../pay-links/rules.ts'
 import type { WorkstreamQueries } from '../workstream/queries.ts'
-import { createActivity, emailRecipients, type WorkstreamActor } from '../workstream/rules.ts'
+import { createActivity, emailRecipients, namedAddresses, type WorkstreamActor } from '../workstream/rules.ts'
 import { isDocumentNumberClash, type BillingDocumentQueries, type DocumentRow, type MediaRow, type NewMedia } from './queries.ts'
 
 /** A refusal: code, HTTP status and a plain sentence. */
@@ -286,6 +286,7 @@ interface Outgoing {
   pdf: ArrayBuffer | null
   pdfError: string | null
   notes: Record<string, unknown>
+  /** The entry's title before the recipients ("Invoice #12 emailed to"); their names are added when it is recorded. */
   workstreamTitle: string
   workstreamLines: string[]
   /** The pay link this email carries (part 7d): revoked when the send stops, given the stored copy's number. */
@@ -365,6 +366,12 @@ async function sendMail(ctx: DocumentContext, kind: Kind, input: { to: string[];
   throw new BillingDocumentError('BILLING_EMAIL_FAILED', 502, 'Gmail did not accept the email.', { reason: result.reason ?? null })
 }
 
+/** The names of the people an email went to, read from the account (API patch 116); addresses alone on failure. */
+async function recipientNames(ctx: DocumentContext, clientId: string, to: readonly string[]): Promise<{ names: string; lines: string }> {
+  const known = (await emailRecipients(ctx.workstream, clientId).catch(() => null))?.recipients ?? []
+  return namedAddresses(known, to)
+}
+
 /** Records the WorkStream "Emails" entry linked to the stored copy (step 5); a failure is reported, never thrown. */
 async function recordWorkstream(ctx: DocumentContext, input: { clientId: string; matterId: string | null; title: string; lines: string[]; documentId: string; documentUrl: string; documentLabel: string }): Promise<{ workstreamWsid: string | null; workstreamError: string | null }> {
   try {
@@ -409,11 +416,14 @@ async function storeAndSend(ctx: DocumentContext, out: Outgoing, afterSend?: (se
     throw error
   }
   if (afterSend) await afterSend(sentAt).catch((error: unknown) => logLine('BILLING_DOCS:after-send-failed', ctx.actor.requestId, { error: error instanceof Error ? error.message.slice(0, 120) : 'unknown' }))
+  // Who it went to, by name (API patch 116: "the email note in the work stream needs to reflect who gets sent the
+  // invoice"); the addresses alone when the account's people cannot be read.
+  const sentTo = await recipientNames(ctx, out.clientId, out.to)
   const workstream = await recordWorkstream(ctx, {
     clientId: out.clientId,
     matterId: out.matterId,
-    title: out.workstreamTitle,
-    lines: [...out.workstreamLines, `Stored copy: ${stored.documentNumber}`, messageId ? `Gmail message id: ${messageId}` : ''],
+    title: `${out.workstreamTitle} ${sentTo.names}`,
+    lines: [out.workstreamLines[0] ?? '', `To: ${sentTo.lines}`, ...out.workstreamLines.slice(1), `Stored copy: ${stored.documentNumber}`, messageId ? `Gmail message id: ${messageId}` : ''],
     documentId: stored.documentId,
     documentUrl: url,
     documentLabel: `${KIND_LABEL[out.kind]} — sent copy ${stored.documentNumber}`,
@@ -557,7 +567,7 @@ export async function sendInvoiceEmail(ctx: DocumentContext, clientId: string, i
       payLink,
       payLinkError,
       inlineImages,
-      workstreamTitle: `Invoice #${invoice.invoiceNumber} emailed to ${to.join(', ')}`,
+      workstreamTitle: `Invoice #${invoice.invoiceNumber} emailed to`,
       workstreamLines: [
         `Sent by ${ctx.actor.displayName} via KR Homebase.`,
         `Subject: ${subject}`,
@@ -630,7 +640,7 @@ export async function sendStatementEmail(ctx: DocumentContext, clientId: string,
     pdf,
     pdfError,
     notes: { matterId: matter?.id ?? null, matterNumber: matter?.matterNumber ?? null, clientNumber, subject, to, cc: body.cc, sentBy: ctx.actor.displayName, sentByUserId: ctx.actor.userId, includeStatementBody: body.includeStatementBody, includePdf: body.includePdf, pdfError, text, closingBalance: report.closingBalance, officeId: letterhead.officeId },
-    workstreamTitle: `Statement of Account emailed to ${to.join(', ')}`,
+    workstreamTitle: `Statement of Account emailed to`,
     workstreamLines: [
       `Sent by ${ctx.actor.displayName} via KR Homebase.`,
       `Subject: ${subject}`,
@@ -761,7 +771,7 @@ export async function sendReceiptEmail(ctx: DocumentContext, clientId: string, p
     payLink: link.payLink,
     payLinkError: link.payLinkError,
     inlineImages: link.inlineImages,
-    workstreamTitle: `Payment Receipt emailed to ${to.join(', ')}`,
+    workstreamTitle: `Payment Receipt emailed to`,
     workstreamLines: [`Sent by ${ctx.actor.displayName} via KR Homebase.`, `Subject: ${subject}`, body.cc.length ? `Cc: ${body.cc.join(', ')}` : '', `Payment ${payment.paymentNumber}: ${money(payment.amount)}`, body.includePdf ? (pdfError ? `PDF attachment failed: ${pdfError}` : 'PDF receipt attached') : 'No PDF attached', link.payLink ? `Online pay link ${link.payLink.prid} for the balance left` : ''],
   })
 }
@@ -836,7 +846,7 @@ export async function sendRefundNoticeEmail(ctx: DocumentContext, clientId: stri
     pdf: null,
     pdfError: null,
     notes: { paymentId, paymentNumber: payment.paymentNumber, invoiceId: payment.invoiceId, invoiceNumber: payment.invoiceNumber, clientNumber, matterNumber: payment.matterNumber, subject, to, cc: body.cc, sentBy: ctx.actor.displayName, sentByUserId: ctx.actor.userId, text: email.text, refundId: notice.refundId, arn: notice.arn, refundAmount: notice.refundAmount, officeId: letterhead.officeId },
-    workstreamTitle: `Refund Notice emailed to ${to.join(', ')}`,
+    workstreamTitle: `Refund Notice emailed to`,
     workstreamLines: [
       `Sent by ${ctx.actor.displayName} via KR Homebase.`,
       `Subject: ${subject}`,
@@ -891,11 +901,12 @@ export async function resendDocument(ctx: DocumentContext, clientId: string, num
   const matterNumber = typeof notes.matterNumber === 'string' ? notes.matterNumber : `${clientNumber}.0`
   const messageId = await sendMail(ctx, kind, { to, cc: body.cc, subject, html, text: typeof notes.text === 'string' ? notes.text : `${KIND_LABEL[kind]} — see the attached PDF.`, clientNumber, matterNumber, attachments: pdf && pdfFile ? [{ filename: pdfFile.original_filename || `${KIND_LABEL[kind]}.pdf`, contentType: 'application/pdf', base64: toBase64(pdf) }] : [], inlineImages: [...stored, ...(qr ? [qr] : [])] })
   const url = documentFileUrl(clientId, row)
+  const sentTo = await recipientNames(ctx, clientId, to)
   const workstream = await recordWorkstream(ctx, {
     clientId,
     matterId: row.matter_id,
-    title: `${KIND_LABEL[kind]} re-sent to ${to.join(', ')}`,
-    lines: [`Re-sent by ${ctx.actor.displayName} via KR Homebase.`, `Subject: ${subject}`, body.cc.length ? `Cc: ${body.cc.join(', ')}` : '', `Stored copy: ${row.document_number ?? row.id}`, messageId ? `Gmail message id: ${messageId}` : ''],
+    title: `${KIND_LABEL[kind]} re-sent to ${sentTo.names}`,
+    lines: [`Re-sent by ${ctx.actor.displayName} via KR Homebase.`, `To: ${sentTo.lines}`, `Subject: ${subject}`, body.cc.length ? `Cc: ${body.cc.join(', ')}` : '', `Stored copy: ${row.document_number ?? row.id}`, messageId ? `Gmail message id: ${messageId}` : ''],
     documentId: row.id,
     documentUrl: url,
     documentLabel: `${KIND_LABEL[kind]} — sent copy ${row.document_number ?? ''}`.trim(),

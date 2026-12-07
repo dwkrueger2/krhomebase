@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.10</small><br>
-<small>Updated Dec 6, 2026 7:05pm</small>
+<small>Version 2.11</small><br>
+<small>Updated Dec 7, 2026 12:39am</small>
 
 ## Purpose
 
@@ -108,6 +108,17 @@ Business areas read and write D1 directly through the `krhomebase` binding, not 
 `src/features/contact-maintenance/` (plan stage 1d-4, super admin only) serves eight `POST /v1/contact-maintenance/...` routes: `resolution-preflight`, `merge`, `copy-and-inactivate`, `removal-preflight`, `delete`, `inactivate`, `client-release-preflight` and `client-release`. The removal SQL is the crud Worker's `contact-maintenance.ts`, copied with its guards: the audit row is inserted only while the contact is still eligible, and every later statement runs only if that row exists. Table names come only from the fixed catalogs in `queries.ts`. **Client release (FB-0028, API patch 65, the requester, Nov 30, 2026):** a client account made by mistake is removed so its number can be used again, in stages. `client-release-preflight` lists the account's history (writes nothing): its other matters, and the rows of every table that points at the account or its own matters (`CLIENT_HISTORY_TABLES`: every foreign key to `client` in Schema 8.0, `MATTER_RECORD_TABLES` plus `matter_access` and `matter_staff_assignment`, other parties on its matters, its party rows on other matters, other account members; `audit_log` is not history). With none, `client-release` (confirmation `RELEASE <number>`) removes the account, its General Matter, that matter's party rows and the account's member rows, sets `client_id` and `matter_id` to null on its earlier audit rows (they stay, still naming it in `target_id`), writes a `client_release` audit row and marks the contact changed (`updated_at`, so every browser's delta read shows a Non Client), all in the removal guard. With history it answers 409 `CONTACT_MAINTENANCE_CLIENT_RELEASE_BLOCKED`. A forced release over history is a later stage. Tests: `clientRelease.test.ts`.
 
 The contract test gives write routes a full-schema test database (the maintenance gate reads it) and, for a route with `permission`, a role set granting it, so the body check is reached.
+
+## Client accounts and their people
+
+`src/features/client-accounts/` (API patch 116, migration 137 first; the requester's plan, approved Dec 7, 2026; shapes and the member rule in `packages/contracts/src/clientAccounts.ts`): `GET` and `PUT /v1/clients/{clientId}/account` and `POST /v1/clients/joint`. Closed to tools.
+
+- **Who belongs to an account.** A person's or a business's account has its own contact (`client.individual_id` or `entity_id`), never listed as a member; a joint account (`client_type = 'group'`) has only members, exactly one Primary. An estate or a trust is an entity account whose Executor, Administrator or Trustee is a member in that capacity; beneficiaries are not members. The rule is contracts `clientMembersProblems`, shared with the Account people dialog.
+- **Saving** sends the whole open list: a member left out is ended (`end_date`, the row kept), a returning one reopened, a new one inserted; `makeJoint` turns a person's account into a joint account in the same batch (the number, matters and billing stay). One batch with the audit rows (resource `clients`; `MEMBERS`, `MAKE_JOINT`, `CREATE`); `expectedUpdatedAt` refuses a stale save (409 `CLIENT_ACCOUNT_CONFLICT`). A person with a date of death cannot receive bills (`CLIENT_MEMBER_DECEASED`).
+- **Date of death** (`individual.date_of_death`, migration 137): `POST` and `PATCH /v1/contacts` take `dateOfDeath` (`dateOfDeathValue`: a real date, not in the future); the contact read gives it and `accountMemberships` (the accounts a person belongs to under another number, "both numbers").
+- **Recipients** (`workstream/rules.ts` `emailRecipients`, used by WorkStream and Billing documents): `primary` is a primary email of the account's own contact or of a member who receives bills, of any account type; deceased people are left out; each carries `receivesBills` and `role`. A sent email's WorkStream entry names each person (`namedAddresses`: "Email to Ann Client: ...", "Invoice #12 emailed to ...", and a `To:` line).
+- **Guarantor:** `BillTo.label` `guarantor` is written into `bill_to_json` only when chosen; documents print it as the payer's heading (`billToHeading`).
+- **Tests:** `clientAccounts.test.ts`; the test database applies migration 137 with `fullSchema`.
 
 ## Projects & Matters
 

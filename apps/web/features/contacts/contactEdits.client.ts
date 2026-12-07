@@ -8,9 +8,12 @@
  * `CONTACT_CONFLICT`) and show the sentence in `message`.
  *
  * Web patch 586 (FB-0019): the contact photo calls (`uploadContactPhoto`, `cropContactPhoto`, `removeContactPhoto`).
+ * Web patch 673 (API patch 116): a client account's people (`fetchClientAccount`, `saveClientAccount`, `createJointAccount`).
  */
 
 import {
+  ClientAccountData,
+  type ClientAccountBody,
   ClientLookupData,
   ClientReleaseData,
   ClientReleasePreflightData,
@@ -32,6 +35,7 @@ import {
   type ContactRemovalBody,
   type ContactResolutionBody,
   type ContactUpdateBody,
+  type JointAccountCreateBody,
 } from '@krhomebase/contracts'
 import { z } from 'zod'
 import { contactFromApiRow } from './contactsStore.client'
@@ -62,6 +66,9 @@ const ERROR_SENTENCES: Record<string, string> = {
   UNAUTHENTICATED: 'Your session has ended. Sign in again.',
   CONTACT_CONFLICT: 'Another person changed this contact. The latest data was loaded; review it before saving again.',
   VALIDATION_FAILED: 'Some fields are not in the expected form.',
+  CLIENT_ACCOUNT_CONFLICT: 'Someone else changed this account since it was opened. Close and open it again.',
+  CLIENT_MEMBER_DECEASED: 'A person who has died cannot receive bills.',
+  CLIENT_ACCOUNT_NOT_A_PERSON: "Only a person's own account can become a joint account.",
 }
 
 async function call<T>(path: string, schema: z.ZodType<T>, init?: { method: string; body?: unknown }): Promise<T> {
@@ -113,6 +120,23 @@ export function createContact(body: ContactCreateBody) {
 export async function updateContact(contactId: string, body: ContactUpdateBody) {
   const data = await call(`/v1/contacts/${encodeURIComponent(contactId)}`, ContactUpdateData, { method: 'PATCH', body })
   return { ...data, contact: data.contact ? { ...contactFromApiRow(data.contact as unknown as Record<string, unknown>, 0), detailsLoaded: true } : null }
+}
+
+// ---- a client account's people (web patch 673; API patch 116, repository patch 137)
+
+/** The account with its open members (joint account people, an estate's Executor, those who receive bills). */
+export function fetchClientAccount(clientId: string) {
+  return call(`/v1/clients/${encodeURIComponent(clientId)}/account`, ClientAccountData)
+}
+
+/** Saves the whole member list (and the name; `makeJoint` turns a person's account into a joint account). */
+export function saveClientAccount(clientId: string, body: ClientAccountBody) {
+  return call(`/v1/clients/${encodeURIComponent(clientId)}/account`, ClientAccountData, { method: 'PUT', body })
+}
+
+/** Opens a new joint account for two or more people already saved, with its General Matter. */
+export function createJointAccount(body: JointAccountCreateBody) {
+  return call('/v1/clients/joint', ClientAccountData, { method: 'POST', body })
 }
 
 // ---- photos (FB-0019, web patch 586; API patch 58)

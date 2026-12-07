@@ -31,14 +31,21 @@
  *   Contacts also lists its point of contact and registered agent, each with that role (`relatedPeopleOf`).
  *
  * Read-only: nothing here writes.
+ * Dec 7, 2026 (web patch 673; repository patch 137): the pills show the accounts the person belongs to under another
+ *   number ("Executor 091", "Spouse 291"; a joint account's people and an estate's Executor), so both numbers show,
+ *   and "Deceased <date>" once a date of death is saved. **People** beside the client pill and the pencil on a
+ *   membership pill open `ClientAccountPeopleDialog` (read only without `onEdit`).
  */
 
 import { websiteAddress, websiteLabel } from '@krhomebase/contracts'
-import type { FC, ReactNode } from 'react'
+import { useState, type FC, type ReactNode } from 'react'
+import KRCodeLink from '@/components/ui/KRCodeLink.client'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import KRCopyPreviewButton from '@/components/ui/KRCopyPreviewButton.client'
 import { contactCopyTexts } from '../contactCopyText'
 import type { KRContactRecord } from '../types'
+import ClientAccountPeopleDialog from './ClientAccountPeopleDialog.client'
 import ContactRelatedEntities from './ContactRelatedEntities.client'
 import ContactTaxIdLine from './ContactTaxIdLine.client'
 import { relatedContactLabel, useRelatedContactHover } from './RelatedContactHover.client'
@@ -71,6 +78,7 @@ const LAYOUT_STYLES = {
   relatedItem: 'gap-[6px] grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline px-0 py-[1px] whitespace-nowrap text-left',
   relatedName: 'min-w-0 overflow-hidden text-ellipsis',
   mutedText: 'm-0',
+  pillIcon: 'size-[11px]',
 } as const
 
 const STYLES = {
@@ -85,6 +93,12 @@ const STYLES = {
   pillClient: 'border-(--kr-theme-success)/[.3] bg-(--kr-theme-success)/[.12] text-(color:--kr-theme-success)',
   pillMuted: 'text-(color:--kr-theme-text-muted)',
   pillClientNumber: 'font-black',
+  /** The person has died (a date of death is saved); muted, never alarming. */
+  pillDeceased: 'border-(--kr-theme-text-muted)/[.4] text-(color:--kr-theme-text-muted)',
+  /** An account the person belongs to under another number (joint account member, Executor of an estate). */
+  pillMember: 'font-bold normal-case tracking-normal',
+  pillButton: 'cursor-pointer normal-case tracking-normal hover:border-(--kr-theme-accent) hover:text-(color:--kr-theme-accent-dark)',
+  pillIconButton: 'ml-[3px] p-0 cursor-pointer border-0 bg-transparent text-(color:--kr-theme-text-muted) hover:text-(color:--kr-theme-accent-dark)',
   editButton:
     'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[13px] text-(color:--kr-theme-text-muted) cursor-pointer hover:border-(--kr-theme-accent) hover:text-(color:--kr-theme-text)',
   identitySummary: 'border-t border-dashed border-(--kr-theme-line)',
@@ -170,6 +184,12 @@ function ContactPhoneLine({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** A saved date of death (YYYY-MM-DD) as MM/DD/YYYY, read as a calendar day (no time zone shift). */
+export function formatDeathDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  return match ? `${match[2]}/${match[3]}/${match[1]}` : value
+}
+
 type ContactClientState = 'client' | 'non-client' | 'group-client' | 'past-client'
 
 const CLIENT_STATE_OPTIONS: ReadonlyArray<{ value: ContactClientState; label: string }> = [
@@ -244,6 +264,8 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
   const website = websiteAddress(contact.website)
   const relatedHover = useRelatedContactHover()
   const relatedPeople = relatedPeopleOf(contact)
+  // The client account whose people are open in the Account people dialog (web patch 673).
+  const [peopleOf, setPeopleOf] = useState<string | null>(null)
 
   return (
     <div className={LAYOUT_STYLES.details} data-kr-element="contact-identity-details">
@@ -262,6 +284,33 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
         <div className={LAYOUT_STYLES.pills} aria-label="Contact client state">
           <ClientStateControl contact={contact} />
           {contact.isClient && contact.clientNumber ? <span className={`${STYLES.pill} ${STYLES.pillClientNumber}`}>Client {contact.clientNumber}</span> : null}
+          {contact.isClient && contact.clientId ? (
+            <button className={`${STYLES.pill} ${STYLES.pillButton}`} data-kr-action="contact-account-people" title="Who else belongs to this account, who receives the bills and who signs" type="button" onClick={() => setPeopleOf(contact.clientId)}>
+              People
+            </button>
+          ) : null}
+          {/* Accounts the person belongs to under another number: both numbers show (repository patch 137) */}
+          {(contact.accountMemberships ?? [])
+            .filter((membership) => membership.clientNumber !== contact.clientNumber)
+            .map((membership) => (
+              <span
+                className={`${STYLES.pill} ${STYLES.pillMember}`}
+                data-kr-element="contact-account-membership"
+                key={membership.clientId}
+                title={`${membership.roleLabel} on ${membership.displayName ?? `client ${membership.clientNumber}`}${membership.receivesBills ? ' · receives bills' : ''}`}
+              >
+                {membership.roleLabel}&nbsp;
+                <KRCodeLink code={membership.clientId} kind="client">{membership.clientNumber}</KRCodeLink>
+                <button aria-label={`Account people of client ${membership.clientNumber}`} className={STYLES.pillIconButton} title={`Account people of client ${membership.clientNumber}`} type="button" onClick={() => setPeopleOf(membership.clientId)}>
+                  <KRHomebaseIcon className={LAYOUT_STYLES.pillIcon} name="pencil" />
+                </button>
+              </span>
+            ))}
+          {contact.dateOfDeath ? (
+            <span className={`${STYLES.pill} ${STYLES.pillDeceased}`} data-kr-element="contact-deceased">
+              Deceased {formatDeathDate(contact.dateOfDeath)}
+            </span>
+          ) : null}
         </div>
         <div className={`${LAYOUT_STYLES.identitySummary} ${STYLES.identitySummary}`} data-kr-element="contact-identity-summary">
           <div className={LAYOUT_STYLES.contactStack} aria-label="Primary contact summary">
@@ -366,6 +415,8 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
         {/* A person's businesses, apart from the people (web patch 586) */}
         {contact.kind === 'individual' ? <ContactRelatedEntities contact={contact} hover={relatedHover} onOpenContact={onOpenContact} /> : null}
       </aside>
+      {/* Account people (drawn into the body): a joint account's people, an estate's Executor, who receives bills */}
+      {peopleOf ? <ClientAccountPeopleDialog clientId={peopleOf} readOnly={!onEdit} onClose={() => setPeopleOf(null)} /> : null}
     </div>
   )
 }

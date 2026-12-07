@@ -18,6 +18,7 @@
  */
 
 import { z } from 'zod'
+import { ContactAccountMembership } from './clientAccounts.ts'
 
 /** Version of the contacts collection shape. The browser store keeps it with its cache (old value: 1). */
 export const CONTACT_COLLECTION_SCHEMA_VERSION = 1
@@ -153,6 +154,8 @@ const contactFields = {
   preferredName: z.string().nullable(),
   ssnLast4: z.string().nullable(),
   isMinor: z.boolean(),
+  dateOfDeath: z.string().nullable().optional().describe('A person who has died: the date of death (`individual.date_of_death`, an ISO date); null otherwise and for a business. API patch 116; optional so a browser can read an older API.'),
+  accountMemberships: z.array(ContactAccountMembership).optional().describe('The accounts this contact belongs to as a member (a joint account, an estate it acts for), open ones only. API patch 116; optional so a browser can read an older API.'),
   isAttorney: z.boolean(),
   email: z.string().nullable(),
   phone: z.string().nullable(),

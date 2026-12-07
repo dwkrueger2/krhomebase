@@ -30,7 +30,7 @@
  *    `--kr-theme-*` tokens with no fallback colors. New `inline` prop for the `react-dom/server` tests.
  */
 
-import { tagEmailSubject, type BillingSentDocument } from '@krhomebase/contracts'
+import { recipientSuggestionLabel, tagEmailSubject, type BillingSentDocument } from '@krhomebase/contracts'
 import type { StatementOfAccountData } from '@krhomebase/documents/types'
 import { useEffect, useState } from 'react'
 import SendEmailDialog from '@/components/dialogs/SendEmailDialog.client'
@@ -111,7 +111,7 @@ export default function SendStatementDialog({ report, clientId, clientNumber, cl
     fetchStatementEmailInfo(clientId, matterId)
       .then((context) => {
         if (cancelled) return
-        setSuggestions(context.recipients.map((item) => ({ email: item.email, label: item.label, primary: item.primary })))
+        setSuggestions(context.recipients.map((item) => ({ email: item.email, label: recipientSuggestionLabel(item), primary: item.primary })))
         setSentVersions(context.sent)
       })
       .catch((caught: unknown) => {

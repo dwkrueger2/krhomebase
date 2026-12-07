@@ -30,6 +30,7 @@ import { BLC, LCB } from '@/lib/KRUtilities'
 import { applyClientDataDelta, readClientDataCollection, upsertClientDataElement, writeClientDataCollection } from '@/lib/client-data-store/browserStore.client'
 import { recordClientDataMetric } from '@/lib/client-data-store/metrics.client'
 import type { ClientContactElement, ClientDataCollection } from '@/lib/client-data-store/types'
+import { ContactAccountMembership } from '@krhomebase/contracts'
 import { fetchContactList } from './api.client'
 import type { KRContactAddress, KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
 
@@ -99,6 +100,15 @@ function relatedMatterFromApi(value: unknown): KRRelatedMatter | null {
 }
 
 /** The photo from the API, or null (FB-0019, web patch 586). */
+/** The accounts a contact belongs to as a member (web patch 673); none from an older API or a row that does not fit. */
+function accountMembershipsFromApi(value: unknown): ContactAccountMembership[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    const parsed = ContactAccountMembership.safeParse(item)
+    return parsed.success ? [parsed.data] : []
+  })
+}
+
 /** The addresses after the primary one (web patch 661); none from an older API. */
 function otherAddressesFromApi(value: unknown): KRContactAddress[] {
   if (!Array.isArray(value)) return []
@@ -174,6 +184,8 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     otherAddresses: otherAddressesFromApi(row.otherAddresses), // Changed: web patch 661.
     addressType: typeof row.addressType === 'string' ? row.addressType : null, // Changed: web patch 666.
     leadLcid: typeof row.leadLcid === 'string' ? row.leadLcid : null, // Changed: web patch 667 (one contact's read only).
+    dateOfDeath: typeof row.dateOfDeath === 'string' ? row.dateOfDeath : null, // Changed: web patch 673 (API patch 116).
+    accountMemberships: accountMembershipsFromApi(row.accountMemberships), // Changed: web patch 673 (API patch 116).
     status: String(row.status ?? row.kind ?? 'active'),
     notes: typeof row.notes === 'string' ? row.notes : null,
     isClient: contactBoolean(row.isClient ?? row.is_client),

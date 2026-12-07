@@ -51,6 +51,8 @@ export interface LetterheadProfile {
 
 /** Recipient block. */
 export interface BillToParty {
+  /** The heading printed over the payer: "Bill to" (left out) or "Guarantor" (contracts `billToHeading`, API patch 116). */
+  heading?: string
   name: string
   addressLines: string[]
   email?: string
