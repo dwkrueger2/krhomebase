@@ -4,6 +4,9 @@
  * Dec 4, 2026, with these notes: point to the type filter above the list, say that every client has a matter 0, and
  * show +++ but leave its box to the New contact tour). How to write a tour: `components/trainer/Readme-trainer.md`.
  *
+ * Web patch 681 (Leads stage D): a client's WorkStream tab offers this tour for its composer too, so the "Where the entry
+ * is saved" step says the client is already chosen there. Its version was not raised.
+ *
  * The tags shown are the usual ones; each person may change theirs (Preferences, WorkStream tags), so the words say so.
  */
 
@@ -38,7 +41,7 @@ export const workstreamEditorTour: TrainerTour = {
       id: 'client',
       target: ['workstream-context-selector'],
       title: 'Where the entry is saved',
-      body: '**Internal** saves it to the firm’s own file. **Client** opens a search; **Matter** then picks one of its matters. Every client has a **matter 0**, its general matter (090.0). With no matter chosen, the entry goes there.',
+      body: '**Internal** saves to the firm’s file; **Client** opens a search, and **Matter** picks one of its matters. On a client’s tab the client is set. With no matter chosen, the entry goes to the client’s **matter 0** (090.0).',
       summary: { text: 'Internal, or a client and matter. No matter: matter 0.', place: 'below' },
     },
     {

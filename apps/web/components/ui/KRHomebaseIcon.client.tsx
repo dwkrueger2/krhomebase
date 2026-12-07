@@ -510,6 +510,18 @@ const ICONS = {
         ),
     },
 
+    /** An eraser on its line: Clear, which empties a note (web patch 681). */
+    eraser: {
+        kind: 'line',
+        body: (
+            <>
+                <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/>
+                <path d="M22 21H7"/>
+                <path d="m5 11 9 9"/>
+            </>
+        ),
+    },
+
     /** An eye: hold to show a hidden value (GPT Model Gateway's API key field; the old inline `HoldToRevealIcon`). */
     eye: {
         kind: 'line',

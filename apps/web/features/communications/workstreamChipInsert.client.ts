@@ -65,3 +65,91 @@ export function chipPlace(editor: HTMLElement, request: NewContactRequest): Rang
   found.collapse(false)
   return found
 }
+
+/** True for a tag chip in the note (`data-ws-tag`). */
+function isChip(node: Node | null): node is HTMLElement {
+  return Boolean(node && node.nodeType === 1 && (node as Element).hasAttribute('data-ws-tag'))
+}
+
+/** True for a text node with nothing in it (the browser leaves them behind after edits). */
+function isEmptyText(node: Node): boolean {
+  return node.nodeType === 3 && !(node as Text).data
+}
+
+/** The chip a node sits in, up to the editor. */
+function chipAround(editor: Node, node: Node | null): HTMLElement | null {
+  for (let current = node; current && current !== editor; current = current.parentNode) if (isChip(current)) return current
+  return null
+}
+
+/** The innermost node at the edge of an element (its last child going back, its first going forward), skipping empty text. */
+function edgeOf(node: Node, side: 'before' | 'after'): Node {
+  let current = node
+  while (!isChip(current) && current.nodeType === 1 && current.childNodes.length) {
+    const children = Array.from(current.childNodes).filter((child) => !isEmptyText(child))
+    const next = side === 'before' ? children[children.length - 1] : children[0]
+    if (!next) break
+    current = next
+  }
+  return current
+}
+
+/** Lines are blocks: Backspace at a line's start joins lines, which the browser does itself. */
+const BLOCKS = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'BLOCKQUOTE'])
+
+/**
+ * The chip right before a collapsed caret (Backspace) or right after it (Delete), or null when the key should do what the
+ * browser does (web patch 681; the requester, Dec 7, 2026: "hitting backspace on a chip did not delete the chip"). A
+ * caret inside a chip counts as on it. Only the editor's own nodes are read, so it works in any window.
+ */
+export function chipBesideCaret(editor: Node, node: Node, offset: number, side: 'before' | 'after'): HTMLElement | null {
+  const inside = chipAround(editor, node)
+  if (inside) return inside
+  let start: Node | null
+  if (node.nodeType === 3) {
+    const text = (node as Text).data
+    if (side === 'before' ? offset > 0 : offset < text.length) return null
+    start = node
+  } else {
+    const child = side === 'before' ? node.childNodes[offset - 1] : node.childNodes[offset]
+    if (child) {
+      if (isEmptyText(child)) start = child
+      else {
+        const edge = edgeOf(child, side)
+        return isChip(edge) ? edge : null
+      }
+    } else start = node === editor ? null : node
+  }
+  for (let current = start; current && current !== editor; ) {
+    let sibling = side === 'before' ? current.previousSibling : current.nextSibling
+    while (sibling && isEmptyText(sibling)) sibling = side === 'before' ? sibling.previousSibling : sibling.nextSibling
+    if (sibling) {
+      const edge = edgeOf(sibling, side)
+      return isChip(edge) ? edge : null
+    }
+    const parent: Node | null = current.parentNode
+    if (!parent || parent === editor || BLOCKS.has((parent as Element).nodeName)) return null
+    current = parent
+  }
+  return null
+}
+
+/** Takes a chip out of the note and leaves the caret where it was. */
+export function removeChip(chip: HTMLElement): void {
+  const page = chip.ownerDocument
+  const parent = chip.parentNode
+  if (!parent) return
+  const selection = page.getSelection()
+  // The chip selected and deleted as an edit, so Ctrl+Z brings it back; a browser that refuses gets a direct removal.
+  const whole = page.createRange()
+  whole.selectNode(chip)
+  selection?.removeAllRanges()
+  selection?.addRange(whole)
+  if (page.execCommand('delete') && !chip.isConnected) return
+  const place = page.createRange()
+  place.setStartBefore(chip)
+  place.collapse(true)
+  parent.removeChild(chip)
+  selection?.removeAllRanges()
+  selection?.addRange(place)
+}

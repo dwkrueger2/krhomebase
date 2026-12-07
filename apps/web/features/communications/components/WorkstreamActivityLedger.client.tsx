@@ -76,6 +76,8 @@ export interface WorkstreamActivityLedgerProps {
   onEmail?: () => void
   /** The selected entry's card. */
   renderDetail: (row: LedgerActivityRow) => ReactNode
+  /** Shown in the card's place while no entry is selected (web patch 681: the composer's Entry Context on a client's tab). */
+  emptyDetail?: ReactNode
   /** An expanded row's full view in place (web patch 596); left out, an expanded row shows its note as before. */
   renderExpanded?: (row: LedgerActivityRow) => ReactNode
 }
@@ -140,8 +142,9 @@ const DETAIL_HIDDEN_KEY = 'kr.workstream.summaryCardHidden'
 /** Renders the client WorkStream ledger. */
 export default function WorkstreamActivityLedger(props: WorkstreamActivityLedgerProps) {
   const { moreFilters, onAll, unfiltered = true } = props
-  const { contextLabel, error, filter, hasMore, loading, loadingMore, onAdd, onEmail, onFilterChange, onLoadMore, onOpen, onPresentationChange, onRetry, onSelect, onToggleRow, presentation, presentationOverrides, renderDetail, renderExpanded, rows, selectedId, subtitle, title } = props
-  const selected = rows.find((row) => row.id === selectedId) ?? rows[0] ?? null
+  const { contextLabel, emptyDetail, error, filter, hasMore, loading, loadingMore, onAdd, onEmail, onFilterChange, onLoadMore, onOpen, onPresentationChange, onRetry, onSelect, onToggleRow, presentation, presentationOverrides, renderDetail, renderExpanded, rows, selectedId, subtitle, title } = props
+  // With `emptyDetail` (web patch 681) nothing is selected until a row is clicked; else the first row stands in.
+  const selected = rows.find((row) => row.id === selectedId) ?? (emptyDetail === undefined ? rows[0] : null) ?? null
   const detailId = useId()
   // Web patch 597: an entry shown in its row makes the side card redundant, so it steps aside.
   const inPlaceOpen = Boolean(renderExpanded) && rows.some((row) => (presentationOverrides[row.id] ?? presentation) === 'Expanded')
@@ -278,7 +281,7 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
             <span className={STYLES.detailToggleLabel}>{detailHidden ? 'Details' : 'Hide'}</span>
           </button>
           <div className={`${LAYOUT_STYLES.detailContent} ${STYLES.detailMotion} ${detailHidden ? LAYOUT_STYLES.detailContentHidden : ''}`} id={detailId} inert={detailHidden}>
-            {selected ? renderDetail(selected) : <p className={STYLES.empty}>Select an activity to see its detail.</p>}
+            {selected ? renderDetail(selected) : emptyDetail ?? <p className={STYLES.empty}>Select an activity to see its detail.</p>}
           </div>
         </aside>}
       </div>

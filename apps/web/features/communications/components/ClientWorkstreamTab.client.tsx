@@ -43,25 +43,38 @@
  * Changed Dec 7, 2026 (web patch 680, Leads stage E, the requester): Entry Context (`CommunicationAttributionPanel`)
  * under the selected entry's card, for that entry (its client, matter and tags, with Copy and Insert), and under the
  * editor while an entry is added or edited here (`entryContextClientId`). Layout polish is left for later.
+ *
+ * Changed Dec 7, 2026 (web patch 681, Leads stage D, the requester: "Go ahead with stage D"): the Workstream section's
+ * composer (`CommunicationComposer` with `useWorkstreamComposer`) sits above the ledger, fixed to this client, in place
+ * of the + AddActivity pop-up. It brings the browser draft for this client, the slash commands and help line, the
+ * types, tasks, the date of the work and the matter list (this client's, `.0` first; no matter chosen saves to the
+ * `.0`). While no entry is selected, the card's column shows the composer's Entry Context with its Billing note and
+ * New contact box; working in the composer clears the selection, as in the Workstream section. The editor tour's flag
+ * is on the composer (`useWorkstreamEditorTour`). Email, the ledger, in-row editing and the entry dialog for edits stay.
  */
 
 import type { Matter, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { openKRCode } from '@/components/ui/codeLinks'
+import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingNoteSuggestBlock.client'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { withTaskChange } from '@/features/tasks/entryTasks'
 import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
-import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstream, fetchWorkstreamAssignees, fetchWorkstreamEntry, updateWorkstreamEntry } from '../api.client'
-import type { CommunicationsViewer } from '../communicationTypes'
+import { deleteWorkstreamEntry, fetchWorkstream, fetchWorkstreamAssignees, fetchWorkstreamEntry, updateWorkstreamEntry } from '../api.client'
+import { communicationUserFromViewer, type CommunicationsViewer } from '../communicationTypes'
+import { useWorkstreamComposer } from '../useWorkstreamComposer.client'
+import { useWorkstreamEditorTour } from '../useWorkstreamTours.client'
 import { matchesMoreFilters, moreFilterCount, NO_MORE_FILTERS, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import { generalMatterNumber, ledgerRowFromActivity, mergeSavedActivity, rowMatchesFilter, type LedgerActivityFilter, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
 import WorkstreamActivityLedger from './WorkstreamActivityLedger.client'
 import WorkstreamEmailDialog, { type WorkstreamEmailSentResult } from './WorkstreamEmailDialog.client'
-import WorkstreamEntryDialog, { type WorkstreamEntryCreateInput } from './WorkstreamEntryDialog.client'
+import CommunicationComposer from './CommunicationComposer.client'
+import WorkstreamEntryDialog from './WorkstreamEntryDialog.client'
 import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import WorkstreamSummaryCard, { type WorkstreamSummaryUpdate } from './WorkstreamSummaryCard.client'
 import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
@@ -108,6 +121,8 @@ function reason(error: unknown, fallback: string): string {
 /** Spacing for the task notice above the ledger. */
 const LAYOUT_STYLES = {
   notice: 'mb-[4px]',
+  // The composer above the ledger (web patch 681).
+  composer: 'mb-[6px]',
   // Entry Context under the selected entry's card (web patch 680); layout polish is left for later (the requester).
   entryContext: 'mt-[6px]',
 } as const
@@ -146,7 +161,6 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [presentation, setPresentation] = useState<LedgerRowPresentation>('SingleLine')
   const [overrides, setOverrides] = useState<Record<string, LedgerRowPresentation>>({})
-  const [addOpen, setAddOpen] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
   // Web patch 596: the entry last asked to open in its row (a double-click, Open full view, Edit note).
   const [inPlace, setInPlace] = useState<InPlaceRequest>({ id: '', edit: false, count: 0 })
@@ -156,9 +170,30 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // A new entry saved without its task (FB-0017): said above the ledger until the next save.
   const [taskNotice, setTaskNotice] = useState<string | null>(null)
   const requestRef = useRef(0)
+  // The composer (web patch 681): its status sentence, where Entry Context draws its New contact box, and the tour host.
+  const [composerStatus, setComposerStatus] = useState<string | null>(null)
+  const [newContactSlot, setNewContactSlot] = useState<HTMLElement | null>(null)
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
 
   const sortedMatters = useMemo(() => [...matters].sort((left, right) => matterSequence(left) - matterSequence(right)), [matters])
   const generalMatter = sortedMatters.find((matter) => matter.isGeneralMatter) ?? sortedMatters.find((matter) => matterSequence(matter) === 0) ?? null
+  // The composer's matter list: this client's matters, `.0` first (web patch 681).
+  const matterChoices = useMemo(() => sortedMatters.map((matter) => ({ id: matter.id, number: matter.matterNumber, label: matter.title })), [sortedMatters])
+  const composerContext = useMemo(() => ({ clientId }), [clientId])
+  const currentUser = useMemo(() => communicationUserFromViewer(viewer), [viewer])
+  const composer = useWorkstreamComposer({
+    context: composerContext,
+    viewer,
+    currentUser,
+    contacts,
+    matters: matterChoices,
+    onStatus: setComposerStatus,
+    onSaved: ({ activity, taskError }) => {
+      keep(activity)
+      setTaskNotice(taskError ? taskProblemSentence(taskError) : null)
+    },
+  })
+  const editorTour = useWorkstreamEditorTour({ host: tourHost, loaded: !loading })
 
   // Every entry of the client, once (web patch 571): page after page until the last, so the SHOW buttons filter the
   // list in the browser and never ask again. Again only for another client or Try again (a later reply wins).
@@ -276,26 +311,6 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
     if (select && saved.clientId === clientId) setSelectedId(saved.wsid)
   }
 
-  async function create(input: WorkstreamEntryCreateInput): Promise<void> {
-    const { activity, taskError } = await createWorkstreamEntry({
-      subgroup: input.subgroups[0] ?? 'Notes',
-      subgroups: input.subgroups,
-      clientId,
-      matterId: input.matterId ?? undefined,
-      title: input.title,
-      note: input.note,
-      noteHtml: input.noteHtml,
-      nextSteps: input.nextSteps,
-      ...(input.tasks?.length ? { tasks: input.tasks } : {}),
-      // Web patch 594: the date of the work, when one was chosen.
-      ...(input.activityAt ? { activityAt: input.activityAt } : {}),
-    })
-    keep(activity)
-    setAddOpen(false)
-    setTaskNotice(taskError ? taskProblemSentence(taskError) : null)
-    if (taskError) L(`[CLIENT_WORKSTREAM:180] task not made wsid=${activity.wsid} code=${taskError}`)
-  }
-
   async function update(wsid: string, change: WorkstreamSummaryUpdate): Promise<void> {
     const { activity, taskError } = await updateWorkstreamEntry(wsid, change)
     keep(activity)
@@ -327,14 +342,39 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
 
   return (
     // panelColors: the WorkStream type colors for the SHOW buttons, the row letters and the card's type chips.
-    <div className={communicationColors.panelColors} data-kr-id={`ClientWorkstreamTab-${clientNumber ?? clientId}`}>
+    <div className={communicationColors.panelColors} data-kr-id={`ClientWorkstreamTab-${clientNumber ?? clientId}`} ref={setTourHost}>
       {/* A saved entry whose task was not made (FB-0017); Edit note and save it again to try once more. */}
       {taskNotice ? (
         <p className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} data-kr-element="workstream-task-notice" role="alert">
           {taskNotice}
         </p>
       ) : null}
+      {/* The composer, fixed to this client (web patch 681). Working in it gives the card's column back to its Entry Context. */}
+      <div className={LAYOUT_STYLES.composer} data-kr-element="client-workstream-composer" onFocusCapture={() => setSelectedId(null)} onPointerDownCapture={() => setSelectedId(null)}>
+        <CommunicationComposer
+          {...composer.composerProps}
+          assigneeOptions={assigneeOptions}
+          newContactSlot={newContactSlot}
+          statusBusy={composer.saving}
+          statusMessage={composerStatus ?? `New entries go to ${clientLabel}; with no matter chosen, to its matter 0.`}
+          tourButton={editorTour.button}
+          onOpenPerson={currentUser.id ? () => openKRCode({ kind: 'user', code: currentUser.id }) : undefined}
+        />
+      </div>
       <WorkstreamActivityLedger
+        emptyDetail={
+          // The composer's Entry Context (web patch 681): this client, the chosen matter and the note's tags, with the Billing note.
+          <div data-kr-element="client-workstream-composer-context">
+            <CommunicationAttributionPanel
+              billingNote={<BillingNoteSuggestBlock clientId={clientId} matterId={composer.matter?.id ?? null} readNote={() => (composer.noteRef.current.text ? composer.noteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} types={composer.activityTypes} />}
+              clientId={clientId}
+              contacts={contacts}
+              matterId={composer.matter?.id ?? null}
+              newContactRef={setNewContactSlot}
+              noteHtml={composer.composerHtml}
+            />
+          </div>
+        }
         contextLabel={`${clientLabel} · ${matterLine}`}
         error={error}
         filter={filter}
@@ -379,7 +419,6 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         selectedId={selectedId}
         subtitle="Client-level history for work, communications, documents, notes, and tasks."
         title={`${clientLabel} WorkStream`}
-        onAdd={() => setAddOpen(true)}
         onEmail={() => setEmailOpen(true)}
         onFilterChange={(next) =>
           guardFold(() => {
@@ -445,23 +484,9 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
           }}
         />
       ) : null}
-      {/* + AddActivity: the entry dialog, empty, for this client (web patch 571; the old Add dialog is gone). */}
-      {addOpen ? (
-        <WorkstreamEntryDialog
-          activity={null}
-          assigneeOptions={assigneeOptions}
-          billingNoteClientId={clientId}
-          canDelete={false}
-          clientNumber={clientNumber}
-          contacts={contacts}
-          defaultMatterId={generalMatter?.id ?? null}
-          entryContextClientId={clientId}
-          matters={sortedMatters}
-          viewerUserId={viewer?.userId ?? null}
-          onClose={() => setAddOpen(false)}
-          onCreate={create}
-        />
-      ) : null}
+      {/* Discard draft (FB-0026), and the open editor tour */}
+      {composer.discardDialog}
+      {editorTour.overlay}
       {emailOpen ? (
         <WorkstreamEmailDialog
           clientDisplayName={displayName}

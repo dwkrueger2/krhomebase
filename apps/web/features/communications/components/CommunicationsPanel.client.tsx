@@ -46,12 +46,15 @@
  *   (`composerLead`): the Lead button reads `Lead:L012 Ann Example`, the list shows that lead's entries, the draft keeps
  *   it, and emptying the note lets go of it as of a client. The firm feed's filter row has a **Leads** button
  *   (`leadsOnly`, sent as the feed's `owner=lead`, API patch 121): only the entries that belong to a lead; All clears it.
+ * - Dec 7, 2026 (web patch 681, Leads stage D, the requester): the composer's state, draft and save moved unchanged into
+ *   `useWorkstreamComposer` (`../useWorkstreamComposer.client.tsx`), so a client's WorkStream tab uses the same composer.
+ *   The panel keeps the list, the status line and what a saved entry does to the list (`onSaved`).
  *
  * Web patch 650 (the requester, Dec 4, 2026): the section's three help tours (`useWorkstreamTours`): the editor, the
  * feed and Entry Context, each with its tour flag; only in the Workstream section itself.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useSectionPlace } from '@/components/shell/shellNavigation'
@@ -59,17 +62,14 @@ import { openKRCode, type KRCodeTarget } from '@/components/ui/codeLinks'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
-import { fetchClientMatters } from '@/features/matters/api.client'
-import { newTaskInputs, newTaskRow, type NewTaskRow } from '@/features/tasks/entryTasks'
 import { L } from '@/lib/KRUtilities'
-import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstreamAssignees, updateWorkstreamEntry, WorkstreamApiError } from '../api.client'
-import { composerLeadLabel, resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationComposerLead, type CommunicationComposerOwner, type CommunicationsContext } from '../communicationSaveTarget'
-import { communicationEntryFromActivity, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, communicationUserFromViewer, parseWorkstreamSlashCommands, subjectFromBody, type CommunicationClientState, type CommunicationEntry, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from '../communicationTypes'
+import { deleteWorkstreamEntry, fetchWorkstreamAssignees, updateWorkstreamEntry, WorkstreamApiError } from '../api.client'
+import { composerLeadLabel, type CommunicationsContext } from '../communicationSaveTarget'
+import { communicationEntryFromActivity, communicationUserFromViewer, type CommunicationEntry, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
 import { matchesMoreFilters, moreFilterCount, moreFilterQuery, NO_MORE_FILTERS, readFilterAddress, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
-import { useWorkstreamDraft } from '../useWorkstreamDraft.client'
-import { draftPlaceId, type WorkstreamDraft } from '../workstreamDrafts.client'
-import { entryContextPlace, workstreamEntryContext, workstreamNoteChipKey } from '../workstreamEntryContext'
+import { useWorkstreamComposer } from '../useWorkstreamComposer.client'
+import { entryContextPlace, workstreamEntryContext } from '../workstreamEntryContext'
 import { NoteTagFollowContext } from '../workstreamFollow.client'
 import { writerPhotosOf } from '../writerPhotos'
 import CommunicationActivityFilters from './CommunicationActivityFilters.client'
@@ -83,7 +83,7 @@ import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import WorkstreamEntryDialog, { type WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
 import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
 import { useWorkstreamTours } from '../useWorkstreamTours.client'
-import type { WorkStreamRTEAssigneeOption, WorkStreamRTEMatterOption } from './WorkStreamRTE.client'
+import type { WorkStreamRTEAssigneeOption } from './WorkStreamRTE.client'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
 
@@ -131,15 +131,6 @@ function contactForClient(contacts: readonly KRContactRecord[], clientId: string
   return clientId ? contacts.find((contact) => contact.clientId === clientId) ?? null : null
 }
 
-/** The composer's starting types. */
-const DEFAULT_COMPOSER_TYPES: WorkstreamCommunicationActivityType[] = ['PhoneCalls']
-const ACTIVITY_TYPE_VALUES = new Set<string>(WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS.map((option) => option.value))
-const CLIENT_STATES = new Set<string>(['Client', 'Lead', 'Internal'])
-
-function errorSentence(error: unknown): string {
-  return error instanceof WorkstreamApiError || error instanceof Error ? error.message : 'Unknown save error.'
-}
-
 /**
  * Renders the production communications panel. It loads the unified WorkStream activity ledger for the supplied
  * client/lead/matter context (or the firm feed), keeps the composer above the newest entries, and saves through
@@ -156,7 +147,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const currentUser = useMemo(() => communicationUserFromViewer(viewer), [viewer])
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   // FB-0019 (web patch 586): each writer's photo, from their linked contact.
-  const fixedContext = Boolean(context?.clientId || context?.leadId)
   // The types shown: the person's WorkStream view setting at first (User Settings → Preferences), then the filter row.
   const savedTypes = usePreferences().data.preferences.workstreamTypes
   const [threadFilterTypes, setThreadFilterTypes] = useState<WorkstreamCommunicationActivityType[]>(() => [...savedTypes])
@@ -177,19 +167,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [collapsedView, setCollapsedView] = useState(false)
   // The Leads button of the firm feed (web patch 680): only the entries that belong to a lead.
   const [leadsOnly, setLeadsOnly] = useState(false)
-  const [composerActivityTypes, setComposerActivityTypes] = useState<WorkstreamCommunicationActivityType[]>(DEFAULT_COMPOSER_TYPES)
-  // The new tasks written with the entry (web patch 630).
-  const [composerTasks, setComposerTasks] = useState<NewTaskRow[]>([])
   const [selectedWsid, setSelectedWsid] = useState<string | null>(null)
   const [statusOverride, setStatusOverride] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [composerClientState, setComposerClientState] = useState<CommunicationClientState>(context?.leadId ? 'Lead' : context?.clientId ? 'Client' : 'Internal')
-  const [composerOwner, setComposerOwner] = useState<CommunicationComposerOwner | null>(null)
-  // The lead chosen in the composer (web patch 680): a lead chip, the `Lead:` cue or the Lead button.
-  const [composerLead, setComposerLead] = useState<CommunicationComposerLead | null>(null)
-  const [composerMatter, setComposerMatter] = useState<WorkStreamRTEMatterOption | null>(null)
   const [assigneeOptions, setAssigneeOptions] = useState<WorkStreamRTEAssigneeOption[]>([])
-  const [matterOptions, setMatterOptions] = useState<WorkStreamRTEMatterOption[]>([])
   // Where Entry Context draws the composer's New contact box (web patch 635).
   const [newContactSlot, setNewContactSlot] = useState<HTMLElement | null>(null)
   const writerPhotos = useMemo(
@@ -219,45 +199,23 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     if (panel.firstElementChild) observer.observe(panel.firstElementChild)
     return () => observer.disconnect()
   }, [])
-  // The note's HTML for Entry Context (web patch 601), kept only when its chips change, so typing does not redraw the feed.
-  const [composerHtml, setComposerHtml] = useState('')
-  // The note's text and date of work as they are now, read by the billing note block when Suggest is pressed (web
-  // patch 609); a ref, so typing does not redraw Entry Context.
-  const composerNoteRef = useRef<{ text: string; activityAt: string | null }>({ text: '', activityAt: null })
-  const composerChipKeyRef = useRef('')
-  // Web patch 602 (the requester, Dec 1, 2026): whether the person has written in the note since it was last empty or
-  // sent, so emptying it by hand lets go of the client and matter it chose, and a send does not.
-  const composerHadTextRef = useRef(false)
-
-  // FB-0026: the unsent entry, kept in this browser for this place and restored when the panel opens again.
-  const restoreComposer = useCallback((draft: WorkstreamDraft | null): void => {
-    const types = (draft?.activityTypes ?? []).filter((type): type is WorkstreamCommunicationActivityType => ACTIVITY_TYPE_VALUES.has(type))
-    setComposerActivityTypes(types.length ? types : DEFAULT_COMPOSER_TYPES)
-    // A draft from before web patch 630 holds the people of its one task.
-    setComposerTasks(draft?.tasks?.length ? draft.tasks.map((task) => newTaskRow(task as Partial<NewTaskRow>)) : draft && types.includes('Tasks') ? [newTaskRow({ assigneeUserIds: [...draft.assigneeUserIds] })] : [])
-    if (context?.leadId) return
-    if (!context?.clientId) {
-      const state = draft && CLIENT_STATES.has(draft.clientState) ? draft.clientState as CommunicationClientState : 'Internal'
-      setComposerClientState(state)
-      setComposerOwner(state === 'Client' ? draft?.owner ?? null : null)
-      setComposerMatter(state === 'Client' ? draft?.matter ?? null : null)
-      setComposerLead(state === 'Lead' ? draft?.lead ?? null : null)
-      return
-    }
-    setComposerMatter(draft?.matter ?? null)
-  }, [context?.clientId, context?.leadId])
-  const workstreamDraft = useWorkstreamDraft({
-    scope: viewer?.userId ?? null,
-    placeId: draftPlaceId(context),
-    choices: { activityTypes: composerActivityTypes, clientState: composerClientState, owner: composerOwner, matter: composerMatter, lead: composerLead, tasks: composerTasks },
-    restore: restoreComposer,
+  // The newest "Leave without saving?" guard of the entry open in place, for the composer's callbacks.
+  const guardInPlaceRef = useRef<(go: () => void) => void>((go) => go())
+  // The composer's state, draft and save (web patch 681: shared with a client's WorkStream tab).
+  const composer = useWorkstreamComposer({
+    context,
+    viewer,
+    currentUser,
+    contacts,
+    guard: (go) => guardInPlaceRef.current(go),
+    onStatus: setStatusOverride,
+    onSaved: ({ activity }) => {
+      const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
+      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId) && matchesMoreFilters(activity, moreFilters, viewer?.userId ?? null, new Date()) && (!leadsOnly || Boolean(activity.leadId) || Boolean(listClientId || listLeadId))
+      if (belongsToList) feed.prepend([entry])
+    },
   })
-
-  // Task chosen: one blank row for the person writing.
-  const writesTasks = composerActivityTypes.includes('Tasks')
-  useEffect(() => {
-    if (writesTasks && !composerTasks.length) setComposerTasks([newTaskRow({ assigneeUserIds: currentUser.id ? [currentUser.id] : [] })])
-  }, [composerTasks.length, currentUser.id, writesTasks])
+  const { clientState: composerClientState, owner: composerOwner, lead: composerLead, matter: composerMatter, ownerClientId, composerHtml, noteRef: composerNoteRef, blockReason, saving } = composer
 
   // The list's owner: the fixed context, else the client or lead (web patch 680) chosen in the composer, else the firm feed.
   const listClientId = context?.clientId ?? (!context?.leadId && composerClientState === 'Client' ? composerOwner?.clientId ?? null : null)
@@ -273,16 +231,12 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
 
   // Labels: the context's own, else the client's number from the contact list.
   const fixedClientContact = contactForClient(contacts, context?.clientId)
-  const ownerClientId = context?.clientId ?? (composerClientState === 'Client' ? composerOwner?.clientId ?? null : null)
-  const ownerClientNumber = context?.clientId ? fixedClientContact?.clientNumber ?? null : composerOwner?.clientNumber ?? null
   const contextLabel = context?.contextLabel
     || (context?.clientId ? `Client ${fixedClientContact?.clientNumber ?? context.clientId}` : null)
     || (context?.leadId ? `Lead ${context.leadId}` : null)
     || (listClientId && composerOwner ? `Client ${composerOwner.clientNumber ?? composerOwner.displayName} · ${composerOwner.displayName}` : null)
     || (listLeadId && composerLead ? `Lead ${composerLeadLabel(composerLead)}` : null)
     || 'Firm WorkStream feed'
-  const selectedMatterNumber = composerMatter?.number ?? (context?.matterId ? matterOptions.find((option) => option.id === context.matterId)?.number ?? null : null)
-  const blockReason = saveTargetBlockReason({ context, clientState: composerClientState, composerOwner, composerLead, composerMatterId: composerMatter?.id ?? null, contacts })
 
   useEffect(() => {
     let cancelled = false
@@ -296,19 +250,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     return () => { cancelled = true }
   }, [])
 
-  // The matter picker lists the owning client's matters (D12: "No matter" means the client's .0 matter).
-  useEffect(() => {
-    setMatterOptions([])
-    if (!ownerClientId) return
-    let cancelled = false
-    fetchClientMatters(ownerClientId)
-      .then((data) => { if (!cancelled) setMatterOptions(data.matters.map((matter) => ({ id: matter.id, number: matter.matterNumber, label: matter.title }))) })
-      .catch((error: unknown) => {
-        if (!cancelled) L(`[COMMUNICATIONS_PANEL:145] matters failed error=${error instanceof Error ? error.message.slice(0, 80) : 'unknown'}`)
-      })
-    return () => { cancelled = true }
-  }, [ownerClientId])
-
   // A new list: nothing is selected until an entry is clicked (Entry Context is the composer's until then), and the status
   // line returns to the load summary.
   useEffect(() => {
@@ -319,7 +260,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   }, [feed.loadCount])
 
   // The newest of it, for callbacks made once.
-  const guardInPlaceRef = useRef<(go: () => void) => void>((go) => go())
   guardInPlaceRef.current = guardInPlace
 
   const statusMessage = statusOverride
@@ -390,57 +330,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     else openKRCode({ kind: 'user', code: userId })
   }
 
-  /** Turns an accepted composer lookup into the owner context used for loading and saving. */
-  const handleComposerContextSelected = useCallback((contact: KRContactRecord): void => {
-    const clientId = contact.clientId
-    if (fixedContext || !contact.isClient || !clientId) return
-    // The list changes to this client's, so an entry being edited in it is asked about first.
-    guardInPlaceRef.current(() => {
-      setComposerClientState('Client')
-      setComposerOwner({ clientId, clientNumber: contact.clientNumber, displayName: contact.clientDisplayName || contact.displayName })
-      setComposerMatter(null)
-      setComposerLead(null)
-    })
-  }, [fixedContext])
-
-  /** A lead chosen in the composer (web patch 680): the entry is the lead's, and the list shows the lead's entries. */
-  const handleComposerLeadSelected = useCallback((lead: CommunicationComposerLead): void => {
-    if (fixedContext) return
-    guardInPlaceRef.current(() => {
-      setComposerClientState('Lead')
-      setComposerLead(lead)
-      setComposerOwner(null)
-      setComposerMatter(null)
-      L(`[COMMUNICATIONS_PANEL:330] lead chosen lead=${lead.lcid ?? lead.leadId}`)
-    })
-  }, [fixedContext])
-
-  /** Selecting another client state also removes a composer-only client owner and its matter. */
-  function handleComposerClientStateChange(nextState: CommunicationClientState): void {
-    guardInPlace(() => {
-      if (nextState !== 'Client' && !fixedContext) {
-        setComposerOwner(null)
-        setComposerMatter(null)
-      }
-      if (nextState !== 'Lead' && !fixedContext) setComposerLead(null)
-      setComposerClientState(nextState)
-    })
-  }
-
-  /**
-   * The note was emptied by hand (web patch 602, the requester, Dec 1, 2026): the client and matter its tags (or the
-   * lookup) chose are let go, so Cnt and Matter clear and Entry Context is blank until something is tagged again. A
-   * fixed context (a client's own tab, a lead) keeps its client; only the matter clears there.
-   */
-  function releaseComposerChoices(): void {
-    setComposerMatter(null)
-    if (fixedContext) return
-    setComposerOwner(null)
-    setComposerLead(null)
-    setComposerClientState((current) => (current === 'Client' || current === 'Lead' ? 'Internal' : current))
-    L('[COMMUNICATIONS_PANEL:270] note emptied, client, lead and matter released')
-  }
-
   /** Opens an entry in place (web patch 597; `reply`, web patch 598); another entry's unsaved change is asked about first. */
   function openInPlace(wsid: string, edit: boolean, reply = false): void {
     const open = () => {
@@ -471,54 +360,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     setStatusOverride(`Deleted ${wsid}.`)
   }
 
-  /** Saves one draft as one WorkStream entry with every selected activity type and puts it at the top. */
-  async function handleDraftSubmit(body: string, activityTypes: readonly WorkstreamCommunicationActivityType[], noteHtml?: string, assigneeUserIds?: readonly string[], activityAt?: string | null): Promise<void> {
-    const parsed = parseWorkstreamSlashCommands(body, activityTypes[0] ?? 'PhoneCalls')
-    const selectedActivityTypes = [...new Set(activityTypes)]
-    const savedActivityTypes = parsed.activityCommand ? [...new Set([...selectedActivityTypes, parsed.activityType])] : selectedActivityTypes
-    const mainType = savedActivityTypes[0]
-    if (!mainType) throw new Error('At least one WorkStream activity type is required.')
-    // A send empties the editor; that is not the person letting go of the client (web patch 602).
-    composerHadTextRef.current = false
-    setSaving(true)
-    setStatusOverride('Saving communication...')
-    try {
-      const target = await resolveCommunicationSaveTarget({ context, clientState: composerClientState, composerOwner, composerLead, composerMatterId: composerMatter?.id ?? null, contacts }, fetchClientMatters)
-      L(`[COMMUNICATIONS_PANEL:205] save start types=${savedActivityTypes.join(',')} owner=${target.leadId ? 'lead' : 'client'}`)
-      const { activity, taskError } = await createWorkstreamEntry({
-        subgroup: mainType,
-        subgroups: savedActivityTypes,
-        ...(target.leadId ? { leadId: target.leadId } : { clientId: target.clientId, ...(target.matterId ? { matterId: target.matterId } : {}) }),
-        title: subjectFromBody(parsed.body, mainType, parsed.subject),
-        note: parsed.body,
-        // Slash commands are normalized from the plain body. Preserve rich
-        // HTML when no command prefix needs to be removed from it.
-        noteHtml: noteHtml && parsed.body === body.trim() ? noteHtml : undefined,
-        // The new tasks (web patch 630); `/task` typed in the note with no rows makes one task, for the person writing.
-        ...(!savedActivityTypes.includes('Tasks') ? {} : writesTasks && composerTasks.length ? { tasks: newTaskInputs(composerTasks) } : assigneeUserIds ? { assigneeUserIds: [...assigneeUserIds] } : {}),
-        // Web patch 594: the date of the work, when the person chose one (left out, the API uses the time of the save).
-        ...(activityAt ? { activityAt } : {}),
-      })
-      workstreamDraft.onSent()
-      setComposerTasks([])
-      const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
-      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId) && matchesMoreFilters(activity, moreFilters, viewer?.userId ?? null, new Date()) && (!leadsOnly || Boolean(activity.leadId) || Boolean(listClientId || listLeadId))
-      if (belongsToList) feed.prepend([entry])
-      setStatusOverride(
-        taskError
-          ? `Saved ${activity.wsid} to ${target.label}, but its task on the Tasks screen was not made (${taskError}); edit the entry to try again.`
-          : `Saved ${activity.wsid} to ${target.label}${(activity.tasks?.length ?? 0) > 1 ? ` with ${activity.tasks!.length} tasks` : activity.taskId ? ` with Task #${activity.taskId}` : ''}.`,
-      )
-      L(`[COMMUNICATIONS_PANEL:228] save done wsid=${activity.wsid} task=${activity.taskId ?? '-'}${taskError ? ` taskError=${taskError}` : ''}`)
-    } catch (error) {
-      setStatusOverride(`Communication was not saved: ${errorSentence(error)}`)
-      L(`[COMMUNICATIONS_PANEL:231] save failed code=${error instanceof WorkstreamApiError ? `${error.code} requestId=${error.requestId ?? '-'}` : 'local'}`)
-      throw error
-    } finally {
-      setSaving(false)
-    }
-  }
-
   return (
     <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={(element) => { panelRef.current = element; setTourHost(element) }} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
@@ -530,48 +371,10 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
           {/* Composer: above the newest entries (newest first, D10). Working in it makes Entry Context its own again. */}
           <div onFocusCapture={() => setSelectedWsid(null)} onPointerDownCapture={() => setSelectedWsid(null)}>
           <CommunicationComposer
-            activityTypes={composerActivityTypes}
+            {...composer.composerProps}
             assigneeOptions={assigneeOptions}
-            canSubmit={!blockReason && !saving}
-            clientButtonLabel={ownerClientNumber ? `Cnt:${ownerClientNumber}` : null}
-            clientState={composerClientState}
-            contacts={contacts}
-            contextLocked={fixedContext}
-            currentUser={currentUser}
-            disabled={saving}
-            draftNotice={workstreamDraft.notice}
-            editorKey={workstreamDraft.editor.key}
-            initialAssigneeUserIds={workstreamDraft.editor.assigneeUserIds}
-            initialBody={workstreamDraft.editor.body}
-            initialHtml={workstreamDraft.editor.html}
-            leadButtonLabel={context?.leadId ? `Lead:${context.contextLabel || context.leadId}` : composerLead ? `Lead:${composerLeadLabel(composerLead)}` : null}
-            matterOptions={matterOptions}
             newContactSlot={newContactSlot}
-            onActivityTypesChange={setComposerActivityTypes}
-            onClientStateChange={handleComposerClientStateChange}
-            onContextContactSelected={handleComposerContextSelected}
-            onContextLeadSelected={handleComposerLeadSelected}
-            tagClientId={ownerClientId}
-            onDraftChange={(draft) => {
-              workstreamDraft.onDraftChange(draft)
-              composerNoteRef.current = { text: draft.body, activityAt: draft.activityAt }
-              const chipKey = workstreamNoteChipKey(draft.html)
-              if (draft.body.trim() || chipKey) composerHadTextRef.current = true
-              else if (composerHadTextRef.current) {
-                composerHadTextRef.current = false
-                releaseComposerChoices()
-              }
-              if (chipKey !== composerChipKeyRef.current) {
-                composerChipKeyRef.current = chipKey
-                setComposerHtml(draft.html)
-              }
-            }}
-            onMatterChange={setComposerMatter}
-            onSubmit={handleDraftSubmit}
             tourButton={tours.editorButton}
-            onTaskRowsChange={setComposerTasks}
-            taskRows={composerTasks}
-            selectedMatterNumber={selectedMatterNumber}
             statusBusy={feed.loading || saving}
             statusMessage={statusMessage}
             writer={writerPhotos.get(currentUser.id) ?? null}
@@ -645,7 +448,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             newContactRef={setNewContactSlot}
             entryLabel={selectedActivity?.wsid ?? null}
             onNewEntry={() => setSelectedWsid(null)}
-            billingNote={selectedActivity ? (selectedActivity.clientId ? <BillingNoteSuggestBlock key={selectedActivity.wsid} clientId={selectedActivity.clientId} matterId={selectedActivity.matterId} readNote={() => ({ text: selectedActivity.note, activityAt: selectedActivity.activityAt })} types={selectedActivity.subgroups} /> : null) : ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: workstreamDraft.editor.body ?? '', activityAt: null })} types={composerActivityTypes} /> : null}
+            billingNote={selectedActivity ? (selectedActivity.clientId ? <BillingNoteSuggestBlock key={selectedActivity.wsid} clientId={selectedActivity.clientId} matterId={selectedActivity.matterId} readNote={() => ({ text: selectedActivity.note, activityAt: selectedActivity.activityAt })} types={selectedActivity.subgroups} /> : null) : ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} types={composer.activityTypes} /> : null}
             clientId={selectedActivity ? selectedActivity.clientId : ownerClientId}
             contacts={contacts}
             matterId={selectedActivity ? selectedActivity.matterId : composerMatter?.id ?? context?.matterId ?? null}
@@ -685,15 +488,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         title="Leave without saving?"
       />
       {/* Discard draft (FB-0026): the unsent entry is thrown away, so ask first */}
-      <U6ConfirmationDialog
-        cancelLabel="Keep"
-        confirmLabel="Discard"
-        description="The unsent entry kept on this computer is removed and the composer is emptied. This cannot be undone."
-        onCancel={workstreamDraft.discardDialog.onCancel}
-        onConfirm={workstreamDraft.discardDialog.onConfirm}
-        open={workstreamDraft.discardDialog.open}
-        title="Discard this draft?"
-      />
+      {composer.discardDialog}
     </section>
   )
 }

@@ -12,6 +12,10 @@
  *  - It keeps no copy of the text: `onChange` hands over the words and the HTML after every change, and `handle` reaches
  *    the note itself.
  *  - `tone="page"` is for a card in the theme's own colors.
+ *  - Web patch 681 (the requester, Dec 7, 2026; a composer fix goes to every composer): Backspace and Delete take a whole
+ *    tag chip (`chipBesideCaret`), and **Clear** (the eraser, after Link) empties the note as one edit,
+ *    so Ctrl+Z brings it back. Every note editor gets both: the Workstream composer, a client's entry editor, Edit note
+ *    and a task's description.
  */
 
 import { cleanNoteHtml } from '@krhomebase/contracts'
@@ -22,7 +26,7 @@ import { useContactCapabilities } from '@/features/contacts/useContactCapabiliti
 import { noteIsRich } from '../noteLinks'
 import { useNoteLinks } from '../useNoteLinks.client'
 import { useWorkstreamTagging } from '../useWorkstreamTagging.client'
-import { chipPlace, replaceWithChips, type NewContactRequest } from '../workstreamChipInsert.client'
+import { chipBesideCaret, chipPlace, removeChip, replaceWithChips, type NewContactRequest } from '../workstreamChipInsert.client'
 import { useFollowNoteTag } from '../workstreamFollow.client'
 import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
 import { WORKSTREAM_TAG_CHIP_PAGE_STYLES, WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
@@ -129,6 +133,11 @@ const LAYOUT_STYLES = {
   line: 'm-0 mt-[3px]',
 } as const
 
+/** Words, a chip, a link or a picture: something Clear would take away. */
+function noteHasContent(element: HTMLElement): boolean {
+  return Boolean((element.textContent ?? '').trim() || element.querySelector('a, img, [data-ws-tag]'))
+}
+
 /** What one editor belongs to: pressing anywhere in it keeps the blue box. */
 const EDITOR_AREA = '[data-kr-id^="workstream-entry-inline"], [data-kr-id="workstream-summary-edit-dialog"], [data-kr-id="communication-composer-card"]'
 
@@ -173,6 +182,8 @@ export default function RichNoteEditor({
   // The blue box (web patch 631, the requester): on when the note takes the keyboard, off when the person goes somewhere
   // else in KR Homebase. Another program's window taking over is not going somewhere else.
   const [active, setActive] = useState(false)
+  // Whether there is anything to clear (web patch 681).
+  const [filled, setFilled] = useState(false)
   useEffect(() => {
     const editor = editorRef.current
     const doc = editor?.ownerDocument
@@ -239,6 +250,7 @@ export default function RichNoteEditor({
     const start = startRef.current
     // Plain words are compared as words: the browser wraps typed lines in its own way.
     const changed = rich || noteIsRich(start.html) ? html !== start.html : body.trim() !== start.body.trim()
+    setFilled(noteHasContent(element))
     onChange?.({ body, html, changed, rich }, typed)
   }
 
@@ -254,6 +266,7 @@ export default function RichNoteEditor({
     else editor.textContent = initialBody
     links.normalize()
     startRef.current = { html: editor.innerHTML, body: editor.innerText || editor.textContent || '' }
+    setFilled(noteHasContent(editor))
     // The link normalizer only touches the editor DOM and is intentionally not a reactive dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialBody, initialHtml])
@@ -264,6 +277,7 @@ export default function RichNoteEditor({
       tagging.close()
       links.forget()
       if (editorRef.current) editorRef.current.innerHTML = ''
+      setFilled(false)
     },
     setText: (text) => {
       if (!editorRef.current) return
@@ -327,6 +341,20 @@ export default function RichNoteEditor({
     page().execCommand(command)
   }
 
+  /**
+   * Clear (web patch 681): selects the whole note and deletes it as one edit, so Ctrl+Z brings it back; the form around
+   * the note hears of it as of typing (the Workstream composer then lets go of what the note chose).
+   */
+  function clearNote(): void {
+    const editor = editorRef.current
+    if (!editor) return
+    tagging.close()
+    editor.focus()
+    editor.ownerDocument.getSelection()?.selectAllChildren(editor)
+    if (!editor.ownerDocument.execCommand('delete')) editor.innerHTML = ''
+    handleInput(editor)
+  }
+
   function handleInput(element: HTMLDivElement): void {
     // FB-0017: a cleared editor keeps a stray line break, so `:empty` (the prompt) never matched again; empty it.
     if (!(element.textContent ?? '').trim() && !element.querySelector('a, img')) element.innerHTML = ''
@@ -337,10 +365,28 @@ export default function RichNoteEditor({
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
     // An open tag list takes the arrow keys, Tab, Enter and Escape first (FB-0027).
     if (tagging.handleKeyDown(event) || links.onKeyDown(event) || onKey?.(event)) return
+    if (removeChipAtCaret(event)) return
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && onSubmit) {
       event.preventDefault()
       onSubmit()
     }
+  }
+
+  /**
+   * Backspace and Delete take a whole chip (web patch 681; the requester, Dec 7, 2026: "hitting backspace on a chip did
+   * not delete the chip"). The browser left a chip that cannot be typed into (`contenteditable="false"`) in place.
+   */
+  function removeChipAtCaret(event: ReactKeyboardEvent<HTMLDivElement>): boolean {
+    if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.ctrlKey || event.metaKey || event.altKey) return false
+    const editor = editorRef.current
+    const selection = editor?.ownerDocument.getSelection()
+    if (!editor || !selection?.rangeCount || !selection.isCollapsed || !selection.anchorNode || !editor.contains(selection.anchorNode)) return false
+    const chip = chipBesideCaret(editor, selection.anchorNode, selection.anchorOffset, event.key === 'Backspace' ? 'before' : 'after')
+    if (!chip) return false
+    event.preventDefault()
+    removeChip(chip)
+    handleInput(editor)
+    return true
   }
 
   const look = STYLES[tone]
@@ -359,6 +405,10 @@ export default function RichNoteEditor({
         {symbol('Underline', 'U', 'underline', STYLES.symbolUnderline)}
         <button aria-label="Link (Ctrl+K)" className={look.symbol} disabled={disabled} onMouseDown={(event) => event.preventDefault()} onClick={() => void links.link()} title="Link (Ctrl+K): copy a web address, select words, press Ctrl+K. Right-click a link to change it." type="button">
           <KRHomebaseIcon className={STYLES.symbolIcon} name="link" />
+        </button>
+        {/* Clear (web patch 681): after Link, its place kept (the date stays at the right end); greyed while the note is empty */}
+        <button aria-label="Clear the note" className={look.symbol} data-kr-element="rich-note-clear" disabled={disabled || !filled} onMouseDown={(event) => event.preventDefault()} onClick={clearNote} title="Clear the note (Ctrl+Z brings it back)" type="button">
+          <KRHomebaseIcon className={STYLES.symbolIcon} name="eraser" />
         </button>
         {toolbarEnd}
       </div>
