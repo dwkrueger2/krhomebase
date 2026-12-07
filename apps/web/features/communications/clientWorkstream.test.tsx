@@ -355,16 +355,15 @@ describe('client WorkStream ledger', () => {
   })
 })
 describe('the entry dialog asks before throwing away a change (web patch 592)', () => {
-  const start = { editing: true, editorDirty: false, title: 'Deed call', startTitle: 'Deed call', types: ['PhoneCalls'], startTypes: ['PhoneCalls'], matterId: '', startMatterId: '' }
+  const start = { editing: true, editorDirty: false, title: 'Deed call', startTitle: 'Deed call', types: ['PhoneCalls'], startTypes: ['PhoneCalls'] }
   it('has nothing to ask while unchanged, or while only viewing', () => {
     expect(workstreamEntryChanged(start)).toBe(false)
     expect(workstreamEntryChanged({ ...start, editing: false, editorDirty: true })).toBe(false)
     expect(workstreamEntryChanged({ ...start, title: 'Deed call  ' })).toBe(false)
   })
-  it('asks after a change to the note, the title, the types or the matter of a new entry', () => {
+  it('asks after a change to the note, the title, or the types', () => {
     expect(workstreamEntryChanged({ ...start, editorDirty: true })).toBe(true)
     expect(workstreamEntryChanged({ ...start, title: 'Deed call back' })).toBe(true)
     expect(workstreamEntryChanged({ ...start, types: ['PhoneCalls', 'Tasks'] })).toBe(true)
-    expect(workstreamEntryChanged({ ...start, matterId: 'm-2', startMatterId: 'm-1' })).toBe(true)
   })
 })

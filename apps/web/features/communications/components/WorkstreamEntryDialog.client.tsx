@@ -1,8 +1,8 @@
 'use client'
 // file: apps/web/features/communications/components/WorkstreamEntryDialog.client.tsx
 /**
- * One WorkStream entry's dialog (`data-kr-id="workstream-summary-edit-dialog"`): its full view, its edit, and, since web
- * patch 571, adding a new entry. Split out of `WorkstreamSummaryCard.client.tsx` (the requester, Nov 18, 2026), so the
+ * One WorkStream entry's dialog (`data-kr-id="workstream-summary-edit-dialog"`): its full view and its edit (from web
+ * patch 571 to 681 it also added a new entry; removed in web patch 682). Split out of `WorkstreamSummaryCard.client.tsx` (the requester, Nov 18, 2026), so the
  * client tab's + AddActivity, a row's double-click, the card's buttons and a followed WSID (`KRCodeLink`, through
  * `WorkstreamEntryLoader`) all open the same dialog. It replaces the separate Add activity dialog.
  *
@@ -72,9 +72,14 @@
  * Changed Dec 7, 2026 (web patch 680, Leads stage E, the requester): with `entryContextClientId` (the client's WorkStream
  * tab), Entry Context (`CommunicationAttributionPanel`) shows under the editor while adding or editing: the client, the
  * matter chosen and what the note tags, with Copy and Insert. It reads the note's HTML only when its chips change.
+ *
+ * Changed Dec 7, 2026 (web patch 682, the requester: "Remove it"): adding a new entry is gone from this dialog (the
+ * `activity={null}` form with its Matter list, `onCreate`, `matters` and `defaultMatterId`). A client's WorkStream tab
+ * writes new entries with the composer above its list (`useWorkstreamComposer`), which replaced + AddActivity; nothing
+ * opened this form any more. The dialog now always shows one saved entry: its full view and its edit.
  */
 
-import { cleanNoteHtml, workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup, type WorkstreamTaskInput } from '@krhomebase/contracts'
+import { cleanNoteHtml, workstreamDateLocked, type WorkstreamActivity, type WorkstreamSubgroup, type WorkstreamTaskInput } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
@@ -90,8 +95,8 @@ import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import { useFollowNoteTag } from '../workstreamFollow.client'
 import { linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { workstreamNoteChipKey } from '../workstreamEntryContext'
-import { communicationDateLabel, parseWorkstreamSlashCommands } from '../communicationTypes'
-import { activityTypesOf, ledgerRowFromActivity, titleFromNote } from '../workstreamLedgerRows'
+import { communicationDateLabel } from '../communicationTypes'
+import { activityTypesOf, ledgerRowFromActivity } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 import communicationColors from './Communications.module.css'
@@ -118,27 +123,12 @@ export interface WorkstreamSummaryUpdate {
   activityAt?: string
 }
 
-/** What adding saves (the client is the parent's). */
-export interface WorkstreamEntryCreateInput {
-  subgroups: WorkstreamSubgroup[]
-  title: string
-  note: string
-  noteHtml?: string
-  nextSteps: string[]
-  /** One of the client's matters; null for the client's .0 (the API's choice, D12). */
-  matterId: string | null
-  /** The new tasks, only while Task is chosen (web patch 630). */
-  tasks?: WorkstreamTaskInput[]
-  /** When the work was done (ISO); left out, the time of the save (web patch 594). */
-  activityAt?: string
-}
-
 export interface WorkstreamEntryDialogProps {
-  /** The entry; null to add one. */
-  activity: WorkstreamActivity | null
+  /** The entry. */
+  activity: WorkstreamActivity
   /** The client's number, for an older entry without a matter. */
   clientNumber?: string | null
-  /** Opens in Edit (the card's Edit note). Adding always edits. */
+  /** Opens in Edit (the card's Edit note). */
   startEditing?: boolean
   assigneeOptions: readonly WorkstreamEditorAssigneeOption[]
   /** Shows Delete entry (super admin). */
@@ -147,21 +137,16 @@ export interface WorkstreamEntryDialogProps {
   contacts: readonly KRContactRecord[]
   /** The signed-in person: who a new task is for at first. */
   viewerUserId?: string | null
-  /** Adding: the client's matters, `.0` first, and the one chosen at first. */
-  matters?: readonly Matter[]
-  defaultMatterId?: string | null
   onClose: () => void
   /** Saves an edit; rejects with a plain sentence (the editor shows it). */
   onUpdate?: (wsid: string, update: WorkstreamSummaryUpdate) => Promise<void>
-  /** Saves a new entry; rejects with a plain sentence. */
-  onCreate?: (input: WorkstreamEntryCreateInput) => Promise<void>
   /** Deletes the entry; rejects with a plain sentence. */
   onDelete?: (wsid: string) => Promise<void>
   /** The entry after a reassign (it may now belong to another client). */
   onReassigned?: (activity: WorkstreamActivity) => void
   /** Drawn in place (an expanded row) instead of as a pop-up (web patch 596). */
   inline?: boolean
-  /** Told while an add or an edit holds an unsaved change (web patch 596), or a typed comment is not added (598). */
+  /** Told while an edit holds an unsaved change (web patch 596), or a typed comment is not added (598). */
   onDirtyChange?: (dirty: boolean) => void
   /** The client the AI billing note is for (web patch 615); left out, no Billing note button. */
   billingNoteClientId?: string | null
@@ -174,7 +159,7 @@ export interface WorkstreamEntryDialogProps {
   /** The entry with its new `commentCount`, after a comment is added (web patch 598). */
   onCommentsChange?: (activity: WorkstreamActivity) => void
   /**
-   * The client whose Entry Context shows under the editor while adding or editing (web patch 680, Leads stage E): the
+   * The client whose Entry Context shows under the editor while editing (web patch 680, Leads stage E): the
    * client, the matter and what the note tags, to copy or insert. Left out, none.
    */
   entryContextClientId?: string | null
@@ -192,10 +177,6 @@ const STYLES = {
   note: 'm-0 border-l-[3px] border-l-(--kr-theme-teal) text-[12px] leading-[1.4] whitespace-pre-line [overflow-wrap:anywhere] [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline',
   list: 'text-[11.5px] leading-[1.3]',
   link: 'text-[11px] font-[700] text-(color:--kr-theme-communication-accent) underline-offset-2 hover:underline',
-  label: 'text-[11px] font-[700] text-(color:--kr-theme-communication-text-muted)',
-  input:
-    'min-h-[24px] min-w-0 px-[6px] py-[2px] rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) text-[12px] text-(color:--kr-theme-communication-text) outline-none focus:border-(--kr-theme-communication-accent-strong)',
-  error: 'm-0 text-[11px] font-[700] text-(color:--kr-theme-danger)',
   action:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-50',
   primary:
@@ -229,7 +210,6 @@ const LAYOUT_STYLES = {
   note: 'pl-[8px]',
   list: 'm-0 pl-[16px]',
   // Adding: the matter beside its label, as the editor's rows are.
-  matterRow: 'gap-x-[3px] grid grid-cols-[84px_minmax(0,1fr)] items-center max-[767px]:grid-cols-1',
   actions: 'mt-[8px] pt-[6px] gap-[6px] flex flex-wrap justify-end border-t',
   // Web patch 596: the in-place form (an expanded row) and the header's buttons.
   inline: 'px-[8px] py-[6px]',
@@ -267,8 +247,8 @@ export function matterLabel(activity: WorkstreamActivity, matterNumber: string):
 }
 
 /**
- * True while an add or an edit holds a change worth asking about before it is thrown away (web patch 592): the
- * editor's own (note, formatting, next steps, task people), the title, the types, or the new entry's matter.
+ * True while an edit holds a change worth asking about before it is thrown away (web patch 592): the editor's own
+ * (note, formatting, next steps, task people), the title or the types.
  */
 export function workstreamEntryChanged(state: {
   editing: boolean
@@ -277,26 +257,19 @@ export function workstreamEntryChanged(state: {
   startTitle: string
   types: readonly string[]
   startTypes: readonly string[]
-  matterId: string
-  startMatterId: string
 }): boolean {
   if (!state.editing) return false
   return state.editorDirty
     || state.title.trim() !== state.startTitle.trim()
     || state.types.join('|') !== state.startTypes.join('|')
-    || state.matterId !== state.startMatterId
 }
 
-/** Draws the dialog for one entry, or for a new one. */
+/** Draws the dialog for one entry. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, entryContextClientId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
-  const adding = !activity
-  const [editing, setEditing] = useState(adding || startEditing)
-  const [title, setTitle] = useState(activity?.title ?? '')
-  const [types, setTypes] = useState<WorkstreamSubgroup[]>(activity ? activityTypesOf(activity) : ['Notes'])
-  const [typesChosen, setTypesChosen] = useState(!adding)
-  const [matterId, setMatterId] = useState<string>(defaultMatterId ?? matters[0]?.id ?? '')
-  const [problem, setProblem] = useState('')
+  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, entryContextClientId = null, focusComment = false, inline = false, onClose, onCommentsChange, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
+  const [editing, setEditing] = useState(startEditing)
+  const [title, setTitle] = useState(activity.title)
+  const [types, setTypes] = useState<WorkstreamSubgroup[]>(() => activityTypesOf(activity))
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -327,14 +300,12 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     editing,
     editorDirty,
     title,
-    startTitle: activity?.title ?? '',
+    startTitle: activity.title,
     types,
-    startTypes: activity ? activityTypesOf(activity) : ['Notes'],
-    matterId: adding ? matterId : '',
-    startMatterId: adding ? (defaultMatterId ?? matters[0]?.id ?? '') : '',
+    startTypes: activityTypesOf(activity),
   })
   // The title and types, for the editor's Save (its own note, date and tasks it knows).
-  const otherChanges = adding ? Boolean(title.trim()) || typesChosen : title.trim() !== activity!.title.trim() || types.join('|') !== activityTypesOf(activity!).join('|')
+  const otherChanges = title.trim() !== activity.title.trim() || types.join('|') !== activityTypesOf(activity).join('|')
   const dirty = entryChanged || (!editing && (commentDirty || taskDirty))
   useReportUnsavedChanges(`workstream-entry-${activity?.wsid ?? 'new'}`, dirty)
   // Another menu item, Back, or closing the browser tab asks too (web patch 631).
@@ -351,12 +322,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     else leave()
   }
 
-  /** Leaves edit for the full view (a new entry has none, so the dialog closes). */
+  /** Leaves edit for the full view. */
   function leaveEditing(): void {
-    if (adding) {
-      onClose()
-      return
-    }
     setEditing(false)
     setEditorDirty(false)
     setTitle(activity?.title ?? '')
@@ -377,29 +344,15 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
     return () => document.removeEventListener('keydown', closeOnEscape)
   }, [billingNoteOpen, deleteOpen, dirty, inline, onClose, pendingLeave, reassignOpen])
 
-  /** Saves the edit, or the new entry. The editor shows a rejection and keeps the draft (next steps pass through unchanged). */
+  /** Saves the edit. The editor shows a rejection and keeps the draft (next steps pass through unchanged). */
   async function save(note: string, nextSteps: string[], noteHtml?: string, tasks?: WorkstreamTaskInput[], activityAt?: string | null): Promise<void> {
     const withTask = (list: WorkstreamSubgroup[]) => (list.includes('Tasks') && tasks?.length ? { tasks } : {})
-    if (activity) {
-      const movedTime = activityAt && activityAt !== activity.activityAt ? { activityAt } : {}
-      await onUpdate?.(activity.wsid, { subgroups: types, title: title.trim() || activity.title, note, noteHtml: noteHtml ?? null, nextSteps, ...withTask(types), ...movedTime })
-      setEditing(false)
-      setEditorDirty(false)
-      onEditingEnd?.()
-      return
-    }
-    // Adding: slash commands set a type and the title as before; the title falls back to the note's first line.
-    const parsed = parseWorkstreamSlashCommands(note, types[0] ?? 'Notes')
-    const chosen = parsed.activityCommand ? Array.from(new Set([...types, parsed.activityType])) : types
-    const finalTitle = title.trim() || parsed.subject || titleFromNote(parsed.body)
-    if (!finalTitle) {
-      setProblem('Give the activity a title, or type a note.')
-      return
-    }
-    setProblem('')
-    await onCreate?.({ subgroups: chosen, title: finalTitle, note: parsed.body, noteHtml: parsed.body === note.trim() ? noteHtml : undefined, nextSteps, matterId: matterId || null, ...withTask(chosen), ...(activityAt ? { activityAt } : {}) })
+    const movedTime = activityAt && activityAt !== activity.activityAt ? { activityAt } : {}
+    await onUpdate?.(activity.wsid, { subgroups: types, title: title.trim() || activity.title, note, noteHtml: noteHtml ?? null, nextSteps, ...withTask(types), ...movedTime })
+    setEditing(false)
+    setEditorDirty(false)
+    onEditingEnd?.()
   }
-
   async function confirmDelete(): Promise<void> {
     if (!activity) return
     setDeleteBusy(true)
@@ -435,13 +388,12 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
             data-kr-id={inline ? `workstream-entry-inline-${activity?.wsid ?? 'new'}` : 'workstream-summary-edit-dialog'}
             role={inline ? 'region' : 'dialog'}
           >
-            {/* Header: the entry's title (or Add activity), the pencil (web patch 596) and Close. */}
+            {/* Header: the entry's title, the pencil (web patch 596) and Close. */}
             <header className={`${LAYOUT_STYLES.header} ${STYLES.rule}`}>
               <div>
-                {adding ? <p className={STYLES.eyebrow}>WorkStream activity</p> : null}
                 <div className={LAYOUT_STYLES.titleRow}>
                   <h2 className={STYLES.title} id={titleId}>
-                    {activity ? activity.title : 'Add activity'}
+                    {activity.title}
                   </h2>
                 </div>
               </div>
@@ -476,20 +428,6 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   ) : null}
                 </div>
               ) : null}
-              {/* Adding: the matter (the client's .0 first). */}
-              {adding ? (
-                <label className={LAYOUT_STYLES.matterRow} data-kr-element="workstream-add-matter-row">
-                  <span className={STYLES.label}>Matter</span>
-                  <select className={STYLES.input} value={matterId} onChange={(event) => setMatterId(event.target.value)}>
-                    {matters.length ? null : <option value="">The client&apos;s .0 (General)</option>}
-                    {matters.map((matter) => (
-                      <option key={matter.id} value={matter.id}>
-                        {matter.matterNumber} · {matter.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null}
               {editing ? (
                 <>
                 <WorkstreamEditor
@@ -501,22 +439,17 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   defaultAssigneeIds={taskPeople}
                   offerTasks={!activity?.taskId}
                   contacts={contacts}
-                  dataKrElement={adding ? 'workstream-add-editor' : 'workstream-edit-editor'}
-                  focusNote={!adding}
+                  dataKrElement="workstream-edit-editor"
+                  focusNote
                   otherChanges={otherChanges}
                   nextSteps={activity?.nextSteps ?? []}
                   note={activity?.note ?? ''}
                   noteHtml={activity?.noteHtml}
                   placeholder={WORKSTREAM_NOTE_PROMPT}
-                  saveLabel={adding ? 'Save activity' : 'Save note'}
+                  saveLabel="Save note"
                   tagClientId={tagClientId}
                   title={title}
-                  onActivityTypesChange={(next) => {
-                    // While adding, the first type picked (a button, or the note's words) replaces the starting Note.
-                    const added = next.filter((type) => !types.includes(type))
-                    setTypes(adding && !typesChosen && added.length ? added : next)
-                    setTypesChosen(true)
-                  }}
+                  onActivityTypesChange={setTypes}
                   onCancel={() => guardLeave(leaveEditing)}
                   onDirtyChange={setEditorDirty}
                   onNoteChange={(draft) => {
@@ -534,7 +467,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                 {/* Entry Context for the entry being written (web patch 680): copy or insert into the note */}
                 {entryContextClientId ? (
                   <div className={`${LAYOUT_STYLES.entryContext} ${STYLES.entryContext}`} data-kr-element="workstream-entry-context">
-                    <CommunicationAttributionPanel clientId={entryContextClientId} contacts={contacts} matterId={adding ? matterId || null : (activity?.matterId ?? null)} noteHtml={contextHtml} />
+                    <CommunicationAttributionPanel clientId={entryContextClientId} contacts={contacts} matterId={activity.matterId ?? null} noteHtml={contextHtml} />
                   </div>
                 ) : null}
                 </>
@@ -574,11 +507,6 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   />
                 </>
               ) : null}
-              {problem ? (
-                <p className={STYLES.error} role="alert">
-                  {problem}
-                </p>
-              ) : null}
             </div>
             {!editing && activity ? (
               <div className={`${LAYOUT_STYLES.actions} ${STYLES.rule}`}>
@@ -616,7 +544,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
       {billingNoteOpen && billingNoteClientId && billingNote !== 'hidden' ? (
         <BillingNotePopOut
           clientId={billingNoteClientId}
-          matterId={activity ? (activity.matterId ?? null) : matterId || null}
+          matterId={activity.matterId ?? null}
           readNote={() => (editing ? draftNoteRef.current : { text: activity?.note ?? '', activityAt: activity?.activityAt ?? null })}
           types={types}
           onClose={() => setBillingNoteOpen(false)}
@@ -642,7 +570,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
               <U6ConfirmationDialog
                 cancelLabel="Stay"
                 confirmLabel="Leave"
-                description={adding ? 'This new activity has not been saved. Leaving throws it away.' : !editing && commentDirty ? 'Your comment has not been saved. Leaving throws it away.' : !editing && taskDirty ? 'Your new task has not been saved. Leaving throws it away.' : 'Your changes to this entry have not been saved. Leaving throws them away.'}
+                description={!editing && commentDirty ? 'Your comment has not been saved. Leaving throws it away.' : !editing && taskDirty ? 'Your new task has not been saved. Leaving throws it away.' : 'Your changes to this entry have not been saved. Leaving throws them away.'}
                 open
                 title="Leave without saving?"
                 onCancel={() => setPendingLeave(null)}
