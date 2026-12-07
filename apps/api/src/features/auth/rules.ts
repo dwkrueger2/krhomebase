@@ -8,6 +8,10 @@
  *  - The only environment-based path is the controlled first-user bootstrap: when the database has no
  *    users yet, the person whose email is in `KR_SUPER_ADMIN_EMAILS` may become the first super admin.
  *  - A login email change is explicit; an old Google link never changes the email back.
+ *  - A person for a new account (docs/17 stage 6, the requester, Dec 6, 2026): before making a new person, sign-in uses
+ *    a person contact already saved, but only when exactly one has the same first and last name as Google gives, an
+ *    open email equal to the sign-in email, and no account (`signInPersonMatch`). Nobody is there to ask, so anything
+ *    less certain makes a new person, as before.
  *
  * Error codes thrown here (safe to show as `auth_error`): `USER_INACTIVE`, `SSO_USER_NOT_FOUND`,
  * `FIRST_USER_BOOTSTRAP_DISABLED`, `FIRST_USER_BOOTSTRAP_EMAIL_NOT_SUPER_ADMIN_ALLOWED`,
@@ -139,6 +143,39 @@ export function deriveHumanName(identity: GoogleIdentity): HumanName {
     preferredName: identity.givenName || firstName,
     displayName: identity.displayName || `${firstName} ${lastName}`.trim(),
   }
+}
+
+/** A person contact sign-in may use (docs/17 stage 6), with what `signInPersonMatch` needs. */
+export interface SignInPersonCandidate {
+  id: string
+  first_name: string
+  last_name: string
+  notes: string | null
+  /** The person's open email addresses. */
+  emails: readonly string[]
+  /** True when an account already uses this person. */
+  hasUser: boolean
+}
+
+/**
+ * The one person contact a Google sign-in may use instead of a new person (docs/17 stage 6): the same first and last
+ * name (case and outer spaces ignored), an open email equal to the sign-in email, and no account. None, or more than
+ * one, gives null and sign-in makes a new person.
+ */
+export function signInPersonMatch(identity: GoogleIdentity, candidates: readonly SignInPersonCandidate[]): SignInPersonCandidate | null {
+  const name = deriveHumanName(identity)
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const email = normalizeEmail(identity.email)
+  const fits = candidates.filter(
+    (row) => !row.hasUser && same(row.first_name, name.firstName) && same(row.last_name, name.lastName) && row.emails.some((value) => normalizeEmail(value) === email),
+  )
+  return fits.length === 1 ? fits[0]! : null
+}
+
+/** The line sign-in adds to the notes of the person it used (docs/17 stage 6). */
+export function signInPersonNote(identity: GoogleIdentity, now: string): string {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(now))
+  return `Became a KR Homebase user (Google sign-in ${normalizeEmail(identity.email)}) on ${day}.`
 }
 
 /** Up to three capital letters from a display name; `KR` when empty. */

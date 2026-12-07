@@ -103,10 +103,23 @@ export interface InviteRow {
   notes: string | null
 }
 
+/** An existing person Add user may use (docs/17 stage 6). */
+export interface PersonRow {
+  id: string
+  first_name: string
+  last_name: string
+  /** JSON list of the person's open email addresses. */
+  emails_json: string | null
+  phone_count: number
+}
+
 /** One row change; `rules.ts` decides them, `write` turns them into statements. */
 export type UserWrite =
   | { kind: 'insertIndividual'; id: string; firstName: string; lastName: string; now: string }
-  | { kind: 'insertContact'; id: string; individualId: string; type: 'email' | 'phone'; value: string; label: string; now: string }
+  // isPrimary: left out, the method is the person's primary (a new person); docs/17 stage 6 sends 0 for a second email.
+  | { kind: 'insertContact'; id: string; individualId: string; type: 'email' | 'phone'; value: string; label: string; isPrimary?: number; now: string }
+  // docs/17 stage 6: a line at the end of an existing person's notes ("Became a KR Homebase user ...").
+  | { kind: 'appendIndividualNote'; individualId: string; note: string; now: string }
   | { kind: 'insertUser'; id: string; individualId: string; email: string; role: string; roleSetId: string; isActive: number; accountStatus: string; now: string }
   | { kind: 'updateUser'; id: string; role: string; roleSetId: string; isActive: number; accountStatus: string; now: string }
   | { kind: 'insertEmployee'; id: string; userId: string; employeeNumber: string; employmentStatus: string; jobTitle: string; isVendor: number; loginStatus: string; now: string }
@@ -134,6 +147,11 @@ export interface UserQueries {
   assignments(): Promise<AssignmentRow[]>
   /** Every invitation (accepted ones too: `rules.ts` needs them for the duplicate check). Newest first. */
   invites(): Promise<InviteRow[]>
+  /**
+   * docs/17 stage 6: the person contact Add user was told to use, with its open emails and whether it has a phone,
+   * or null when there is no such person or it was merged or removed (`contact_resolution`).
+   */
+  person(individualId: string): Promise<PersonRow | null>
   /** True when a Google sign-in already uses this email. */
   ssoEmailInUse(email: string): Promise<boolean>
   /** The billing rates settings row's JSON (FB-0008), or null when there is none. */
@@ -161,9 +179,18 @@ export function createUserQueries(db: D1Database): UserQueries {
         return db
           .prepare(
             `INSERT INTO individual_contact_method (id, individual_id, contact_type, value, label, use_context, is_primary, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, 'user_profile', 1, ?6, ?6)`,
+             VALUES (?1, ?2, ?3, ?4, ?5, 'user_profile', ?7, ?6, ?6)`,
           )
-          .bind(op.id, op.individualId, op.type, op.value, op.label, op.now)
+          .bind(op.id, op.individualId, op.type, op.value, op.label, op.now, op.isPrimary ?? 1)
+      case 'appendIndividualNote':
+        return db
+          .prepare(
+            `UPDATE individual
+                SET notes = CASE WHEN notes IS NULL OR TRIM(notes) = '' THEN ?2 ELSE notes || char(10) || char(10) || ?2 END,
+                    updated_at = ?3
+              WHERE id = ?1`,
+          )
+          .bind(op.individualId, op.note, op.now)
       case 'insertUser':
         return db
           .prepare(
@@ -280,6 +307,21 @@ export function createUserQueries(db: D1Database): UserQueries {
       } catch (error) {
         throw new UsersUnavailableError(error)
       }
+    },
+    async person(individualId) {
+      const rows = await all<PersonRow>(
+        `SELECT i.id, i.first_name, i.last_name,
+                (SELECT json_group_array(lower(m.value)) FROM individual_contact_method m
+                  WHERE m.individual_id = i.id AND m.contact_type = 'email' AND m.valid_to IS NULL) AS emails_json,
+                (SELECT COUNT(*) FROM individual_contact_method m
+                  WHERE m.individual_id = i.id AND m.contact_type = 'phone' AND m.valid_to IS NULL) AS phone_count
+           FROM individual i
+          WHERE i.id = ?1
+            AND NOT EXISTS (SELECT 1 FROM contact_resolution r WHERE r.source_kind = 'individual' AND r.source_contact_id = i.id)
+          LIMIT 1`,
+        individualId,
+      )
+      return rows[0] ?? null
     },
     async ssoEmailInUse(email) {
       const rows = await all<{ id: string }>('SELECT id FROM user_sso_identity WHERE lower(email) = ?1 LIMIT 1', email.toLowerCase())

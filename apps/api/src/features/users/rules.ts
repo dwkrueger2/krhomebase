@@ -9,6 +9,12 @@
  *   (409 `USER_SSO_EMAIL_ALREADY_EXISTS`). A new person gets `individual` with the email and phone, `user` (password
  *   disabled; `pending` and inactive when invited, else active), and for an employee or vendor an `employee` row
  *   (the next 3-digit number, used as the staff code too; inactive and login pending until the invitation is accepted).
+ * - An existing contact (docs/17 stage 6, the requester, Dec 6, 2026): with `individualId` the account uses that person
+ *   instead of a new one. Their saved name stays; the login email is added when they lack it (not primary when they have
+ *   another email), the phone only when they have none, and "Became a KR Homebase user (login ...) on <date>." goes on
+ *   their notes, in the same batch. Refused: not found or merged away (422 `USER_PERSON_NOT_FOUND`), already a user
+ *   (409 `USER_PERSON_ALREADY_USER`), or another person than the one of the account being invited again (422
+ *   `USER_PERSON_MISMATCH`).
  * - Invitations: a 32-byte token, stored only as its SHA-256; the link is `<KR_APP_BASE_URL>/login?invite=<token>`;
  *   1 to 30 days, 7 by default; the link is returned only when the email was not sent. Resend refuses an accepted
  *   invitation (409 `INVITE_ALREADY_ACCEPTED`), marks it revoked and makes a new one.
@@ -43,7 +49,7 @@ import { BAR_ADMISSION_STATUSES, readBillingRateSchedule, type BarAdmission, typ
 import type { Mailer } from '../../platform/googleWorkspaceMailer.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { clearPermissionCache } from '../permissions/rules.ts'
-import type { AssignmentRow, CertificationFields, CertificationRow, EmployeeRow, InviteRow, UserQueries, UserRow, UserWrite } from './queries.ts'
+import type { AssignmentRow, CertificationFields, CertificationRow, EmployeeRow, InviteRow, PersonRow, UserQueries, UserRow, UserWrite } from './queries.ts'
 
 /** A refused change. */
 export class UserError extends Error {
@@ -291,6 +297,39 @@ async function saved(context: UserContext, userId: string | null, invitation: In
   return { userId, invitation, users: await loadUsers(context.queries, await context.loadRoleSets(), context.actor.userId) }
 }
 
+/** The open emails of a person row, lower case. */
+function personEmails(person: PersonRow): string[] {
+  try {
+    const parsed: unknown = JSON.parse(person.emails_json ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string').map((value) => value.trim().toLowerCase()) : []
+  } catch {
+    return []
+  }
+}
+
+/** The line added to a chosen person's notes (docs/17 stage 6), dated in Central Time: "Became a KR Homebase user (login a@b.com) on Dec 6, 2026." */
+export function becameUserNote(email: string, now: string): string {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(now))
+  return `Became a KR Homebase user (login ${email}) on ${day}.`
+}
+
+/**
+ * Checks the person contact chosen in Add user (docs/17 stage 6, the requester, Dec 6, 2026). Inviting an existing
+ * account again keeps that account's person, so another one is refused (422 `USER_PERSON_MISMATCH`); a person that is not
+ * there, or was merged or removed, is 422 `USER_PERSON_NOT_FOUND`; one that already has an account is 409
+ * `USER_PERSON_ALREADY_USER`.
+ */
+async function chosenPerson(queries: UserQueries, users: readonly UserRow[], existing: UserRow | null, individualId: string): Promise<PersonRow | null> {
+  if (existing) {
+    if (existing.individual_id === individualId) return null
+    throw new UserError('USER_PERSON_MISMATCH', 'This email already has an account with its own person record.', 422)
+  }
+  const person = await queries.person(individualId)
+  if (!person) throw new UserError('USER_PERSON_NOT_FOUND', 'That contact was not found. Choose another, or make a new contact.', 422)
+  if (users.some((row) => row.individual_id === individualId)) throw new UserError('USER_PERSON_ALREADY_USER', 'That contact already has a KR Homebase account.', 409)
+  return person
+}
+
 /** Creates a user (by invitation or active at once), or invites again an existing account that is not active. */
 export async function createUser(context: UserContext, body: CreateUserBody): Promise<UserSavedData> {
   const { queries, now } = context
@@ -313,6 +352,10 @@ export async function createUser(context: UserContext, body: CreateUserBody): Pr
   if (existing && (!invite || existing.is_active === 1)) throw new UserError('USER_EMAIL_ALREADY_EXISTS', 'A user with this email already exists.', 409)
   if (!existing && (await queries.ssoEmailInUse(email))) throw new UserError('USER_SSO_EMAIL_ALREADY_EXISTS', 'A Google sign-in already uses this email.', 409)
 
+  // docs/17 stage 6: a person contact chosen in Add user, checked here (a new account only).
+  const person = body.individualId ? await chosenPerson(queries, users, existing ?? null, body.individualId) : null
+  const individualId = person?.id ?? `ind_${id()}`
+
   const role = storedRole(roleSets, roleSetId === UNASSIGNED ? [] : [roleSetId], roleSetId)
   const ops: UserWrite[] = sameEmail
     .filter((row) => row.status === 'pending' && !isOpen(row, nowMs))
@@ -326,10 +369,17 @@ export async function createUser(context: UserContext, body: CreateUserBody): Pr
     if (employee && body.workerClassification !== 'unspecified') ops.push({ kind: 'updateEmployee', id: employee.id, isVendor: body.workerClassification === 'vendor' ? 1 : 0, now })
   } else {
     userId = `usr_${id()}`
-    const individualId = `ind_${id()}`
-    ops.push({ kind: 'insertIndividual', id: individualId, firstName: body.firstName.trim(), lastName: body.lastName.trim(), now })
-    ops.push({ kind: 'insertContact', id: `icm_${id()}`, individualId, type: 'email', value: email, label: 'Login email', now })
-    if (body.phone?.trim()) ops.push({ kind: 'insertContact', id: `icm_${id()}`, individualId, type: 'phone', value: body.phone.trim(), label: 'Phone', now })
+    if (person) {
+      // docs/17 stage 6: the chosen contact keeps its saved name; the login email and the phone are added only when missing.
+      const emails = personEmails(person)
+      if (!emails.includes(email)) ops.push({ kind: 'insertContact', id: `icm_${id()}`, individualId: person.id, type: 'email', value: email, label: 'Login email', isPrimary: emails.length ? 0 : 1, now })
+      if (body.phone?.trim() && person.phone_count === 0) ops.push({ kind: 'insertContact', id: `icm_${id()}`, individualId: person.id, type: 'phone', value: body.phone.trim(), label: 'Phone', now })
+      ops.push({ kind: 'appendIndividualNote', individualId: person.id, note: becameUserNote(email, now), now })
+    } else {
+      ops.push({ kind: 'insertIndividual', id: individualId, firstName: body.firstName.trim(), lastName: body.lastName.trim(), now })
+      ops.push({ kind: 'insertContact', id: `icm_${id()}`, individualId, type: 'email', value: email, label: 'Login email', now })
+      if (body.phone?.trim()) ops.push({ kind: 'insertContact', id: `icm_${id()}`, individualId, type: 'phone', value: body.phone.trim(), label: 'Phone', now })
+    }
     ops.push({ kind: 'insertUser', id: userId, individualId, email, role, roleSetId, isActive: invite ? 0 : 1, accountStatus: invite ? 'pending' : 'active', now })
     const wanted = roleSetId === UNASSIGNED ? [] : [roleSetId]
     if (body.workerClassification !== 'unspecified') {
@@ -361,11 +411,20 @@ export async function createUser(context: UserContext, body: CreateUserBody): Pr
     }
     ops.push({ kind: 'insertInvite', id: inviteRow.id, email, role, workerClassification: body.workerClassification, invitedUserId: userId, invitedBy: context.actor.userId, tokenHash: token.hash, expiresAt: inviteRow.expiresAt, notes: inviteRow.notes, now })
   }
-  await queries.write(ops, [audit(context, existing ? 'REINVITE' : 'CREATE', 'user', userId, { email, roleSetId, workerClassification: body.workerClassification, activation: body.activation })])
+  await queries.write(ops, [
+    audit(context, existing ? 'REINVITE' : 'CREATE', 'user', userId, {
+      email,
+      roleSetId,
+      workerClassification: body.workerClassification,
+      activation: body.activation,
+      ...(person && !existing ? { individualId: person.id, usedExistingContact: true } : {}),
+    }),
+  ])
 
+  const name = person && !existing ? `${person.first_name} ${person.last_name}` : `${body.firstName.trim()} ${body.lastName.trim()}`
   const invitation =
     token && inviteRow
-      ? await sendInvitation(context, { ...inviteRow, email, token: token.token, displayName: `${body.firstName.trim()} ${body.lastName.trim()}`.trim(), roleLabel: roleSet?.label ?? 'Do Not Assign a Role' })
+      ? await sendInvitation(context, { ...inviteRow, email, token: token.token, displayName: name.trim(), roleLabel: roleSet?.label ?? 'Do Not Assign a Role' })
       : null
   return saved(context, userId, invitation)
 }

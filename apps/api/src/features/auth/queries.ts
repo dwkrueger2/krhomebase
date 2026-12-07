@@ -3,7 +3,8 @@
  * The only file in the auth area that reads or writes the database. It does not hold D1 itself: it asks the
  * CRUD Worker (through `platform/crudClient.ts`) to search, create and update rows, as the old app did.
  *
- * Tables read: `user_sso_identity`, `user`, `user_invite`, `employee`, `kr_homebase_initialization`.
+ * Tables read: `user_sso_identity`, `user`, `user_invite`, `employee`, `kr_homebase_initialization`, and for a new
+ * account's person (docs/17 stage 6) `individual` and `individual_contact_method`.
  * Tables written: `individual`, `individual_contact_method`, `user`, `user_sso_identity`, `user_invite`,
  * `employee`, `kr_session`, `kr_homebase_initialization`.
  * Column names stay snake_case here; the rest of the API sees camelCase.
@@ -13,7 +14,7 @@ import { callCrudWorker, type CrudAudit, type CrudClientConfig, type CrudCommand
 import { sha256Hex } from '../../platform/crypto.ts'
 import type { GoogleIdentity } from '../../platform/google.ts'
 import { logLine } from '../../platform/log.ts'
-import { deriveHumanName, isInviteUsable, normalizeEmail, roleToRoleSetId, type InviteRow, type UserRow } from './rules.ts'
+import { deriveHumanName, isInviteUsable, normalizeEmail, roleToRoleSetId, signInPersonMatch, signInPersonNote, type InviteRow, type SignInPersonCandidate, type UserRow } from './rules.ts'
 
 export interface SsoIdentityRow {
   id: string
@@ -51,6 +52,36 @@ export function createAuthQueries(config: CrudClientConfig, requestId: string) {
     logLine('AUTH_QUERIES:update', requestId, { step, table })
   }
 
+  /** Creates the `individual` row and its primary email contact for a new user. */
+  const createIndividualFor = async (identity: GoogleIdentity): Promise<string> => {
+    const now = new Date().toISOString()
+    const individualId = randomId('ind')
+    const name = deriveHumanName(identity)
+    await create('create_individual', 'individual', {
+      id: individualId,
+      first_name: name.firstName,
+      middle_name: name.middleName,
+      last_name: name.lastName,
+      preferred_name: name.preferredName,
+      notes: `Created from ${identity.provider} SSO login. Provider display name: ${name.displayName}.`,
+      created_at: now,
+      updated_at: now,
+    })
+    await create('create_sso_contact', 'individual_contact_method', {
+      id: randomId('icm'),
+      individual_id: individualId,
+      contact_type: 'email',
+      value: normalizeEmail(identity.email),
+      label: 'SSO email',
+      use_context: 'user_profile',
+      is_primary: 1,
+      is_verified: 1,
+      created_at: now,
+      updated_at: now,
+    })
+    return individualId
+  }
+
   return {
     /** The Google link for this provider subject, or null. */
     findSsoIdentity: async (identity: GoogleIdentity) =>
@@ -85,35 +116,37 @@ export function createAuthQueries(config: CrudClientConfig, requestId: string) {
       }
     },
 
-    /** Creates the `individual` row and its primary email contact for a new user. */
-    createIndividual: async (identity: GoogleIdentity) => {
+    /**
+     * The person for a new account (docs/17 stage 6, the requester, Dec 6, 2026): a person contact already saved when
+     * exactly one fits the sign-in (`signInPersonMatch`: same name, same open email, no account), with a line added to
+     * its notes; otherwise a new person (`createIndividual`). The crud Worker searches people by name, not by email,
+     * so the names Google gives are looked up and each one's emails are read. A failed look-up makes a new person.
+     */
+    personForSignIn: async (identity: GoogleIdentity): Promise<string> => {
+      let match: SignInPersonCandidate | null = null
+      try {
+        const name = deriveHumanName(identity)
+        const people = await search<{ id: string; first_name: string; last_name: string; notes: string | null }>('match_person_name', 'individual', { first_name: name.firstName, last_name: name.lastName }, 10)
+        const candidates: SignInPersonCandidate[] = []
+        for (const person of people) {
+          const methods = await search<{ value: string; valid_to: string | null }>('match_person_email', 'individual_contact_method', { individual_id: person.id, contact_type: 'email' }, 20)
+          const users = await search<{ id: string }>('match_person_user', 'user', { individual_id: person.id }, 1)
+          candidates.push({ ...person, emails: methods.filter((row) => !row.valid_to).map((row) => row.value), hasUser: users.length > 0 })
+        }
+        match = signInPersonMatch(identity, candidates)
+      } catch (error) {
+        logLine('AUTH_QUERIES:person_match_skipped', requestId, { reason: error instanceof Error ? error.message.slice(0, 80) : 'unknown' })
+      }
+      if (!match) return createIndividualFor(identity)
       const now = new Date().toISOString()
-      const individualId = randomId('ind')
-      const name = deriveHumanName(identity)
-      await create('create_individual', 'individual', {
-        id: individualId,
-        first_name: name.firstName,
-        middle_name: name.middleName,
-        last_name: name.lastName,
-        preferred_name: name.preferredName,
-        notes: `Created from ${identity.provider} SSO login. Provider display name: ${name.displayName}.`,
-        created_at: now,
-        updated_at: now,
-      })
-      await create('create_sso_contact', 'individual_contact_method', {
-        id: randomId('icm'),
-        individual_id: individualId,
-        contact_type: 'email',
-        value: normalizeEmail(identity.email),
-        label: 'SSO email',
-        use_context: 'user_profile',
-        is_primary: 1,
-        is_verified: 1,
-        created_at: now,
-        updated_at: now,
-      })
-      return individualId
+      const note = signInPersonNote(identity, now)
+      await update('note_matched_person', 'individual', match.id, { notes: match.notes?.trim() ? `${match.notes}\n\n${note}` : note, updated_at: now })
+      logLine('AUTH_QUERIES:person_matched', requestId, { individualId: match.id })
+      return match.id
     },
+
+    /** Creates the `individual` row and its primary email contact for a new user. */
+    createIndividual: createIndividualFor,
 
     createUser: async (identity: GoogleIdentity, role: string, individualId: string): Promise<UserRow> => {
       const now = new Date().toISOString()

@@ -127,6 +127,52 @@ describe('POST /v1/users', () => {
     expect(one<{ n: number }>(`SELECT COUNT(*) AS n FROM user WHERE email = 'gone@example.com'`).n).toBe(1)
   })
 
+  // docs/17 stage 6 (the requester, Dec 6, 2026): Add user may use a person contact already saved.
+  it('uses a chosen contact: keeps its name, adds the login email (not primary) and no phone when it has one, and adds a note', async () => {
+    run(`INSERT INTO individual (id, first_name, last_name, notes) VALUES ('i-cora', 'Cora', 'Contact', 'Met at the bar lunch.')`)
+    run(`INSERT INTO individual_contact_method (id, individual_id, contact_type, value, is_primary) VALUES
+      ('m-cora-e', 'i-cora', 'email', 'cora@home.example', 1), ('m-cora-p', 'i-cora', 'phone', '(555) 000-1111', 1)`)
+    const data = await saved(await call('POST', '/v1/users', { ...newUser, firstName: 'Corinne', email: 'cora@firm.example', individualId: 'i-cora' }))
+    const user = one<{ individual_id: string }>(`SELECT individual_id FROM user WHERE id = '${data.userId}'`)
+    expect(user.individual_id).toBe('i-cora')
+    expect(one<{ n: number }>(`SELECT COUNT(*) AS n FROM individual WHERE first_name IN ('Nora', 'Corinne')`).n).toBe(0)
+    const person = one<{ first_name: string; notes: string }>(`SELECT first_name, notes FROM individual WHERE id = 'i-cora'`)
+    expect(person.first_name).toBe('Cora')
+    expect(person.notes).toMatch(/^Met at the bar lunch\.\n\nBecame a KR Homebase user \(login cora@firm\.example\) on [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/)
+    const methods = env.sqlite.prepare(`SELECT contact_type, value, is_primary FROM individual_contact_method WHERE individual_id = 'i-cora' ORDER BY contact_type, value`).all()
+    expect(methods).toEqual([
+      { contact_type: 'email', value: 'cora@firm.example', is_primary: 0 },
+      { contact_type: 'email', value: 'cora@home.example', is_primary: 1 },
+      { contact_type: 'phone', value: '(555) 000-1111', is_primary: 1 },
+    ])
+    const audit = one<{ new_json: string }>(`SELECT new_json FROM audit_log WHERE resource = 'users' AND action = 'CREATE'`)
+    expect(audit.new_json).toContain('i-cora')
+  })
+
+  it('adds no second login email when the chosen contact already has it, and the phone when it has none', async () => {
+    run(`INSERT INTO individual (id, first_name, last_name) VALUES ('i-dee', 'Dee', 'Done')`)
+    run(`INSERT INTO individual_contact_method (id, individual_id, contact_type, value, is_primary) VALUES ('m-dee', 'i-dee', 'email', 'Dee@Firm.example', 1)`)
+    await saved(await call('POST', '/v1/users', { ...newUser, email: 'dee@firm.example', individualId: 'i-dee' }))
+    const methods = env.sqlite.prepare(`SELECT contact_type, value FROM individual_contact_method WHERE individual_id = 'i-dee' ORDER BY contact_type`).all()
+    expect(methods).toEqual([
+      { contact_type: 'email', value: 'Dee@Firm.example' },
+      { contact_type: 'phone', value: '(555) 123-4567' },
+    ])
+    expect(one<{ notes: string }>(`SELECT notes FROM individual WHERE id = 'i-dee'`).notes).toMatch(/^Became a KR Homebase user \(login dee@firm\.example\)/)
+  })
+
+  it('refuses a contact that is missing, merged away, already a user, or not the person of the account invited again', async () => {
+    const before = auditCount()
+    expect(await errorCode(await call('POST', '/v1/users', { ...newUser, individualId: 'i-nobody' }), 422)).toBe('USER_PERSON_NOT_FOUND')
+    expect(await errorCode(await call('POST', '/v1/users', { ...newUser, individualId: 'i-sam' }), 409)).toBe('USER_PERSON_ALREADY_USER')
+    run(`INSERT INTO individual (id, first_name, last_name) VALUES ('i-merged', 'Mo', 'Merged')`)
+    run(`INSERT INTO contact_resolution (id, source_kind, source_contact_id, target_kind, target_contact_id, operation) VALUES ('cr-1', 'individual', 'i-merged', 'individual', 'i-sam', 'merge')`)
+    expect(await errorCode(await call('POST', '/v1/users', { ...newUser, individualId: 'i-merged' }), 422)).toBe('USER_PERSON_NOT_FOUND')
+    expect(await errorCode(await call('POST', '/v1/users', { ...newUser, email: 'gone@example.com', individualId: 'i-merged' }), 422)).toBe('USER_PERSON_MISMATCH')
+    expect(auditCount()).toBe(before)
+    expect(one<{ n: number }>(`SELECT COUNT(*) AS n FROM user WHERE email = 'nora@example.com'`).n).toBe(0)
+  })
+
   it('marks a lapsed pending invitation expired when the same email is invited again', async () => {
     await saved(await call('POST', '/v1/users', { ...newUser, email: 'old@example.com' }))
     expect(one<{ status: string }>(`SELECT status FROM user_invite WHERE id = 'inv-old'`).status).toBe('expired')

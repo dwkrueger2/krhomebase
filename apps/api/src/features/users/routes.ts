@@ -52,10 +52,10 @@ export const createUserRoute = defineRoute({
   method: 'post',
   path: '/v1/users',
   feature: 'users',
-  summary: 'Creates a user with a role set, either invited (an email with a sign-in link) or active at once; an inactive account may be invited again.',
+  summary: 'Creates a user with a role set, either invited (an email with a sign-in link) or active at once, for a new person or a person contact already saved; an inactive account may be invited again.',
   access: SUPER_ADMIN,
-  errors: ['PENDING_INVITE_ALREADY_EXISTS', 'USER_EMAIL_ALREADY_EXISTS', 'USER_SSO_EMAIL_ALREADY_EXISTS', 'USER_ROLE_SET_REQUIRED', 'ROLE_SET_NOT_ASSIGNABLE', 'USERS_UNAVAILABLE'],
-  sideEffects: ['Writes individual, individual_contact_method, user, employee, user_role_set and user_invite', 'Sends the invitation email (Gmail API)', 'Writes audit_log'],
+  errors: ['PENDING_INVITE_ALREADY_EXISTS', 'USER_EMAIL_ALREADY_EXISTS', 'USER_SSO_EMAIL_ALREADY_EXISTS', 'USER_ROLE_SET_REQUIRED', 'ROLE_SET_NOT_ASSIGNABLE', 'USER_PERSON_NOT_FOUND', 'USER_PERSON_ALREADY_USER', 'USER_PERSON_MISMATCH', 'USERS_UNAVAILABLE'],
+  sideEffects: ['Writes individual (a new person, or a line on the notes of the contact chosen), individual_contact_method, user, employee, user_role_set and user_invite', 'Sends the invitation email (Gmail API)', 'Writes audit_log'],
   request: { body: { content: json(CreateUserBody), required: true } },
   responses: {
     200: savedReply,

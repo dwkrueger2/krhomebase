@@ -124,6 +124,17 @@ export const CreateUserBody = z.object({
   workerClassification: z.enum(WORKER_CLASSIFICATIONS).default('employee').describe('Employee and vendor get an employee record; unspecified does not.'),
   activation: z.enum(['invite', 'activate']).describe('Send an invitation email, or make the account active at once.'),
   inviteExpirationDays: z.number().int().min(1).max(30).default(7).describe('Days the invitation link works (1 to 30).'),
+  // docs/17 stage 6 (the requester, Dec 6, 2026): Add user shows the contacts that may be this person and the
+  // super admin chooses one, so a staff member is not saved as a second person.
+  individualId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      'A person contact already saved to use for the new account, chosen in Add user. Their saved name is kept; the sign-in email is added when they lack it, the phone only when they have none, and a line goes on their notes. Left out: a new person is made. Refused when that person already has an account.',
+    ),
 })
 export type CreateUserBody = z.infer<typeof CreateUserBody>
 

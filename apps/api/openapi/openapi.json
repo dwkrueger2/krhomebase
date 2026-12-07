@@ -59952,8 +59952,8 @@
         }
       },
       "post": {
-        "summary": "Creates a user with a role set, either invited (an email with a sign-in link) or active at once; an inactive account may be invited again.",
-        "description": "Roles: super_admin.\n\nSide effects: Writes individual, individual_contact_method, user, employee, user_role_set and user_invite; Sends the invitation email (Gmail API); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PENDING_INVITE_ALREADY_EXISTS, USER_EMAIL_ALREADY_EXISTS, USER_SSO_EMAIL_ALREADY_EXISTS, USER_ROLE_SET_REQUIRED, ROLE_SET_NOT_ASSIGNABLE, USERS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Creates a user with a role set, either invited (an email with a sign-in link) or active at once, for a new person or a person contact already saved; an inactive account may be invited again.",
+        "description": "Roles: super_admin.\n\nSide effects: Writes individual (a new person, or a line on the notes of the contact chosen), individual_contact_method, user, employee, user_role_set and user_invite; Sends the invitation email (Gmail API); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PENDING_INVITE_ALREADY_EXISTS, USER_EMAIL_ALREADY_EXISTS, USER_SSO_EMAIL_ALREADY_EXISTS, USER_ROLE_SET_REQUIRED, ROLE_SET_NOT_ASSIGNABLE, USER_PERSON_NOT_FOUND, USER_PERSON_ALREADY_USER, USER_PERSON_MISMATCH, USERS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "users"
         ],
@@ -60020,6 +60020,12 @@
                     "maximum": 30,
                     "default": 7,
                     "description": "Days the invitation link works (1 to 30)."
+                  },
+                  "individualId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "A person contact already saved to use for the new account, chosen in Add user. Their saved name is kept; the sign-in email is added when they lack it, the phone only when they have none, and a line goes on their notes. Left out: a new person is made. Refused when that person already has an account."
                   }
                 },
                 "required": [

@@ -1,7 +1,7 @@
 # Contact Creation Review: Every Way a Contact Is Made, and One Form
 
-<small>Version 1.9</small><br>
-<small>Updated Dec 6, 2026 6:39pm</small>
+<small>Version 1.10</small><br>
+<small>Updated Dec 6, 2026 7:05pm</small>
 
 The requester asked for this review on Dec 6, 2026: "Look through the code and identify all methods for creating a contact. We had this a little all over the place and plan for integration into one form. I think this new data-kr-id="ContactDetailEditDialog" is sufficient but I need a review."
 
@@ -96,9 +96,10 @@ Each stage is named by what it does, in the order suggested. Earlier versions of
    - **Linked at once, with no super admin step** (the requester, Dec 6, 2026: "a contact can have the same email as another user or contact. This needs to be allowed. And we don't need to have a SuperAdmin confrim this."). Two contacts, or a contact and a user, may share an email; nothing refuses that. The rule for Add user and sign-in (stage 6):
      - exactly one person contact has the login email and is not yet a user: the new user uses that contact;
      - no contact has it, or more than one does, or the one that has it is already another user: a new person is made, as today.
+   - **Changed before stage 6 was built** (the requester, Dec 6, 2026, after the risks were explained: "Follow the recommendation "show the matches and let the person choose""). A shared email could link a new user to the wrong person, so **Add user shows the contacts that may be this person and the super admin chooses** (still no separate super admin confirmation step). **Google sign-in**, with nobody to ask, links only when the email **and** the name match exactly one person contact who is not a user. Section 13.
 4. **The create form and the edit form are one form** (the requester, Dec 6, 2026: "I thought that was understood that create and edit form was essentially identical. For example I was surprised to see that when we Click the Add Client Button on data-kr-action="create-new" we are using the old create client. I expected to have the new form we designed as edit client to work for creating the client. Am I right in saying that we need to take this client editor and make a uniform create Contact, Lead, or Entity dialogs?"). **Yes.** Today **Create new → Client or contact** (`data-kr-action="create-new"`, `CreateNewMenu`) and Contacts → Add contact still open the older `ContactCreateDialog`, and Create Lead its own `LeadCreateDialog`, because the editor can only open a saved contact. Stages 1, 3 and 4 make the editor the one form for a new person, business (entity), client or lead; stage 1 comes first because the create route takes fewer fields than the editor holds.
 
-## 5. Where the stages stand (checked Dec 6, 2026, after API patch 114 and web patch 670)
+## 5. Where the stages stand (checked Dec 6, 2026, after API patch 115 and web patch 671)
 
 The stages are about **making a new contact**. The work done in the same days (the paste reading, phone labels, the people in the text, the duplicate question, the move into `apps/web`, the saved kinds) was on the **edit** form, so most of the stages below are not started. Checked in the code:
 
@@ -109,7 +110,7 @@ The stages are about **making a new contact**. The work done in the same days (t
 | 3. The contact editor can create | **Done** (web patch 667) | `ContactCreateEditorDialog` draws the editor's form empty, with the type list first, the duplicate question and one save. Since stage 4 (web patch 668) it is behind the buttons. Section 8. |
 | 4. Add contact, Create new and Create Lead open the editor | **Done** (web patch 668) | Contacts → Add contact, Create new → Client or contact and Lead, and Leads → Add Lead open `ContactCreateEditorDialog`; `ContactCreateDialog` is deleted. Create Lead opens only for a person who already exists. Create Lead's new-person form is removed (web patch 669). Not yet: the people found in pasted text still use Create and relate. Sections 10 and 11. |
 | 5. The WorkStream quick box shares the draft | **Done** (web patch 670) | It stays the quick form (answer 1). Its body and check have gone through stage 2's draft since web patch 667; its **Create** now asks the editor's duplicate question (`quickBoxQuestion`), as the people in the text do. Section 12. |
-| 6. Add user and Google sign-in use the contact that has the email | Not started | `POST /v1/users` still inserts a new person (`apps/api/src/features/users/queries.ts`) without looking for a contact with the login email; Google sign-in still makes a person through the crud Worker. The rule to use is answer 3. |
+| 6. Add user and Google sign-in use the contact that has the email | **Done** (API patch 115, web patch 671) | Add user shows the contacts that may be this person and uses the one chosen (`individualId`); Google sign-in uses a saved person only when the email and the name fit exactly one who is not a user. Section 13. |
 | 7. Data Import uses the API's duplicate check | Not started | Data Import still checks duplicates only with its own scoring. |
 
 **In plain words:** today a contact can be made from four different forms, each with its own fields and checks. The stages make the editor the one form and give every path one check, so every new contact gets the same fields, the same duplicate question and one save. The suggested order is the numbering: the API first (stage 1), then the shared draft and the editor's create mode (stages 2 and 3), then the buttons that open it (stage 4), then the quick box, users and Data Import (stages 5 to 7). Each stage waits for the requester's word.
@@ -209,4 +210,26 @@ The requester, Dec 6, 2026: "Continue with the next stage"; a lead made later fo
 - **"See Lead L012" for a later lead (API patch 114).** `POST /v1/leads` with `individualId`, for a person already saved who has no lead, adds `See Lead <LCID>` at the end of their notes in the same batch. A person who already has a lead gets that lead back and no line.
 - **The address kind (web patch 670).** The Kind list has no empty choice. An address that never said its kind shows **Home** for a person and **Office** for a business (`shownAddressType`). Office is the `business` kind, now named Office in the list. A new contact's addresses are saved with the kind shown. A saved address that never said one is not changed unless the kind is picked.
 - **Checked in the browser:** a new person's address showed Home and a business's showed Office, with no "Kind" choice. The WorkStream box was not tried there: its note editor held a restored draft. Its question is covered by the unit tests.
+
+## 13. Add user and Google sign-in use a contact already saved (built Dec 6, 2026: API patch 115, web patch 671)
+
+The requester, Dec 6, 2026: "Follow the recommendation "show the matches and let the person choose" Then build stage 6". No migration.
+
+**Why.** A user is a person: `user.individual_id` points to an `individual`, which is a contact. Add user always made a new person, so someone already in the contacts (a lead, a client's relative, a person added by hand) became a second person once they got an account.
+
+- **Add user (web patch 671).** Create user first looks in the browser's contact list (`userContactMatches` in `features/users/userContactMatches.ts`): people only, without an account (`linkedUserId`), with the same email or phone or a similar name, through the one check (`findDuplicatesOf`, `quickBoxQuestion`).
+  - With matches it asks **"Add user Katie Feldman?"** with the cards of the "Create contact ...?" question. Each card has **Use this contact**; the dialog has **Make a new contact** and **Cancel**.
+  - Then "Create User?" as before; with a contact chosen it says so ("using the contact Katie Feldman (its saved name is kept)"), and after the save the card says "Uses the contact ...".
+  - With no matches it works as before.
+- **The API (API patch 115).** `POST /v1/users` takes `individualId`, the contact chosen, for a new account:
+  - the contact keeps its saved name (what was typed in Add user is used only for a new person);
+  - the login email is added as a contact method only when the contact lacks it (not primary when the contact has another email), and the phone only when the contact has none;
+  - "Became a KR Homebase user (login a@firm.com) on Dec 6, 2026." is added at the end of the contact's notes, in the same batch; the audit row names the contact;
+  - refused: a contact that is not there or was merged away (422 `USER_PERSON_NOT_FOUND`), one that already has an account (409 `USER_PERSON_ALREADY_USER`), and, when an inactive account is invited again, another person than that account's (422 `USER_PERSON_MISMATCH`).
+- **Google sign-in (API patch 115).** When sign-in must make a person (the first user, or an account without one), it first looks for a saved person (`personForSignIn` in `auth/queries.ts`, rule `signInPersonMatch` in `auth/rules.ts`): the same first and last name as Google gives, an open email equal to the sign-in email, and no account. Exactly one: it is used and gets the line "Became a KR Homebase user (Google sign-in a@firm.com) on ...". None or more than one: a new person, as before.
+  - Sign-in reads people through the crud Worker, which searches people by name but not contact methods by email, so it looks the name up and reads each one's emails. The name must be the same letters and case there (the database's `=`).
+  - The crud Worker cannot read `contact_resolution`, so sign-in does not see that a person was merged away. Add user does (the API checks it).
+- **Tests.** API `users.test.ts` (the contact used, the email and phone rules, the note, every refusal), `auth.test.ts` (`signInPersonMatch`, the note), `authFlow.test.ts` (one person fits; a closed email and two that fit make a new person). Web `users.test.tsx` (`userContactMatches`, `createBody` with the contact).
+- **Checked in the browser** (`pnpm dev`, nothing saved): typing a contact's name in Add user and pressing Create user showed "Add user Katie Feldman?" with that contact's card; Use this contact led to "Create User?" naming it; Cancel and Discard closed it.
+- **Not changed.** A user made before this stage keeps its person. The non-user contact found earlier with the same email as a user's login is still a second person; merging it is a separate decision. The merge tool does not move an account from one person to another.
 

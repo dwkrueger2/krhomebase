@@ -13,6 +13,12 @@
  * - Labels sit beside their fields on two rows (the Density Contract) instead of a stacked column.
  * - The confirmation is `U6ConfirmationDialog`; when the email was not sent, the invitation link is shown with a Copy
  *   button so it can be passed on by hand (the API returns it only then).
+ * - Contacts that may be this person (docs/17 stage 6, web patch 671, the requester, Dec 6, 2026: "show the matches and
+ *   let the person choose"): before "Create User?", Create user looks in the contact list (`userContactMatches`: the
+ *   same email or phone, or a similar name, among people without an account). When it finds any it asks "Add user
+ *   <name>?" with the cards of the "Create contact ...?" question, each with **Use this contact**, and **Make a new
+ *   contact**. A contact chosen is sent as `individualId` (the API keeps its saved name, adds the email and phone only
+ *   where missing and notes it), and the card says which contact was used. With none, it works as before.
  *
  * @returns The card (`data-kr-element="create-user-card"`).
  */
@@ -21,7 +27,13 @@ import { useState } from 'react'
 import type { CreateUserBody, RoleSet, UserSavedData } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
+import { L } from '@/lib/KRUtilities'
+import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
+import { DuplicateGrid } from '@/features/contacts/components/ContactEditPasteForm.client'
+import type { DuplicateWarning } from '@/features/contacts/personDuplicates'
+import type { KRContactRecord } from '@/features/contacts/types'
 import { createUser } from '@/features/users/api.client'
+import { userContactMatches } from '@/features/users/userContactMatches'
 
 /** Why the address matters (web patch 644, the requester, Dec 3, 2026): Google sign-in reports one address, and it must match exactly. */
 const GOOGLE_EMAIL_HINT = "Use the person's main (primary) Google address. An alias, or another domain of the same Google Workspace, will not let them sign in."
@@ -89,8 +101,12 @@ export function formatPhone(value: string): string {
   return ten.length === 10 ? `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}` : value.trim()
 }
 
-/** The body the API needs, or the first problem the old card would have named. */
-export function createBody(form: CreateForm): { body: CreateUserBody } | { problem: string } {
+/**
+ * The body the API needs, or the first problem the old card would have named.
+ *
+ * @param individualId - A contact chosen in the matches question (docs/17 stage 6), else a new person is made.
+ */
+export function createBody(form: CreateForm, individualId?: string): { body: CreateUserBody } | { problem: string } {
   const days = Number(form.days)
   if (!form.firstName.trim()) return { problem: 'First name is required.' }
   if (!form.lastName.trim()) return { problem: 'Last name is required.' }
@@ -107,6 +123,7 @@ export function createBody(form: CreateForm): { body: CreateUserBody } | { probl
       workerClassification: form.workerClassification,
       activation: form.activation,
       inviteExpirationDays: form.activation === 'invite' ? days : 7,
+      ...(individualId ? { individualId } : {}),
     },
   }
 }
@@ -123,20 +140,39 @@ export default function CreateUserCard({ roleSets, onCreated, onClose }: CreateU
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [result, setResult] = useState<UserSavedData | null>(null)
+  // docs/17 stage 6: the contacts that may be this person (the question shown), and the one chosen for this Create.
+  const store = useOptionalDataStore()
+  const [matches, setMatches] = useState<readonly DuplicateWarning[] | null>(null)
+  const [person, setPerson] = useState<KRContactRecord | null>(null)
+  const [usedName, setUsedName] = useState<string | null>(null)
   const assignable = roleSets.filter((row) => row.isAssignable)
   const set = <K extends keyof CreateForm>(key: K, value: CreateForm[K]) => setForm((current) => ({ ...current, [key]: value }))
 
   function requestCreate() {
     const checked = createBody(form)
-    if ('problem' in checked) setProblem(checked.problem)
-    else {
-      setProblem(null)
-      setConfirming(true)
+    if ('problem' in checked) {
+      setProblem(checked.problem)
+      return
     }
+    setProblem(null)
+    setPerson(null)
+    // Contacts that may be this person are asked about first (docs/17 stage 6); with none, straight to "Create User?".
+    const found = userContactMatches(form, store?.contacts ?? [])
+    if (found.length) {
+      L(`[USERS_CREATE:162] contacts that may be this person matches=${found.length}`)
+      setMatches(found)
+    } else setConfirming(true)
+  }
+
+  /** The answer to the matches question: a contact to use, or null for a new contact. Then "Create User?". */
+  function chooseContact(contact: KRContactRecord | null) {
+    setPerson(contact)
+    setMatches(null)
+    setConfirming(true)
   }
 
   async function confirmCreate(): Promise<void> {
-    const checked = createBody(form)
+    const checked = createBody(form, person?.id)
     if ('problem' in checked) return
     setBusy(true)
     setProblem(null)
@@ -144,6 +180,7 @@ export default function CreateUserCard({ roleSets, onCreated, onClose }: CreateU
       const reply = await createUser(checked.body)
       setConfirming(false)
       setResult(reply)
+      setUsedName(person?.displayName ?? null)
       onCreated(reply)
     } catch (caught) {
       setProblem(`Creation failed: ${caught instanceof Error ? caught.message : 'the user was not created.'}`)
@@ -248,6 +285,7 @@ export default function CreateUserCard({ roleSets, onCreated, onClose }: CreateU
       {result ? (
         <p className={STYLES.status} data-kr-element="create-user-result">
           {!invitation ? 'User created and active.' : invitation.emailSent ? 'User created. Invitation email sent.' : `User created. Invitation created, but email was not sent: ${invitation.reason ?? 'unknown reason'}.`}
+          {usedName ? ` Uses the contact ${usedName}.` : ''}
         </p>
       ) : null}
       {invitation?.inviteUrl ? (
@@ -262,13 +300,28 @@ export default function CreateUserCard({ roleSets, onCreated, onClose }: CreateU
         busy={busy}
         busyLabel="Sending request to the database..."
         confirmLabel="Confirm Create User"
-        description={`Confirm that ${form.firstName.trim()} ${form.lastName.trim()} (${form.email.trim()}) should be created in KR Homebase${form.activation === 'invite' ? ' and sent an invitation.' : ' and activated now.'}`}
+        description={`Confirm that ${form.firstName.trim()} ${form.lastName.trim()} (${form.email.trim()}) should be created in KR Homebase${form.activation === 'invite' ? ' and sent an invitation' : ' and activated now'}${person ? `, using the contact ${person.displayName} (its saved name is kept).` : '.'}`}
         error={confirming && problem ? problem : ''}
-        onCancel={() => setConfirming(false)}
+        onCancel={() => {
+          setConfirming(false)
+          setPerson(null)
+        }}
         onConfirm={() => void confirmCreate()}
         open={confirming}
         title="Create User?"
       />
+      {/* Contacts that may be this person (docs/17 stage 6): use one, or make a new contact */}
+      <U6ConfirmationDialog
+        cancelLabel="Cancel"
+        confirmLabel="Make a new contact"
+        description="These contacts may already be this person. Use one, so the user is not saved as a second person:"
+        open={Boolean(matches)}
+        title={`Add user ${`${form.firstName.trim()} ${form.lastName.trim()}`.trim()}?`}
+        onCancel={() => setMatches(null)}
+        onConfirm={() => chooseContact(null)}
+      >
+        {matches ? <DuplicateGrid onUse={chooseContact} useLabel="Use this contact" warnings={matches} /> : null}
+      </U6ConfirmationDialog>
     </section>
   )
 }

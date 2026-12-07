@@ -84,14 +84,14 @@ export async function createSsoSession(options: {
 
   let createdUser = false
   if (!user) {
-    const individualId = await q.createIndividual(identity)
+    const individualId = await q.personForSignIn(identity)
     user = await q.createUser(identity, role, individualId)
     createdUser = true
   } else {
     const email = normalizeEmail(identity.email)
     // Account email changes are explicit. An old Google link must never change the login email back.
     if (email !== normalizeEmail(user.email)) throw new Error('LOGIN_EMAIL_CHANGED_USE_CURRENT_EMAIL')
-    const individualId = user.individual_id ?? (await q.createIndividual(identity))
+    const individualId = user.individual_id ?? (await q.personForSignIn(identity))
     user = await q.updateUserAfterLogin(user, email, individualId, role, Boolean(invite))
   }
 

@@ -12,6 +12,8 @@ import {
   isInviteUsable,
   loginRedirectPath,
   roleForUser,
+  signInPersonMatch,
+  signInPersonNote,
   toAuthErrorCode,
   type UserRow,
 } from './rules.ts'
@@ -110,5 +112,34 @@ describe('small checks', () => {
     expect(toAuthErrorCode('GOOGLE_TOKEN_EXCHANGE_FAILED:invalid_client')).toBe('invalid_client')
     expect(toAuthErrorCode('AUTH_FAILED: JWT_KEY_NOT_FOUND: no KV entry')).toBe('CRUD_WORKER_SSO_UPSERT_FAILED')
     expect(toAuthErrorCode('something odd with "quotes"')).toBe('sso_callback_failed')
+  })
+})
+
+// docs/17 stage 6 (the requester, Dec 6, 2026): a new account uses a saved person only when exactly one fits.
+describe('signInPersonMatch', () => {
+  const person = (id: string, over: Partial<{ first_name: string; last_name: string; emails: string[]; hasUser: boolean }> = {}) => ({
+    id,
+    first_name: 'Owner',
+    last_name: 'Person',
+    notes: null,
+    emails: ['owner@example.com'],
+    hasUser: false,
+    ...over,
+  })
+
+  it('takes the one person with the same name (any case) and the sign-in email', () => {
+    expect(signInPersonMatch(identity(), [person('a', { first_name: ' owner ', emails: ['Owner@Example.com'] })])?.id).toBe('a')
+  })
+
+  it('takes none when the name, the email or the account does not fit, or when two fit', () => {
+    expect(signInPersonMatch(identity(), [person('a', { last_name: 'Other' })])).toBeNull()
+    expect(signInPersonMatch(identity(), [person('a', { emails: ['someone@example.com'] })])).toBeNull()
+    expect(signInPersonMatch(identity(), [person('a', { hasUser: true })])).toBeNull()
+    expect(signInPersonMatch(identity(), [person('a'), person('b')])).toBeNull()
+    expect(signInPersonMatch(identity(), [person('a'), person('b', { hasUser: true })])?.id).toBe('a')
+  })
+
+  it('writes the note with the sign-in email and the Central Time date', () => {
+    expect(signInPersonNote(identity({ email: 'Owner@Example.com' }), '2026-12-07T03:00:00.000Z')).toBe('Became a KR Homebase user (Google sign-in owner@example.com) on Dec 6, 2026.')
   })
 })

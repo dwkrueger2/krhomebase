@@ -11,7 +11,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { RoleSet, UsersData } from '@krhomebase/contracts'
+import { newContactRecord } from '@/features/contacts/newContactDraft'
 import { createBody, emptyCreateForm, formatPhone } from '@/features/users/components/CreateUserCard.client'
+import { userContactMatches } from '@/features/users/userContactMatches'
 import UserDetailCard from '@/features/users/components/UserDetailCard.client'
 import UserEditPage from '@/features/users/components/UserEditPage.client'
 import UsersAndInvitesPage, { editRequestFor } from '@/features/users/components/UsersAndInvitesPage.client'
@@ -157,6 +159,31 @@ describe('create user checks', () => {
     expect(createBody({ ...form, days: '31' })).toEqual({ problem: 'Choose 1–30 days. The default is 7 days.' })
     expect(createBody({ ...form, activation: 'activate', roleSetId: '' })).toEqual({ problem: 'Choose a role set to activate the account now.' })
     expect(createBody(form)).toMatchObject({ body: { roleSetId: 'role_staff', activation: 'invite', inviteExpirationDays: 7 } })
+    expect('individualId' in (createBody(form) as { body: object }).body).toBe(false)
+    expect(createBody(form, 'ind-cora')).toMatchObject({ body: { individualId: 'ind-cora' } })
+  })
+})
+
+// docs/17 stage 6 (web patch 671): the contacts Add user asks about before "Create User?".
+describe('contacts that may be the new user', () => {
+  const person = (id: string, firstName: string, lastName: string, extra: Record<string, unknown> = {}) => ({ ...newContactRecord('individual'), id, firstName, lastName, displayName: `${firstName} ${lastName}`, ...extra })
+  const contacts = [
+    person('ind-cora', 'Cora', 'Contact', { email: 'cora@home.example' }),
+    person('ind-phone', 'Pat', 'Other', { phone: '(555) 123-4567' }),
+    person('ind-user', 'Nora', 'New', { email: 'nora@example.com', linkedUserId: 'u-9' }),
+    { ...newContactRecord('entity'), id: 'ent-nora', displayName: 'Nora New LLC', email: 'nora@example.com' },
+  ]
+
+  it('finds people with the same email or phone, or a similar name, and never a user or a business', () => {
+    const byEmail = userContactMatches({ firstName: 'Corinne', lastName: 'Smith', email: 'cora@home.example', phone: '' }, contacts)
+    expect(byEmail.map((warning) => [warning.contact.id, warning.strong])).toEqual([['ind-cora', true]])
+    expect(userContactMatches({ firstName: 'Zed', lastName: 'Zulu', email: 'z@example.com', phone: '555-123-4567' }, contacts).map((warning) => warning.contact.id)).toEqual(['ind-phone'])
+    expect(userContactMatches({ firstName: 'Nora', lastName: 'New', email: 'nora@example.com', phone: '' }, contacts)).toEqual([])
+    expect(userContactMatches({ firstName: 'Cora', lastName: 'Contact', email: 'new@example.com', phone: '' }, contacts).map((warning) => warning.contact.id)).toEqual(['ind-cora'])
+  })
+
+  it('finds nothing in an empty list', () => {
+    expect(userContactMatches({ firstName: 'Cora', lastName: 'Contact', email: '', phone: '' }, [])).toEqual([])
   })
 })
 

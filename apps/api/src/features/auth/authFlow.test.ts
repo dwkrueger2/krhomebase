@@ -190,8 +190,9 @@ describe('POST /v1/auth/turnstile/verify', () => {
 })
 
 /** Runs start → callback for one Google identity and returns the callback reply. */
-async function signInAs(email: string, over: Partial<AuthBindings> = {}, claimOver: Record<string, unknown> = {}) {
+async function signInAs(email: string, over: Partial<AuthBindings> = {}, claimOver: Record<string, unknown> = {}, seed: Record<string, Row[]> = {}) {
   const ctx = await setup(over)
+  for (const [table, rows] of Object.entries(seed)) ctx.tables[table] = rows.map((row) => ({ ...row }))
   const app = createApp()
   stubOutsideWorld({ googleJwk: ctx.googleJwk, idToken: async () => signIdToken(ctx.googleKeys.pair.privateKey, { iss: 'https://accounts.google.com', aud: CLIENT_ID, sub: 'g-sub-1', email, email_verified: true, name: 'Test Owner', given_name: 'Test', family_name: 'Owner', nonce: nonceSeen, exp: Math.floor(Date.now() / 1000) + 600, ...claimOver }) })
   let nonceSeen = ''
@@ -222,6 +223,39 @@ describe('GET /v1/auth/google/callback', () => {
     // Only the hash of the token is stored.
     expect(tables.kr_session![0]!.session_token_hash).toBe(await sha256Hex(map.kr_session!))
     expect(JSON.stringify(tables)).not.toContain(map.kr_session!)
+  })
+
+  // docs/17 stage 6: a new account uses the one person contact with the same name and email and no account.
+  it('uses the one saved person with the same name and email for a new account, and notes it there', async () => {
+    const seed = {
+      individual: [{ id: 'ind-saved', first_name: 'Test', last_name: 'Owner', notes: 'Saved before.' }],
+      individual_contact_method: [{ id: 'icm-saved', individual_id: 'ind-saved', contact_type: 'email', value: 'Owner@Example.com', valid_to: null }],
+    }
+    const { callback, tables, writes } = await signInAs('owner@example.com', {}, {}, seed)
+    expect(callback.headers.get('location')).toBe('/')
+    expect(writes).toEqual(['UPDATE individual', 'CREATE user', 'CREATE user_sso_identity', 'CREATE kr_homebase_initialization', 'CREATE kr_session'])
+    expect(tables.user![0]!.individual_id).toBe('ind-saved')
+    expect(tables.individual).toHaveLength(1)
+    expect(String(tables.individual![0]!.notes)).toMatch(/^Saved before\.\n\nBecame a KR Homebase user \(Google sign-in owner@example\.com\) on /)
+  })
+
+  it('makes a new person when no saved person fits for certain: a closed email, or two people that fit', async () => {
+    const seed = {
+      individual: [
+        { id: 'ind-closed', first_name: 'Test', last_name: 'Owner', notes: null },
+        { id: 'ind-twin-1', first_name: 'Test', last_name: 'Owner', notes: null },
+        { id: 'ind-twin-2', first_name: 'Test', last_name: 'Owner', notes: null },
+      ],
+      individual_contact_method: [
+        { id: 'icm-closed', individual_id: 'ind-closed', contact_type: 'email', value: 'owner@example.com', valid_to: '2026-01-01T00:00:00.000Z' },
+        { id: 'icm-twin-1', individual_id: 'ind-twin-1', contact_type: 'email', value: 'owner@example.com', valid_to: null },
+        { id: 'icm-twin-2', individual_id: 'ind-twin-2', contact_type: 'email', value: 'owner@example.com', valid_to: null },
+      ],
+    }
+    const { tables, writes } = await signInAs('owner@example.com', {}, {}, seed)
+    expect(writes.slice(0, 2)).toEqual(['CREATE individual', 'CREATE individual_contact_method'])
+    expect(tables.individual).toHaveLength(4)
+    expect(String(tables.user![0]!.individual_id)).not.toMatch(/^ind-(closed|twin)/)
   })
 
   it('signs an existing active user in again without creating a second user', async () => {
