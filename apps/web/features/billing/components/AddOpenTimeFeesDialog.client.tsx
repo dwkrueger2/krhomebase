@@ -25,10 +25,12 @@
 // with **Collapse all** / **Expand all**. A **Matter** list beside the status tick boxes shows one matter or all.
 // An invoice bills one matter (the API refuses another matter's entry): while the invoice is new and empty
 // (`matterFree`) the first entry ticked chooses the matter and the other matters' entries cannot be ticked until it is
-// cleared; otherwise only the invoice's own matter (`invoiceMatter`) can be ticked. Each heading's tick box selects its
+// cleared; otherwise only the invoice's own matter (`invoiceMatter`) can be ticked. Each heading's Select all selects its
 // whole matter; Select All selects the matter that can be ticked, and waits for one when several are shown.
+// The requester, same day: each matter is a line of its own (Select all, "Matter 307.1 · title", its totals) over a
+// table of its own with its own column headings, not a row inside one shared table.
 
-import { Fragment, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -60,7 +62,10 @@ const STYLES = {
   filterChoice: 'text-[9pt] text-[var(--kr-theme-text,#243142)] cursor-pointer select-none',
   count: 'text-[8.5pt] tabular-nums text-[var(--kr-theme-text-muted,#526172)]',
   // Web patch 672: a matter's heading row in the list (folds its entries), and a row of a matter that cannot be ticked.
-  groupRow: 'border-b border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[10pt] font-semibold text-[var(--kr-theme-text,#243142)]',
+  groupRow: 'rounded-[3px] border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[10pt] font-semibold text-[var(--kr-theme-text,#243142)]',
+  // A matter's own Select all, on its heading line.
+  groupSelect: 'px-[6px] py-[1px] min-h-[22px] shrink-0 rounded-[3px] border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[9pt] font-semibold text-[var(--kr-theme-text,#243142)] cursor-pointer hover:border-(--kr-theme-accent) disabled:cursor-not-allowed disabled:opacity-50',
+  groupTotals: 'text-[9.5pt] tabular-nums',
   groupButton: 'cursor-pointer text-left hover:text-(--kr-theme-accent) disabled:cursor-default',
   groupTitle: 'font-normal text-[var(--kr-theme-text-muted,#526172)]',
   groupIcon: 'size-[10px] shrink-0',
@@ -87,8 +92,12 @@ const LAYOUT_STYLES = {
   filterChoice: 'gap-1 inline-flex items-center',
   // Web patch 672: the Matter label and its list, beside the status tick boxes.
   matterFilter: 'gap-[3px] inline-flex items-center',
-  // A matter's heading: its tick box in the first column, the fold button and name over the next three.
-  groupHeading: 'gap-1 col-span-3 flex min-w-0 items-center',
+  // The matters, one under another, each a heading line over its own table (the requester, Dec 6, 2026).
+  sections: 'p-[3px] gap-[6px] flex min-w-[816px] flex-col',
+  // A matter's heading line: Select all, the name that folds the table, then the totals at the right.
+  groupLine: 'px-[4px] py-[2px] gap-[6px] flex items-center',
+  groupHeading: 'gap-1 flex min-w-0 flex-1 items-center',
+  groupTotals: 'gap-[10px] flex shrink-0 items-center',
   tableViewport: 'min-h-0 flex-1 overflow-auto rounded border border-[var(--kr-theme-line,#d7dee5)]',
   table: 'grid min-w-[810px] grid-cols-[34px_94px_minmax(250px,1fr)_112px_70px_90px] items-center',
   // The column headings stay at the top of the scrolling list.
@@ -228,28 +237,33 @@ export default function AddOpenTimeFeesDialog({ entries, invoiceMatter, matterFr
         </div>
       </header>
       <div className={LAYOUT_STYLES.body}>
-        <div className={LAYOUT_STYLES.toolbar}><div className={LAYOUT_STYLES.toolbarStart}><button className={`${STYLES.field} font-semibold`} data-kr-action="open-time-fees-select-all" disabled={!selectAllEntries.length} title={selectAllMatter ? `Every entry shown of matter ${selectAllMatter}` : 'An invoice bills one matter: choose one in the Matter list, or tick a matter\'s heading'} type="button" onClick={() => setSelectedIds(allSelected ? [] : selectAllEntries.map((entry) => entry.id))}>{allSelected ? 'Unselect All' : 'Select All'}</button><span className={STYLES.filterLabel}>Show</span>{OPEN_STATUSES.map((status) => <label className={`${LAYOUT_STYLES.filterChoice} ${STYLES.filterChoice}`} data-kr-element="open-time-fees-status-filter" key={status}><input checked={shownStatuses.includes(status)} type="checkbox" onChange={() => toggleStatus(status)} /><span className={`${STYLES.status} ${BILLING_STATUS_CLASSES[status]}`}>{status}</span><span className={STYLES.count}>{matterEntries.filter((entry) => entry.billingStatus === status).length}</span></label>)}{/* Web patch 672: the Matter list, then fold or open every group. */}<label className={`${LAYOUT_STYLES.matterFilter} ${STYLES.filterLabel}`}>Matter<select className={`${STYLES.field} ${STYLES.matterSelect}`} data-kr-element="open-time-fees-matter-filter" value={matterFilter} onChange={(event) => chooseMatter(event.target.value)}><option value={ALL_MATTERS}>All matters ({openEntries.length})</option>{matters.map((matter) => <option key={matter} value={matter}>{matterLabel(matter)} ({openEntries.filter((entry) => entry.matterNumber === matter).length})</option>)}</select></label><button className={STYLES.field} data-kr-action="open-time-fees-collapse-all" disabled={!groups.length} type="button" onClick={() => setCollapsed(allCollapsed ? [] : groups.map((group) => group.matter))}>{allCollapsed ? 'Expand all' : 'Collapse all'}</button></div><label className="flex items-center gap-2 text-[9pt]"><input checked={expanded} type="checkbox" onChange={(event) => setExpanded(event.target.checked)} />Multiline view</label></div>
-        <div className={LAYOUT_STYLES.tableViewport} data-kr-element="open-time-fees-list"><div className={LAYOUT_STYLES.table}><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}><span className="sr-only">Select</span></div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Date</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Billing note</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Status</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell} text-right`}>Time</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell} text-right`}>Amount</div>{groups.map((group) => {
+        <div className={LAYOUT_STYLES.toolbar}><div className={LAYOUT_STYLES.toolbarStart}><button className={`${STYLES.field} font-semibold`} data-kr-action="open-time-fees-select-all" disabled={!selectAllEntries.length} title={selectAllMatter ? `Every entry shown of matter ${selectAllMatter}` : 'An invoice bills one matter: choose one in the Matter list, or press a matter\'s Select all'} type="button" onClick={() => setSelectedIds(allSelected ? [] : selectAllEntries.map((entry) => entry.id))}>{allSelected ? 'Unselect All' : 'Select All'}</button><span className={STYLES.filterLabel}>Show</span>{OPEN_STATUSES.map((status) => <label className={`${LAYOUT_STYLES.filterChoice} ${STYLES.filterChoice}`} data-kr-element="open-time-fees-status-filter" key={status}><input checked={shownStatuses.includes(status)} type="checkbox" onChange={() => toggleStatus(status)} /><span className={`${STYLES.status} ${BILLING_STATUS_CLASSES[status]}`}>{status}</span><span className={STYLES.count}>{matterEntries.filter((entry) => entry.billingStatus === status).length}</span></label>)}{/* Web patch 672: the Matter list, then fold or open every group. */}<label className={`${LAYOUT_STYLES.matterFilter} ${STYLES.filterLabel}`}>Matter<select className={`${STYLES.field} ${STYLES.matterSelect}`} data-kr-element="open-time-fees-matter-filter" value={matterFilter} onChange={(event) => chooseMatter(event.target.value)}><option value={ALL_MATTERS}>All matters ({openEntries.length})</option>{matters.map((matter) => <option key={matter} value={matter}>{matterLabel(matter)} ({openEntries.filter((entry) => entry.matterNumber === matter).length})</option>)}</select></label><button className={STYLES.field} data-kr-action="open-time-fees-collapse-all" disabled={!groups.length} type="button" onClick={() => setCollapsed(allCollapsed ? [] : groups.map((group) => group.matter))}>{allCollapsed ? 'Expand all' : 'Collapse all'}</button></div><label className="flex items-center gap-2 text-[9pt]"><input checked={expanded} type="checkbox" onChange={(event) => setExpanded(event.target.checked)} />Multiline view</label></div>
+        <div className={LAYOUT_STYLES.tableViewport} data-kr-element="open-time-fees-list"><div className={LAYOUT_STYLES.sections}>{groups.map((group) => {
           const open = !collapsed.includes(group.matter)
           const pickable = canPick(group.matter)
           const chosen = group.entries.filter((entry) => selectedIds.includes(entry.id)).length
           const all = chosen === group.entries.length
           const blockedTip = matterFree ? `An invoice bills one matter: clear the matter ${allowedMatter} entries to choose these` : `This invoice bills matter ${invoiceMatter}; these entries go on an invoice of matter ${group.matter}`
           return (
-            <Fragment key={group.matter}>
-              {/* Matter heading: its tick box selects the matter's entries shown; the name folds or opens them. */}
-              <div className={`${LAYOUT_STYLES.table} ${STYLES.groupRow} col-span-6`} data-kr-element="open-time-fees-matter-group" title={pickable ? undefined : blockedTip}>
-                <span className={STYLES.cell}><input aria-label={`Select every entry of matter ${group.matter}`} checked={chosen > 0 && all} disabled={!pickable} ref={(box) => { if (box) box.indeterminate = chosen > 0 && !all }} type="checkbox" onChange={() => toggleGroupSelection(group.entries, all)} /></span>
-                <button aria-expanded={open} className={`${LAYOUT_STYLES.groupHeading} ${STYLES.groupButton} ${STYLES.cell}`} data-kr-action="open-time-fees-matter-toggle" type="button" onClick={() => toggleGroup(group.matter)}>
+            <section data-kr-element="open-time-fees-matter-group" key={group.matter}>
+              {/* Matter heading, a line of its own (the requester, Dec 6, 2026): Select all for the matter, the name that folds
+                  or opens its table, and the matter's count, hours and total. */}
+              <div className={`${LAYOUT_STYLES.groupLine} ${STYLES.groupRow}`} title={pickable ? undefined : blockedTip}>
+                <button className={STYLES.groupSelect} data-kr-action="open-time-fees-matter-select-all" disabled={!pickable} title={pickable ? `Every entry shown of matter ${group.matter}` : blockedTip} type="button" onClick={() => toggleGroupSelection(group.entries, all)}>{all ? 'Unselect all' : 'Select all'}</button>
+                <button aria-expanded={open} className={`${LAYOUT_STYLES.groupHeading} ${STYLES.groupButton}`} data-kr-action="open-time-fees-matter-toggle" title={open ? 'Fold this matter' : 'Show this matter\'s entries'} type="button" onClick={() => toggleGroup(group.matter)}>
                   <KRHomebaseIcon className={`${STYLES.groupIcon} ${open ? 'rotate-180' : ''}`} name="chevron" />
                   <span className="truncate">Matter {group.matter}{matterTitles?.[group.matter] ? <span className={STYLES.groupTitle}> · {matterTitles[group.matter]}</span> : null}</span>
-                  <span className={STYLES.count}>{chosen ? `${chosen} of ${group.entries.length}` : group.entries.length}</span>
                 </button>
-                <span className={`${STYLES.cell} text-right tabular-nums`}>{group.entries.reduce((sum, entry) => sum + entry.hours, 0).toFixed(1)} h</span>
-                <span className={`${STYLES.cell} text-right tabular-nums`}>{formatAccountingAmount(group.entries.reduce((sum, entry) => sum + entry.amount, 0))}</span>
+                <span className={`${LAYOUT_STYLES.groupTotals} ${STYLES.groupTotals}`}><span className={STYLES.count}>{chosen ? `${chosen} of ${group.entries.length} selected` : `${group.entries.length} ${group.entries.length === 1 ? 'entry' : 'entries'}`}</span><span>{group.entries.reduce((sum, entry) => sum + entry.hours, 0).toFixed(1)} h</span><span>{formatAccountingAmount(group.entries.reduce((sum, entry) => sum + entry.amount, 0))}</span></span>
               </div>
-              {open ? group.entries.map((entry) => <label className={`${LAYOUT_STYLES.table} ${STYLES.tableRow} col-span-6 ${pickable ? '' : STYLES.rowBlocked}`} key={entry.id} title={pickable ? entry.description : blockedTip}><span className={STYLES.cell}><input checked={selectedIds.includes(entry.id)} disabled={!pickable} type="checkbox" onChange={() => toggle(entry.id)} /></span><span className={STYLES.cell}>{entry.date}</span><span className={`${STYLES.cell} ${expanded ? 'whitespace-pre-line' : 'truncate'}`}>{entry.description}</span><span className={STYLES.cell} data-kr-element="open-time-fees-status"><span className={`${STYLES.status} ${BILLING_STATUS_CLASSES[entry.billingStatus]}`}>{entry.billingStatus}</span></span><span className={`${STYLES.cell} text-right tabular-nums`}>{entry.hours.toFixed(1)} h</span><span className={`${STYLES.cell} text-right font-semibold tabular-nums`}>{formatAccountingAmount(entry.amount)}</span></label>) : null}
-            </Fragment>
+              {/* The matter's own table, under its heading; its column headings stay at the top while it scrolls. */}
+              {open ? (
+                <div className={LAYOUT_STYLES.table} data-kr-element="open-time-fees-matter-table">
+                  <div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}><span className="sr-only">Select</span></div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Date</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Billing note</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Status</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell} text-right`}>Time</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell} text-right`}>Amount</div>
+                  {group.entries.map((entry) => <label className={`${LAYOUT_STYLES.table} ${STYLES.tableRow} col-span-6 ${pickable ? '' : STYLES.rowBlocked}`} key={entry.id} title={pickable ? entry.description : blockedTip}><span className={STYLES.cell}><input checked={selectedIds.includes(entry.id)} disabled={!pickable} type="checkbox" onChange={() => toggle(entry.id)} /></span><span className={STYLES.cell}>{entry.date}</span><span className={`${STYLES.cell} ${expanded ? 'whitespace-pre-line' : 'truncate'}`}>{entry.description}</span><span className={STYLES.cell} data-kr-element="open-time-fees-status"><span className={`${STYLES.status} ${BILLING_STATUS_CLASSES[entry.billingStatus]}`}>{entry.billingStatus}</span></span><span className={`${STYLES.cell} text-right tabular-nums`}>{entry.hours.toFixed(1)} h</span><span className={`${STYLES.cell} text-right font-semibold tabular-nums`}>{formatAccountingAmount(entry.amount)}</span></label>)}
+                </div>
+              ) : null}
+            </section>
           )
         })}</div>{visibleEntries.length === 0 ? <p className="p-3 text-[9pt] text-[var(--kr-theme-text-muted,#526172)]">{openEntries.length ? matterEntries.length ? 'No entries with the statuses ticked above.' : 'No open entries on this matter.' : 'No unbilled Time & Fee entries are available.'}</p> : null}</div>
       </div>

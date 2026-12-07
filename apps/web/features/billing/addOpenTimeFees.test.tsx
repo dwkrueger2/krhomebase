@@ -28,7 +28,7 @@ describe('Add Open Time & Fees (FB-0034)', () => {
   const html = renderToStaticMarkup(<AddOpenTimeFeesDialog entries={Array.from({ length: 39 }, (_, index) => entry(index))} invoiceMatter="306.0" onAdd={() => undefined} onCancel={() => undefined} />)
 
   it('lists every entry in a list that scrolls, under a dialog never taller than the window', () => {
-    expect(html.match(/type="checkbox"/g)?.length).toBe(44) // 39 entries, the matter's heading, three status tick boxes and Multiline view
+    expect(html.match(/type="checkbox"/g)?.length).toBe(43) // 39 entries, three status tick boxes and Multiline view
     expect(html).toMatch(/data-kr-element="open-time-fees-list"[^>]*|class="[^"]*overflow-auto[^"]*"[^>]*data-kr-element="open-time-fees-list"/)
     expect(html).toContain('max-h-full')
   })
@@ -69,6 +69,15 @@ describe('Add Open Time & Fees by matter (web patch 672)', () => {
     expect(html.indexOf('Matter 307.0')).toBeLessThan(html.indexOf('Matter 307.1'))
     expect(html.indexOf('Work 307.0 #3')).toBeLessThan(html.indexOf('Matter 307.1'))
     expect(html.match(/data-kr-action="open-time-fees-matter-toggle"/g)?.length).toBe(2)
+    // Each matter is a line of its own (Select all, then the matter and its title) over a table of its own.
+    expect(html.match(/data-kr-element="open-time-fees-matter-table"/g)?.length).toBe(2)
+    expect(html.match(/>Billing note</g)?.length).toBe(2)
+    const second = html.indexOf('Matter 307.1')
+    const selectAll = html.lastIndexOf('data-kr-action="open-time-fees-matter-select-all"')
+    expect(selectAll).toBeGreaterThan(html.indexOf('Work 307.0 #3'))
+    expect(selectAll).toBeLessThan(second)
+    expect(html.indexOf('Estate plan', second)).toBeGreaterThan(second)
+    expect(html.lastIndexOf('data-kr-element="open-time-fees-matter-table"')).toBeGreaterThan(second)
     expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('Collapse all')
     const filter = html.indexOf('data-kr-element="open-time-fees-matter-filter"')
@@ -95,6 +104,8 @@ describe('Add Open Time & Fees by matter (web patch 672)', () => {
     expect(other).toContain('Matter 307.1')
     expect(other).toContain('aria-expanded="false"')
     expect(other).not.toContain('Work 307.1')
+    expect(other).not.toContain('open-time-fees-matter-table')
+    expect(other).toMatch(/data-kr-action="open-time-fees-matter-select-all" disabled=""/)
     expect(other).toContain('This invoice bills matter 307.0')
     expect(other).toMatch(/data-kr-action="open-time-fees-select-all" disabled=""/)
   })
