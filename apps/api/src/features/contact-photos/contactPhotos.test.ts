@@ -1,7 +1,7 @@
 // file: apps/api/src/features/contact-photos/contactPhotos.test.ts
 /**
  * Contact photos (FB-0019, API patch 58, migration 078) and a person's Related Entities in the contact read (the
- * requester's plans of Nov 23, 2026). An in-memory Schema 8.0 database and an in-memory bucket; made-up rows only.
+ * requester's plans of Nov 23, 2026). An in-memory Schema 9.0 database and an in-memory bucket; made-up rows only.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/contact-photos
  */

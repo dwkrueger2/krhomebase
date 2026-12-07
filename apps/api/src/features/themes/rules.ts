@@ -1,7 +1,7 @@
 // file: apps/api/src/features/themes/rules.ts
 /**
  * Reading firm themes (Settings plan, section 13, stage 2b). Firm themes are rows of the `lookup` table, category
- * `kr_homebase_theme` (see the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html, section
+ * `kr_homebase_theme` (see the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html, section
  * "How KR Homebase uses this table").
  *
  * Each row's `description` is read in one of two shapes:

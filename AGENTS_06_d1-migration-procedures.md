@@ -1,7 +1,7 @@
 # AGENTS 06: Cloudflare D1 Migration Procedures
 
-<small>Version 1.8</small><br>
-<small>Updated Dec 3, 2026 5:08pm</small>
+<small>Version 1.9</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 This guide defines the SQL compatibility rules for Cloudflare D1 migrations, data imports and read-only schema verification in this repository.
 
@@ -27,7 +27,7 @@ This guide defines the SQL compatibility rules for Cloudflare D1 migrations, dat
 | `krhomebase_05_2026_v5` | Old live database. | Do not touch unless the requester names it in the prompt. |
 | `krhomebase_gpt_usage_dev` | The GPT models Worker's database (binding `GPT_USAGE_DB`, config `workers/gpt-workers/gpt-models-worker.jsonc`; schema space `docs/Schema_GPT_Usage_1.1`). | Read-only for agents. The requester applies every change. |
 
-Only `apps/api` binds `krhomebase`. **Migration files live in `docs/Schema_8.0/migrations/`** (the requester, Nov 15, 2026): each one changes the database Schema 8.0 documents, so it sits beside that documentation. The name is `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql` (`Migration_Patch044_11_15_schema_migration.sql`). They moved there from `docs/patch-notes/repository/` in repository patch 45; older task lists still name the old place. `packages/db/migrations` (open decision 10 in `docs/01_Architecture_Proposal.md`) may replace this folder later. Never put a migration into a folder that is applied automatically.
+Only `apps/api` binds `krhomebase`. **Migration files live in `docs/Schema_9.0/migrations/`** (the requester, Nov 15, 2026): each one changes the database Schema 9.0 documents, so it sits beside that documentation. They moved there from `docs/Schema_8.0/migrations/` with the Schema 9.0 documentation in repository patch 139; older task lists and migration headers still name the old place. The name is `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql` (`Migration_Patch044_11_15_schema_migration.sql`). They moved there from `docs/patch-notes/repository/` in repository patch 45; older task lists still name the old place. `packages/db/migrations` (open decision 10 in `docs/01_Architecture_Proposal.md`) may replace this folder later. Never put a migration into a folder that is applied automatically.
 
 **The GPT usage database** (`krhomebase_gpt_usage_dev`) keeps its migrations beside its schema space, in `docs/Schema_GPT_Usage_1.1/migrations/` (the requester, Dec 1, 2026). They have their own numbering, not the repository patch: `Migration_GPT<nnn>_<MM>_<DD>_<topic>.sql`, `GPT001` upwards, one more than the highest file in the folder (`Migration_GPT003_12_01_migration_log.sql`). `gpt.test.ts` (apps/api) fails when a file breaks the numbering. Commands name the database and the Worker's config: `pnpm.cmd exec wrangler d1 execute krhomebase_gpt_usage_dev --remote --config workers/gpt-workers/gpt-models-worker.jsonc ...`, from the repository root.
 
@@ -96,4 +96,4 @@ Exports and imports of row data touch client information. In addition to the rul
 
 ## Documentation requirements
 
-Every D1 migration must explain its expected starting schema, whether rows are preserved or intentionally discarded, foreign-key ordering decisions, and the read-only verification query to run afterward. If a Worker generates a value used by a constraint, document the Worker function and the database constraint as separate responsibilities. When a migration changes the schema, update the schema documentation (`docs/Schema_8.0` or the matching schema space) in the same change set, and update the contracts and queries that use the changed tables.
+Every D1 migration must explain its expected starting schema, whether rows are preserved or intentionally discarded, foreign-key ordering decisions, and the read-only verification query to run afterward. If a Worker generates a value used by a constraint, document the Worker function and the database constraint as separate responsibilities. When a migration changes the schema, update the schema documentation (`docs/Schema_9.0` or the matching schema space) in the same change set, and update the contracts and queries that use the changed tables.

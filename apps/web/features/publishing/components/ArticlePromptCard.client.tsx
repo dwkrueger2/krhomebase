@@ -7,8 +7,8 @@
  *
  * Changed from the old card: it is open by default; "Restore Default" is gone, because the old fallback prompt lived
  * in the old code and was not ported (the API answers an empty prompt until one is saved); "Revert" puts back the
- * saved text. The prompt is a `lookup` settings row (see the lookup table as described in Schema 8.0:
- * docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table").
+ * saved text. The prompt is a `lookup` settings row (see the lookup table as described in Schema 9.0:
+ * docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table").
  *
  * @returns The Article Settings card (`data-kr-id="article-settings-KRModuleCard"`).
  */

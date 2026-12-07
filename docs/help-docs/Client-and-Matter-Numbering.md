@@ -1,12 +1,12 @@
 # Client and Matter Numbering
 
-<small>Version 1.2.0</small><br>
-<small>Updated Dec 7, 2026 12:36am</small>
+<small>Version 1.3.0</small><br>
+<small>Updated Dec 7, 2026 1:54am</small>
 
 Copied on Nov 13, 2026 from the old repository (`docs/help-docs/Client-and-Matter-Numbering.md`, updated Sep 14, 2026), at the requester's direction: this is the numbering pattern KR Homebase follows. The rules are unchanged. Only the "Developer specification" describes the old app's plumbing: in this repository the API (`apps/api`) writes the database itself, in one batch with its audit rows, instead of sending `create_general_matter` and `generate_matter_number` controls to the crud Worker. Where this repository does each step:
 
 - Client create with its `.0` General Matter and primary Client party: `POST /v1/contacts` (`apps/api/src/features/contact-edits/`).
-- Account people (joint accounts, an estate's Executor, who receives bills): `GET` and `PUT /v1/clients/{clientId}/account`, `POST /v1/clients/joint` (`apps/api/src/features/client-accounts/`; Dec 7, 2026, repository patch 137). "Shared Client accounts" below was rewritten into four cases then.
+- Account people (joint accounts, an estate's Executor, who receives bills): `GET` and `PUT /v1/clients/{clientId}/account`, `POST /v1/clients/joint` (`apps/api/src/features/client-accounts/`; Dec 7, 2026, repository patch 137). "Shared Client accounts" below was rewritten into four cases then, and on Dec 7, 2026 (repository patch 138) given the screen and button for every step.
 - Matter create, change, delete check and delete: `/v1/clients/{clientId}/matters` and `/v1/matters/{matterId}` (`apps/api/src/features/matters/`), from the Contact Detail "Projects & Matters" tab.
 
 ## What the numbers mean
@@ -53,37 +53,59 @@ Matter Numbers are unique across the database. A Matter cannot be created withou
 
 ## Shared Client accounts
 
-Who the Client is decides the account. There are four cases. In each, the account keeps one Client Number and one billing relationship; the people connected to it are **account people** (Client Members), each with a role. Open them from the contact card: **People** beside the Client pill, or the pencil on a pill such as "Spouse 291".
+Who the Client is decides the account. There are four cases, below. In each, the account keeps one Client Number and one billing relationship. The people connected to it are its **account people** (Client Members), each with a role, and they are managed in one window, **Account people**.
+
+### Where the Account people window is
+
+1. In the left menu, open **Contacts** and open the client's contact (or search for it in the top bar).
+2. On the contact's **Detail** tab, the card at the top shows the contact's name and, under it, a row of small pills: the Client pill (such as "Client 291").
+3. Press **People** at the end of that row. The **Account people** window opens.
+4. A person who belongs to someone else's account has a pill such as "Executor 091" or "Spouse 291" in the same row; its pencil opens that account's **Account people** window.
+
+The window has one row for each person on the account, with these columns:
+
+- **Role**: a list (Primary, Spouse, Executor and the others under "Roles" below).
+- **Primary**: a round button, on joint accounts only. Choose exactly one person.
+- **Receives bills**: a tick box. Ticked people's primary emails are filled in when an invoice or a statement is sent (Billing, the Send button). Anyone else can still be typed in by hand there.
+- **Signs**: a tick box for each person who signs the engagement letter.
+- The **x** at the end of a row takes the person off the account (the record that they were on it is kept).
+
+Under the rows, **Add person** searches the contacts by name, email or number; choose one to add a row. **Make joint account** (a person's own account only) turns it into a joint account. Nothing is saved until you press the orange **Save Changes** at the bottom; **Close** with unsaved changes asks "Leave without saving?".
 
 ### 1. A joint account (a married couple)
 
 Both people are Clients of one account, for example Client `291`, "Brian Yeang and Jennifer Yeang".
 
-- If one of them already has an account, open **People** on their card and press **Make joint account**. They become the **Primary** person; add the other as **Spouse** (or **Co-client**). The number, the matters and the billing stay.
-- Exactly one person is **Primary**: the person named first, the main contact for the account.
-- Tick **Receives bills** for everyone who should get invoices and statements. Send starts with only those people's primary emails; anyone else can still be added by hand.
-- Tick **Signs** for everyone who signs the engagement letter.
-- Each person's card then shows both numbers: their own (if they have one) and the joint account's, such as "Spouse 291".
+1. Open the **Account people** window of the person who already has the account (Contacts, their contact, **People**).
+2. Press **Make joint account**. That person becomes the **Primary** row, and the **Account name** box at the top suggests a name such as "Brian Yeang and Jennifer Yeang".
+3. In **Add person**, find the other person and choose them. In their row set **Role** to **Spouse** (or **Co-client**).
+4. Tick **Receives bills** and **Signs** in each row that needs them, then press **Save Changes**.
+
+The number, the matters and the billing stay as they were. Each person's card then shows both numbers: their own, if they have one, and the joint account's, such as "Spouse 291". In the Contacts list the Client Num column shows both too ("120 / 291").
 
 ### 2. Someone else pays: Bill to or Guarantor
 
-When a person who is not the Client pays a bill, the Client stays the Client and the payer is named on the matter or the invoice with **Bill to** (Change, beside the Bill to row). The payer does not become a Client.
+When a person who is not the Client pays a bill, the Client stays the Client, and the payer is named with **Bill to**. The payer does not become a Client and is not added in **Account people**.
 
-- **Heading** chooses what the bill calls them: **Bill to** (the default) or **Guarantor**.
-- Use **Guarantor** only when the person is actually guaranteeing the obligation. Guarantor is not a word for a spouse, a co-client or a family member.
+- **For every bill of one matter:** the contact's **Projects & Matters** tab, choose the matter, **Edit**, then **Change** on the **Bill to** row.
+- **For one invoice:** **Billing**, the client, the **Invoices** tab, open the invoice, then **Change** on its **Bill to** row.
+- In the **Bill to** window, **Heading** chooses what the bill calls the payer: **Bill to** (the default) or **Guarantor**. Use **Guarantor** only when the person is actually guaranteeing the obligation. Guarantor is not a word for a spouse, a co-client or a family member.
 
 ### 3. An estate or a trust is the Client
 
-The estate or the trust is the Client, as a business-type contact ("Estate of Goldie Fay Yates, Deceased"). The person who acts for it is an account person in that capacity:
+The estate or the trust is the Client, as a business-type contact, for example Client `091`, "Estate of Goldie Fay Yates, Deceased". The person who acts for it is an account person in that capacity, so two contacts show the same number: the estate (its Client Num is `091`) and the Executor (their card shows the pill "Executor 091"). That is intended; only the estate's own contact is client `091`.
 
-- An estate: **Executor** (named in a will) or **Administrator** (appointed by the court without one). A trust: **Trustee**.
-- Mark that person **Primary**, **Receives bills** and **Signs**. The firm represents them in that capacity ("Clint Edward Yates, Independent Executor of the Estate of Goldie Fay Yates, Deceased").
-- Beneficiaries and heirs are **not** Clients of the estate account and are not added as account people. Record them as related contacts if needed.
-- Record the person who died: open their contact, enter the **Date of death** (Died row). Their card shows "Deceased" and they are never offered as a bill recipient.
+1. Make the estate a contact of its own (Create new, Client or contact, a business) and a Client.
+2. On the estate's contact press **People**, and in **Add person** choose the person who acts for it.
+3. Set their **Role**: **Executor** (named in a will), **Administrator** (appointed by the court without a will) or, for a trust, **Trustee**.
+4. Tick **Receives bills** and **Signs** in their row, then **Save Changes**. The firm represents them in that capacity ("Clint Edward Yates, Independent Executor of the Estate of Goldie Fay Yates, Deceased").
+5. Record the person who died on their own contact: the pencil (**Edit contact**) beside their name, then the **Died** row, then **Save Changes**. Their card shows "Deceased" and they are never offered as a bill recipient.
+
+Beneficiaries and heirs are **not** Clients of the estate account and are not added in **Account people**. Record them as related contacts of the person who died if needed. A person who has died keeps their own account (Goldie Yates's `098`, her own planning), separate from the estate's.
 
 ### 4. One person
 
-A person's own account, such as Client `120`. Nobody else is listed. Use **People** only if someone else should receive the bills (for example an **Agent** under a power of attorney, or a **Guardian**).
+A person's own account, such as Client `120`. Nobody else is listed in **Account people**. Open it (Contacts, the contact, **People**) only when someone else should receive the bills, for example an **Agent** under a power of attorney or a **Guardian**: add them, choose the role, tick **Receives bills**, and **Save Changes**.
 
 ### Roles
 

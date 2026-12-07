@@ -1,6 +1,6 @@
 // file: apps/api/src/features/contact-maintenance/contact-maintenance.test.ts
 /**
- * Contact maintenance (plan stage 1d-4), against an in-memory copy of the real Schema 8.0. Made-up people only.
+ * Contact maintenance (plan stage 1d-4), against an in-memory copy of the real Schema 9.0. Made-up people only.
  * Checks: super admin only; the duplicate preflight's rules and blockers; merge fills empty fields, closes the
  * duplicate's client and hides it; the confirmation phrases; removal preflight; delete of an unreferenced contact
  * (with its own emails and addresses); inactivate of a referenced one.
@@ -63,6 +63,23 @@ describe('contact maintenance', () => {
   it('refuses the same contact on both sides, and a duplicate whose target has no client account', async () => {
     expect(await code(await post('/v1/contact-maintenance/resolution-preflight', { ...pair, targetContactId: 'ind-dup' }))).toBe('VALIDATION_SOURCE_AND_TARGET_MUST_DIFFER')
     expect(await code(await post('/v1/contact-maintenance/resolution-preflight', { ...pair, targetContactId: 'ind-lone' }))).toBe('CONTACT_MAINTENANCE_TARGET_CLIENT_REQUIRED')
+  })
+
+  it('merges into a member of an account it does not own (API patch 117), and still refuses an account with no tie', async () => {
+    const run = (sql: string, ...values: string[]) => env.sqlite.prepare(sql).run(...values)
+    run(`INSERT INTO individual (id, first_name, last_name, created_at, updated_at) VALUES ('ind-exec', 'Ed', 'Executor', ?1, ?1)`, OLD)
+    run(`INSERT INTO individual (id, first_name, last_name, middle_name, created_at, updated_at) VALUES ('ind-exec-dup', 'Ed', 'Executor', 'Q', ?1, ?1)`, OLD)
+    run(`INSERT INTO client (id, client_number, client_type, display_name, status, created_at, updated_at) VALUES ('cl-joint', '030', 'group', 'Ed and Ann', 'active', ?1, ?1)`, OLD)
+    run(`INSERT INTO client_member (id, client_id, individual_id, member_role, is_primary, receives_bills) VALUES ('cm-exec', 'cl-joint', 'ind-exec', 'executor', 1, 1)`)
+    const members = { sourceKind: 'individual', sourceContactId: 'ind-exec-dup', targetKind: 'individual', targetContactId: 'ind-exec', targetClientId: 'cl-joint' }
+    const result = ContactResolutionPreflightData.parse(await data(await post('/v1/contact-maintenance/resolution-preflight', members)))
+    expect(result.target).toMatchObject({ contactId: 'ind-exec', clientId: null })
+    expect(result.mergeAllowed).toBe(true)
+    const res = await post('/v1/contact-maintenance/merge', { ...members, confirmationPhrase: 'MERGE ind-exec-dup INTO ind-exec' })
+    expect(res.status).toBe(200)
+    expect(row<{ middle_name: string }>("SELECT middle_name FROM individual WHERE id = 'ind-exec'").middle_name).toBe('Q')
+    // An account the contact neither owns nor belongs to is still refused.
+    expect(await code(await post('/v1/contact-maintenance/resolution-preflight', { ...pair, targetClientId: 'cl-joint' }))).toBe('CONTACT_MAINTENANCE_TARGET_CLIENT_NOT_LINKED')
   })
 
   it('needs the exact confirmation phrase, then merges in one batch', async () => {

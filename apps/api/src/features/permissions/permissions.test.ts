@@ -1,6 +1,6 @@
 // file: apps/api/src/features/permissions/permissions.test.ts
 /**
- * The permission resolver (ported from the old krAuthorization.ts), against the real Schema 8.0 tables.
+ * The permission resolver (ported from the old krAuthorization.ts), against the real Schema 9.0 tables.
  * Made-up users only.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/permissions/permissions.test.ts

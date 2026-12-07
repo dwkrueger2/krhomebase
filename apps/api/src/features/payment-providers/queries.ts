@@ -3,7 +3,7 @@
  * The only file of the payment-providers area that talks to D1 (`test/databaseAccess.test.ts` checks this). It replaces
  * the old store's CRUD Worker calls (`crudSearch`, `crudCreate`, `crudUpdate`, `crudDelete` on `payment_provider`).
  *
- * Table `payment_provider` (Schema 8.0): one row per Stripe provider profile; `ppid` is UNIQUE over every row;
+ * Table `payment_provider` (Schema 9.0): one row per Stripe provider profile; `ppid` is UNIQUE over every row;
  * `environment` is `live` or `sandbox`; secrets are stored only as ciphertext (`v1:…`), a SHA-256 hash and, for the
  * secret key, its prefix. The pay Worker reads the enabled row of each environment.
  *

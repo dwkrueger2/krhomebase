@@ -1,6 +1,6 @@
 // file: apps/api/src/features/themes/themes.test.ts
 /**
- * Firm themes read from the `lookup` table (Settings plan, section 13, stage 2b), against an in-memory Schema 8.0.
+ * Firm themes read from the `lookup` table (Settings plan, section 13, stage 2b), against an in-memory Schema 9.0.
  * Made-up themes only. Checks: the old editor's shape and the new shape, values checked and unknown ones dropped,
  * inactive rows left out, the firm default kept only when its theme exists, and 503 without the table. Stage 4a
  * writes (super admin): create, change (an old-shape row rewritten in the versioned shape), retire, the firm default

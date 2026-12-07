@@ -17,7 +17,7 @@
 import { z } from 'zod'
 import { ContactDuplicateCheck } from './contactDuplicates.ts'
 
-/** Lead sources, statuses and urgencies (Schema 8.0 CHECK lists on `lead`). Unknown values are refused (the old route silently replaced them). */
+/** Lead sources, statuses and urgencies (Schema 9.0 CHECK lists on `lead`). Unknown values are refused (the old route silently replaced them). */
 export const LEAD_SOURCES = ['manual', 'public_inquiry', 'referral', 'website', 'other'] as const
 export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost', 'archived'] as const
 export const LEAD_URGENCIES = ['low', 'normal', 'high', 'urgent'] as const

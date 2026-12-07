@@ -1,6 +1,6 @@
 // file: apps/api/src/features/firm/billingRates.test.ts
 /**
- * Billing rate classes (FB-0008, repository patch 59) against an in-memory Schema 8.0: the six built-in classes
+ * Billing rate classes (FB-0008, repository patch 59) against an in-memory Schema 9.0: the six built-in classes
  * before anything is saved; anyone signed in may read, only a super admin may save; a save keeps every person's
  * default; the shared checks refuse a missing built-in class or a repeated name; a person's default is set and
  * cleared through the Users save (`defaultRateClassId`) without touching the classes, and an unknown class is refused;

@@ -1,6 +1,6 @@
 // file: apps/api/src/features/contacts/contacts.test.ts
 /**
- * Contacts list, delta and one-contact routes, against an in-memory copy of the real Schema 8.0.
+ * Contacts list, delta and one-contact routes, against an in-memory copy of the real Schema 9.0.
  * Made-up people only. Checks: the permission rule, the "own contact" exception, that the list never carries
  * the full SSN or date of birth while one contact does, the old serializer's output (client account, primary
  * email, address, spouse label, point of contact, resolved duplicates hidden), and the delta rules.

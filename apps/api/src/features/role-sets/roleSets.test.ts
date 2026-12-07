@@ -1,6 +1,6 @@
 // file: apps/api/src/features/role-sets/roleSets.test.ts
 /**
- * Role Sets (Settings plan, stage 4c) against an in-memory Schema 8.0. Made-up role sets only. Checks: the list
+ * Role Sets (Settings plan, stage 4c) against an in-memory Schema 9.0. Made-up role sets only. Checks: the list
  * (active only, by sort order, grants as stored, holder counts), create (next custom id, a row per resource, scope
  * rows only when they grant, protected and unknown keys dropped), change (rows changed in place, a scope row kept and
  * cleared), the name rule, built-in role sets refused, retire (assignments ended), other roles refused, one audit row

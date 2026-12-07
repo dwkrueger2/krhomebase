@@ -34,8 +34,9 @@ const LAYOUT_STYLES = {
 
 const STYLES = {
   title: 'm-0 text-[13px] font-extrabold text-(color:--kr-theme-text)',
-  description: 'm-0 text-[11px] leading-[1.4] text-(color:--kr-theme-text-muted)',
-  muted: 'm-0 text-[11px] text-(color:--kr-theme-text-muted)',
+  // Web patch 674: the body text color at weight 500, as the Danger Zone card around it.
+  description: 'm-0 text-[12px] font-[500] leading-[1.4] text-(color:--kr-theme-text)',
+  muted: 'm-0 text-[12px] font-[500] text-(color:--kr-theme-text)',
   count: 'min-w-[24px] text-right text-[11px] font-extrabold tabular-nums text-(color:--kr-theme-text)',
   error: 'm-0 text-[11px] text-(color:--kr-theme-danger)',
   safe: 'm-0 text-[11px] font-semibold text-(color:--kr-theme-success)',

@@ -1,6 +1,6 @@
 // file: apps/api/src/features/teams/teams.test.ts
 /**
- * Teams and Scope (Settings plan, stage 4b) against an in-memory Schema 8.0. Made-up people only. Checks: the list
+ * Teams and Scope (Settings plan, stage 4b) against an in-memory Schema 9.0. Made-up people only. Checks: the list
  * (active teams, active members and leads, display names, no pay or identity fields), create, change (people taken
  * off keep their row, people put back get their old row, new people get new rows), the name rule over every team row,
  * unknown members and leads, an unknown team, other roles refused, an audit row per save, and 503 without the tables.

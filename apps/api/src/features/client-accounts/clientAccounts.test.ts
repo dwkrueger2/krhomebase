@@ -1,6 +1,6 @@
 // file: apps/api/src/features/client-accounts/clientAccounts.test.ts
 /**
- * Client accounts and their people (API patch 116), against an in-memory copy of Schema 8.0 with migration 137 and
+ * Client accounts and their people (API patch 116), against an in-memory copy of Schema 9.0 (migration 137 included) with
  * foreign keys on. Made-up people only. Checks: the shared list rule, reading an account, saving its people (added,
  * changed, ended), making a person's account joint (the number and matters stay), an estate's executor, the refusals
  * (a deceased person receiving bills, a missing person, two Primaries, a stale save), a new joint account with its

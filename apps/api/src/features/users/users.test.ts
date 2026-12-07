@@ -1,6 +1,6 @@
 // file: apps/api/src/features/users/users.test.ts
 /**
- * Users and Invites (Settings plan, stage 4d) against an in-memory Schema 8.0, with the mailer not configured (no
+ * Users and Invites (Settings plan, stage 4d) against an in-memory Schema 9.0, with the mailer not configured (no
  * test reaches Google). Made-up people only. Checks: the list (names, role sets, employee, invitations with their
  * shown status, no writes), create by invitation (person, user, employee, role sets, invitation row with a hashed
  * token, the link returned because no email went out) and active at once, the duplicate refusals, the status and

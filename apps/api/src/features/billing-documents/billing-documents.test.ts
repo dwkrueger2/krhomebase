@@ -1,6 +1,6 @@
 // file: apps/api/src/features/billing-documents/billing-documents.test.ts
 /**
- * Billing documents by email (Billing part 7c), against an in-memory Schema 8.0 with a stand-in mailer, a stand-in R2
+ * Billing documents by email (Billing part 7c), against an in-memory Schema 9.0 with a stand-in mailer, a stand-in R2
  * bucket and a stand-in Browser Rendering. Made-up people and amounts only. Checks: the invoice email (PDF attached,
  * stored copy under the old key pattern with its rows and number, `sent_at` stamped and the draft locked, the
  * WorkStream entry, the tagged subject); preview stores nothing; the statement and the receipt; a refused email marks

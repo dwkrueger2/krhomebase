@@ -1,6 +1,6 @@
 // file: apps/api/src/features/employee-documents/queries.ts
 /**
- * The only file of the Employee Documents area that talks to D1 (Settings plan, stage 5). Tables (Schema 8.0):
+ * The only file of the Employee Documents area that talks to D1 (Settings plan, stage 5). Tables (Schema 9.0):
  * `employee` (with `user` and `individual` for the name), `team`, `team_member` and `team_lead` (whom a lead may
  * see), `document_record` and `media_asset` (one document and its file).
  *

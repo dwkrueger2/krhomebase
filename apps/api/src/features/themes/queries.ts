@@ -3,7 +3,7 @@
  * The only file of the themes area that talks to D1 (`test/databaseAccess.test.ts` checks this). Firm themes are
  * settings rows of the `lookup` table (Settings plan, decision T3):
  *
- * // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ * // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  *
  * - Category `kr_homebase_theme`: one active row per firm theme; `value` is the theme id, `label` its name, and
  *   `description` the theme JSON (the old editor's shape or the new versioned shape; `rules.ts` reads both).
@@ -74,7 +74,7 @@ export function createThemeQueries(db: D1Database): ThemeQueries {
   return {
     async themeRows() {
       try {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         const result = await db
           .prepare('SELECT value, label, description FROM lookup WHERE category = ?1 AND is_active = 1 ORDER BY sort_order, label')
           .bind(THEME_LOOKUP_CATEGORY)
@@ -87,7 +87,7 @@ export function createThemeQueries(db: D1Database): ThemeQueries {
 
     async firmDefaultThemeId() {
       try {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         const row = await db
           .prepare('SELECT value FROM lookup WHERE category = ?1 AND is_active = 1 ORDER BY sort_order LIMIT 1')
           .bind(THEME_DEFAULT_LOOKUP_CATEGORY)
@@ -100,7 +100,7 @@ export function createThemeQueries(db: D1Database): ThemeQueries {
 
     async themeExists(themeId) {
       try {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         const row = await db.prepare('SELECT 1 AS found FROM lookup WHERE category = ?1 AND value = ?2 AND is_active = 1 LIMIT 1').bind(THEME_LOOKUP_CATEGORY, themeId).first<{ found: number }>()
         return Boolean(row)
       } catch (error) {
@@ -109,7 +109,7 @@ export function createThemeQueries(db: D1Database): ThemeQueries {
     },
 
     async insertTheme(row, audit) {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       await write(
         db
           .prepare("INSERT INTO lookup (id, category, value, label, description, sort_order, is_active, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 100, 1, ?6, ?6)")
@@ -119,7 +119,7 @@ export function createThemeQueries(db: D1Database): ThemeQueries {
     },
 
     async updateTheme(row, audit) {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       await write(
         db.prepare('UPDATE lookup SET label = ?3, description = ?4, updated_at = ?5 WHERE category = ?1 AND value = ?2 AND is_active = 1').bind(THEME_LOOKUP_CATEGORY, row.themeId, row.name, row.json, row.now),
         audit,
@@ -127,12 +127,12 @@ export function createThemeQueries(db: D1Database): ThemeQueries {
     },
 
     async retireTheme(themeId, now, audit) {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       await write(db.prepare('UPDATE lookup SET is_active = 0, updated_at = ?3 WHERE category = ?1 AND value = ?2 AND is_active = 1').bind(THEME_LOOKUP_CATEGORY, themeId, now), audit)
     },
 
     async setFirmDefault(themeId, now, audit) {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       // One row, changed in place: the chosen id in `value`, or switched off (`is_active = 0`) for the built-in theme.
       await write(
         db

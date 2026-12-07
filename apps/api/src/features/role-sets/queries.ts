@@ -1,6 +1,6 @@
 // file: apps/api/src/features/role-sets/queries.ts
 /**
- * The only file of the role-sets area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 8.0):
+ * The only file of the role-sets area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 9.0):
  *
  * - `role_set`: `id`, `role_key` (UNIQUE), `label`, `description`, `role_family`, `is_system`, `is_assignable`,
  *   `sort_order`, `is_active`.

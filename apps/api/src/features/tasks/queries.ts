@@ -1,6 +1,6 @@
 // file: apps/api/src/features/tasks/queries.ts
 /**
- * The only file of the tasks area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 8.0):
+ * The only file of the tasks area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 9.0):
  *
  * - `task`: one row per task; `id` is the seven-character public id (D21), a clash answers false so the caller tries
  *   again; `status`, `priority` and `billing_status` CHECK lists; `billing_value` 0 or more; `lead_user_id` is the

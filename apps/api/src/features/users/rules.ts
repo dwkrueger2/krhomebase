@@ -82,7 +82,7 @@ export interface UserContext {
   newId?: () => string
 }
 
-/** The roles `user.role` and `user_invite.role` accept (Schema 8.0 CHECK). */
+/** The roles `user.role` and `user_invite.role` accept (Schema 9.0 CHECK). */
 const STORED_ROLES = new Set(['super_admin', 'attorney', 'paralegal', 'staff', 'billing', 'client', 'external_cpa'])
 const SUPER_ADMIN = 'role_super_admin'
 const STAFF = 'role_staff'

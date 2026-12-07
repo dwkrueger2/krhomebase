@@ -1,7 +1,7 @@
 // file: apps/api/src/features/billing/toolEntries.test.ts
 /**
  * Time entries written by outside tools (contracts `toolBilling.ts`; the requester, Dec 3, 2026), against an in-memory
- * copy of the real Schema 8.0. Made-up people, tools and amounts only. Checks: the entry is tracked; the same keys never
+ * copy of the real Schema 9.0. Made-up people, tools and amounts only. Checks: the entry is tracked; the same keys never
  * save twice, also when two calls meet; every refusal; nothing about the file is kept but its name and fingerprint; a
  * tool deletes only its own unbilled entries; the history counts; which billing routes stay closed to tools; and that a
  * person's save is unchanged.

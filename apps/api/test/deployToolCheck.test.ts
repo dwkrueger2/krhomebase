@@ -169,7 +169,7 @@ describe('waiting migrations', () => {
     expect(waitingMigrations(files, [{ id: '105', file_name: 'Migration_Patch105_a.sql' }, { id: '104', file_name: 'Migration_Patch104_old_name.sql' }])).toEqual(['Migration_Patch113_c.sql'])
   })
   it('keep the file names the check looks for', () => {
-    const folder = join(import.meta.dirname, '..', '..', '..', 'docs', 'Schema_8.0', 'migrations')
+    const folder = join(import.meta.dirname, '..', '..', '..', 'docs', 'Schema_9.0', 'migrations')
     for (const file of readdirSync(folder).filter((name) => name.endsWith('.sql'))) expect(file).toMatch(/^Migration_Patch\d{3}_.*\.sql$/)
   })
 })

@@ -3,21 +3,21 @@
  * The only file of the publishing area that talks to D1. The Upload Article GPT helper prompt is one settings row of
  * the `lookup` table (Settings plan, stage 4a; decision 7):
  *
- * // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ * // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  *
  * Row: id `lk_kr_article_helper_prompt_upload_article`, category `kr_article_helper_prompt`, value
  * `upload_article_gpt_helper_prompt`, the prompt as plain text in `description` (the old app's constants in
  * `hb-types/kr_lookup.types.ts`). Saving inserts the row the first time and changes it in place after that, with its
  * `audit_log` row in the same batch.
  *
- * Articles and answers (plan 10, stage 6). Tables (Schema 8.0, all in `krhomebase`):
+ * Articles and answers (plan 10, stage 6). Tables (Schema 9.0, all in `krhomebase`):
  *
  * - `public_content`: one row per article or answer, id `<type>_<slug>`. Its AFTER INSERT trigger
  *   (`public_content_sequence_after_insert`) fills `display_sequence` and `display_code` ("Article 001") from
  *   `content_sequence`; this file never writes either. UNIQUE: `canonical_path`, an article's `slug`, an answer's
  *   `(pillar, topic_slug)`; a clash on insert answers `'conflict'`.
  * - `content_asset`: the item's images; `r2_key` UNIQUE; id `asset_<32 hex>` of the key, so the same file is the same
- *   row. The license columns come from migration 031 (`docs/Schema_8.0/migrations/
+ *   row. The license columns come from migration 031 (`docs/Schema_9.0/migrations/
  *   Migration_Patch031_11_13_content_asset_license.sql`); until it is applied every read and write that names them
  *   fails with "no such column", which answers `PublishingMigrationRequiredError` (503
  *   `PUBLISHING_MIGRATION_REQUIRED`). The package check, the source ZIP download and the article prompt do not name
@@ -327,7 +327,7 @@ export function createPublishingQueries(db: D1Database): PublishingQueries {
   return {
     async articlePrompt() {
       try {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         const row = await db
           .prepare('SELECT description, updated_at, created_at FROM lookup WHERE id = ?1 AND is_active = 1 LIMIT 1')
           .bind(ARTICLE_PROMPT_LOOKUP_ID)
@@ -340,7 +340,7 @@ export function createPublishingQueries(db: D1Database): PublishingQueries {
 
     async saveArticlePrompt(prompt, now, audit) {
       try {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         await db.batch([
           db
             .prepare(

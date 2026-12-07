@@ -1,6 +1,6 @@
 // file: apps/api/src/features/maintenance/maintenance.test.ts
 /**
- * The maintenance gate routes (Settings plan, stage 8; super admin only) against an in-memory Schema 8.0. Checks:
+ * The maintenance gate routes (Settings plan, stage 8; super admin only) against an in-memory Schema 9.0. Checks:
  * a missing row reads as unlocked, lock creates the row with the old reason and the person from the session, the
  * audit row, other writes refused while locked (423), unlock while locked (needs `maintenance` in the write gate's
  * exempt list), 403 for anyone else, 422 for the old body, and a missing table (unlocked read, 503 on a write).

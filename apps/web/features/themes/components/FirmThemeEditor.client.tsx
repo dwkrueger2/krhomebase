@@ -25,8 +25,8 @@
  *   first (`U6ConfirmationDialog`). After any save the page's data is refreshed (`router.refresh()`), so the
  *   Preferences theme list and the frame use the new themes.
  *
- * Firm themes are `lookup` rows written by the API (see the lookup table as described in Schema 8.0:
- * docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table").
+ * Firm themes are `lookup` rows written by the API (see the lookup table as described in Schema 9.0:
+ * docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table").
  *
  * @param props - The firm themes read on the server for the first draw.
  * @returns The firm theme workspace (`data-kr-element="firm-themes-workspace"`).

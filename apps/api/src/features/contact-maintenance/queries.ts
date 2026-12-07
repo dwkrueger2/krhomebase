@@ -172,7 +172,10 @@ export type ClientReleaseCheck = {
 export interface ContactMaintenanceQueries {
   audit(entry: AuditEntry): D1PreparedStatement
   identity(kind: ContactKind, id: string): Promise<IdentityRow | null>
+  /** The contact's own client account; a `clientId` the contact is only a member of gives its own account (usually none). */
   client(kind: ContactKind, contactId: string, clientId: string | null): Promise<ClientRow | null>
+  /** Whether the contact is a member (open or ended) of the client account (`client_member`). */
+  isMember(kind: ContactKind, contactId: string, clientId: string): Promise<boolean>
   resolutionOf(kind: ContactKind, contactId: string): Promise<ResolutionRow | null>
   dependencies(clientId: string | null, kind: ContactKind, contactId: string): Promise<{ blockers: Blocker[]; advisories: Blocker[] }>
   /** Merge or copy-and-inactivate, in one batch with its audit row. */
@@ -234,8 +237,21 @@ export function createContactMaintenanceQueries(db: D1Database): ContactMaintena
 
     async client(kind, contactId, clientId) {
       const column = kind === 'individual' ? 'individual_id' : 'entity_id'
-      if (clientId) return (await db.prepare(`SELECT * FROM client WHERE id = ?1 AND ${column} = ?2`).bind(clientId, contactId).first<ClientRow>()) ?? null
-      return (await db.prepare(`SELECT * FROM client WHERE ${column} = ?1 ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END LIMIT 1`).bind(contactId).first<ClientRow>()) ?? null
+      const ownAccount = async () =>
+        (await db.prepare(`SELECT * FROM client WHERE ${column} = ?1 ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END LIMIT 1`).bind(contactId).first<ClientRow>()) ?? null
+      if (!clientId) return ownAccount()
+      const named = await db.prepare(`SELECT * FROM client WHERE id = ?1 AND ${column} = ?2`).bind(clientId, contactId).first<ClientRow>()
+      if (named) return named
+      // API patch 117 (the requester, Dec 7, 2026): the browser sends the account a contact is listed under, which for a
+      // member (an Executor on an estate's account, a spouse on a joint account) is not the contact's own account. Such a
+      // contact is judged by its own account (usually none), so merging a duplicate into Clint Yates, the Executor on
+      // 091, is no longer refused as "target client not linked". A client the contact has no tie to is still refused.
+      return (await this.isMember(kind, contactId, clientId)) ? ownAccount() : null
+    },
+
+    async isMember(kind, contactId, clientId) {
+      const column = kind === 'individual' ? 'individual_id' : 'entity_id'
+      return Boolean(await db.prepare(`SELECT 1 AS found FROM client_member WHERE client_id = ?1 AND ${column} = ?2 LIMIT 1`).bind(clientId, contactId).first())
     },
 
     async resolutionOf(kind, contactId) {

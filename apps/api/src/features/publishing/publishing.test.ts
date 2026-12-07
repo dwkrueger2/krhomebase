@@ -1,7 +1,7 @@
 // file: apps/api/src/features/publishing/publishing.test.ts
 /**
  * The Upload Article GPT helper prompt (Settings plan, stage 4a), a `lookup` settings row, against an in-memory
- * Schema 8.0. Checks: an empty prompt before one is saved, the first save inserts the row, a later save changes it in
+ * Schema 9.0. Checks: an empty prompt before one is saved, the first save inserts the row, a later save changes it in
  * place, an audit row per save, super admin only, and 503 without the table.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/publishing/publishing.test.ts

@@ -1,7 +1,7 @@
 // file: apps/api/src/features/billing/planInvoices.test.ts
 /**
  * Plan invoices and the office state (repository patch 118, API patch 103, migration 118; the requester, Dec 4, 2026),
- * against an in-memory copy of Schema 8.0 with migrations 116 and 118. Made-up people, offices and amounts only.
+ * against an in-memory copy of Schema 9.0 (migrations 116 and 118 included). Made-up people, offices and amounts only.
  *
  * Plan invoices: a new plan bills the invoice as a whole (the requester's 3A); an amount toward the plan is one line of
  * its own, counted in the plan's totals and never past its fee (with any parts on the same invoice); the invoice that

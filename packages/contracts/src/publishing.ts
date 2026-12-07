@@ -7,8 +7,8 @@
  *   PUT /v1/publishing/article-prompt   save it (super admin)
  *
  * The prompt is a settings row of the `lookup` table: id `lk_kr_article_helper_prompt_upload_article`, category
- * `kr_article_helper_prompt`, the text in `description` (see the lookup table as described in Schema 8.0:
- * docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table"). Old route:
+ * `kr_article_helper_prompt`, the text in `description` (see the lookup table as described in Schema 9.0:
+ * docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table"). Old route:
  * `GET`/`POST /krhomebase/api/kr-api-v1/article-helper-prompt` (reference section 4.2e).
  *
  * Articles and answers (plan `docs/10_WorkStream_Leads_Publishing_Plan.md`, stage 6; as-is record
@@ -56,7 +56,7 @@ export type ArticlePromptBody = z.infer<typeof ArticlePromptBody>
 /** The roles that may use Front End Publishing (the old routes' list). Deleting an item is super admin only. */
 export const PUBLISHING_ROLES = ['super_admin', 'front_end_author'] as const
 
-/** The two kinds of public content (Schema 8.0 CHECK on `public_content.content_type`). */
+/** The two kinds of public content (Schema 9.0 CHECK on `public_content.content_type`). */
 export const CONTENT_TYPES = ['article', 'answer'] as const
 export const ContentType = z.enum(CONTENT_TYPES).describe('`article` or `answer`.')
 export type ContentType = z.infer<typeof ContentType>
@@ -66,7 +66,7 @@ export const CONTENT_STATUSES = ['draft', 'published', 'archived'] as const
 export const ContentStatus = z.enum(CONTENT_STATUSES).describe('`draft`, `published` or `archived`.')
 export type ContentStatus = z.infer<typeof ContentStatus>
 
-/** How an image may be used (Schema 8.0 CHECK on `content_asset.usage`). */
+/** How an image may be used (Schema 9.0 CHECK on `content_asset.usage`). */
 export const CONTENT_ASSET_USAGES = ['body', 'thumbnail', 'both'] as const
 
 /** The kinds of image license (migration 031 CHECK on `content_asset.license_kind`). */

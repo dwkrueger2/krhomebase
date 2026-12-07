@@ -9,8 +9,8 @@
  *   GET /api/v1/publishing/article-prompt   the Upload Article GPT helper prompt
  *   PUT /api/v1/publishing/article-prompt   save it
  *
- * The prompt is a `lookup` settings row written only by the API (see the lookup table as described in Schema 8.0:
- * docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table").
+ * The prompt is a `lookup` settings row written only by the API (see the lookup table as described in Schema 9.0:
+ * docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table").
  *
  * Front End Publishing (plan 10, stage 6; super admin and front-end author, delete super admin only):
  *

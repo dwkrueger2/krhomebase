@@ -15,8 +15,8 @@
  * - **Value helpers for the token ledger:** the old editor's font and title size choices, the title `clamp()` parts,
  *   padding shorthand to four px values, and the accent strip background (solid, gradient or none).
  *
- * Firm themes are rows of the `lookup` table (see the lookup table as described in Schema 8.0:
- * docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table"); the API writes them.
+ * Firm themes are rows of the `lookup` table (see the lookup table as described in Schema 9.0:
+ * docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table"); the API writes them.
  */
 
 import { BUILT_IN_THEME, cleanThemeValues, themeValuesFromOldTokens, type FirmTheme, type ThemeValueMap } from '@krhomebase/contracts'

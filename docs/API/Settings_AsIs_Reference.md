@@ -1,7 +1,7 @@
 # Settings and Dashboard As-Is Reference
 
-<small>Version 1.0</small><br>
-<small>Updated Nov 11, 2026 8:35pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 ## 1. Purpose and sources
 
@@ -1561,7 +1561,7 @@ Dashboard links (local `dashboardUrl`): `https://dashboard.stripe.com/<acct_…/
 
 #### 5.7.4 `payment_provider` table
 
-Source: `D:\Repos\krhomebase\docs\Schema_8.0\_source\live_schema.json`.
+Source: `D:\Repos\krhomebase\docs\Schema_9.0\_source\live_schema.json`.
 
 | Column | Type | Null | Default / check | UI field (`PaymentProviderEditableFields` / config) |
 |---|---|---|---|---|

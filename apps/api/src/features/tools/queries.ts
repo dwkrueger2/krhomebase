@@ -12,7 +12,7 @@
  *  - `workspace_tool_open_list`  the list read when a person opened a tool, or its server got a token (migration 115)
  *  - `lookup` row `lk_kr_tool_call_check`  whether KR Homebase stops plugins (stage 6; no row means watch only)
  *
- * The tables are created by `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`,
+ * The tables are created by `docs/Schema_9.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`,
  * which the requester applies. Columns are snake_case; this file maps them to the camelCase records the
  * rules and routes use. JSON columns that do not parse are read as empty lists, so a bad row hides a tool
  * rather than crashing the menu.
@@ -112,7 +112,7 @@ export interface ToolCallLists {
   lastGood: SavedToolCallList | null
 }
 
-/** See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table"). */
+/** See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table"). */
 export const TOOL_CALL_CHECK_LOOKUP_ID = 'lk_kr_tool_call_check'
 const TOOL_CALL_CHECK_CATEGORY = 'kr_tool_call_check'
 
@@ -526,13 +526,13 @@ export function createToolQueries(db: D1Database): ToolQueries {
     },
 
     async readCallCheckSetting() {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       const row = await db.prepare('SELECT description FROM lookup WHERE id = ?1 AND category = ?2 AND is_active = 1 LIMIT 1').bind(TOOL_CALL_CHECK_LOOKUP_ID, TOOL_CALL_CHECK_CATEGORY).first<{ description: string | null }>()
       return row?.description ?? null
     },
 
     async saveCallCheckSetting(json, now, audit) {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       await db.batch([
         db
           .prepare(

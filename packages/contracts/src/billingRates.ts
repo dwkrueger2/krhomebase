@@ -8,7 +8,7 @@
  *   PUT /v1/users/{userId}       `defaultRateClassId` sets a person's default (super admin; Users, Individual tab)
  *
  * Stored in one settings row of the `lookup` table, `lk_kr_billing_rate_classes` (category `kr_billing_rate_classes`;
- * docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table"); no migration. Its `description` holds
+ * docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table"); no migration. Its `description` holds
  * `{ schema, classes, defaults }`, where `defaults` maps a user id to a class id. The classes and the defaults are
  * written by separate saves, each changing only its own part of the JSON (`json_set`), so neither overwrites the other.
  *

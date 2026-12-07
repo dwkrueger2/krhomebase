@@ -1,6 +1,6 @@
 // file: apps/api/src/features/timekeeping/timekeepingWrites.test.ts
 /**
- * Attendance writes (plan stages 3 to 5) against an in-memory copy of the real Schema 8.0, with the clock fixed by
+ * Attendance writes (plan stages 3 to 5) against an in-memory copy of the real Schema 9.0, with the clock fixed by
  * `vi.setSystemTime`. Made-up people and times only. The firm is in Central time (UTC-6 after Nov 1, 2026); the pay
  * period is Sunday Nov 1 to Saturday Nov 14, 2026.
  *

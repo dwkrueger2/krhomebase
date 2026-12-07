@@ -1,6 +1,6 @@
 // file: apps/api/src/features/contact-edits/contact-edits.test.ts
 /**
- * Contact edits (plan stage 1d-3), against an in-memory copy of the real Schema 8.0 with foreign keys on.
+ * Contact edits (plan stage 1d-3), against an in-memory copy of the real Schema 9.0 with foreign keys on.
  * Made-up people only. Checks: who may create and edit, the one-batch create (with and without a client account and
  * General Matter), the edit card's writes (names, methods, address, related contacts), the optimistic-save conflict,
  * the login-email rules, and the client-account routes (lookup, next number, close, renumber).

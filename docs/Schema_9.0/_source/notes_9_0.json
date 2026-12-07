@@ -1,0 +1,287 @@
+{
+  "_about": "Text for build_schema_docs.mjs that the Schema 8.0 pages do not hold: new tables, new columns, the new domain, where each new table sits, and the migrations since 8.0. HTML is allowed in the text values.",
+  "indexDescription": "The definitive reference for the KR Homebase operational database on Cloudflare D1. Schema 9.0 was rebuilt on 2026-12-07 from the live schema of <code>krhomebase</code> (read with wrangler) and supersedes Schema 8.0: it takes in migrations 000 to 138, the 28 migration files kept in <a href=\"migrations/\">migrations/</a>. Every table and column below is documented from the database itself; the hand-written explanations of 8.0 are kept where they are still true.",
+  "changesDescription": "Compared with Schema 8.0 (read from <code>krhomebase_dev</code> on 2026-10-24). Schema 9.0 is the live <code>krhomebase</code> database on 2026-12-07, after the 28 migrations in <a href=\"migrations/\">migrations/</a> (every one recorded in <a href=\"table_kr_schema_migration.html\">kr_schema_migration</a>). Tables and columns are compared by name; a widened CHECK list or a changed index is listed under its table.",
+  "newDomains": [
+    {
+      "id": "g-app",
+      "title": "Application Settings, Feedback, and Outside Tools",
+      "desc": "KR Homebase's own working parts: each person's saved preferences, Homebase Feedback (requests about KR Homebase itself, with markers, screenshots and developer notes), and the registrations, tokens, audit and call checks of outside tools.",
+      "after": "g-security"
+    }
+  ],
+  "placement": {
+    "contact_photo": { "domain": "g-contacts" },
+    "workstream_activity_type": { "domain": "g-work", "after": "workstream_activity" },
+    "task_note": { "domain": "g-work", "after": "task_assignee" },
+    "billing_plan": { "domain": "g-billing", "after": "invoice_line_item" },
+    "billing_plan_line": { "domain": "g-billing", "after": "billing_plan" },
+    "employee_shift_status": { "domain": "g-hr", "after": "employee_time_punch" },
+    "user_preference": { "domain": "g-app" },
+    "homebase_feedback": { "domain": "g-app" },
+    "homebase_feedback_marker": { "domain": "g-app" },
+    "homebase_feedback_image": { "domain": "g-app" },
+    "homebase_feedback_note": { "domain": "g-app" },
+    "workspace_tool": { "domain": "g-app" },
+    "workspace_tool_token": { "domain": "g-app" },
+    "workspace_tool_audit": { "domain": "g-app" },
+    "workspace_tool_call_list": { "domain": "g-app" },
+    "workspace_tool_open_list": { "domain": "g-app" },
+    "workspace_tool_watch": { "domain": "g-app" },
+    "kr_schema_migration": { "domain": "g-system" }
+  },
+  "tables": {
+    "billing_plan": {
+      "addedBy": "migration 116",
+      "description": "A billing plan: progress billing of flat fees for one client and one matter. The plan has a title and staff notes; its lines are the flat-fee time entries it bills, and <code>allotment</code> says how Bill from plan divides an amount over them.",
+      "intro": "<div class=\"callout callout-warn\"><strong>Developer notes.</strong> What each invoice billed of a line is not stored here: it is the invoice's own <code>invoice_line_item</code> for that time entry (visible, on an invoice that is not void), plus lines that bill the plan as a whole (<code>invoice_line_item.billing_plan_id</code>, migration 118). A discount stays the invoice's Write Off (<code>invoice.discount_amount</code>). API: <code>apps/api/src/features/billing/</code>.</div>",
+      "usage": ["Every entry on a plan and every invoice that bills it belong to the plan's matter (API refusal <code>VALIDATION_INVOICE_ENTRY_MISMATCH</code> for an invoice that mixes matters)."]
+    },
+    "billing_plan_line": {
+      "addedBy": "migration 116",
+      "description": "One flat-fee time entry on a billing plan, with the label printed for it and its order. A time entry is on one plan at most (UNIQUE <code>time_entry_id</code>); the line goes with its plan."
+    },
+    "contact_photo": {
+      "addedBy": "migration 078",
+      "description": "A contact's photo: a person's headshot or a business's logo, with the circle drawn over it. One row per photo a contact has had; the one shown has <code>is_current</code> = 1. The image itself is a <code>media_asset</code> in R2.",
+      "intro": "<div class=\"callout callout-warn\"><strong>Developer notes.</strong> <code>contact_kind</code> and <code>contact_id</code> name an <code>individual</code> or an <code>entity</code>, so there is no foreign key on <code>contact_id</code>; the API checks it. A new photo sets the old one's <code>is_current</code> to 0 (kept, never deleted; its asset is marked <code>replaced</code>). The partial unique index allows one current photo per contact. A user's picture is their linked contact's photo. See also <a href=\"table_media_asset.html#contact-photos\">media_asset, Contact photos</a>.</div>",
+      "usage": ["The circle is drawn by the browser from the stored image and the three crop numbers, so moving the circle writes no new file."]
+    },
+    "employee_shift_status": {
+      "addedBy": "migration 062"
+    },
+    "homebase_feedback": {
+      "addedBy": "migration 033 (rebuilt by 057)",
+      "description": "One Homebase Feedback request about KR Homebase itself (shown as <code>FB-0012</code>): its kind, title and text, status and priority, who sent it, and the page it was sent from (address, section, open item, version tags, window size and theme).",
+      "intro": "<div class=\"callout callout-warn\"><strong>Developer notes.</strong> Plan: <code>docs/12_Homebase_Feedback_Plan.md</code>. The API works out the next <code>number</code> (the highest plus one) and tries again when the UNIQUE rule refuses it. The stored kinds <code>issue</code> and <code>feature</code> are shown as \"Bug\" and \"Feature request\"; priority is shown as P4 to P1. Migration 057 rebuilt the table (and its three child tables, keeping every row) to add the kind <code>usability</code> and the statuses <code>reopened</code> and <code>needs_info</code>.</div>",
+      "usage": ["Requests are read for Claude with the read-only <code>pnpm feedback:get -Number &lt;n&gt;</code> (<code>scripts/Get-Feedback.ps1</code>); the text can hold client details, so the output stays in the git-ignored <code>feedback-cache/</code>."]
+    },
+    "homebase_feedback_marker": {
+      "addedBy": "migration 033",
+      "description": "Each <code>data-kr-*</code> marker a feedback request's text names, in the order written, and whether it was found on the page when the request was sent (with its box)."
+    },
+    "homebase_feedback_image": {
+      "addedBy": "migration 033",
+      "description": "An annotated screenshot on a feedback request. The PNG lives in the private R2 bucket <code>kr-homebase-feedback</code>; this row holds its key, size, the shapes drawn on it and the markers visible in it."
+    },
+    "homebase_feedback_note": {
+      "addedBy": "migration 033",
+      "description": "Developer notes on a feedback request and the record of its status and priority changes, oldest first."
+    },
+    "kr_schema_migration": {
+      "addedBy": "migration 044",
+      "description": "The migration log: one row for each migration file applied to this database, written by the migration itself, so anyone can ask which migrations are applied.",
+      "intro": "<div class=\"callout callout-warn\"><strong>Developer notes.</strong> Rule: <code>AGENTS_06_d1-migration-procedures.md</code>, \"The migration log\". Since Dec 1, 2026 every new migration opens with its own row as a plain <code>INSERT</code>, so a second run fails before it changes anything. Migrations 016, 026, 031, 033 and 034 were recorded by migration 044 with <code>applied_at</code> NULL. The files are in <a href=\"migrations/\">migrations/</a>. Settings, Firm IT shows this list (<code>apps/api/src/features/it/</code>).</div>"
+    },
+    "task_note": {
+      "addedBy": "migration 003",
+      "description": "A follow-up note on a task: who wrote it and when. Notes are added and never changed; a note goes with its task."
+    },
+    "user_preference": {
+      "addedBy": "migration 026",
+      "description": "One saved preference of one person (appearance, session length, starting section, dashboard widgets), so preferences follow the person between computers. The value is JSON whose shape is defined per key in <code>packages/contracts</code>.",
+      "intro": "<div class=\"callout callout-warn\"><strong>Developer notes.</strong> Firm-wide choices do not go here; they are settings rows of <a href=\"table_lookup.html#how-krhomebase-uses-lookup\">lookup</a>. No secrets and no personal information belong in this table. A person's preferences go with their user row (ON DELETE CASCADE).</div>"
+    },
+    "workspace_tool": {
+      "addedBy": "migration 016 (columns from 058, 073, 080, 105 and 115)",
+      "description": "One registered outside tool: its public client id, label, menu icon and order, the address it loads from, who may open it, the permissions it holds, its server access and secret hashes, and its visibility options.",
+      "intro": "<div class=\"callout callout-warn\"><strong>Developer notes.</strong> Design and security model: <code>docs/05_Outside_Tools.md</code>; the developers' guide is <code>packages/tool-sdk/README.md</code>. Only SHA-256 hashes of client secrets are stored, never the values. The user ids are checked by the API, not by a foreign key. The default of <code>permitted_users</code> still names the three addresses it was created with, but since repository patch 80 a new registration gets the accounts that hold <code>developer_tools</code> read.</div>"
+    },
+    "workspace_tool_token": {
+      "addedBy": "migration 016",
+      "description": "A short-lived access token issued to an outside tool's server (path B). Only the token's SHA-256 hash is stored; the token goes with its tool."
+    },
+    "workspace_tool_audit": {
+      "addedBy": "migration 016",
+      "description": "Every call an outside tool made and every change a super admin made to a registration. Holds no request or reply bodies, and has no foreign key on purpose: the rows outlive a deleted tool."
+    },
+    "workspace_tool_call_list": {
+      "addedBy": "migration 114",
+      "description": "The last list of API calls read from each outside tool (the calls and their numbers, with the kit version and the address it was read at). Used to tell which tools a change would stop."
+    },
+    "workspace_tool_open_list": {
+      "addedBy": "migration 115",
+      "description": "The list of calls read when each person opened an outside tool, or when the tool's server got a token: one row per tool and opener."
+    },
+    "workspace_tool_watch": {
+      "addedBy": "migration 114",
+      "description": "Which outside tools KR Homebase would stop because of the calls they use, and why: one row per tool, problem and call, with when it was first and last seen. Watching only; the call check's mode is the settings row <code>lk_kr_tool_call_check</code>."
+    },
+    "workstream_activity_type": {
+      "addedBy": "migration 002",
+      "description": "A WorkStream entry's other activity types, one row each. The main type stays in <code>workstream_activity.subgroup</code>, so an entry with one type has no row here.",
+      "usage": ["The CHECK list on <code>subgroup</code> is the one on <code>workstream_activity.subgroup</code>; change both together."]
+    },
+    "client_member": {
+      "changed": "<strong>CHECK widened (migration 137):</strong> <code>member_role</code> also allows <code>executor</code>, <code>administrator</code>, <code>trustee</code>, <code>guardian</code> and <code>agent</code>; the table was rebuilt."
+    },
+    "payment_request": {
+      "changed": "<strong>Index split (migration 096):</strong> the one-open-email-link rule is now <code>ux_payment_request_open_email</code> (one account link per client) and <code>ux_payment_request_open_email_invoice</code> (one link per bill titled to someone else)."
+    },
+    "lookup": {
+      "replace": [
+        ["Category (live rows, Nov 11, 2026)", "Category (live rows, Dec 7, 2026)"],
+        ["<code>entity_contact_role</code> (3; 6 after migration 137, Dec 7, 2026)", "<code>entity_contact_role</code> (6)"],
+        ["<code>relationship_type</code> (9; 11 after migration 137, Dec 7, 2026)", "<code>relationship_type</code> (11)"],
+        ["<td><code>kr_billing_note_ai</code></td>", "<td><code>kr_billing_note_ai</code> (not in the live database until first saved)</td>"],
+        ["<td><code>kr_contact_reading</code></td>", "<td><code>kr_contact_reading</code> (not in the live database until first saved)</td>"],
+        ["<td><code>kr_tool_call_check</code></td>", "<td><code>kr_tool_call_check</code> (not in the live database until first saved)</td>"]
+      ]
+    }
+  },
+  "columnMigrations": {
+    "client.office_location_id": "118",
+    "content_asset.license_kind": "031",
+    "content_asset.license_source": "031",
+    "content_asset.license_reference": "031",
+    "content_asset.license_attribution": "031",
+    "content_asset.license_recorded_at": "031",
+    "content_asset.license_recorded_by_user_id": "031",
+    "individual.date_of_death": "137",
+    "invoice.bill_to_json": "096",
+    "invoice.office_location_id": "118",
+    "invoice_line_item.billing_plan_id": "118",
+    "kr_maintenance_gate.deploy_notice_at": "034",
+    "kr_maintenance_gate.deploy_logout_at": "034",
+    "kr_maintenance_gate.deploy_expires_at": "034",
+    "kr_maintenance_gate.deploy_estimate_minutes": "034",
+    "kr_maintenance_gate.deploy_set_by": "034",
+    "matter.bill_to_json": "096",
+    "payment.payer_name": "096",
+    "payment_request.link_scope": "096",
+    "task.workstream_activity_id": "098",
+    "task.description_html": "100",
+    "workstream_activity_comment.task_id": "098"
+  },
+  "columns": {
+    "billing_plan.allotment": "How Bill from plan divides an amount: <code>whole</code> (the invoice bills the plan as a whole, toward no one phase; the default the API gives new plans), <code>in_order</code> (each phase in order; the column default, so plans made before migration 118 kept it) or <code>proportional</code> (spread over the phases by what each has left). Added by migration 118.",
+    "client.office_location_id": "The firm office (a location id of the firm profile, settings row <code>lk_kr_firm_locations_profile</code>) the client's documents carry. NULL: the office in the client's address state, else the primary office. No foreign key: the office ids live in a settings row. Added by migration 118.",
+    "contact_photo.contact_kind": "Which table <code>contact_id</code> names: <code>individual</code> or <code>entity</code>.",
+    "contact_photo.contact_id": "The person (<code>individual.id</code>) or business (<code>entity.id</code>) the photo belongs to. No foreign key, because the id is in one of two tables; the API checks it.",
+    "contact_photo.media_asset_id": "The image: a <code>media_asset</code> with purpose <code>profile_image</code>, in the R2 bucket of the <code>DOCUMENTS</code> binding (key <code>contacts/&lt;kind&gt;/&lt;contact id&gt;/photo/&lt;asset id&gt;.&lt;ext&gt;</code>). References <code>media_asset.id</code>.",
+    "contact_photo.crop_x": "The circle's center, across, as a fraction of the image's width (0 to 1).",
+    "contact_photo.crop_y": "The circle's center, down, as a fraction of the image's height (0 to 1).",
+    "contact_photo.crop_size": "The circle's diameter as a fraction of the image's shorter side (0.05 to 1).",
+    "contact_photo.is_current": "1 for the photo shown; 0 for a photo replaced by a newer one (kept, never deleted). At most one current photo per contact (<code>ux_contact_photo_current</code>).",
+    "contact_photo.created_by_user_id": "The person who uploaded the photo. References <code>user.id</code>.",
+    "content_asset.license_kind": "The image's license: <code>firm_owned</code>, <code>stock</code>, <code>creative_commons</code>, <code>public_domain</code> or <code>permission</code>. An image counts as licensed when this and <code>license_source</code> are both set; Publish refuses an item with an unlicensed image. Added by migration 031.",
+    "content_asset.license_source": "Who owns the image or where it came from (the firm, a stock library, a photographer). Added by migration 031.",
+    "content_asset.license_reference": "Optional license or order number, or the address of the license terms. Added by migration 031.",
+    "content_asset.license_attribution": "Optional credit line the license requires. Added by migration 031.",
+    "content_asset.license_recorded_at": "When the license was recorded, filled by the API from the save (never from the request body). Added by migration 031.",
+    "content_asset.license_recorded_by_user_id": "Who recorded the license, filled by the API from the signed-in person. References <code>user.id</code>. Added by migration 031.",
+    "homebase_feedback.kind": "What the request is: <code>issue</code> (shown as Bug), <code>usability</code>, <code>feature</code> (shown as Feature request) or <code>question</code>.",
+    "homebase_feedback.title": "The request's short title.",
+    "homebase_feedback.body": "The request's text as the sender wrote it. May name <code>data-kr-*</code> markers (stored in <code>homebase_feedback_marker</code>).",
+    "homebase_feedback.status": "Where the request stands: <code>new</code>, <code>reopened</code>, <code>triaged</code>, <code>needs_info</code>, <code>planned</code>, <code>in_progress</code>, <code>done</code> (shown as Completed) or <code>will_not_do</code>.",
+    "homebase_feedback.priority": "<code>low</code>, <code>normal</code>, <code>high</code> or <code>urgent</code>, shown as P4 to P1.",
+    "homebase_feedback.window_width": "Width of the sender's window in CSS pixels when the request was sent.",
+    "homebase_feedback.window_height": "Height of the sender's window in CSS pixels when the request was sent.",
+    "homebase_feedback_marker.attribute": "Which marker attribute: <code>data-kr-id</code> or <code>data-kr-element</code>.",
+    "homebase_feedback_marker.value": "The marker's value as written in the request.",
+    "homebase_feedback_marker.found_at_capture": "1 when the marker was on the page when the request was sent.",
+    "homebase_feedback_marker.sort_order": "The order the marker was written in the request's text, from 0.",
+    "homebase_feedback_image.content_type": "The image's type; <code>image/png</code>.",
+    "homebase_feedback_image.byte_size": "Size of the stored PNG in bytes.",
+    "homebase_feedback_image.width": "Image width in pixels.",
+    "homebase_feedback_image.height": "Image height in pixels.",
+    "homebase_feedback_note.note_type": "<code>note</code> (a developer's note), <code>status_change</code> or <code>priority_change</code> (a record of a change, with <code>from_value</code> and <code>to_value</code>).",
+    "homebase_feedback_note.body": "The note's text; may be NULL on a status or priority change.",
+    "homebase_feedback_note.from_value": "The status or priority before the change; NULL on a plain note.",
+    "homebase_feedback_note.to_value": "The status or priority after the change; NULL on a plain note.",
+    "invoice.bill_to_json": "The payer on this one bill when it is not the client, as it was when the bill was saved: <code>{ name, addressLines, email, contactKind, contactId }</code>, or NULL for the client. The name, address and email are a copy, as a printed bill is; changing the matter later does not change a bill already made. Added by migration 096.",
+    "invoice.office_location_id": "The office this invoice carries (\"Preferred Invoice State\"): a location id of the firm profile. NULL: the client's office. Added by migration 118.",
+    "kr_maintenance_gate.deploy_notice_at": "When the deploy warning started (ISO time, UTC). Added by migration 034.",
+    "kr_maintenance_gate.deploy_logout_at": "When everyone is signed out and the API closes for the deploy (ISO time, UTC). NULL: no deploy window. Added by migration 034.",
+    "kr_maintenance_gate.deploy_expires_at": "When the API opens again on its own if the deploy script never finishes (ISO time, UTC): logout time plus the estimate plus 15 minutes. Added by migration 034.",
+    "kr_maintenance_gate.deploy_estimate_minutes": "How many minutes the deploy was expected to take, as given to the deploy script (<code>-Estimate</code>). Added by migration 034.",
+    "kr_maintenance_gate.deploy_set_by": "Who started the window (the deploy script's label), for the record. Added by migration 034.",
+    "matter.bill_to_json": "The matter's usual payer when it is not the client: a new invoice on the matter starts with it. Same JSON as <code>invoice.bill_to_json</code>; NULL for the client. Added by migration 096.",
+    "payment.payer_name": "Who paid, when that is not the client; printed on the receipt as \"Received from\". Added by migration 096.",
+    "payment_request.link_scope": "What the pay link shows: <code>account</code> (every open invoice of the client) or <code>invoice</code> (only its own invoice, for a bill titled to someone else). Added by migration 096.",
+    "task.description_html": "The task's description as cleaned HTML (bold words, links, tags), or NULL when it is plain words only. <code>description</code> keeps the same words as plain text and stays the one searched, listed and sent to older readers. Added by migration 100.",
+    "task_note.body": "The note's text.",
+    "task_note.author_user_id": "The person who wrote the note, from the session. References <code>user.id</code>.",
+    "workspace_tool.label": "The tool's name in the menu.",
+    "workspace_tool.description": "A short description of the tool for the registration screen.",
+    "workspace_tool.menu_order": "Order in the menu, lowest first.",
+    "workspace_tool.entry_url": "The page KR Homebase loads in the tool's frame. Its origin must equal <code>origin</code>.",
+    "workspace_tool.status": "<code>active</code>, or <code>disabled</code> to turn the tool off without removing it.",
+    "workspace_tool.secret_created_at": "When the current client secret was made.",
+    "workspace_tool.previous_secret_valid_until": "Until when the replaced secret (<code>previous_secret_hash</code>) still works.",
+    "workspace_tool.created_by_user_id": "Who registered the tool (a user id, checked by the API; no foreign key).",
+    "workspace_tool.updated_by_user_id": "Who last changed the registration (a user id, checked by the API; no foreign key).",
+    "workspace_tool.local_only": "1 = the tool is shown and usable only while KR Homebase runs under <code>pnpm dev</code> (a localhost <code>KR_APP_BASE_URL</code>); the deployed API treats it as if it did not exist. Added by migration 058.",
+    "workspace_tool.developers_only": "1 = shown and usable only by people who hold <code>developer_tools</code> read (the Internal Developer role set; Super Admin holds every permission). Added by migration 058.",
+    "workspace_tool.permitted_users": "JSON list of the email addresses that may log in to the tool; the API checks each against the active accounts, and an empty list denies every login. Added by migration 073.",
+    "workspace_tool.sandbox_only": "1 = the Outside Tools option <strong>Sandbox only</strong>: the tool works only against the tool sandbox. Added by migration 080.",
+    "workspace_tool.show_in_menu": "1 = the tool is listed in the menu (the checkbox <strong>Show Tool</strong>); 0 = registered but hidden. Added by migration 105.",
+    "workspace_tool.stopped_at": "When KR Homebase stopped the tool because a call it uses would no longer work (ISO time, UTC); NULL while it runs. Added by migration 115.",
+    "workspace_tool.stopped_because": "Why KR Homebase stopped the tool, in words; NULL while it runs. Added by migration 115.",
+    "workspace_tool_token.expires_at": "When the token stops working (ISO time, UTC).",
+    "workspace_tool_audit.channel": "Where the call came from: <code>frame</code> (the tool page in KR Homebase), <code>server</code> (the tool's server with a token) or <code>admin</code> (a super admin's change to the registration).",
+    "workspace_tool_audit.user_id": "The person the call was made for, when there is one (no foreign key).",
+    "workspace_tool_audit.method": "The HTTP method of the call.",
+    "workspace_tool_audit.path": "The API path called.",
+    "workspace_tool_audit.status": "The HTTP status the API answered.",
+    "workspace_tool_audit.request_id": "The <code>requestId</code> of the call, to match the API's logs.",
+    "workspace_tool_watch.current_number": "The call's number now, when it differs from <code>listed_number</code>.",
+    "workspace_tool_watch.last_seen_at": "The last time the finding was seen (ISO time, UTC), written at most every ten minutes per API copy.",
+    "workstream_activity_type.subgroup": "One more activity type of the entry, from the same list as <code>workstream_activity.subgroup</code>."
+  },
+  "migrations": [
+    { "id": "000", "file": "Migration_Patch000_11_17_additional_phone_repair.sql", "summary": "Data repair: Cell phones saved as primary by the contact edit card. No shape change." },
+    { "id": "001", "file": "Migration_Patch001_11_17_state_codes.sql", "summary": "Data repair: state names written as two-letter codes, and the United States as <code>US</code>. No shape change." },
+    { "id": "002", "file": "Migration_Patch002_11_18_workstream_types.sql", "summary": "New table <code>workstream_activity_type</code> (an entry's other types); merged two entries saved twice." },
+    { "id": "003", "file": "Migration_Patch003_11_18_task_notes.sql", "summary": "New table <code>task_note</code>." },
+    { "id": "016", "file": "Migration_Patch016_11_09_workspace_tools.sql", "summary": "New tables <code>workspace_tool</code>, <code>workspace_tool_token</code>, <code>workspace_tool_audit</code> (outside tools)." },
+    { "id": "026", "file": "Migration_Patch026_11_11_user_preference.sql", "summary": "New table <code>user_preference</code>." },
+    { "id": "031", "file": "Migration_Patch031_11_13_content_asset_license.sql", "summary": "Six license columns on <code>content_asset</code>." },
+    { "id": "033", "file": "Migration_Patch033_11_13_homebase_feedback.sql", "summary": "The four <code>homebase_feedback</code> tables and the Internal Developer role set." },
+    { "id": "034", "file": "Migration_Patch034_11_14_deploy_window.sql", "summary": "Five deploy window columns on <code>kr_maintenance_gate</code>." },
+    { "id": "044", "file": "Migration_Patch044_11_15_schema_migration.sql", "summary": "New table <code>kr_schema_migration</code> (the migration log), recording 016 to 034." },
+    { "id": "057", "file": "Migration_Patch057_11_16_homebase_feedback_kinds.sql", "summary": "Feedback kind <code>usability</code> and statuses <code>reopened</code>, <code>needs_info</code> (the four feedback tables rebuilt, rows kept)." },
+    { "id": "058", "file": "Migration_Patch058_11_17_tool_visibility.sql", "summary": "<code>workspace_tool.local_only</code> and <code>developers_only</code>." },
+    { "id": "062", "file": "Migration_Patch062_11_18_team_status.sql", "summary": "New table <code>employee_shift_status</code> (Team Status notes)." },
+    { "id": "073", "file": "Migration_Patch073_11_21_tool_permitted_users.sql", "summary": "<code>workspace_tool.permitted_users</code>." },
+    { "id": "077", "file": "Migration_Patch077_11_23_relationship_side.sql", "summary": "<code>lookup</code> row <code>lk_relationship_side_removed</code> (a related contact removed from one list only)." },
+    { "id": "078", "file": "Migration_Patch078_11_23_contact_photo.sql", "summary": "New table <code>contact_photo</code>." },
+    { "id": "080", "file": "Migration_Patch080_11_23_tool_sandbox_only.sql", "summary": "<code>workspace_tool.sandbox_only</code>." },
+    { "id": "096", "file": "Migration_Patch096_12_02_bill_to.sql", "summary": "Bill to: <code>matter.bill_to_json</code>, <code>invoice.bill_to_json</code>, <code>payment.payer_name</code>, <code>payment_request.link_scope</code>; the open-email-link index split in two." },
+    { "id": "098", "file": "Migration_Patch098_12_02_task_entry_link.sql", "summary": "<code>task.workstream_activity_id</code> and <code>workstream_activity_comment.task_id</code>." },
+    { "id": "100", "file": "Migration_Patch100_12_02_task_description_html.sql", "summary": "<code>task.description_html</code>." },
+    { "id": "105", "file": "Migration_Patch105_12_03_tool_show_in_menu.sql", "summary": "<code>workspace_tool.show_in_menu</code>." },
+    { "id": "114", "file": "Migration_Patch114_12_03_tool_watch.sql", "summary": "New tables <code>workspace_tool_watch</code> and <code>workspace_tool_call_list</code>." },
+    { "id": "115", "file": "Migration_Patch115_12_04_tool_call_check.sql", "summary": "New table <code>workspace_tool_open_list</code>; <code>workspace_tool.stopped_at</code> and <code>stopped_because</code>." },
+    { "id": "116", "file": "Migration_Patch116_12_04_billing_plan.sql", "summary": "New tables <code>billing_plan</code> and <code>billing_plan_line</code>." },
+    { "id": "118", "file": "Migration_Patch118_12_04_plan_invoices_office.sql", "summary": "<code>billing_plan.allotment</code>, <code>invoice_line_item.billing_plan_id</code>, <code>client.office_location_id</code>, <code>invoice.office_location_id</code>." },
+    { "id": "136", "file": "Migration_Patch136_12_06_joint_account_291.sql", "summary": "Data fix for one client account (a joint account). No shape change." },
+    { "id": "137", "file": "Migration_Patch137_12_07_account_people_date_of_death.sql", "summary": "<code>individual.date_of_death</code>; <code>client_member.member_role</code> also allows executor, administrator, trustee, guardian and agent (table rebuilt); five <code>lookup</code> rows." },
+    { "id": "138", "file": "Migration_Patch138_12_07_yates_estate_091.sql", "summary": "Data fix for one client account (an estate account). No shape change." }
+  ],
+  "changesNotes": [
+    "Every migration above is recorded in the live <code>kr_schema_migration</code> (read on 2026-12-07); none is waiting.",
+    "Schema 8.0 was read from <code>krhomebase_dev</code>; Schema 9.0 is read from the live <code>krhomebase</code>, the database this repository's API binds.",
+    "The migration files moved from <code>docs/Schema_8.0/migrations/</code> to <a href=\"migrations/\">docs/Schema_9.0/migrations/</a> with this rebuild (git history keeps the old place). A new migration is added there.",
+    "<code>employee_shift_status</code> (migration 062) already had a page in the 8.0 folder but was not in its export or SQL; 9.0 lists it as new.",
+    "Use <a href=\"schema_d1_v9_0.sql\">schema_d1_v9_0.sql</a> to create a fresh database that matches the live one; the API's tests build their database from it (<code>apps/api/test/fakes.ts</code>, <code>createTestD1({ fullSchema: true })</code>)."
+  ],
+  "reviewDecisions": [
+    "<strong>Legacy source-system default.</strong> 3 tables (<code>external_source_map</code>, <code>import_batch</code>, <code>matter_balance_snapshot</code>) declare a DEFAULT for <code>source_system</code> naming the external practice-management system the data was first imported from. The documentation text avoids vendor names, but the raw SQL blocks show the default exactly as stored. If the restricted-term policy covers that name, change the default in a future table rebuild.",
+    "<strong>Duplicate or overlapping structures.</strong> <code>matter_activity_log</code> and <code>workstream_activity</code> both record dated activity; <code>entity.entity_subtype_legacy</code> and <code>entity.entity_subtype</code> hold the same values; <code>user.role_set_id</code> and <code>user_role_set</code> both assign role sets; <code>user.is_active</code> and <code>user.account_status</code> both describe account state. Decide which is authoritative and retire the other.",
+    "<strong>Archive and diagnostic tables.</strong> <code>client_lead_profile_legacy_orphan</code> (reconciliation archive) and <code>kr_crud_worker_smoke_test</code> (worker smoke test) hold no business data and could be dropped once no longer needed.",
+    "<strong>A default that names people.</strong> <code>workspace_tool.permitted_users</code> still defaults to the three addresses it was created with (migration 073), although the API has filled the list itself since repository patch 80. A future rebuild of the table could default it to <code>'[]'</code>."
+  ],
+  "reviewObservations": [
+    "<strong>Relationships not enforced by the database.</strong> Several newer columns name another row without a foreign key, on purpose: <code>contact_photo.contact_id</code> (an individual or an entity), <code>client.office_location_id</code> and <code>invoice.office_location_id</code> (ids inside a settings row), and the user ids of the outside-tool tables (checked by the API; audit rows outlive a deleted tool). The 8.0 list of inferred relationships is kept on each table page under \"Likely application-level relationships (inferred)\".",
+    "<strong>Newer tables have no column defaults for times.</strong> Tables added by migrations since 8.0 write <code>created_at</code> and <code>updated_at</code> from the API as ISO-8601 (UTC, with a T and Z)."
+  ],
+  "reviewDocChanges": [
+    "Rebuilt from the live <code>krhomebase</code> database instead of <code>krhomebase_dev</code>; counts and DDL match the live schema exactly, and <code>schema_d1_v9_0.sql</code> builds an empty database with the same 142 tables, 309 indexes, 3 views and 1 trigger.",
+    "The hand-written text of every 8.0 page is kept (descriptions, developer notes, table-check explanations, usage notes, the inferred relationships and the sections such as <a href=\"table_lookup.html#how-krhomebase-uses-lookup\">How KR Homebase uses this table</a>); the 18 new tables and the new columns are described from their migrations.",
+    "A new domain, <em>Application Settings, Feedback, and Outside Tools</em>, holds the preference, feedback and outside-tool tables.",
+    "The pages are generated by <code>_source/build_schema_docs.mjs</code> from <code>_source/live_schema.json</code>, the 8.0 pages and <code>_source/notes_9_0.json</code>, so the next version can be rebuilt the same way.",
+    "The migration files now live in this folder's <a href=\"migrations/\">migrations/</a>.",
+    "Removed with the 8.0 folder: <code>00_GPT_Instructions_Robust_Database_Schema_Documentation.md</code> (the instructions for the 8.0 rebuild; the generator replaces them) and the 7.0-to-8.0 change page (in git history)."
+  ]
+}

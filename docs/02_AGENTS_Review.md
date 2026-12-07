@@ -1,7 +1,7 @@
 # AGENTS Files: Review and Compatibility
 
-<small>Version 1.6</small><br>
-<small>Updated Nov 4, 2026 12:00pm</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 **Date:** 2026-11-03 (first review 2026-11-02)
 **Sources reviewed (read-only):**
@@ -27,7 +27,7 @@
 | Mandatory styling preflight | Kept | Tailwind 4 is now installed in `apps/web`. The old app used Tailwind 3.4. |
 | Dialog standard (`U6ConfirmationDialog`, no native prompts) | **Kept; component ported** | `apps/web/components/dialogs/U6ConfirmationDialog.client.tsx` and its busy indicator `apps/web/components/ui/RainbowBusySpinner.client.tsx`, with comments kept. The dialog was later converted to `LAYOUT_STYLES` and `STYLES` and has no CSS file; the spinner keeps its CSS module. |
 | Current project shape (two Next.js apps, `apps/shared`, `data`, `repo-utilities`) | **Replaced** | Now `apps/web`, `apps/api`, `packages/contracts`, `scripts`. `apps/shared` and `data` do not exist here. |
-| Important documentation (Schema_7.0 etc.) | Updated | Schema_8.0, Schema_Public_Inquiry_v2.0, Schema_GPT_Usage_1.1, the architecture proposal, the route table, patch notes. |
+| Important documentation (Schema_7.0 etc.) | Updated | Schema_9.0 (Schema_8.0 until repository patch 139), Schema_Public_Inquiry_v2.0, Schema_GPT_Usage_1.1, the architecture proposal, the route table, patch notes. |
 | Build and version metadata (root mirrors apps, `<meta name="build-info">`, Docker build info) | **Replaced** | No mirrors (Dan's decision), no Docker. See `AGENTS_01`. A deployed build-info tag is not built. |
 | Collaboration notes (Dan owner, Marcus partner, narrow changes) | Kept | Same. |
 | Decisions, approvals and overrides named "Dan" throughout the guides | **Changed** | Every decision point now says "the requester": the coder or prompt writer giving instructions in the current session. Defined once in the root `AGENTS.md` index. Dan Krueger is still named once, as repository owner. |

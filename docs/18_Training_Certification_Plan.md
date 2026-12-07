@@ -12,16 +12,18 @@ This is an outline and a plan. Nothing in it is built. Every stage waits for the
 - Staff set up client accounts the same way every time: the right account type, the right people, the right roles, the right person receiving bills.
 - A mistake in the account (the wrong Client, a beneficiary added as a Client, bills going to a person who has died) is a client-relations and an ethics problem, not only a data problem. Training comes before the first account a person makes.
 - The firm can see who has been trained on what, and who needs a refresher after KR Homebase changes.
+- The model should be written a way to apply to other training areas in the account such as workstream entries, Lead entries, Billing and accounting. 
 
 ## 2. Modules (first set)
 
 Each module is a short lesson (words and pictures from the help documents and tours), a practice task on made-up data, and a few questions. A module has a version; a new version can mark people as needing a refresher (section 4).
+Questions should be very easy to answer and testing should be 80% pass but no penalty for retrying. 3-5 questions at a time should be presented unless otherwise specified when providing the instructions for module development.
 
 1. **Finding and creating contacts.** The one contact editor, the duplicate question, Lead or Client or Non-client, Read with AI and what it is not trusted for (`docs/17_Contact_Creation_Review.md`).
 2. **Client and matter numbers.** The `.0` General Matter and `.1` and higher, from `docs/help-docs/Client-and-Matter-Numbering.md`.
 3. **Account types and account people.** The four cases in that help document, "Shared Client accounts": a joint account, Bill to or Guarantor, an estate or a trust as the Client, one person. Practice: make a person's account a joint account with **People → Make joint account**; mark who receives bills and who signs.
 4. **Setting up an estate account** (section 3 below; required before a person may set one up).
-5. **Billing basics.** Time entries, invoices, Bill to and Guarantor, sending (Send starts with the people marked "Receives bills"), payments.
+5. **Billing basics.** Time entries, invoices, Bill to and Guarantor, sending (Send starts with the people marked "Receives bills"), payments, and Bill Plans.
 6. **WorkStream.** Entries, tags, tasks, emails, and what KR Homebase records by itself (an email names each person it went to).
 
 More modules follow the screens as they are finished (Attendance, Leads, Publishing).
@@ -47,6 +49,7 @@ Practice task: a made-up estate with an executor, a spouse who is a beneficiary,
 - **Needs a refresher:** when a module gets a new version that the requester marks as important, everyone whose certificate is for an older version shows "Needs a refresher" (on their file and on Users).
 - **See what's new:** a short lesson made from the changes between two versions of a module, so a refresher is minutes, not the whole module again.
 - Possible later: the IT Overview or a report lists who is certified for what.
+- Storage in the R2 allocated to the user is ideal
 
 ## 5. Optional: blocking a task until a module is passed
 
@@ -65,7 +68,12 @@ The requester may choose, per module, to require it before a task:
 
 ## 7. Questions for the requester
 
-1. Who writes the module text and the questions: drafted by Claude from the help documents, then reviewed by the requester?
-2. Pass mark, and how many tries?
-3. Which modules, if any, block a task (section 5)?
-4. Are certificates visible to the person only, or to their team lead too?
+1. Who writes the module text and the questions: drafted by Claude from the help documents, then reviewed by the requester? - Claude writes with review.
+2. Pass mark, and how many tries? 80% pass with no penalty for retrying unless specified otherwise when requesting a training module.
+3. Which modules, if any, block a task (section 5)? TBD
+4. Are certificates visible to the person only, or to their team lead too? Answer: Add to viewing to individual and the following roles, Super admin, Attorney, Office Manager, HR, Manager.
+
+## 8. Other
+1. Be creative with the certificate. Make them PDF and make it look 'official' with a  seal. 
+2. Come up with a term KR University or something like that.
+3. Use actual screen shots when possible. It is frustrating that the Training tours do not use the actual screens. In the future we may have a sandboxed 'santa clause' client that can be used as practice for the user / employee. 

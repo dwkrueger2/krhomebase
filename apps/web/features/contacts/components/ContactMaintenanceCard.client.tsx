@@ -65,14 +65,15 @@ const STYLES = {
   card: 'box-border rounded-[2px] border-2 border-solid border-[var(--kr-theme-danger,#9d2c20)]',
   superAdminBar: 'rounded-[2px] bg-(--kr-theme-danger) text-[10px] font-extrabold uppercase leading-[14px] tracking-[.12em] text-(color:--kr-theme-text-inverse)',
   title: 'm-0 text-[13px] font-extrabold text-[var(--kr-theme-text,#243142)]',
-  description: 'm-0 text-[11px] leading-[1.4] text-[var(--kr-theme-text-muted,#5a6775)]',
-  label: 'text-[11px] font-extrabold text-[var(--kr-theme-text-muted,#5a6775)]',
+  // Web patch 674 (the requester, Dec 7, 2026: "too light to read"): the card's words use the body text color at weight 500, not the muted gray.
+  description: 'm-0 text-[12px] font-[500] leading-[1.4] text-(color:--kr-theme-text)',
+  label: 'text-[11px] font-extrabold text-(color:--kr-theme-text)',
   searchInput: 'min-h-[30px] w-full rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-card-surface,#fff)] px-2 text-[12px] text-[var(--kr-theme-text,#243142)] outline-none focus:border-[var(--kr-theme-brand-primary-active,#0a4f9c)]',
   targetOption: 'w-full bg-[var(--kr-theme-card-surface,#fff)] text-[var(--kr-theme-text,#243142)] hover:bg-[var(--kr-theme-muted-surface,#eef3f7)] focus:bg-[var(--kr-theme-muted-surface,#eef3f7)] focus:outline-none',
   targetOptionSelected: 'bg-[var(--kr-theme-muted-surface,#eef3f7)]',
-  identifier: 'shrink-0 font-mono text-[10px] font-bold text-[var(--kr-theme-text-muted,#5a6775)]',
+  identifier: 'shrink-0 font-mono text-[10px] font-bold text-(color:--kr-theme-text)',
   name: 'font-semibold text-[12px] text-[var(--kr-theme-text,#243142)]',
-  displayName: 'text-[11px] text-[var(--kr-theme-text-muted,#5a6775)]',
+  displayName: 'text-[11px] font-[500] text-(color:--kr-theme-text)',
   clientLabel: 'shrink-0 text-[11px] font-extrabold text-[var(--kr-theme-text,#243142)]',
   summary: 'gap-1 grid rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] p-2 text-[12px] text-[var(--kr-theme-text,#243142)]',
   badge: 'inline-flex w-fit rounded-[2px] border px-1.5 py-0.5 text-[10px] font-extrabold',
@@ -83,7 +84,7 @@ const STYLES = {
   dangerButton: 'min-h-[30px] rounded-[2px] border border-[var(--kr-theme-danger,#9d2c20)] bg-transparent px-2.5 py-1 text-[11px] font-extrabold text-[var(--kr-theme-danger,#9d2c20)] disabled:cursor-not-allowed disabled:opacity-50',
   ghostButton: 'min-h-[30px] rounded-[2px] border border-[var(--kr-theme-line,#d7dee5)] bg-transparent px-2.5 py-1 text-[11px] font-extrabold text-[var(--kr-theme-text,#243142)] disabled:cursor-not-allowed disabled:opacity-50',
   error: 'm-0 text-[11px] text-[var(--kr-theme-danger,#9d2c20)]',
-  muted: 'm-0 text-[11px] text-[var(--kr-theme-text-muted,#5a6775)]',
+  muted: 'm-0 text-[12px] font-[500] text-(color:--kr-theme-text)',
 } as const
 
 export interface ContactMaintenanceCardProps {

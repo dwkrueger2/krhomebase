@@ -1,11 +1,11 @@
 # WorkStream, Leads, Tasks and Publishing As-Is Reference
 
-<small>Version 1.4</small><br>
-<small>Updated Nov 13, 2026 7:15pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 ## 1. Purpose and sources
 
-This is stage 0 of `docs/10_WorkStream_Leads_Publishing_Plan.md`: a read-only record of the old routes for Projects & Matters, Communications / WorkStream, Leads, Tasks and Front End Publishing, so the port can be designed without reading the old code again. For each old route it gives the tables it touches (checked against `docs/Schema_8.0/schema_d1_v8_0.sql`), its rules, and the new `/v1` route proposed. Section 8 lists the decisions for the requester.
+This is stage 0 of `docs/10_WorkStream_Leads_Publishing_Plan.md`: a read-only record of the old routes for Projects & Matters, Communications / WorkStream, Leads, Tasks and Front End Publishing, so the port can be designed without reading the old code again. For each old route it gives the tables it touches (checked against `docs/Schema_9.0/schema_d1_v9_0.sql`), its rules, and the new `/v1` route proposed. Section 8 lists the decisions for the requester.
 
 Nothing here is built. A proposed route is a proposal until the requester confirms the stage.
 

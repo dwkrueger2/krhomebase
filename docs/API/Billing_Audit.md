@@ -1,7 +1,7 @@
 # Billing Audit: Old KR-Billing Compared With the New Billing
 
-<small>Version 1.7</small><br>
-<small>Updated Nov 16, 2026 2:58pm</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 ## 1. Purpose and sources
 
@@ -227,7 +227,7 @@ The requester asked for the audit to be checked against the work committed since
 
 **New rules the build must follow:**
 
-- **Migrations** live in `docs/Schema_8.0/migrations/` as `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql`, and each ends with its own `kr_schema_migration` row (`AGENTS_06`, version 1.4). Check the log read-only before writing one. The audit expects no table changes for 7a to 7e (`payment_request`, `document_record`, `media_asset` and the payment refund columns exist; the letterhead fields are JSON in a `lookup` row), so a migration would only be needed if the build finds otherwise.
+- **Migrations** live in `docs/Schema_9.0/migrations/` as `Migration_Patch<repository patch>_<MM>_<DD>_<topic>.sql`, and each ends with its own `kr_schema_migration` row (`AGENTS_06`, version 1.4). Check the log read-only before writing one. The audit expects no table changes for 7a to 7e (`payment_request`, `document_record`, `media_asset` and the payment refund columns exist; the letterhead fields are JSON in a `lookup` row), so a migration would only be needed if the build finds otherwise.
 - **Icons:** new screens use `<KRHomebaseIcon name="..." />` from the `ICONS` registry (web patch 546). `KRHomebaseIcons.<Name>` (eight uses in Billing today) is a legacy shortcut; leave those unless a screen is being changed anyway.
 - **R2 buckets:** the API now has three (`EMPLOYEE_STORAGE`, `ARTICLES`, `FEEDBACK_STORAGE`). `platform/feedbackImages.ts` (write the object, then the rows and audit row in one batch, remove the object if the batch fails) is the closest pattern for stored billing documents, beside `employee-documents`.
 - **Workspace:** `pnpm-workspace.yaml` now also lists `workers/feedback-viewer`; `packages/documents` is picked up by the existing `packages/*` line.

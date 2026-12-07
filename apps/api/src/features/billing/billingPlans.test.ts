@@ -1,7 +1,7 @@
 // file: apps/api/src/features/billing/billingPlans.test.ts
 /**
  * Billing plans (progress billing of flat fees; the requester's plan, approved Dec 4, 2026), against an in-memory copy
- * of Schema 8.0 with migration 116. Made-up people and amounts only.
+ * of Schema 9.0 (migration 116 included). Made-up people and amounts only.
  *
  * The requester's story from start to finish: three flat fees (4,500, 1,500 and 1,850) on one plan; a deposit of
  * 3,675 billed and paid; then 825 at Point A, 1,500 less a 500 write-off at Point B, and 1,850 at Point C. Checks that

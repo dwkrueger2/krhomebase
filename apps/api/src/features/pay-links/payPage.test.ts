@@ -1,7 +1,7 @@
 // file: apps/api/src/features/pay-links/payPage.test.ts
 /**
  * The payment page (`workers/d1-workers/kr-pay-worker`) and Bill to (the requester, Dec 2, 2026, migration 096): the
- * Worker's own code, run against an in-memory Schema 8.0 with a stand-in Stripe. Made-up people and amounts only. Checks
+ * Worker's own code, run against an in-memory Schema 9.0 with a stand-in Stripe. Made-up people and amounts only. Checks
  * that a link on a bill titled to someone else shows and charges only that bill, under the payer's name, and that the
  * client's account link never lists that bill. The Worker is loaded by path at run time: the API's code does not import it
  * (AGENTS.md, "Dependency direction"), and `workers/` is not type checked by `pnpm check`.

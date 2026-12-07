@@ -149,7 +149,7 @@ const RELATIONSHIP_COLUMNS =
   'id, individual_a_id, individual_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, relationship_status, valid_to, is_primary, updated_at, created_at'
 const RESOLUTION_COLUMNS = 'source_kind, source_contact_id, operation'
 const LINKED_USER_COLUMNS = 'id, individual_id, email, updated_at'
-// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 /** A client account's matters with the `matter_status` label (API patch 62); a `WHERE` naming the clients follows. */
 const CLIENT_MATTER_SELECT = `SELECT mp.client_id, m.id, m.matter_number, m.title, st.label AS status_label, m.created_at, m.updated_at
   FROM matter_party mp JOIN matter m ON m.id = mp.matter_id LEFT JOIN lookup st ON st.id = m.status_lookup_id`
@@ -425,7 +425,7 @@ export function createContactQueries(db: D1Database): ContactQueries {
   }
 }
 
-// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 // Rows of the choice lists `entity_contact_role` and `relationship_type`.
 const ROLE_PRINCIPAL = 'lk_entity_contact_role_principal'
 const ROLE_REGISTERED_AGENT = 'lk_entity_contact_role_registered_agent'

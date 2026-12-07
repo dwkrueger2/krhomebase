@@ -1,6 +1,6 @@
 // file: apps/api/src/features/it/it.test.ts
 /**
- * The IT Overview (`GET /v1/it/overview`; super admin only) against an in-memory Schema 8.0, with stand-ins for
+ * The IT Overview (`GET /v1/it/overview`; super admin only) against an in-memory Schema 9.0, with stand-ins for
  * Cloudflare's API, the two Workers' health routes and the buckets. Checks:
  *
  *  - who may call it: 403 `FORBIDDEN` for anyone but a super admin (401 for nobody is the contract test's);
@@ -33,7 +33,7 @@ import { dataSizeOf, databaseRows, latestMigration, migrationRows, workerRow } f
 
 const here = dirname(fileURLToPath(import.meta.url))
 const REPOSITORY = join(here, '..', '..', '..', '..', '..')
-const MIGRATION_LOG = join(REPOSITORY, 'docs', 'Schema_8.0', 'migrations', 'Migration_Patch044_11_15_schema_migration.sql')
+const MIGRATION_LOG = join(REPOSITORY, 'docs', 'Schema_9.0', 'migrations', 'Migration_Patch044_11_15_schema_migration.sql')
 
 const app = createApp()
 const TOKEN = 'made-up-read-token'

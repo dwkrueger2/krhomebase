@@ -610,11 +610,11 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       )
     },
     async firmProfile() {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       return (await createFirmQueries(db).profileRow().catch(() => null))?.description ?? null
     },
     async billingRates() {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       return (await readBillingRatesRow(db))?.description ?? null
     },
     staff() {

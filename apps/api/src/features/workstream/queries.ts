@@ -1,7 +1,7 @@
 // file: apps/api/src/features/workstream/queries.ts
 /**
  * The only file of the WorkStream area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables
- * (Schema 8.0):
+ * (Schema 9.0):
  *
  * - `workstream_activity`: the entries. Exactly one of `client_id` and `lead_id`; `wsid` UNIQUE (seven letters and
  *   digits); `subgroup` one of the seven activity types (the main one); `visibility` always `internal`; `task_id` the

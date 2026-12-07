@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.64</small><br>
-<small>Updated Dec 7, 2026 12:39am</small>
+<small>Version 2.65</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 ## Agent Guide Index
 
@@ -222,7 +222,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 
 ## Important Documentation
 
-- `docs/Schema_8.0` is the canonical current KR Homebase database schema documentation (open `index.html`). Source of truth is the database; the raw export is `docs/Schema_8.0/_source/live_schema.json`.
+- `docs/Schema_9.0` is the canonical current KR Homebase database schema documentation (open `index.html`). Source of truth is the database; the raw export is `docs/Schema_9.0/_source/live_schema.json`.
 - `docs/Schema_Public_Inquiry_v2.0` is the canonical public inquiry schema documentation (database `kr_public_inquiry_06_2026`).
 - `docs/Schema_GPT_Usage_1.1` is the canonical GPT gateway schema documentation (database `krhomebase_gpt_usage_dev`). Its migrations are in its `migrations/` folder, numbered `GPT001` upwards, and logged in that database's own `kr_schema_migration` (AGENTS_06).
 - `docs/06_Contacts_Billing_Port_Plan.md` is the plan and the requester's decisions for porting Contacts Manager and Billing, including the open single-database question.
@@ -258,7 +258,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 
 - One public version prefix: `/v1`. Do not add another version namespace to avoid reviewing an existing route. No product prefix (no `/krhomebase`, no `kr-api-v1`).
 - Wire format is camelCase only. Database columns stay snake_case; the mapping happens in each feature's `queries.ts`.
-- **The `lookup` table:** it holds choice lists and firm-wide settings rows (JSON in `description`); its use is documented in `docs/Schema_8.0/table_lookup.html`, section "How KR Homebase uses this table". Code that reads or writes `lookup`, or names a `lookup` row id, carries the comment `// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").` A new settings row or category is added to that section's tables in the same change.
+- **The `lookup` table:** it holds choice lists and firm-wide settings rows (JSON in `description`); its use is documented in `docs/Schema_9.0/table_lookup.html`, section "How KR Homebase uses this table". Code that reads or writes `lookup`, or names a `lookup` row id, carries the comment `// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").` A new settings row or category is added to that section's tables in the same change.
 - Every reply uses the envelope from `packages/contracts` and includes `requestId`.
 - **Following a code** (the requester, Nov 18, 2026): every short code a screen shows (WSID, task id, client, matter, LCID, ICID, ECID) is a link that opens its target, drawn only with `KRCodeLink`; the rule and the table of targets are in `apps/web/AGENTS.md`, "Following a code".
 - Error codes are stable, safe to expose, and free of secrets and personal information.

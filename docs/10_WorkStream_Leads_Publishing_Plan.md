@@ -1,7 +1,7 @@
 # WorkStream, Leads, Tasks and Publishing Port Plan
 
-<small>Version 2.2</small><br>
-<small>Updated Nov 16, 2026 1:45am</small>
+<small>Version 2.3</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 ## 1. The requester's direction (Nov 13, 2026)
 
@@ -42,7 +42,7 @@ These figures are rough sizes from the old app (`apps\kr-homebase\src`), measure
 
 | Stage | Work | Tracks |
 |---|---|---|
-| 0 | **As-is reference.** Read the old routes, tables (`docs/Schema_8.0`) and screens for every area below and write `docs/API/WorkStream_AsIs_Reference.md`. List each old route, the tables it touches, its rules, and the new route proposed. List the decisions for the requester (section 5). No code. | docs |
+| 0 | **As-is reference.** Read the old routes, tables (`docs/Schema_9.0`) and screens for every area below and write `docs/API/WorkStream_AsIs_Reference.md`. List each old route, the tables it touches, its rules, and the new route proposed. List the decisions for the requester (section 5). No code. | docs |
 | 1 | **Projects & Matters.** API `src/features/matters/`: list a client's matters, create, change, the delete check and delete, with audit rows and the write gate. Contracts in `matters.ts`. The Contact Detail tab (`data-kr-id-menu="Contact-Detail-Menu-<client>"`) gets the old cards in `features/matters/`. The ASSOCIATED MATTERS box on Detail is filled. | contracts, API, web |
 | 2 | **WorkStream core.** The WorkStream routes (by subgroup), assignees and send-email; the Communications section; the dark Communication Colors. | contracts, API, web |
 | 3 | **Leads.** The leads list and lead detail with its WorkStream, and the Data Import lead rows (`features/data-import/contactImportValidation.ts` notes the lead-attach rules). | contracts, API, web |

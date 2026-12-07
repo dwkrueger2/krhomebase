@@ -49,7 +49,7 @@ import type { AuditEntry } from '../../platform/queries.ts'
 import { normalizeClientNumber } from '../contact-edits/rules.ts'
 import { MATTER_RECORD_TABLES, type ChoiceRow, type MatterNote, type MatterNoteRow, type MatterQueries, type MatterRow } from './queries.ts'
 
-// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 // Defaults for a new matter: rows of the `matter_status` and `practice_area` choice lists.
 export const DEFAULT_MATTER_STATUS = 'lk_matter_status_open'
 export const DEFAULT_PRACTICE_AREA = 'lk_practice_area_miscellaneous'

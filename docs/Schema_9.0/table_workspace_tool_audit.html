@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WORKSPACE_TOOL_AUDIT Table Reference - KR Database Schema 9.0</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <span class="logo">KR<span>_</span>DatabaseSchema</span>
+  <div class="header-sep"></div>
+  <span class="header-title">Database Schema</span>
+  <div class="header-right"><span class="version-badge">v9.0 - 2026-12-07</span><span class="updated-badge">Live schema read from krhomebase</span></div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar"><noscript><a class="sidebar-link" href="index.html">Schema 9.0 index</a></noscript></nav>
+  <main class="main">
+    <div class="breadcrumb"><a href="index.html">KR_DatabaseSchema</a><span class="sep">/</span><a href="index.html#g-app">Application Settings, Feedback, and Outside Tools</a><span class="sep">/</span><span class="current">workspace_tool_audit</span></div>
+    <div class="page-hero"><span class="table-tag">Table definition &middot; Application Settings, Feedback, and Outside Tools</span><h1 class="page-title">workspace_tool_audit</h1><p class="page-description">Every call an outside tool made and every change a super admin made to a registration. Holds no request or reply bodies, and has no foreign key on purpose: the rows outlive a deleted tool.</p></div>
+    <div class="meta-grid"><div class="meta-card"><strong>Domain:</strong> Application Settings, Feedback, and Outside Tools<br><strong>Columns:</strong> 9 &middot; <strong>Indexes:</strong> 1<br><strong>Outgoing FKs:</strong> 0 &middot; <strong>Referenced by:</strong> 0 tables</div><div class="meta-card"><strong>Source:</strong> live D1 (krhomebase), read 2026-12-07<br><strong>Canonical SQL:</strong> <a href="schema_d1_v9_0.sql">schema_d1_v9_0.sql</a><br><strong>Storage:</strong> Cloudflare D1 / SQLite<br><strong>Added by:</strong> migration 016</div></div>
+    <div class="callout callout-info callout-since"><strong>New since Schema 8.0.</strong> This table was not part of the 8.0 documentation. Added by migration 016.</div>
+    <div class="section-title">Fields</div>
+    <div class="filter-panel"><input type="search" placeholder="Filter fields (name or description)" data-filter="tr[data-search]" data-count="#fcount" aria-label="Filter fields"><span class="filter-count" id="fcount"></span></div>
+    <table class="field-table fields-table"><colgroup><col class="c-name"><col class="c-type"><col class="c-cons"><col class="c-desc"></colgroup><thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Human purpose / technical specification</th></tr></thead><tbody><tr data-search="id primary key. application-generated text identifier for this row."><td><span class="field-name">id</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-pk">PK</span><span class="badge badge-req">Required</span></td><td><span class="field-desc">Primary key. Application-generated text identifier for this row.</span><span class="field-tech">TEXT PRIMARY KEY</span></td></tr><tr data-search="tool_id kept as text with no foreign key, so the rows stay after the tool is deleted."><td><span class="field-name">tool_id</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">Kept as text with no foreign key, so the rows stay after the tool is deleted.</span><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="channel where the call came from: frame (the tool page in kr homebase), server (the tool&#x27;s server with a token) or admin (a super admin&#x27;s change to the registration)."><td><span class="field-name">channel</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span><span class="badge">Check</span></td><td><span class="field-desc">Where the call came from: <code>frame</code> (the tool page in KR Homebase), <code>server</code> (the tool's server with a token) or <code>admin</code> (a super admin's change to the registration).</span><div class="enum-list"><span class="enum-val">frame</span><span class="enum-val">server</span><span class="enum-val">admin</span></div><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="user_id the person the call was made for, when there is one (no foreign key)."><td><span class="field-name">user_id</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge">Optional</span></td><td><span class="field-desc">The person the call was made for, when there is one (no foreign key).</span><span class="field-tech">TEXT</span></td></tr><tr data-search="method the http method of the call."><td><span class="field-name">method</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">The HTTP method of the call.</span><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="path the api path called."><td><span class="field-name">path</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">The API path called.</span><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="status the http status the api answered."><td><span class="field-name">status</span></td><td><span class="field-type">INTEGER</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">The HTTP status the API answered.</span><span class="field-tech">INTEGER NOT NULL</span></td></tr><tr data-search="request_id the requestid of the call, to match the api&#x27;s logs."><td><span class="field-name">request_id</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">The <code>requestId</code> of the call, to match the API's logs.</span><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="created_at timestamp recording when this row was created."><td><span class="field-name">created_at</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">Timestamp recording when this row was created.</span><span class="field-tech">TEXT NOT NULL</span></td></tr></tbody></table>
+    <div class="section-title">Relationship map</div>
+    <p class="group-desc">This table has no declared relationships.</p>
+    <div class="section-title">Relationships</div><div class="rel-list"><div class="rel-item"><span class="rel-text">No outgoing foreign keys are declared for this table.</span></div><div class="rel-item"><span class="rel-text">No other table declares a foreign key to this table.</span></div></div>
+    
+    <div class="section-title">Constraints</div><ul class="technical-list"><li><strong>Primary key:</strong> <code>id</code></li><li><strong>Check:</strong> <code>channel</code> must be one of <code>frame</code>, <code>server</code>, <code>admin</code>.</li></ul>
+    <div class="section-title">Indexes</div><table class="field-table compact-table"><thead><tr><th>Name</th><th>Kind</th><th>Columns</th><th>Purpose</th></tr></thead><tbody><tr><td><span class="field-name">idx_workspace_tool_audit_tool_time</span></td><td>Index</td><td><code>tool_id, created_at</code></td><td>Supports lookup or filtering by tool_id, created_at.</td></tr></tbody></table>
+    <div class="section-title">Common usage notes</div><ul class="technical-list"><li>Controlled values are enforced by CHECK constraints on: <code>channel</code>. Update the constraint (table rebuild in SQLite/D1) when adding a value.</li></ul>
+    <div class="section-title">Raw SQL</div><div class="raw-sql"><button class="copy-btn" type="button">Copy</button><pre><code>CREATE TABLE workspace_tool_audit (
+  id TEXT PRIMARY KEY,
+  -- Kept as text with no foreign key, so the rows stay after the tool is deleted.
+  tool_id TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN (&#x27;frame&#x27;, &#x27;server&#x27;, &#x27;admin&#x27;)),
+  user_id TEXT,
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  request_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);</code></pre></div><details class="sqlbox"><summary>Index SQL (1)</summary><div class="raw-sql"><button class="copy-btn" type="button">Copy</button><pre><code>CREATE INDEX idx_workspace_tool_audit_tool_time ON workspace_tool_audit (tool_id, created_at);</code></pre></div></details>
+    <div class="pager"><span>&larr; <a href="table_workspace_tool_token.html">workspace_tool_token</a></span><span><a href="schema_full.html">Full schema</a></span><span><a href="table_workspace_tool_call_list.html">workspace_tool_call_list</a> &rarr;</span></div>
+    <footer class="page-footer"><span>KR_DatabaseSchema v9.0 - rebuilt from the live D1 schema (krhomebase) on 2026-12-07</span><span>&#169; Daniel W. Krueger. All rights reserved.</span></footer>
+  </main>
+</div>
+<script src="sidebar.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>

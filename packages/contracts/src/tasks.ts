@@ -31,7 +31,7 @@
 
 import { z } from 'zod'
 
-/** Task statuses, priorities and billing statuses (Schema 8.0 CHECK lists on `task`). Unknown values are refused (the old POST silently replaced them). */
+/** Task statuses, priorities and billing statuses (Schema 9.0 CHECK lists on `task`). Unknown values are refused (the old POST silently replaced them). */
 export const TASK_STATUSES = ['open', 'in_progress', 'waiting', 'completed', 'cancelled'] as const
 /** The statuses listed when closed tasks are not asked for. */
 export const TASK_OPEN_STATUSES = ['open', 'in_progress', 'waiting'] as const

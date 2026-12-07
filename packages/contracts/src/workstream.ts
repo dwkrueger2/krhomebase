@@ -39,7 +39,7 @@
 import { z } from 'zod'
 import { Task, TaskPriority } from './tasks.ts'
 
-/** The seven activity types (Schema 8.0 CHECK on `workstream_activity.subgroup`). */
+/** The seven activity types (Schema 9.0 CHECK on `workstream_activity.subgroup`). */
 export const WORKSTREAM_SUBGROUPS = ['PhoneCalls', 'Emails', 'Notes', 'Tasks', 'ReceivedFiles', 'SentFiles', 'WIP'] as const
 export const WorkstreamSubgroup = z.enum(WORKSTREAM_SUBGROUPS).describe('Activity type.')
 export type WorkstreamSubgroup = z.infer<typeof WorkstreamSubgroup>

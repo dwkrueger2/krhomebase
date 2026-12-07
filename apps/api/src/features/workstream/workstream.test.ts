@@ -1,6 +1,6 @@
 // file: apps/api/src/features/workstream/workstream.test.ts
 /**
- * Communications / WorkStream (plan 10, stage 2) against an in-memory Schema 8.0 with foreign keys on. Made-up
+ * Communications / WorkStream (plan 10, stage 2) against an in-memory Schema 9.0 with foreign keys on. Made-up
  * records only. Checks: create (D12 default matter, a chosen matter, a lead entry, HTML cleaned, default assignee,
  * refusals), the list (newest first, paging with a cursor, a `.0` filter that also shows entries without a matter,
  * one type, the owner rule), the feed, a change of only the fields sent, a move to another client's `.0`, delete

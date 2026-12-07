@@ -1,7 +1,7 @@
 // file: apps/api/src/features/publishing/publishingItems.test.ts
 /**
- * Front End Publishing articles and answers (plan 10, stage 6) through the routes, against an in-memory Schema 8.0
- * with migration 031 and an in-memory R2 bucket. Made-up people, packages and images only
+ * Front End Publishing articles and answers (plan 10, stage 6) through the routes, against an in-memory Schema 9.0
+ * (migration 031 included) and an in-memory R2 bucket. Made-up people, packages and images only
  * (`test/publishingFixtures.ts`).
  *
  * Checks: the package route (accepted: every file in R2 under the old prefixes, one audit row, nothing in the item

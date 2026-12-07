@@ -111812,7 +111812,7 @@
                                   },
                                   "fileName": {
                                     "type": "string",
-                                    "description": "The migration file, in docs/Schema_8.0/migrations."
+                                    "description": "The migration file, in docs/Schema_9.0/migrations."
                                   },
                                   "appliedAt": {
                                     "type": [

@@ -1,6 +1,6 @@
 // file: apps/api/src/features/matters/matters.test.ts
 /**
- * Projects & Matters (plan 10, stage 1) against an in-memory Schema 8.0 with foreign keys on. Made-up records only.
+ * Projects & Matters (plan 10, stage 1) against an in-memory Schema 9.0 with foreign keys on. Made-up records only.
  * Checks: the list (number order, `.0` title, labels, viewer rights, only `matter_party` links), the next number
  * (pure and through the route), create with its party, note and audit row (no `matter_id` on the audit row), the
  * choice check, change (title fixed on `.0`, status and opened date, notes), the delete check (the `.0` rule, real

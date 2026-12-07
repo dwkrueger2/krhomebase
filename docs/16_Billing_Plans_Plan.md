@@ -1,7 +1,7 @@
 # Billing Plans: Progress Billing of Flat Fees
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 4, 2026 3:00pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 **Status:** built and deployed Dec 4, 2026 (repository patch 116, API patch 101, web patch 651, migration 116 applied). Web patch 652 made the tab easier to follow (the four steps, each plan's next step), added the three help tours and the Billing Plans part of the billing Help tab. Trust is not part of plans yet.
 
@@ -49,7 +49,7 @@ With the story: invoice 1 bills $3,675 of Phase I (half of $7,350 after the disc
 
 | Part | Files |
 |---|---|
-| Migration | `docs/Schema_8.0/migrations/Migration_Patch116_12_04_billing_plan.sql` |
+| Migration | `docs/Schema_9.0/migrations/Migration_Patch116_12_04_billing_plan.sql` |
 | Shapes, arithmetic | `packages/contracts/src/billingPlans.ts` (`allotPlanAmount`, `planPercentAmount`) |
 | API | `apps/api/src/features/billing/billingPlans.ts`, `rules.ts`, `queries.ts`, `routes.ts` (`/v1/billing/clients/{clientId}/billing-plans`) |
 | Printed and emailed invoice | `packages/documents/src/invoiceData.ts`, `planProgress.tsx`, `invoiceEmail.ts` |

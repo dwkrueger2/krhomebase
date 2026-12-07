@@ -1,7 +1,7 @@
 # Settings and Dashboard Port Plan
 
-<small>Version 1.9</small><br>
-<small>Updated Nov 15, 2026 11:30pm</small>
+<small>Version 1.10</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 This plan covers the Settings tab (User, Application and Firm Settings) and the Dashboard with its widgets. It records what exists today, the requester's direction, a recommended structure, the stages, and the decisions that belong to the requester. Nothing in it is built yet. It follows the same pattern as `06_Contacts_Billing_Port_Plan.md` (roadmap phase D: Dashboard, Settings) and `07_Attendance_Port_Plan.md`.
 
@@ -141,7 +141,7 @@ The requester answered in the stage 0 prompt and confirmed the restated decision
 
 | # | Answer |
 |---|---|
-| 1 | **As recommended.** Table `user_preference` (one row per user and key, JSON value), `GET` and `PUT /v1/me/preferences`, `localStorage` only for a fast first paint. The migration is `docs/Schema_8.0/migrations/Migration_Patch026_11_11_user_preference.sql` (the requester applies it; the only earlier migration, patch 16, was confirmed applied). |
+| 1 | **As recommended.** Table `user_preference` (one row per user and key, JSON value), `GET` and `PUT /v1/me/preferences`, `localStorage` only for a fast first paint. The migration is `docs/Schema_9.0/migrations/Migration_Patch026_11_11_user_preference.sql` (the requester applies it; the only earlier migration, patch 16, was confirmed applied). |
 | 2 | **As recommended.** A dark `--kr-theme-*` set app-wide; the viewer's choice is the `appearance` key in `user_preference`. |
 | 3 | **Confirmed:** keep the old behavior. A browser idle timer with the old choices (15, 30, 60, 120, 480 minutes; default 60) and the warning **5 minutes** before logout as the old app does (the plan had said 1 minute), shown as a `U6ConfirmationDialog` with "Stay signed in"; the API session lengths (8 hours, 30 days) do not change. New: the value follows the person (decision 1) and takes effect without a reload. |
 | 4 | Decide in stage 7, and add a feature task: a Worker that manages GPT use. Stage 0 found that this Worker already exists in the repository (`workers/gpt-workers/gpt-models-worker.ts`, copied Nov 4, not deployed, no database id); the task is to review it, choose its transport (service binding from the API instead of the old public HTTPS address), give it its database, and deploy it. |
@@ -227,7 +227,7 @@ The requester asked that people be able to set the `--kr-theme-*` values themsel
 
 ## 14. Stage 2b results (Nov 11, 2026, API patch 15 and web patch 522)
 
-- **Documentation first:** `docs/Schema_8.0/table_lookup.html` now has a hand-written section "How KR Homebase uses this table": the two kinds of rows (choice lists and `kr_` settings rows), the id rules, every live category with an example id and who points at it, every settings row with its JSON and the code that reads it, and example queries. Every place in the code that reads `lookup` or names a `lookup` row id carries a comment pointing to it, and the root `AGENTS.md` (2.9) makes that a rule.
+- **Documentation first:** `docs/Schema_9.0/table_lookup.html` now has a hand-written section "How KR Homebase uses this table": the two kinds of rows (choice lists and `kr_` settings rows), the id rules, every live category with an example id and who points at it, every settings row with its JSON and the code that reads it, and example queries. Every place in the code that reads `lookup` or names a `lookup` row id carries a comment pointing to it, and the root `AGENTS.md` (2.9) makes that a rule.
 - **Built:** `packages/contracts/src/themes.ts` (the catalog of every `--kr-theme-*` setting with its old name, kind, value check and who may change it; the built-in values; the readability check; the layering); `GET /v1/themes` (firm themes and the firm default from `lookup`, both stored shapes, every value checked); the preference `personalTheme` (key `theme`; own colors checked for readability, 422 `PERSONAL_THEME_LOW_CONTRAST`); the Theme card under Preferences (firm theme, text size, own colors for the theme in use, Copy the theme's colors, Clear my colors, Reset to the firm default, live preview); the style rule drawn by the frame and pop-outs.
 - **Text size names:** the approved Compact / Default / Comfortable became Compact 13/11 (the standard), Comfortable 14/12 and Large 15/13, because the app's own size is already 13/11.
 - **Browser check:** the Theme card lists the three firm themes from the live `lookup` rows; choosing "User Theme 1" previewed it across the page; Undo put it back. Nothing was saved.

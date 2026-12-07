@@ -3,7 +3,7 @@
  * The only file of the firm area that talks to D1 (Settings plan, stage 5). Two settings rows of the `lookup` table
  * and the firm's `entity` row:
  *
- * // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ * // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  *
  * - Firm Profile: id `lk_kr_firm_locations_profile`, category `kr_firm_locations`, value `firm_locations`, label
  *   `Firm Locations`, sort order 10; `description` holds the whole profile as JSON (schema `kr-firm-settings-v1`, the
@@ -35,7 +35,7 @@ const STORED_OR_EMPTY = "CASE WHEN json_valid(lookup.description) AND json_type(
 
 /**
  * The billing rates settings row's JSON (FB-0008), or null when there is no active row. Shared with Billing and Users.
- * See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ * See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  */
 export async function readBillingRatesRow(db: D1Database): Promise<SettingsRow | null> {
   const found = await db
@@ -50,7 +50,7 @@ export async function readBillingRatesRow(db: D1Database): Promise<SettingsRow |
  * `$.defaults."<user id>"` to the class id, or removes it when `classId` is null, and touches nothing else in the row.
  * Creates the row (without classes, so the built-in ones are read) when there is none. The user id is checked by the
  * caller to hold only letters, digits, `_` and `-`, so it is safe inside the JSON path.
- * See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ * See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  */
 export function billingRateDefaultStatement(db: D1Database, userId: string, classId: string | null, now: string): D1PreparedStatement {
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(userId)) throw new Error('BILLING_RATE_DEFAULT_USER_ID_INVALID')
@@ -102,7 +102,7 @@ export interface FirmQueries {
 export function createFirmQueries(db: D1Database): FirmQueries {
   async function row(id: string, category: string): Promise<SettingsRow | null> {
     try {
-      // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+      // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
       const found = await db
         .prepare('SELECT description, updated_at, created_at FROM lookup WHERE id = ?1 AND category = ?2 AND is_active = 1 LIMIT 1')
         .bind(id, category)
@@ -138,7 +138,7 @@ export function createFirmQueries(db: D1Database): FirmQueries {
                ON CONFLICT (id) DO UPDATE SET legal_name = excluded.legal_name, updated_at = excluded.updated_at`,
             )
             .bind(FIRM_ENTITY_ID, firmName, now),
-          // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+          // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
           upsert(FIRM_PROFILE_LOOKUP_ID, 'kr_firm_locations', 'firm_locations', 'Firm Locations', 10, json, now),
           auditStatement(db, audit),
         ])
@@ -157,7 +157,7 @@ export function createFirmQueries(db: D1Database): FirmQueries {
 
     async saveBillingRateClasses(classesJson, now, audit) {
       try {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         await db.batch([
           db
             .prepare(
@@ -175,7 +175,7 @@ export function createFirmQueries(db: D1Database): FirmQueries {
 
     async savePolicies(json, now, audit) {
       try {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         await db.batch([upsert(EMPLOYEE_POLICIES_LOOKUP_ID, 'kr_employee_policies', 'employee_policies', 'Employee Policies', 20, json, now), auditStatement(db, audit)])
       } catch (error) {
         throw new FirmUnavailableError(error)

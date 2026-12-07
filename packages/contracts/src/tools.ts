@@ -158,7 +158,7 @@ export const ToolClientId = z
   .describe('The tool client id given at registration, for example krt_Ab12Cd34Ef56Gh78Ij90Kl12. Public, not a secret.')
 
 /**
- * The roles a tool can be shown to: the values `user.role` may hold (its CHECK list in docs/Schema_8.0). A person
+ * The roles a tool can be shown to: the values `user.role` may hold (its CHECK list in docs/Schema_9.0). A person
  * holds one; a tool is shown to anyone whose role is on its list (any one of them). `super_admin` is always on the
  * list: the API adds it to every saved list (the requester, Nov 14, 2026).
  */

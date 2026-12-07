@@ -254,7 +254,7 @@ export interface ItCatalogDatabase {
 
 /** The three D1 databases the deployed Workers use (root `AGENTS.md`, "Important Documentation"). */
 export const IT_DATABASES: readonly ItCatalogDatabase[] = [
-  { name: 'krhomebase', id: 'ef68921f-c7d3-4d0b-9af4-defebc748616', role: "The firm's database: contacts, matters, billing, time, users and settings.", schemaDoc: 'docs/Schema_8.0' },
+  { name: 'krhomebase', id: 'ef68921f-c7d3-4d0b-9af4-defebc748616', role: "The firm's database: contacts, matters, billing, time, users and settings.", schemaDoc: 'docs/Schema_9.0' },
   { name: 'kr_public_inquiry_06_2026', id: '8517c8e6-f557-4286-824f-30f01148c325', role: 'Public inquiries and Web Site Feedback, kept apart from the firm database.', schemaDoc: 'docs/Schema_Public_Inquiry_v2.0' },
   { name: 'krhomebase_gpt_usage_dev', id: '07ead470-24b3-4ad4-b5e6-6f2a90cc8d24', role: 'GPT Model Gateway connections and token usage.', schemaDoc: 'docs/Schema_GPT_Usage_1.1' },
 ]
@@ -386,7 +386,7 @@ export type ItDatabase = z.infer<typeof ItDatabase>
 
 export const ItMigration = z.object({
   id: z.string().describe('The three-digit repository patch number of the migration.'),
-  fileName: z.string().describe('The migration file, in docs/Schema_8.0/migrations.'),
+  fileName: z.string().describe('The migration file, in docs/Schema_9.0/migrations.'),
   appliedAt: z.string().nullable().describe('When it was applied (ISO time); null for a migration applied before the log existed.'),
   recordedAt: z.string().nullable().describe('When the log row was written (ISO time).'),
   appliedBy: z.string().nullable().describe('How it was applied.'),

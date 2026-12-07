@@ -1,7 +1,7 @@
 // file: apps/api/src/features/maintenance/queries.ts
 /**
  * The only file of the maintenance area that talks to D1: the maintenance gate, the one row `id = 'krhomebase'` of
- * table `kr_maintenance_gate` (Schema 8.0: `locked` 0 or 1, `reason`, `set_by`, `set_at`, `updated_at`).
+ * table `kr_maintenance_gate` (Schema 9.0: `locked` 0 or 1, `reason`, `set_by`, `set_at`, `updated_at`).
  *
  * Kept from the old crud Worker's `MAINTENANCE_GATE` action (`workers/d1-workers/crud-worker/crud-worker.ts`,
  * `executeMaintenanceGate`): the columns written (`locked`, `reason` only while locked, `set_by`, `set_at`,

@@ -179,13 +179,13 @@ export type ContactResolutionRow = {
 }
 
 
-// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 // Rows of the choice lists `entity_contact_role` and `relationship_type`.
 const ENTITY_CONTACT_ROLE_PRINCIPAL = 'lk_entity_contact_role_principal'
 const ENTITY_CONTACT_ROLE_REGISTERED_AGENT = 'lk_entity_contact_role_registered_agent'
 const ENTITY_CONTACT_ROLE_RELATED = 'lk_entity_contact_role_related_contact'
 const RELATED_CONTACT_LOOKUP_ID = 'lk_relationship_related_contact'
-// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 /**
  * The direction of an `individual_relationship` row that was removed from that person's list only (FB-0023, migration
  * 077, API patch 57): the row stays current for the other person, and this person's list leaves it out.
@@ -271,7 +271,7 @@ export function phoneKindOfLabel(label: string | null | undefined): ContactPhone
   return null
 }
 
-// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 /** The `lookup` row id of an address type (category `address_type`): `lk_address_type_<value>` (API patch 110). */
 export function addressTypeLookupId(type: ContactAddressType): string {
   return `lk_address_type_${type}`

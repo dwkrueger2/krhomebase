@@ -5,7 +5,7 @@
  * - **Settings:** the `lookup` settings row `lk_kr_billing_note_ai` (category `kr_billing_note_ai`, value
  *   `billing_note_ai`, label `Billing Note AI`, sort order 40); `description` holds `{ schema, enabled, pastEntries,
  *   hourlyLimit }` (`packages/contracts/src/billingNote.ts`).
- *   See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ *   See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  * - **What is sent to the model** is read here: the client and matter, the client's latest time entries (by anyone,
  *   every matter of the client: through `matter_party`, or numbered `<client number>.<n>` as Billing finds imported
  *   matters), and the client's WorkStream notes since a time.
@@ -90,7 +90,7 @@ export function createBillingNoteQueries(db: D1Database): BillingNoteQueries {
   return {
     settingsRow: () =>
       guard(async () => {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         const found = await db
           .prepare('SELECT description, updated_at, created_at FROM lookup WHERE id = ?1 AND category = ?2 AND is_active = 1 LIMIT 1')
           .bind(BILLING_NOTE_AI_LOOKUP_ID, BILLING_NOTE_AI_CATEGORY)
@@ -100,7 +100,7 @@ export function createBillingNoteQueries(db: D1Database): BillingNoteQueries {
 
     saveSettings: (json, now, audit) =>
       guard(async () => {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         await db.batch([
           db
             .prepare(

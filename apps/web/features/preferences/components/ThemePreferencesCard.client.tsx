@@ -5,8 +5,8 @@
  * person's own theme, under the Preferences card.
  *
  * - **Firm theme:** the firm default (named, or the built-in theme when none is set), the built-in KR Homebase theme,
- *   or one firm theme from the `lookup` table (read by the API; see the lookup table as described in Schema 8.0:
- *   docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table").
+ *   or one firm theme from the `lookup` table (read by the API; see the lookup table as described in Schema 9.0:
+ *   docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table").
  * - **Text size:** Compact 13/11 (the standard), Comfortable 14/12 or Large 15/13.
  * - **My colors:** the colors a person may change (`personal` settings in `THEME_TOKEN_DEFINITIONS`), for the theme now
  *   in use (light or dark); each shows the value in effect and can be put back with ×. "Copy the theme's colors"

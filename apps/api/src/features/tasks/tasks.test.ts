@@ -1,6 +1,6 @@
 // file: apps/api/src/features/tasks/tasks.test.ts
 /**
- * Tasks (plan 10, stage 5) against an in-memory Schema 8.0 with foreign keys on. Made-up people and records only.
+ * Tasks (plan 10, stage 5) against an in-memory Schema 9.0 with foreign keys on. Made-up people and records only.
  * Checks: the status and completion rules; the list (due date first, no due date last, then newest; paging; the
  * status, closed, assignee, client and matter filters; assignees with the old fallback; the viewer); create (the
  * defaults, the client from the matter, every refusal code); change (only the fields sent, clearing, the client and

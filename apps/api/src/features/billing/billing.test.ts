@@ -1,6 +1,6 @@
 // file: apps/api/src/features/billing/billing.test.ts
 /**
- * Billing (plan stages 3 and 4), against an in-memory copy of the real Schema 8.0. Made-up people and amounts only.
+ * Billing (plan stages 3 and 4), against an in-memory copy of the real Schema 9.0. Made-up people and amounts only.
  * Checks: the record (matters by party and by number, staff labels, the register's running balance, synthetic
  * invoice rows); time entries (create with a code, refuse another client's matter, delete only unbilled); an invoice
  * from create to lock, payment, void of the payment and void of the invoice; super-admin-only actions; card payments

@@ -9,7 +9,7 @@
  *   PUT    /api/v1/themes/firm-default    choose the firm default theme, or none
  *
  * This site forwards them to the API Worker. Firm themes are rows of the `lookup` table, written only by the API
- * (see the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses
+ * (see the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses
  * this table"). Every reply is checked against the shared contract; a failure throws `ThemesApiError` with the API's
  * code, the HTTP status, the request id and a sentence for the person.
  */

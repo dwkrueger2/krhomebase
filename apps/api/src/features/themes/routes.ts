@@ -10,7 +10,7 @@
  *   PUT    /v1/themes/{themeId}       change a firm theme (super admin; stage 4a)
  *   DELETE /v1/themes/{themeId}       retire a firm theme (super admin; stage 4a)
  *
- * Firm themes are `lookup` rows. // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html
+ * Firm themes are `lookup` rows. // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html
  * (section "How KR Homebase uses this table"). Writes pass the write gate and are audited (resource `themes`).
  * Outside tools: closed.
  */

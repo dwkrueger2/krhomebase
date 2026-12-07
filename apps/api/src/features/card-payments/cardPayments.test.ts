@@ -1,6 +1,6 @@
 // file: apps/api/src/features/card-payments/cardPayments.test.ts
 /**
- * Card payments and refunds (Billing part 7e, `docs/API/Billing_Audit.md` 6.4) against an in-memory Schema 8.0, with a
+ * Card payments and refunds (Billing part 7e, `docs/API/Billing_Audit.md` 6.4) against an in-memory Schema 9.0, with a
  * stand-in Stripe, mailer and R2 bucket. Made-up people, amounts and keys only; nothing reaches Stripe. Checks:
  *  - the environment rule (setting, localhost, the super admin's choice on a development server only);
  *  - the card settings (publishable key, payer prefill, a missing configuration listed in `problems`);

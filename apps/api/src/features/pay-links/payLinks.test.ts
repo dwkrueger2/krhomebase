@@ -1,6 +1,6 @@
 // file: apps/api/src/features/pay-links/payLinks.test.ts
 /**
- * Online pay links (Billing part 7d) against an in-memory Schema 8.0, with a stand-in Stripe, mailer, R2 bucket and
+ * Online pay links (Billing part 7d) against an in-memory Schema 9.0, with a stand-in Stripe, mailer, R2 bucket and
  * Browser Rendering. Made-up people, amounts and keys only. Checks every rule of `docs/API/Billing_Audit.md` 6.3:
  *  - issue: only the SHA-256 of the 32-byte token is stored, with its hint; 30 days after the due date; one open email
  *    link per client (a new one revokes the older, a print link revokes nothing); refused while a paid link is

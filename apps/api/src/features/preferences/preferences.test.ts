@@ -1,6 +1,6 @@
 // file: apps/api/src/features/preferences/preferences.test.ts
 /**
- * User preferences (Settings plan, decision 1, stage 2) against an in-memory copy of Schema 8.0 plus the
+ * User preferences (Settings plan, decision 1, stage 2) against an in-memory copy of Schema 9.0, which includes the
  * `user_preference` migration. Made-up people only.
  *
  * Checks: defaults for a person who never saved anything; a change saved with its audit row and read back; only

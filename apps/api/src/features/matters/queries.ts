@@ -1,6 +1,6 @@
 // file: apps/api/src/features/matters/queries.ts
 /**
- * The only file of the matters area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 8.0):
+ * The only file of the matters area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 9.0):
  *
  * - `matter`: the matter row. It has no client column; `matter_number` is UNIQUE and NOT NULL.
  * - `matter_party`: the client-to-matter link. A matter belongs to the client named by its `client_id` party (exactly
@@ -10,7 +10,7 @@
  *   writer's name from `user` and `individual`).
  * - `client`: the client number the matter number starts with.
  * - `lookup`: the `matter_status` and `practice_area` choice lists.
- *   See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ *   See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  * - `matter_access`, `matter_staff_assignment`: removed with the matter on delete.
  *
  * The delete check counts the matter's records in the fixed catalog `MATTER_RECORD_TABLES` (the old route's 28

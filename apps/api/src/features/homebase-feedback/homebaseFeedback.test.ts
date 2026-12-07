@@ -1,6 +1,6 @@
 // file: apps/api/src/features/homebase-feedback/homebaseFeedback.test.ts
 /**
- * Homebase Feedback (plan 12, stage F1) against an in-memory Schema 8.0 plus migration 033, foreign keys on. Made-up
+ * Homebase Feedback (plan 12, stage F1) against an in-memory Schema 9.0 (migration 033 included), foreign keys on. Made-up
  * people only. Checks: send (FB-0001 then FB-0002, the defaults, the sender from the session, markers read again from
  * the text with the browser's found flags and boxes, a marker the text does not name ignored, the captured page, the
  * audit row without the text); My requests (only the caller's, newest first, paging, `viewer`); the full list

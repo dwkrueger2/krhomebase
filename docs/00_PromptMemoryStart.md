@@ -1,7 +1,7 @@
 # 00_PromptMemoryStart
 
-<small>Version 2.4</small><br>
-<small>Updated Dec 2, 2026 11:43am</small>
+<small>Version 2.5</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 **Purpose:** Read and follow this file at the start of every new prompt in this repository.
 
@@ -56,7 +56,7 @@ Template:
 
 ```powershell
 $SetLocation = "D:\Repos\KrhomebaseGPT"
-$Schema = Join-Path $SetLocation "docs\Schema_8.0"
+$Schema = Join-Path $SetLocation "docs\Schema_9.0"
 Set-Location $SetLocation
 # command here, using $Repo and $Schema
 ```
@@ -118,7 +118,7 @@ In any directory whose path contains the text `private`, file names may be liste
 
 ## 4. Documentation Standard
 
-- Current schema: `docs\Schema_8.0` (open `index.html`); the migrations live there too. Source of truth is the database, read via wrangler (raw export: `docs\Schema_8.0\_source\live_schema.json`). The `lookup` table's uses: `docs\Schema_8.0\table_lookup.html`.
+- Current schema: `docs\Schema_9.0` (open `index.html`); the migrations live there too. Source of truth is the database, read via wrangler (raw export: `docs\Schema_9.0\_source\live_schema.json`). The `lookup` table's uses: `docs\Schema_9.0\table_lookup.html`.
 - Other databases, each in its own space: `docs\Schema_Public_Inquiry_v2.0` (database `kr_public_inquiry_06_2026`, quarantined public intake) and `docs\Schema_GPT_Usage_1.1` (database `krhomebase_gpt_usage_dev`, GPT gateway). They are separate D1 databases with no foreign keys into Homebase.
 - Deployed architecture (what is live now: the Workers, their addresses, bindings, settings and deploy commands): `docs\04_Deployed_Architecture.md`. Read it before any work on a Worker, binding, web address, secret or deploy command, and update it in the same change.
 - Plans and records in `docs\`:
@@ -140,7 +140,7 @@ In any directory whose path contains the text `private`, file names may be liste
 - Old API route table: `docs\API\`. The generated reference for the new API: `apps\api\openapi\openapi.json`.
 - Code rules for agents: `AGENTS.md` at the repository root (the index), the companion guides `AGENTS_01` to `AGENTS_06` beside it (versions, commits, documentation headers, coding style, Tailwind, D1 migrations), plus the nearest local `AGENTS.md`: `apps\api`, `apps\web`, `apps\external-api`, `packages\contracts`, `packages\tool-sdk`, `packages\documents`. Design records for screens: `apps\web\PRODUCT.md` and `apps\web\DESIGN.md`.
 - Version tracks (repository, API, web, tool kit) are kept in four `package.json` files (the tool kit's is `packages\tool-sdk\package.json`); the procedure is `AGENTS_01_version-procedures.md`. Outstanding task lists: `docs\patch-notes\{repository,api,web,tool-sdk}` (the newest list in each folder is the current one).
-- Documentation model: `docs\Schema_8.0\00_GPT_Instructions_Robust_Database_Schema_Documentation.md`.
+- Documentation model: the schema builder `docs\Schema_9.0\_source\build_schema_docs.mjs` (how to run it: `docs\Schema_9.0\README.md`, "Regenerating"). It replaced the hand instructions file of Schema 8.0 in repository patch 139.
 - Documentation is human readable, local-only (no CDN), one page per table.
 
 ---

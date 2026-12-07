@@ -1,6 +1,6 @@
 # Outside Tools: Design, Security and Operation
-<small>Version 2.14</small><br>
-<small>Updated Dec 4, 2026 9:39am</small>
+<small>Version 2.15</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 **Names** (the requester, Dec 3, 2026): KR Homebase's screens call these **Plugins**, and the left menu lists them under **Tools**, a heading that folds and opens no screen. The code, the routes, the addresses and the technical documents keep "outside tool".
 
@@ -259,7 +259,7 @@ The requester's choice: a tool uses the same route a person's save uses, one cal
 | Server-path door | `apps/external-api/` (`src/gateway.ts`, `kr-external-api-wrangler.jsonc`) |
 | Menu, frame, host bridge | `apps/web/components/shell/` (`navigation.ts`, `ExternalToolFrame.client.tsx`, `toolHost.ts`, `ApplicationShell.client.tsx`) and `apps/web/lib/toolRelay.ts` |
 | Super-admin screen | `apps/web/features/tools/components/OutsideToolsAdmin.client.tsx` (under Settings, Application Settings) |
-| Tables | `docs/Schema_8.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`, Shown options: `Migration_Patch058_11_17_tool_visibility.sql`, `Migration_Patch080_11_23_tool_sandbox_only.sql` and `Migration_Patch105_12_03_tool_show_in_menu.sql`, permitted users: `Migration_Patch073_11_21_tool_permitted_users.sql`, watching: `Migration_Patch114_12_03_tool_watch.sql`, stopping: `Migration_Patch115_12_04_tool_call_check.sql` |
+| Tables | `docs/Schema_9.0/migrations/Migration_Patch016_11_09_workspace_tools.sql`, Shown options: `Migration_Patch058_11_17_tool_visibility.sql`, `Migration_Patch080_11_23_tool_sandbox_only.sql` and `Migration_Patch105_12_03_tool_show_in_menu.sql`, permitted users: `Migration_Patch073_11_21_tool_permitted_users.sql`, watching: `Migration_Patch114_12_03_tool_watch.sql`, stopping: `Migration_Patch115_12_04_tool_call_check.sql` |
 
 ## 6. Tables
 
@@ -281,7 +281,7 @@ Run these in order from `D:\Repos\krhomebase`. Claude does not run them.
 ```powershell
 $Repo = "D:\Repos\krhomebase"
 $Db   = "krhomebase"
-$Sql  = Join-Path $Repo "docs\Schema_8.0\migrations\Migration_Patch016_11_09_workspace_tools.sql"
+$Sql  = Join-Path $Repo "docs\Schema_9.0\migrations\Migration_Patch016_11_09_workspace_tools.sql"
 Set-Location $Repo
 
 # 1. Tables (writes to the live database)
@@ -326,7 +326,7 @@ A separate Worker, `krhomebase-sandbox-api` (`apps/sandbox-api`), lets an outsid
 
 - **Page security settings:** the app sends no `Content-Security-Policy` yet. A `frame-src` list made from the registered origins would add a second guard on where frames may load from.
 - **Audit retention:** `workspace_tool_audit` grows without limit. Decide how long to keep rows.
-- **Schema documentation:** refresh the generated `docs/Schema_8.0` table pages from the live database so they include the already-applied `workspace_tool.permitted_users` column.
+- **Schema documentation:** done in repository patch 139: `docs/Schema_9.0` was built from the live database and shows every `workspace_tool*` column and table, `permitted_users` included.
 - **Built-in tools as packages:** each built-in menu item becomes its own `packages/tools/<name>` package declared with `defineTool` (agreed in principle; not started).
 - **Kit delivery:** decided Nov 20, 2026: a release zip in the private GitHub repository `dwkrueger2/krhomebase-sdk` (`pnpm release:tool-sdk`). On a personal GitHub account every person given access can also push; a GitHub organization (free) allows read-only access. A private package registry can replace the zip later.
 - **Routes for tools:** see the approved route list in section 4. `documents:read/write` and `reports:read` remain closed and are marked TBD in the registration form. The employee HR upload is excluded from `documents:write`. The kit's next release needs a refreshed API reference for the newly opened routes; do not rebuild released kit 1.1.0.

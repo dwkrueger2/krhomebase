@@ -1,7 +1,7 @@
 // file: apps/api/src/features/billing/billTo.test.ts
 /**
  * Bill to (the requester, Dec 2, 2026, migration 096): a bill titled to a payer who is not the client, from the matter's
- * usual payer to the receipt, against an in-memory Schema 8.0 with a stand-in Stripe and mailer. Made-up people and
+ * usual payer to the receipt, against an in-memory Schema 9.0 with a stand-in Stripe and mailer. Made-up people and
  * amounts only. Checks:
  *  - the matter keeps a payer (saved, kept when left out, cleared with null) and a new invoice starts with it;
  *  - the invoice keeps its own copy, and a save may change or clear it (which closes the bill's open links);

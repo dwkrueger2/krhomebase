@@ -13,7 +13,7 @@
  * it changes, separately for the light and the dark theme, so a setting added later never breaks a stored theme.
  *
  * Firm themes live in the `lookup` table, category `kr_homebase_theme` (decision T3; see the lookup table as described
- * in Schema 8.0: docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table"). Two stored shapes are
+ * in Schema 9.0: docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table"). Two stored shapes are
  * read: the old editor's `{ id, name, description, tokens: { brandPrimary: '#00305b', ... } }` (camelCase names, light
  * values only; `oldKey` below maps them) and the new `{ schemaVersion: 1, light: {...}, dark: {...} }` keyed by
  * `--kr-theme-*` names.

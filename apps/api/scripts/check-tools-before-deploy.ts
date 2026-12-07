@@ -21,7 +21,7 @@ import { committedToolCalls, currentToolCalls } from './toolCallRecord.ts'
 import { toolCallsText, type ToolCalls } from './toolCallShapes.ts'
 
 const apiRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
-const migrationFolder = join(apiRoot, '..', '..', 'docs', 'Schema_8.0', 'migrations')
+const migrationFolder = join(apiRoot, '..', '..', 'docs', 'Schema_9.0', 'migrations')
 const CONFIG = 'kr-api-wrangler.jsonc'
 /** A tool's list is a few KB; a longer answer is not a list. */
 const LIST_LIMIT = 64 * 1024

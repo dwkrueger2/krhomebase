@@ -90,8 +90,9 @@ export async function resolutionPreflight(q: ContactMaintenanceQueries, input: R
   ])
   if (!source) throw new MaintenanceError('CONTACT_MAINTENANCE_SOURCE_NOT_FOUND', 404)
   if (!target) throw new MaintenanceError('CONTACT_MAINTENANCE_TARGET_NOT_FOUND', 404)
-  if (sourceClientId && !source.client) throw new MaintenanceError('CONTACT_MAINTENANCE_SOURCE_CLIENT_NOT_LINKED', 422)
-  if (targetClientId && !target.client) throw new MaintenanceError('CONTACT_MAINTENANCE_TARGET_CLIENT_NOT_LINKED', 422)
+  // A member of the named account (an Executor, a spouse on a joint account) is tied to it without owning it (API patch 117).
+  if (sourceClientId && !source.client && !(await q.isMember(source.kind, source.contactId, sourceClientId))) throw new MaintenanceError('CONTACT_MAINTENANCE_SOURCE_CLIENT_NOT_LINKED', 422)
+  if (targetClientId && !target.client && !(await q.isMember(target.kind, target.contactId, targetClientId))) throw new MaintenanceError('CONTACT_MAINTENANCE_TARGET_CLIENT_NOT_LINKED', 422)
   if (source.client && !target.client) throw new MaintenanceError('CONTACT_MAINTENANCE_TARGET_CLIENT_REQUIRED', 422)
   if (target.client?.status === 'inactive') throw new MaintenanceError('CONTACT_MAINTENANCE_TARGET_INACTIVE', 422)
   if (source.resolution) throw new MaintenanceError('CONTACT_MAINTENANCE_SOURCE_ALREADY_RESOLVED', 409)

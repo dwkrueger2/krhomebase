@@ -1,5 +1,8 @@
 # KR Public Inquiry Database Schema 2.0
 
+<small>Version 1.0</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
+
 A separate, quarantined Cloudflare D1 database that receives untrusted submissions from the public website: consultation requests and site feedback. No unauthenticated request writes to the Homebase operational database. Submissions pass through a signed, encrypted public-inquiry Worker into this database, and a signed-in staff member reviews each one and may promote it into Homebase contacts or matters.
 
 - Database: `kr_public_inquiry_06_2026` (Worker binding `PUBLIC_INQUIRY_DB`)
@@ -19,7 +22,7 @@ A separate, quarantined Cloudflare D1 database that receives untrusted submissio
 
 ## Confirm against the live database (read-only)
 
-Run from the directory you used for the Schema 8.0 export. This only reads.
+Run from the directory you used for the Schema 9.0 export. This only reads.
 
 ```powershell
 $Db  = "kr_public_inquiry_06_2026"
@@ -32,5 +35,5 @@ Save the result as `_source/live_schema.json` in this folder and ask for a compa
 
 ## Related
 
-- `../Schema_8.0` Homebase operational database
+- `../Schema_9.0` Homebase operational database
 - `../Schema_Public_Inquiry_v2.0` and `../Schema_GPT_Usage_1.1` the two other databases

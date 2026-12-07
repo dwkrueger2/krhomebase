@@ -72,7 +72,7 @@ const BOI_STATUSES = new Set(['filed', 'not_required', 'pending', 'unknown', 'ex
 const PARTNERSHIP_TYPES = new Set(['lp', 'llp', 'gp', 'lllp'])
 const MANAGEMENT_STRUCTURES = new Set(['member_managed', 'manager_managed', 'board_managed', 'unknown'])
 
-// See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+// See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 // Rows of the choice lists `entity_contact_role` and `relationship_type`.
 export const RELATED_CONTACT_LOOKUP_ID = 'lk_relationship_related_contact'
 export const ENTITY_ROLE_PRINCIPAL = 'lk_entity_contact_role_principal'
@@ -604,7 +604,7 @@ async function addressStatements(q: ContactEditQueries, actor: Actor, kind: Cont
  */
 function addressTypeStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, link: AddressLinkRow, addressType: ContactAddressType | null | undefined, now: string): D1PreparedStatement[] {
   if (!addressType) return []
-  // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+  // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
   const lookupId = addressTypeLookupId(addressType)
   if (link.address_type_lookup_id === lookupId) return []
   return [q.setAddressLinkType(kind, link.id, lookupId, now), auditFor(q, actor, 'UPDATE', `${kind}_address`, link.id, { addressType })]

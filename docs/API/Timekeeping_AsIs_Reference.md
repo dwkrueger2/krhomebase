@@ -1,7 +1,7 @@
 # Timekeeping (Attendance) As-Is Reference
 
-<small>Version 1.0</small><br>
-<small>Updated Nov 11, 2026 11:35am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 ## 1. Purpose and sources
 
@@ -34,7 +34,7 @@ All paths are relative to the old app root `D:\Repos\krueger-richard-website\app
 | `src/hb-types/kr_lookup.types.ts` | — | excerpts (policy lookup ids) |
 | `apps/shared/d1-workers/crud-worker/crud-worker.ts` (old repo) | — | excerpts (guarded insert, idempotent replay) |
 | `apps/shared/d1-workers/shared/table-registry.ts` (old repo) | — | excerpts (table policies) |
-| This repository: `docs/Schema_8.0/_source/live_schema.json` | — | table definitions only |
+| This repository: `docs/Schema_9.0/_source/live_schema.json` | — | table definitions only |
 
 The pure rules were also run once under Node 24 (a copy in a scratch folder) to confirm the worked examples in section 5.
 

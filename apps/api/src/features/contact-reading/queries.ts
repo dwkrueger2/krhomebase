@@ -4,7 +4,7 @@
  *
  * - **Settings:** the `lookup` settings row `lk_kr_contact_reading` (category `kr_contact_reading`, value
  *   `contact_reading`, label `Contact Reading AI`, sort order 41); `description` holds `{ schema, enabled, hourlyLimit }`.
- *   See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ *   See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  * - **The hourly limit** counts the person's own `audit_log` rows of action `CONTACT_TEXT_READ`.
  */
 
@@ -47,14 +47,14 @@ export function createContactReadingQueries(db: D1Database): ContactReadingQueri
   return {
     settingsRow: () =>
       guard(async () => {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         const found = await db.prepare('SELECT description FROM lookup WHERE id = ?1 AND category = ?2 AND is_active = 1 LIMIT 1').bind(CONTACT_READING_LOOKUP_ID, CONTACT_READING_CATEGORY).first<{ description: string | null }>()
         return found?.description ?? null
       }),
 
     saveSettings: (json, now, audit) =>
       guard(async () => {
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         await db.batch([
           db
             .prepare(

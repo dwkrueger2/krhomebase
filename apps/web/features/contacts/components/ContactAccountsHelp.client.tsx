@@ -22,9 +22,11 @@ const SECTION_HEADING = '## Shared Client accounts'
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
-  h3: 'm-0 text-[13px] font-[800] text-(color:--kr-theme-text)',
-  paragraph: 'm-0 text-[13px] leading-[1.35] text-(color:--kr-theme-text)',
-  list: 'm-0 text-[13px] leading-[1.35] text-(color:--kr-theme-text)',
+  h3: 'm-0 text-[13px] font-[800] text-(color:--kr-theme-brand-primary)',
+  // Web patch 674 (the requester, Dec 7, 2026: "too faint"): the reading text is weight 500, the body color.
+  paragraph: 'm-0 text-[13px] font-[500] leading-[1.35] text-(color:--kr-theme-text)',
+  list: 'm-0 text-[13px] font-[500] leading-[1.35] text-(color:--kr-theme-text)',
+  strong: 'font-[800]',
   code: 'rounded-[2px] bg-(--kr-theme-muted-surface) px-[3px] font-mono text-[12px]',
   problem: 'm-0 text-[12px] font-[600] text-(color:--kr-theme-danger)',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -54,7 +56,7 @@ export function sharedAccountsSection(markdown: string): string {
 }
 
 function inline(runs: readonly HelpInline[]): ReactNode {
-  return runs.map((run, index) => (run.code ? <code className={STYLES.code} key={index}>{run.text}</code> : run.bold ? <strong key={index}>{run.text}</strong> : <span key={index}>{run.text}</span>))
+  return runs.map((run, index) => (run.code ? <code className={STYLES.code} key={index}>{run.text}</code> : run.bold ? <strong className={STYLES.strong} key={index}>{run.text}</strong> : <span key={index}>{run.text}</span>))
 }
 
 function block(item: HelpBlock, index: number): ReactNode {

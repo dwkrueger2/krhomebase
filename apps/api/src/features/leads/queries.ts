@@ -1,6 +1,6 @@
 // file: apps/api/src/features/leads/queries.ts
 /**
- * The only file of the leads area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 8.0):
+ * The only file of the leads area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 9.0):
  *
  * - `lead`: one row per lead; `individual_id` NOT NULL (a lead is always a person); `lcid` UNIQUE; `source`, `status`
  *   and `urgency` CHECK lists; `converted_client_id` once converted.

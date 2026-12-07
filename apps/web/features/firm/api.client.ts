@@ -11,7 +11,7 @@
  *   PUT /api/v1/firm/billing-rates       save the classes (super admin)
  *
  * This site forwards them to the API Worker. Both are `lookup` settings rows written only by the API (see the lookup
- * table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table").
+ * table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table").
  * Replies are checked against the shared contract; a failure throws `FirmApiError`, whose message is the API's
  * sentences for a refused save.
  */

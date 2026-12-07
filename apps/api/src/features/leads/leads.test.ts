@@ -1,6 +1,6 @@
 // file: apps/api/src/features/leads/leads.test.ts
 /**
- * Leads (plan 10, stage 3) against an in-memory Schema 8.0 with foreign keys on. Made-up people only. Checks: the
+ * Leads (plan 10, stage 3) against an in-memory Schema 9.0 with foreign keys on. Made-up people only. Checks: the
  * summary and LCID rules; the list (newest first, current email and phone, converted leads left out, paging, the
  * viewer); create for an existing person, for a new person (with email and phone), the one-lead-per-person and
  * public-inquiry repeats; change (only the fields sent, clearing, the assignee check); conversion (client account

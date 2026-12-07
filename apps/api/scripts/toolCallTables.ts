@@ -30,12 +30,12 @@ import { routeRegistry } from '../src/platform/defineRoute.ts'
 const here = dirname(fileURLToPath(import.meta.url))
 const apiRoot = join(here, '..')
 const apiSource = join(apiRoot, 'src').replaceAll('\\', '/')
-const schemaFolder = join(apiRoot, '..', '..', 'docs', 'Schema_8.0')
+const schemaFolder = join(apiRoot, '..', '..', 'docs', 'Schema_9.0')
 
 /** Every table name of the firm database: the schema file, and the tables migrations added. */
 export function schemaTables(): Set<string> {
   const migrations = join(schemaFolder, 'migrations')
-  const files = [join(schemaFolder, 'schema_d1_v8_0.sql'), ...readdirSync(migrations).filter((name) => name.endsWith('.sql')).map((name) => join(migrations, name))]
+  const files = [join(schemaFolder, 'schema_d1_v9_0.sql'), ...readdirSync(migrations).filter((name) => name.endsWith('.sql')).map((name) => join(migrations, name))]
   return new Set(files.flatMap((file) => [...readFileSync(file, 'utf8').replace(/--.*$/gm, '').matchAll(/CREATE TABLE (?:IF NOT EXISTS )?["`]?(\w+)/gi)].map((match) => match[1]!)))
 }
 

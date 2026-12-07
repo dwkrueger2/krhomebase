@@ -1,6 +1,6 @@
 // file: apps/api/src/features/homebase-feedback/homebaseFeedbackImages.test.ts
 /**
- * Homebase Feedback images (plan 12, stage F3) against an in-memory Schema 8.0 plus migration 033 and an in-memory R2
+ * Homebase Feedback images (plan 12, stage F3) against an in-memory Schema 9.0 (migration 033 included) and an in-memory R2
  * bucket. Made-up people and pages only. Checks: the sender adds a PNG (stored under feedback/FB-0001/<id>.png, the
  * size read from the PNG, the shapes kept with the markers they point at, one audit row without the text); someone
  * else 404, a developer allowed; refusals (no file, not a PNG, bad shapes, the five-image limit, no bucket); the PNG

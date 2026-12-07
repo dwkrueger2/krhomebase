@@ -1,7 +1,7 @@
 # Public Article Worker
 
-<small>Version 1.0</small><br>
-<small>Updated Nov 13, 2026 7:15pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 `krhomebase-public-article-worker` serves published Articles and Answers, and their images, to the public site. It was copied on Nov 13, 2026 from the old repository's `apps/shared/r2-workers/kr-r2-public-article-worker` (plan 10, stage 6, decision D24). **It is not deployed.** The requester deploys it in stage 9.
 
@@ -52,7 +52,7 @@ The old configuration had **no routes and no custom domain**, only `workers_dev:
 
 ## Database columns read
 
-Checked against `docs/Schema_8.0/schema_d1_v8_0.sql` on Nov 13, 2026. Every column exists.
+Checked against `docs/Schema_9.0/schema_d1_v9_0.sql` on Nov 13, 2026. Every column exists.
 
 - `public_content`: `id`, `content_type`, `title`, `slug`, `status`, `summary`, `canonical_path`, `category_label`, `reading_time_minutes`, `thumbnail_r2_key`, `thumbnail_public_url`, `thumbnail_alt`, `published_at`, `updated_at`, `last_publication_r2_key`, `sanitized_snapshot_r2_key`.
 - `content_asset`: `content_id`, `r2_key`, `mime_type`, `file_size`, `alt_text`, `usage`.

@@ -1,4 +1,4 @@
-// KR Database Schema 8.0 - shared browser helpers. Plain JavaScript, no dependencies.
+// KR Database Schema 9.0 - shared browser helpers. Plain JavaScript, no dependencies.
 (function () {
   function ready(fn) { if (document.readyState !== 'loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
   ready(function () {

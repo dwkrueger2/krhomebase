@@ -1,6 +1,6 @@
 // file: apps/api/src/features/timekeeping/timekeeping.test.ts
 /**
- * Attendance reads (plan stage 1) against an in-memory copy of the real Schema 8.0. Made-up people and times only.
+ * Attendance reads (plan stage 1) against an in-memory copy of the real Schema 9.0. Made-up people and times only.
  * Role sets mirror the live Attendance grants: staff hold create, read, update and approve on their own records;
  * a manager also holds read, update and approve on the team scope; the built-in super admin holds everything.
  *

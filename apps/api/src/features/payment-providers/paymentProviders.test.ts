@@ -1,6 +1,6 @@
 // file: apps/api/src/features/payment-providers/paymentProviders.test.ts
 /**
- * Stripe Payment Configuration routes (Settings plan, stage 6) against an in-memory Schema 8.0, with a stand-in for
+ * Stripe Payment Configuration routes (Settings plan, stage 6) against an in-memory Schema 9.0, with a stand-in for
  * Stripe (the global `fetch` is replaced, so no test reaches Stripe). Made-up keys only. Checks: the list (no secret
  * values, the KEK state with clean codes), a save that checks the key with Stripe and stores ciphertext, hash and
  * prefix, one enabled profile per environment in the same save, each validation and refusal code, concurrency,

@@ -1,13 +1,13 @@
 // file: apps/api/src/features/users/queries.ts
 /**
- * The only file of the users area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 8.0):
+ * The only file of the users area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 9.0):
  * `user`, `individual` (names, ICID), `individual_contact_method` (email and phone of a new person), `employee` (only
  * the columns the screen needs: number, staff code, status, vendor flag, job title; pay and identity columns never
  * leave this file), `user_role_set`, `user_invite`, `user_sso_identity` (the duplicate check on create, and the
  * Security tab), `employee_certification` (bar admissions, stage 4d-2) and `kr_session` (ended when an account stops
  * being active).
  *
- * See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+ * See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
  * Bar admissions are the `employee_certification` rows whose `certification_type_lookup_id` is the lookup row
  * `lk_employee_cert_law_license`.
  *
@@ -272,7 +272,7 @@ export function createUserQueries(db: D1Database): UserQueries {
       case 'deleteInvite':
         return db.prepare('DELETE FROM user_invite WHERE id = ?1').bind(op.id)
       case 'setDefaultRateClass':
-        // See the lookup table as described in Schema 8.0: docs/Schema_8.0/table_lookup.html (section "How KR Homebase uses this table").
+        // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
         return billingRateDefaultStatement(db, op.userId, op.classId, op.now)
     }
   }

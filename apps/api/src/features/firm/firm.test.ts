@@ -1,6 +1,6 @@
 // file: apps/api/src/features/firm/firm.test.ts
 /**
- * Firm Settings (Settings plan, stage 5) against an in-memory Schema 8.0. Checks: the built-in profile and policies
+ * Firm Settings (Settings plan, stage 5) against an in-memory Schema 9.0. Checks: the built-in profile and policies
  * before anything is saved; anyone signed in may read, only a super admin may save; a profile save writes the lookup
  * row and the firm entity's name with an audit row; the shared checks refuse with their sentences; policies are read
  * field by field (a stored row missing fields keeps the rest), the fixed PTO bands cannot be added to, and holidays

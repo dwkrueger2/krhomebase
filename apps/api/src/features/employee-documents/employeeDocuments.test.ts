@@ -1,6 +1,6 @@
 // file: apps/api/src/features/employee-documents/employeeDocuments.test.ts
 /**
- * Employee Documents (Settings plan, stage 5) against an in-memory Schema 8.0 and an in-memory R2 bucket. Checks:
+ * Employee Documents (Settings plan, stage 5) against an in-memory Schema 9.0 and an in-memory R2 bucket. Checks:
  * who sees whom (all for the Super Admin role set, own for a person with the `own` grant, nobody else), the upload
  * (file in R2 under the old key, media and document rows with the values the CHECK rules allow, one audit row), the
  * refusals (category, file type, another person's file), the file read with its headers, and that a failed row

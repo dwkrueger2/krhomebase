@@ -1,7 +1,7 @@
 # 11_Deployment_PromptStart
 
-<small>Version 2.1</small><br>
-<small>Updated Dec 4, 2026 8:36pm</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 7, 2026 2:11am</small>
 
 **Purpose:** Drop this file into a new chat to start a **deployment session** for the `krhomebase` repository. It holds the project summary, the rules, what is live now, what is waiting to go live, and the deploy process in order. Read it first, then follow section 9.
 
@@ -136,7 +136,7 @@ The API and the web app go live with `scripts\Deploy-Krhomebase.ps1` (root scrip
    $Repo = "D:\Repos\krhomebase"
    $Api  = Join-Path $Repo "apps\api"
    $Db   = "krhomebase"
-   $File = Join-Path $Repo "docs\Schema_8.0\migrations\Migration_Patch034_11_14_deploy_window.sql"
+   $File = Join-Path $Repo "docs\Schema_9.0\migrations\Migration_Patch034_11_14_deploy_window.sql"
    Set-Location $Api
    pnpm.cmd exec wrangler d1 execute $Db --remote --config kr-api-wrangler.jsonc --file $File
    ```
@@ -194,7 +194,7 @@ Not re-checked on Nov 16, 2026 unless marked.
 
 - The public site's `KR_R2_PUBLIC_ARTICLE_WORKER_URL`: the new `krhomebase-public-article-worker` is deployed (checked); whether the public site reads it yet is not (D24).
 - One matter has no client party in `matter_party`; a repair statement is still owed.
-- `docs\Schema_8.0` regeneration since the later migrations.
+- Done (repository patch 139, Dec 7, 2026): `docs\Schema_9.0` built from the live database, every applied migration included.
 - `www.krhomebase.com` is a CNAME only (no Custom Domain).
 - `krhomebase-external-api` has no domain.
 - Old copy `workers\r2-workers\kr-r2-public-article-worker\` is replaced by `public-article-worker\` and may be deleted.

@@ -5,7 +5,7 @@
  *
  * It calls `GET /v1/themes` through `callApi`, passing the visitor's cookie on, and checks the reply with the shared
  * contract. The themes themselves are rows of the `lookup` table (category `kr_homebase_theme`; see the lookup table
- * as described in Schema 8.0: docs/Schema_8.0/table_lookup.html, section "How KR Homebase uses this table"); the API
+ * as described in Schema 9.0: docs/Schema_9.0/table_lookup.html, section "How KR Homebase uses this table"); the API
  * reads and checks them. Any failure gives no firm themes, so the built-in theme shows.
  */
 

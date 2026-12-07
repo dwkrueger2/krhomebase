@@ -1,6 +1,6 @@
 // file: apps/api/src/features/teams/queries.ts
 /**
- * The only file of the teams area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 8.0):
+ * The only file of the teams area that talks to D1 (`test/databaseAccess.test.ts` checks this). Tables (Schema 9.0):
  *
  * - `team`: `id`, `name` (UNIQUE over every row, active or not), `description`, `is_active`, `created_by_user_id`.
  * - `team_member`: one row per employee stint on a team (`employee_id`, `starts_at`, `ends_at`, `is_active`), UNIQUE

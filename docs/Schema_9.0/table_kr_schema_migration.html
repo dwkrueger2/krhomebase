@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KR_SCHEMA_MIGRATION Table Reference - KR Database Schema 9.0</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <span class="logo">KR<span>_</span>DatabaseSchema</span>
+  <div class="header-sep"></div>
+  <span class="header-title">Database Schema</span>
+  <div class="header-right"><span class="version-badge">v9.0 - 2026-12-07</span><span class="updated-badge">Live schema read from krhomebase</span></div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar"><noscript><a class="sidebar-link" href="index.html">Schema 9.0 index</a></noscript></nav>
+  <main class="main">
+    <div class="breadcrumb"><a href="index.html">KR_DatabaseSchema</a><span class="sep">/</span><a href="index.html#g-system">System Metadata and Configuration</a><span class="sep">/</span><span class="current">kr_schema_migration</span></div>
+    <div class="page-hero"><span class="table-tag">Table definition &middot; System Metadata and Configuration</span><h1 class="page-title">kr_schema_migration</h1><p class="page-description">The migration log: one row for each migration file applied to this database, written by the migration itself, so anyone can ask which migrations are applied.</p></div>
+    <div class="meta-grid"><div class="meta-card"><strong>Domain:</strong> System Metadata and Configuration<br><strong>Columns:</strong> 6 &middot; <strong>Indexes:</strong> 0<br><strong>Outgoing FKs:</strong> 0 &middot; <strong>Referenced by:</strong> 0 tables</div><div class="meta-card"><strong>Source:</strong> live D1 (krhomebase), read 2026-12-07<br><strong>Canonical SQL:</strong> <a href="schema_d1_v9_0.sql">schema_d1_v9_0.sql</a><br><strong>Storage:</strong> Cloudflare D1 / SQLite<br><strong>Added by:</strong> migration 044</div></div>
+    <div class="callout callout-info callout-since"><strong>New since Schema 8.0.</strong> This table was not part of the 8.0 documentation. Added by migration 044.</div><div class="callout callout-warn"><strong>Developer notes.</strong> Rule: <code>AGENTS_06_d1-migration-procedures.md</code>, "The migration log". Since Dec 1, 2026 every new migration opens with its own row as a plain <code>INSERT</code>, so a second run fails before it changes anything. Migrations 016, 026, 031, 033 and 034 were recorded by migration 044 with <code>applied_at</code> NULL. The files are in <a href="migrations/">migrations/</a>. Settings, Firm IT shows this list (<code>apps/api/src/features/it/</code>).</div>
+    <div class="section-title">Fields</div>
+    <div class="filter-panel"><input type="search" placeholder="Filter fields (name or description)" data-filter="tr[data-search]" data-count="#fcount" aria-label="Filter fields"><span class="filter-count" id="fcount"></span></div>
+    <table class="field-table fields-table"><colgroup><col class="c-name"><col class="c-type"><col class="c-cons"><col class="c-desc"></colgroup><thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Human purpose / technical specification</th></tr></thead><tbody><tr data-search="id the migration number: the repository patch number, three digits (&#x27;034&#x27;)."><td><span class="field-name">id</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-pk">PK</span><span class="badge badge-req">Required</span><span class="badge">Check</span></td><td><span class="field-desc">The migration number: the repository patch number, three digits (&#x27;034&#x27;).</span><span class="field-tech">TEXT PRIMARY KEY</span></td></tr><tr data-search="file_name the file in docs/patch-notes/repository (or packages/db/migrations once it exists)."><td><span class="field-name">file_name</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">The file in docs/patch-notes/repository (or packages/db/migrations once it exists).</span><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="applied_at when the file ran, as written by its own last statement (iso time, utc); null for migrations applied before this log."><td><span class="field-name">applied_at</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge">Optional</span></td><td><span class="field-desc">When the file ran, as written by its own last statement (ISO time, UTC); NULL for migrations applied before this log.</span><span class="field-tech">TEXT</span></td></tr><tr data-search="recorded_at when this row was written (iso time, utc)."><td><span class="field-name">recorded_at</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">When this row was written (ISO time, UTC).</span><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="applied_by how it was applied, for example &#x27;wrangler d1 execute --file (the requester)&#x27;."><td><span class="field-name">applied_by</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">How it was applied, for example &#x27;wrangler d1 execute --file (the requester)&#x27;.</span><span class="field-tech">TEXT NOT NULL</span></td></tr><tr data-search="summary one line on what the migration did."><td><span class="field-name">summary</span></td><td><span class="field-type">TEXT</span></td><td><span class="badge badge-req">Required</span></td><td><span class="field-desc">One line on what the migration did.</span><span class="field-tech">TEXT NOT NULL</span></td></tr></tbody></table>
+    <div class="section-title">Relationship map</div>
+    <p class="group-desc">This table has no declared relationships.</p>
+    <div class="section-title">Relationships</div><div class="rel-list"><div class="rel-item"><span class="rel-text">No outgoing foreign keys are declared for this table.</span></div><div class="rel-item"><span class="rel-text">No other table declares a foreign key to this table.</span></div></div>
+    
+    <div class="section-title">Constraints</div><ul class="technical-list"><li><strong>Primary key:</strong> <code>id</code></li><li><strong>Check:</strong> <code>length(id) = 3</code></li></ul>
+    <div class="section-title">Indexes</div><ul class="technical-list"><li>No secondary indexes. Lookups use the primary key and any unique constraints.</li></ul>
+    <div class="section-title">Raw SQL</div><div class="raw-sql"><button class="copy-btn" type="button">Copy</button><pre><code>CREATE TABLE kr_schema_migration (
+  -- The migration number: the repository patch number, three digits (&#x27;034&#x27;).
+  id TEXT PRIMARY KEY CHECK (length(id) = 3),
+  -- The file in docs/patch-notes/repository (or packages/db/migrations once it exists).
+  file_name TEXT NOT NULL,
+  -- When the file ran, as written by its own last statement (ISO time, UTC); NULL for migrations applied before this log.
+  applied_at TEXT,
+  -- When this row was written (ISO time, UTC).
+  recorded_at TEXT NOT NULL,
+  -- How it was applied, for example &#x27;wrangler d1 execute --file (the requester)&#x27;.
+  applied_by TEXT NOT NULL,
+  -- One line on what the migration did.
+  summary TEXT NOT NULL
+);</code></pre></div>
+    <div class="pager"><span>&larr; <a href="table_kr_crud_worker_smoke_test.html">kr_crud_worker_smoke_test</a></span><span><a href="schema_full.html">Full schema</a></span><span></span></div>
+    <footer class="page-footer"><span>KR_DatabaseSchema v9.0 - rebuilt from the live D1 schema (krhomebase) on 2026-12-07</span><span>&#169; Daniel W. Krueger. All rights reserved.</span></footer>
+  </main>
+</div>
+<script src="sidebar.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>
