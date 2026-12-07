@@ -50,6 +50,10 @@
 //    the entries added (`matterFree`; its Bill to follows that matter's usual payer when it was not changed by hand),
 //    and once it holds entries or plan parts, or is saved, only its own matter's entries can be added. The header now
 //    names the invoice's matter (`invoice-matter`), since it can change.
+//  - Web patch 677 (the requester, Dec 7, 2026: the editor "has slipped behind the Top Bar"): the backdrop now really
+//    starts below the title bar and right of the left panel (`KRHWorkspace` publishes `--kr-shell-work-top` and
+//    `--kr-shell-work-left`; nothing set them before), and the editor is never taller than that area (`max-h-full`,
+//    was the whole window less 1.5rem), so its header stays in view on a short window; the entry list scrolls instead.
 
 import { INVOICE_TERMS, INVOICE_TERMS_LABELS, invoiceDueDateFor, invoiceTermsLabel, invoiceTermsOf, sameBillTo, type BillingPlan, type InvoiceTerms } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
@@ -75,7 +79,7 @@ import type { BillingRatesForEntry } from './EditTimeAndFeeDialog.client'
 const STYLES = {
   backdrop: 'bg-slate-950/40',
   dialog:
-    'flex max-h-[calc(100vh-1.5rem)] min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) shadow-2xl',
+    'flex max-h-full min-h-0 w-full max-w-4xl flex-col overflow-hidden rounded border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) shadow-2xl',
   field:
     'px-1.5 py-1 w-full rounded border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[9pt]',
   label: 'gap-1 grid text-[9pt] font-semibold text-[var(--kr-theme-text-muted,#526172)]',
