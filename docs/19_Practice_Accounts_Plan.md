@@ -1,0 +1,112 @@
+# Practice Accounts ("Santa Claus"): Plan
+
+<small>Version 1.0</small><br>
+<small>Updated Dec 7, 2026 8:24am</small>
+
+**Status:** plan only; nothing built. Waiting for the requester's answers in section 7.
+
+## 1. What the requester asked (Dec 7, 2026)
+
+> "We really need to have a Santa Claus, a practice account for users, myself included. ... it'd be nice if there's a way ... to create a practice user like this so that it would be flagged to be omitted from reports, so we can have it send emails out, but like on the billing, instead of actually going and changing the email on this user, when a person's going to send the billing out, maybe there could be a notice ... you are working on a practice account. Do you want it to send it out to the default email, or ... be copied on that."
+
+In short: a client account that staff (and the requester) can use to try every screen, send real emails and walk through billing and payment, without it counting as firm business and without any chance of an email or a charge reaching a real client.
+
+## 2. What exists today
+
+- **Client 304, "Santa Clause"** (spelled with an e; `cli_ad7b9638-5983-46e9-ba33-2bbdcb903b13`, person `ind_90aa7768-...`). An ordinary active individual client with **no email**. It is a contact and client, not a KR Homebase user (sign-in) account.
+- **Nothing marks an account as practice.** The `client` table (Schema 9.0) has no such column; no screen, report or rule tells Santa apart from a real client.
+- **Stripe environment is chosen by the server, not the client.** `payLinkEnvironment` (`apps/api/src/features/pay-links/rules.ts`) and `billingStripeEnvironment` (`card-payments/rules.ts`) give **sandbox under `pnpm dev`** and **live on krhomebase.com**. A practice account on the deployed app would therefore get live pay links: a trainee could pay real money.
+- **Sandbox links are refused next to a live one** (`PAY_LINK_LIVE_LINK_OPEN`, Nov 16, 2026): when a client holds an open live email link, an email sent from `pnpm dev` goes out with no pay link and no QR code. The requester met this on Dec 7, 2026: invoice #19 to client 306 arrived with "Pay online: our office (call to pay by card)" and no QR, because 306 holds the live link ECZ6NQN sent from krhomebase.com on Dec 5. A practice account that is always sandbox never has a live link, so this cannot happen there.
+- **Receipts already say when money was not real:** a `stripe_sandbox` payment's receipt carries "TEST RECEIPT — Stripe sandbox payment. No money was charged." (`packages/documents/src/receiptEmail.ts`). The same idea can mark practice documents.
+- **Invoice numbers are firm-wide:** a new invoice takes the highest all-digit number plus one (`billing/rules.ts`). Practice invoices made today use real numbers (#19 to #21 on Dec 7 were test invoices) and leave gaps once voided.
+- **Reports:** there are no client money reports yet (A/R, revenue, aging); Reports today is payroll. "Omitted from reports" is therefore mostly a rule for every report and list built from now on, plus the few cross-client lists that exist.
+
+## 3. The proposal in one paragraph
+
+Add one mark, **Practice account**, to a client account (a super admin sets it). Everything that account does is real inside KR Homebase (invoices, plans, WorkStream, emails, pay links), but: its money always runs in the **Stripe sandbox**, even on krhomebase.com; its emails go **only to staff addresses**, and the Email dialog says so and lets the sender choose "send to me", "send to the practice address" and "copy me"; its documents carry a **"Practice account — not a real bill"** line; and every report, total and firm-wide list **leaves it out** (or shows it only behind a switch). Each staff member can have their own practice client, so practice never collides.
+
+## 4. The rules
+
+### 4.1 The mark
+
+- New column `client.is_practice INTEGER NOT NULL DEFAULT 0` (`CHECK (is_practice IN (0,1))`), migration in `docs/Schema_9.0/migrations` (AGENTS_06; the file opens with its own `kr_schema_migration` row). A column, not a `lookup` list, so every query can filter in SQL and a new report cannot forget it by accident.
+- Optional `client.practice_owner_user_id` (the staff member it belongs to; their sign-in email is the default "send to me"). Leave it out if the requester prefers one shared Santa (decision 2).
+- Set and cleared only by a super admin: `PATCH /v1/clients/{clientId}/practice` (or a field on the existing client status route). Clearing it on an account with history is refused (an account that practised stays practice; make a new client for real work).
+- The contact read gives `isPractice` with `clientId`, so every screen can show it.
+
+### 4.2 How it looks
+
+- A **Practice** pill (red-orange outline, the same size as the Deceased pill) beside the client number everywhere a client appears: contact card, Billing header, Open Billing list, search results, WorkStream owner chip, task owner.
+- The Billing screen of a practice account has a thin band under the tabs: "Practice account. Emails go only to staff; payments use the Stripe sandbox (card 4242 4242 4242 4242)."
+- `KRCodeLink` for its client number shows the pill too.
+
+### 4.3 Email: the notice the requester asked for
+
+When any email is sent for a practice account (invoice, statement, receipt, refund notice, WorkStream email):
+
+1. The dialog opens with a notice: **"You are working on a practice account. Nothing here is sent to a client."**
+2. A choice replaces the usual To suggestions:
+   - **Send to me** (the signed-in person's email; the default),
+   - **Send to the practice address** (the practice contact's own email, if it has one; for Santa, an address the firm controls, decision 3),
+   - **Copy me** (tick box, on when the practice address is chosen).
+3. **The API enforces it, not only the dialog:** for a practice account, every To and Cc address must be a staff user's sign-in email or the practice contact's own email. Anything else is refused with 422 `PRACTICE_RECIPIENT_NOT_ALLOWED` before anything is built, stored or sent. A typed real client address can never get through.
+4. The subject gets a prefix: `[PRACTICE] Invoice #P12 from Krueger & Richard [KR 304.0]`.
+
+### 4.4 Documents
+
+- Invoice, statement, receipt and refund PDFs and emails of a practice account carry one line at the top, in the style of the sandbox receipt notice: **"Practice account — not a real bill. No money is owed."** Everything else is drawn exactly as a client would see it (that is the point of practising).
+- Invoice numbers: **`P` + number** (`P1`, `P2`, ...), a sequence of their own, so real invoice numbers have no gaps (decision 4). The existing "highest all-digit number" rule already skips them.
+
+### 4.5 Money
+
+- A practice account's pay links, card payments and refunds always use the **sandbox**, on `pnpm dev` and on krhomebase.com (`payLinkEnvironment` and `billingStripeEnvironment` take the client: practice → sandbox, else today's rule). Requires the sandbox Stripe keys saved in Settings on the deployed app (they are, for the sandbox tests; to be checked).
+- Live is refused for a practice account (`PRACTICE_LIVE_NOT_ALLOWED`), also for a super admin's environment choice on localhost.
+- Check, cash and wire payments may still be posted by hand (practice for the bookkeeping screens); they count nowhere (4.6).
+- Trust: allowed, sandbox only, never in trust totals.
+
+### 4.6 Left out of reports and firm-wide figures
+
+Every cross-client read takes `WHERE client.is_practice = 0` unless a person turns on **Show practice accounts**:
+
+- Firm figures on the Dashboard (when they exist), A/R, aging, revenue, collections, statements runs, and every report built later (a test checks each report query names the filter).
+- The Billing client search and Open Billing list show practice accounts only to their owner and super admins, with the pill (decision 5).
+- The WorkStream firm feed and the Tasks list hide practice entries by default (a filter shows them).
+- The AI billing note's past entries and duplicate check never read a practice account.
+- Leads: none (a practice account is a client).
+- The change feed, audit log and IT Overview are unchanged: practice writes are still real writes and are audited.
+
+### 4.7 Making a practice account
+
+- **Create new → Practice account** (super admin, and later any staff member for their own one, decision 6): makes the person, the client account with its `.0` matter, marks it, sets the owner, and gives it a sample flat fee and a billing plan so there is something to bill on day one (optional).
+- Names: Santa Claus for the requester; others pick their own (Rudolph, Frosty ...). Client numbers from a reserved block, for example 900 to 999, so they never take a real client's next number (decision 7).
+- **Reset practice account** (owner or super admin): voids every invoice and payment of the account and removes its time entries and plans, so the next person starts clean. Allowed only on a practice account.
+
+## 5. Stages
+
+| Stage | What it does | Tracks |
+|---|---|---|
+| 1 | The mark: migration (`is_practice`, `practice_owner_user_id`), the super admin route, `isPractice` on the contact and billing reads, the Practice pill and the Billing band. Mark client 304. | repo, API, web |
+| 2 | Money: sandbox always for a practice account (pay links, card payments, refunds), live refused. | API, web |
+| 3 | Email: the recipient rule in the API (`PRACTICE_RECIPIENT_NOT_ALLOWED`), the dialog notice and choices, the `[PRACTICE]` subject, the document line. | API, web, documents |
+| 4 | Reports and lists: the filter on every cross-client read, Show practice accounts, the feed and task filters, the AI note exclusion, a test that fails when a report forgets it. | API, web |
+| 5 | Making and resetting: Create new → Practice account, the reserved number block, P-numbered invoices, Reset practice account. | API, web |
+| 6 | Training: a help document "Your practice account" and a help tour; ties into `docs/18_Training_Certification_Plan.md` (a module's exercise can be done on the trainee's practice account). | repo, web |
+
+Stages 1 to 3 together are the smallest useful set: the requester can test billing end to end on Santa from krhomebase.com with sandbox QR codes and emails only to staff.
+
+## 6. What it does not do
+
+- It does not hide the account from the database, the audit log or a super admin.
+- It does not fake an email: emails are really sent, only to staff.
+- It does not change client 306 (the requester's real account), which keeps live links.
+
+## 7. Decisions for the requester
+
+1. **Column or settings list** for the mark? Proposed: a column (4.1).
+2. **One shared Santa, or one practice account per staff member?** Proposed: one each, with an owner.
+3. **Santa's email:** none (only "Send to me"), or a firm address such as `santa@krueger-richard.com` (an alias or group that reaches the requester)?
+4. **Practice invoice numbers:** `P1, P2...` (no gaps in real numbers), or keep firm numbers and accept gaps?
+5. **Who sees practice accounts** in Billing search and lists: owner and super admins only, or everyone with a pill?
+6. **Who may create one:** super admin only, or each staff member for themselves?
+7. **Reserved client numbers** 900 to 999 for practice accounts, or the next free number?
+8. **The document line** "Practice account — not a real bill": on, or leave documents exactly as clients see them?
