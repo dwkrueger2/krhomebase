@@ -30,7 +30,6 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { useContactCapabilities } from '@/features/contacts/useContactCapabilities.client'
 import { fetchLeads } from '@/features/leads/api.client'
 import LeadCreateDialog from '@/features/leads/components/LeadCreateDialog.client'
-import { directoryRows, type KRLeadContact } from '@/features/leads/leadRows'
 import { fetchClientMatters } from '@/features/matters/api.client'
 import MatterEditCard from '@/features/matters/components/MatterEditCard.client'
 import { L } from '@/lib/KRUtilities'
@@ -77,8 +76,8 @@ export function createChoices(canCreateContact: boolean): readonly { id: CreateC
 }
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
-/** Leads read for the "already a lead" check. */
-const LEADS_READ = 100
+/** Only the viewer's right to create a lead is read (web patch 669: Create Lead no longer lists the leads). */
+const LEADS_READ = 1
 
 /** The button, its menu and the dialogs it opens. */
 export default function CreateNewMenu() {
@@ -91,7 +90,6 @@ export default function CreateNewMenu() {
   const [dialog, setDialog] = useState<'contact' | 'lead' | 'lead-person' | 'matter-client' | null>(null)
   // Use this person (a lead): the person Create Lead is opened for
   const [leadPerson, setLeadPerson] = useState<KRContactRecord | null>(null)
-  const [leadRows, setLeadRows] = useState<KRLeadContact[]>([])
   const [matter, setMatter] = useState<{ clientId: string; clientNumber: string | null; statuses: readonly MatterChoice[] } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   useDismissablePopup(open, rootRef, () => setOpen(false), 30_000)
@@ -112,7 +110,6 @@ export default function CreateNewMenu() {
       try {
         const data = await fetchLeads({ includeConverted: false, limit: LEADS_READ })
         if (!data.viewer.canCreate) throw new Error('Your role cannot create Leads.')
-        setLeadRows(directoryRows(data.leads, contacts, false).leadRows)
         setDialog('lead')
       } catch (caught) {
         fail(caught, 'Leads could not be read.')
@@ -193,12 +190,7 @@ export default function CreateNewMenu() {
           setDialog(null)
           navigation.openSection('leads', saved.lead.lcid ?? saved.lead.id)
         }}
-        onSelectExistingLead={(lead) => {
-          setDialog(null)
-          navigation.openSection('leads', lead.lcid ?? lead.id)
-        }}
         open={dialog === 'lead-person' && Boolean(leadPerson)}
-        potentialLeads={leadRows}
       />
 
       {/* Matter: the client first, then Add Matter */}

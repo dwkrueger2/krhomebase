@@ -129,7 +129,7 @@ export type ContactCreateLead = z.infer<typeof ContactCreateLead>
 
 export const LeadCreateBody = z
   .object({
-    individualId: text(200).min(1).optional().describe('An existing person (or give `person`).'),
+    individualId: text(200).min(1).optional().describe('An existing person (or give `person`). A new lead adds "See Lead <LCID>" at the end of their notes (API patch 114); a person with a lead gets that lead back.'),
     person: LeadPerson.optional().describe('A new person (or give `individualId`); saved with the lead in one save (API patch 111).'),
     ...leadFields,
     publicInquiryId: text(200).optional().describe('The public inquiry it came from (needs source `public_inquiry`); a repeat returns the existing lead.'),

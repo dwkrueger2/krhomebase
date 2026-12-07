@@ -403,7 +403,7 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
         {check('notes')}
       </div>
       {exact.length ? (
-        // The same email, phone or name: use it, or create anyway
+        // The same email, phone or name: use it, or Create (which asks first)
         <div className={`${LAYOUT_STYLES.matches} ${STYLES.matches}`} data-kr-element="new-contact-exact-matches" role="status">
           <span className={STYLES.matchesTitle}>Already in KR Homebase?</span>
           {exact.map(match)}
@@ -422,7 +422,8 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
         <button className={STYLES.button} disabled={busy} type="button" onClick={onCancel}>Cancel</button>
         <button className={`${LAYOUT_STYLES.create} ${dirty || exact.length ? STYLES.create : STYLES.button}`} data-kr-action="new-contact-create" disabled={busy} type="button" onClick={onCreate}>
           {busy ? <RainbowBusySpinner ariaLabel="Creating the contact" busy size={12} /> : null}
-          {busy ? 'Creating...' : exact.length ? `${createLabel} anyway` : createLabel}
+          {/* Web patch 670: Create asks about likely duplicates itself ("Create contact ...?"), so no "anyway" */}
+          {busy ? 'Creating...' : createLabel}
         </button>
       </div>
     </section>

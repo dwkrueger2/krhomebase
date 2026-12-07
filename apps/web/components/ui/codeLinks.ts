@@ -140,18 +140,20 @@ export type CodeTextPart = string | { target: KRCodeTarget; label: string }
 
 /**
  * Finds the task and WorkStream codes written in a text as `Task #ABC1234` and `WS #XYZ7890` (the contracts' rule, D21:
- * the word in any case, the code in capitals and digits, seven of them).
+ * the word in any case, the code in capitals and digits, seven of them), and a lead written as `Lead L012` (web patch
+ * 669: the "See Lead L012" the API writes on a new lead's person; the word in any case, an L and three digits or more).
  *
  * @returns The text in order, each code as a link part; one part when it names none.
  */
 export function codeTextParts(text: string): CodeTextPart[] {
-  if (!text.includes('#')) return text ? [text] : []
+  if (!text.includes('#') && !/lead/i.test(text)) return text ? [text] : []
   const parts: CodeTextPart[] = []
   let from = 0
-  for (const match of text.matchAll(/(?<![A-Za-z0-9])([Tt][Aa][Ss][Kk]|[Ww][Ss])\s*#([A-Z0-9]{7})(?![A-Za-z0-9])/g)) {
+  for (const match of text.matchAll(/(?<![A-Za-z0-9])(?:([Tt][Aa][Ss][Kk]|[Ww][Ss])\s*#([A-Z0-9]{7})|[Ll][Ee][Aa][Dd]\s+(L\d{3,}))(?![A-Za-z0-9])/g)) {
     const at = match.index ?? 0
     if (at > from) parts.push(text.slice(from, at))
-    parts.push({ target: { kind: match[1]!.length === 4 ? 'task' : 'workstream', code: match[2]! }, label: match[0] })
+    if (match[3]) parts.push({ target: { kind: 'lead', code: match[3] }, label: match[0] })
+    else parts.push({ target: { kind: match[1]!.length === 4 ? 'task' : 'workstream', code: match[2]! }, label: match[0] })
     from = at + match[0].length
   }
   if (from < text.length) parts.push(text.slice(from))

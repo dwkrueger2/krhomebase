@@ -126,12 +126,11 @@ describe('New contact', () => {
     expect(box({ pasteText: 'Fay' })).not.toContain('"new-contact-read"')
   })
 
-  it('stops at a match: Use, or Create anyway', () => {
+  it('shows a match with Use; Create asks about it first (web patch 670), so the button is Create', () => {
     const html = box({ exact: [{ contact: CONTACTS[3]!, reasons: ['name'] }] })
     expect(html).toContain('Already in KR Homebase?')
     expect(html).toContain('Same name')
-    expect(html).toContain('Create anyway')
-    expect(box()).not.toContain('Create anyway')
+    expect(html).not.toContain('Create anyway')
   })
 
   it('shows business fields for a business', () => {

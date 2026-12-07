@@ -61,7 +61,7 @@ import SaveDialog from '@/components/ui/SaveDialog.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { L } from '@/lib/KRUtilities'
 import { useClientOfficeChoice } from './ContactOfficeField.client'
-import { ContactApiError, fetchContactDetail, lookupClientNumber, setClientStatus, suggestClientNumber, updateContact } from '../contactEdits.client'
+import { ContactApiError, fetchContactDetail, setClientStatus, updateContact } from '../contactEdits.client'
 import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '../contactValidators'
 import { contactSaveProblems, problemsFromApiDetails, problemSummary, stateForEditor, type ContactFieldProblems } from '../contactSaveProblems'
 import { CONTACT_ADDRESS_TYPES, CONTACT_PHONE_KINDS, websiteAddress, type ContactAddressType, type ContactPhoneKind, type ContactUpdateBody } from '@krhomebase/contracts'
@@ -70,12 +70,7 @@ import type { KRContactDraft, KRContactRecord } from '../types'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { getIndividualDisplayName } from './ContactEditParts.client'
 import ContactEditPasteForm from './ContactEditPasteForm.client'
-
-type ClientNumberAvailabilityState = {
-  state: 'idle' | 'checking' | 'available' | 'assigned' | 'invalid'
-  number?: string
-  assignedTo?: string | null
-}
+import { normalizeClientNumberForLookup, useClientNumberCheck } from './useClientNumberCheck.client'
 
 const LAYOUT_STYLES = {
   backdrop: 'py-[10px] px-(--kr-theme-padding-2-6) fixed inset-0 z-[1000] overflow-y-auto',
@@ -97,15 +92,6 @@ const STYLES = {
     'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-(family-name:--kr-theme-font-body) text-(color:--kr-theme-text) shadow-[0_16px_42px_rgba(0,30,58,0.28)]',
   status: 'text-[12px] text-(color:--kr-theme-text-muted)',
 } as const
-
-/** A positive whole number with at least three digits, for lookups (unchanged). */
-function normalizeClientNumberForLookup(value: string): string | null {
-  const digits = value.trim()
-  if (!/^\d+$/.test(digits)) return null
-  const significant = digits.replace(/^0+/, '')
-  if (!significant) return null
-  return significant.padStart(3, '0')
-}
 
 /** Stored dates as the `YYYY-MM-DD` an HTML date field needs (unchanged). */
 function dateInputValue(value: string | null | undefined): string {
@@ -252,18 +238,25 @@ export default function ContactEditDialog({ contact: listContact, inline = false
   const [detailsLoading, setDetailsLoading] = useState(false)
   const [savingContact, setSavingContact] = useState(false)
   const [savePhase, setSavePhase] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const [availability, setAvailability] = useState<ClientNumberAvailabilityState>({ state: 'idle' })
-  const [suggestionLoading, setSuggestionLoading] = useState(false)
   const [error, setError] = useState('')
   /** The fields a save was refused for, each with its sentence (FB-0015). */
   const [fieldProblems, setFieldProblems] = useState<ContactFieldProblems>({})
   const [emailConfirmOpen, setEmailConfirmOpen] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
-  const availabilityRequestRef = useRef(0)
   const office = useClientOfficeChoice(contact.clientId, open && !detailsLoading && contact.detailsLoaded === true)
 
   const unchanged = draftsMatch(draft, draftFromContact(contact))
-  const clientNumberChanged = (draft.clientNumber?.trim() ?? '') !== (contact.clientNumber?.trim() ?? '')
+  // The client number: the next free one suggested for a new client, and a changed one checked (web patch 669: shared
+  // with the create editor, `useClientNumberCheck`).
+  const { availability, changed: clientNumberChanged, check: checkClientNumberAvailability, suggestionLoading } = useClientNumberCheck({
+    open,
+    ready: !detailsLoading,
+    isClient: Boolean(draft.isClient),
+    clientNumber: draft.clientNumber,
+    savedClientNumber: contact.clientNumber,
+    clientId: contact.clientId,
+    onSuggested: (suggested) => setDraft((current) => (current.clientNumber?.trim() ? current : { ...current, clientNumber: suggested })),
+  })
   const isSelf = Boolean(contact.isCurrentUser)
   const loginEmailChanged = Boolean(contact.linkedUserId && draft.email.trim().toLowerCase() !== (contact.email ?? '').trim().toLowerCase())
   // Something to save: the draft or the office.
@@ -348,7 +341,6 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     let cancelled = false
     setError('')
     setFieldProblems({})
-    setAvailability({ state: 'idle' })
     setDetailsLoading(true)
     const startedAt = performance.now()
     fetchContactDetail(listContact.id)
@@ -368,58 +360,6 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       cancelled = true
     }
   }, [listContact.id, open])
-
-  const checkClientNumberAvailability = useCallback(async (): Promise<void> => {
-    const rawNumber = draft.clientNumber?.trim() ?? ''
-    const normalized = normalizeClientNumberForLookup(rawNumber)
-    if (!draft.isClient || !rawNumber) return setAvailability({ state: 'idle' })
-    if (!normalized) return setAvailability({ state: 'invalid', number: rawNumber })
-    const sequence = availabilityRequestRef.current + 1
-    availabilityRequestRef.current = sequence
-    setAvailability({ state: 'checking', number: normalized })
-    try {
-      const data = await lookupClientNumber(normalized)
-      if (sequence !== availabilityRequestRef.current) return
-      const match = data.clients[0]
-      if (!match || match.id === contact.clientId) setAvailability({ state: 'available', number: normalized })
-      else setAvailability({ state: 'assigned', number: normalized, assignedTo: match.displayName })
-    } catch {
-      if (sequence === availabilityRequestRef.current) setAvailability({ state: 'idle', number: normalized })
-    }
-  }, [contact.clientId, draft.clientNumber, draft.isClient])
-
-  // A changed client number is checked 250 ms after typing stops.
-  useEffect(() => {
-    if (!open || detailsLoading || !clientNumberChanged || !draft.isClient || !draft.clientNumber?.trim()) {
-      setAvailability({ state: 'idle' })
-      return
-    }
-    const timer = window.setTimeout(() => void checkClientNumberAvailability(), 250)
-    return () => window.clearTimeout(timer)
-  }, [checkClientNumberAvailability, clientNumberChanged, detailsLoading, draft.clientNumber, draft.isClient, open])
-
-  // A new client with no number gets the next free one suggested.
-  useEffect(() => {
-    if (!open || detailsLoading || !draft.isClient || draft.clientNumber?.trim() || contact.clientNumber) {
-      setSuggestionLoading(false)
-      return
-    }
-    let cancelled = false
-    setSuggestionLoading(true)
-    suggestClientNumber()
-      .then((data) => {
-        if (cancelled) return
-        setDraft((current) => (current.clientNumber?.trim() ? current : { ...current, clientNumber: data.suggestedClientNumber }))
-        setAvailability({ state: 'available', number: data.suggestedClientNumber })
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setSuggestionLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [contact.clientNumber, detailsLoading, draft.clientNumber, draft.isClient, open])
 
   async function reloadAfterConflict(): Promise<void> {
     try {

@@ -82,7 +82,7 @@ import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndivid
 import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
-import { contactTypeLabel, ENTITY_SUBTYPE_OPTIONS, markedFields, pasteTone, shownPhoneKind, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
+import { contactTypeLabel, ENTITY_SUBTYPE_OPTIONS, markedFields, pasteTone, shownAddressType, shownPhoneKind, type PastedPhoneKinds, type PasteDraftField, type PasteMarks } from '../contactEditPaste'
 
 /** Prefix values of a person's name (the Legacy design's list). */
 const TITLE_PREFIX_OPTIONS = ['', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Judge']
@@ -111,7 +111,7 @@ interface PhoneRow {
 }
 
 /** What an address is (web patch 666): the `address_type` values of the `lookup` table, in its order. */
-const ADDRESS_TYPE_OPTIONS = [['home', 'Home'], ['mailing', 'Mailing'], ['billing', 'Billing'], ['business', 'Business'], ['registered_office', 'Registered office']] as const
+const ADDRESS_TYPE_OPTIONS = [['home', 'Home'], ['mailing', 'Mailing'], ['billing', 'Billing'], ['business', 'Office'], ['registered_office', 'Registered office']] as const
 
 /**
  * The rows a contact opens with: the first phone always, then each other number that holds a value. Each phone row
@@ -615,7 +615,7 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   const otherInput = (at: number, field: Exclude<keyof KRContactAddress, 'id'>, words: string, width: string, limit = 200): ReactNode => (
     <input aria-label={`${words}, address ${at + 2}`} autoComplete="off" className={`${STYLES.input} ${width}`} data-kr-element={`contact-edit-other-${field}-${at}`} disabled={busy} maxLength={limit} placeholder={words} type="text" value={others[at]?.[field] ?? ''} onChange={(event) => changeOther(at, field, event.target.value)} />
   )
-  /** The Kind list of an address (web patch 666), in its heading. `at` -1 is the first address. */
+  /** The Kind list of an address (web patch 666), in its heading. `at` -1 is the first address. No empty choice: the default shows (web patch 670, `shownAddressType`). */
   const addressType = (at: number): ReactNode => (
     <select
       aria-label={at < 0 ? 'Address kind' : `Address ${at + 2} kind`}
@@ -623,10 +623,9 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       data-kr-element={at < 0 ? 'contact-edit-address-type' : `contact-edit-other-address-type-${at}`}
       disabled={busy}
       title="What this address is"
-      value={(at < 0 ? draft.addressType : others[at]?.addressType) ?? ''}
+      value={shownAddressType(contact.kind, at < 0 ? draft.addressType : others[at]?.addressType)}
       onChange={(event) => (at < 0 ? onDraftChange({ ...draft, addressType: event.target.value }) : changeOther(at, 'addressType', event.target.value))}
     >
-      <option disabled value="">Kind</option>
       {ADDRESS_TYPE_OPTIONS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
     </select>
   )

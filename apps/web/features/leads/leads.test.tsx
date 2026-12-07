@@ -171,15 +171,11 @@ describe('sentences and small helpers', () => {
 describe('create body', () => {
   const draft = { firstName: 'Ann', middleName: '', lastName: 'Example', preferredName: '', email: 'ann@example.com', phone: '', notes: 'Asked about probate.' }
 
-  it('sends a new person, or only the existing person\'s id, and fits the contract', () => {
-    const fresh = leadCreateBody(null, draft)
-    expect(() => LeadCreateBody.parse(fresh)).not.toThrow()
-    expect(fresh).toMatchObject({ person: { firstName: 'Ann', lastName: 'Example', email: 'ann@example.com' }, inquirySummary: 'Asked about probate.', source: 'manual', status: 'new', urgency: 'normal' })
-    expect(fresh.person?.phone).toBeUndefined()
+  it('sends only the existing person\'s id with the notes as the inquiry, and fits the contract (web patch 669: a new person is made in the contact editor)', () => {
     const existing = leadCreateBody({ id: 'ind_4' }, draft)
     expect(() => LeadCreateBody.parse(existing)).not.toThrow()
-    expect(existing).toMatchObject({ individualId: 'ind_4' })
-    expect(existing.person).toBeUndefined()
+    expect(existing).toEqual({ individualId: 'ind_4', inquirySummary: 'Asked about probate.', source: 'manual', status: 'new', urgency: 'normal' })
+    expect(leadCreateBody({ id: 'ind_4' }, { notes: ' ' }).inquirySummary).toBeUndefined()
   })
 
   it('uses the preferred name for the display name', () => {

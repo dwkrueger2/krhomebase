@@ -56,7 +56,8 @@ import { L } from '@/lib/KRUtilities'
 import ContactEditPasteCard, { type ContactEditPasteCardBaseProps } from './ContactEditPasteCard.client'
 import { CONTACT_EDITOR_TOUR_ID } from '../trainer/contactEditorTour'
 import { pasteIntoDraft, pasteWords, reapplyAll, revertField, splitReadingKinds, undoAll, valuesFromText, type PastedPhoneKinds, type PasteDraftField, type PasteMarks, type PasteUndo } from '../contactEditPaste'
-import { duplicateWarnings, type DuplicateWarning } from '../personDuplicates'
+import { quickBoxName, quickBoxQuestion } from '../newContactDraft'
+import type { DuplicateWarning } from '../personDuplicates'
 
 /** Another person in the pasted text: the id of the contact made or chosen for them. */
 type PersonStep = NewContactStep<{ contactId: string; label: string; created: boolean }>
@@ -271,14 +272,13 @@ export default function ContactEditPasteForm(props: ContactEditPasteFormProps) {
    */
   async function createPerson(confirmed = false): Promise<void> {
     if (!personStep || personSaver.savingRef.current) return
-    const warnings = duplicateWarnings(personExact, personFound.similar.filter((match) => match.contact.id !== contact.id))
+    const { warnings, seen } = quickBoxQuestion(personExact, personFound.similar.filter((match) => match.contact.id !== contact.id))
     if (warnings.length && !confirmed) {
       setDuplicateAsk(warnings)
       L(`[CONTACT_EDIT_TEST:232] person in the text may be a duplicate contactId=${contact.id} warnings=${warnings.length}`)
       return
     }
     setDuplicateAsk(null)
-    const seen = [...personExact, ...warnings.filter((warning) => !personExact.some((match) => match.contact.id === warning.contact.id)).map((warning) => ({ contact: warning.contact, reasons: [] }))]
     const saved = await personSaver.save(personStep.form, seen)
     if (!saved) return
     if (saved.kind === 'lead') personDone(saved.lead.individualId, saved.contact?.displayName ?? saved.lead.displayName, true)
@@ -364,11 +364,17 @@ export default function ContactEditPasteForm(props: ContactEditPasteFormProps) {
         confirmLabel="Yes - This is a new Person"
         description="Warning: this appears to be a duplicate of a contact already saved:"
         open={Boolean(duplicateAsk?.length && personStep)}
-        title={`Create contact ${personStep ? newPersonName(personStep.form) : ''}?`}
+        title={`Create contact ${personStep ? quickBoxName(personStep.form) : ''}?`}
         onCancel={() => setDuplicateAsk(null)}
         onConfirm={() => void createPerson(true)}
       >
-        <DuplicateGrid warnings={duplicateAsk ?? []} />
+        <DuplicateGrid
+          onUse={(chosen) => {
+            setDuplicateAsk(null)
+            personDone(chosen.id, chosen.displayName, false)
+          }}
+          warnings={duplicateAsk ?? []}
+        />
       </U6ConfirmationDialog>
     </PeopleColumn>
   ) : null
@@ -448,12 +454,6 @@ const LAYOUT_STYLES = {
 } as const
 
 /** The new person's name for the question: a business's legal name, or a person's names. */
-function newPersonName(form: NewContactForm): string {
-  const { fields } = form
-  const name = form.type === 'business' ? fields.legalName : [fields.firstName, fields.middleName, fields.lastName, fields.suffix].filter((part) => part.trim()).join(' ')
-  return name.trim() || 'without a name'
-}
-
 /** The likely duplicates, two to a row: who, why, and how to tell them apart (the editor's create mode uses it too). */
 export function DuplicateGrid({ onUse, useLabel = 'Use this one', warnings }: { warnings: readonly DuplicateWarning[]; /** Web patch 668 (create mode): a button on each card that uses that contact instead. */ onUse?: (contact: KRContactRecord) => void; useLabel?: string }) {
   return (

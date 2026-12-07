@@ -24,26 +24,24 @@
  *    which makes the lead for them. The API checks again at the save. Closing a changed form asks "Leave without
  *    saving?", and the create button is orange while it is changed.
  *  - The portal carries `data-kr-theme-scope="krhomebase"` so the theme tokens apply outside the frame.
+ *  - Web patch 669 (docs/17 stage 4; the requester, Dec 6, 2026: "Remove Create Lead's unused new-person form"): a new
+ *    person's lead is made in the contact editor (`ContactCreateEditorDialog`, Lead chosen), so this dialog is only for
+ *    a person already in KR Homebase (the editor's **Use this person**). The new-person fields, the duplicate lists,
+ *    "Use this person", "Someone else" and Open existing are removed; the API opens a lead the person already has
+ *    (`created: false`). With no person it draws nothing.
  */
 
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Lead, LeadCreateBody, LeadSavedData } from '@krhomebase/contracts'
+import type { LeadCreateBody, LeadSavedData } from '@krhomebase/contracts'
 import KRHomebaseIcon, { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useWorkspaceLeaveGuard } from '@/components/shell/workspaceLeave.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
-import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
-import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
-import { joinDuplicates, refusedDuplicates, refusedDuplicateWords } from '@/features/contacts/duplicateMatches.client'
-import { duplicateMatchWords, findDuplicatesOf, type PossibleDuplicate } from '@/features/contacts/newContactForm'
-import { emptyNewContactDraft, leadPersonOf, newContactCreateBody } from '@/features/contacts/newContactDraft'
-import { normalizePhoneNumber, validateEmailAddress, validateRequiredText } from '@/features/contacts/contactValidators'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
 import { createLead as requestCreateLead } from '../api.client'
-import type { KRLeadContact } from '../leadRows'
 
 interface LeadCreateDraft {
   firstName: string
@@ -75,13 +73,6 @@ const STYLES = {
   helpText: 'm-0 text-[13px] text-(color:--kr-theme-text-muted)',
   notice: 'm-0 text-[11px] text-(color:--kr-theme-text-muted)',
   dirtyButton: `${BUTTON} border-(--kr-theme-orange) bg-(--kr-theme-orange) text-white`,
-  exactSection: 'rounded-[2px] border border-(--kr-theme-warning) bg-(--kr-theme-card-surface)',
-  matchSection: 'rounded-[2px] border border-(--kr-theme-line) bg-[color-mix(in_srgb,var(--kr-theme-muted-surface)_64%,var(--kr-theme-card-surface))]',
-  matchRow: 'border-t border-(--kr-theme-line) first:border-t-0',
-  matchName: 'text-[13px] text-(color:--kr-theme-text)',
-  matchHeading: 'text-[13px] text-(color:--kr-theme-text)',
-  matchMeta: 'text-[11px] text-(color:--kr-theme-text-muted)',
-  matchButton: `${BUTTON} bg-(--kr-theme-card-surface) ${BUTTON_HOVER}`,
   footer: 'border-t border-(--kr-theme-line)',
   secondaryButton: `${BUTTON} bg-(--kr-theme-muted-surface) ${BUTTON_HOVER}`,
   primaryButton: `${BUTTON} border-(--kr-theme-brand-primary) bg-(--kr-theme-brand-primary) text-(color:--kr-theme-text-inverse) hover:border-(--kr-theme-brand-primary-active) hover:bg-(--kr-theme-brand-primary-active) focus-visible:bg-(--kr-theme-brand-primary-active)`,
@@ -102,7 +93,6 @@ const STYLES = {
 const LAYOUT_STYLES = {
   /** The leave question is over the dialog. */
   leaveLayer: 'relative z-[1110]',
-  chosenLine: 'gap-[6px] flex items-center justify-between',
   backdrop: 'p-(--kr-theme-padding-2-6) fixed inset-0 z-[1100] overflow-y-auto',
   viewport: 'flex min-h-full items-start justify-center',
   dialog: 'p-[8px] w-full max-h-[calc(100vh-4px)] max-w-[820px] overflow-y-auto',
@@ -118,13 +108,6 @@ const LAYOUT_STYLES = {
   input: 'px-[6px] py-[2px] min-h-[24px] w-full',
   textarea: 'px-[6px] py-[2px] min-h-[48px] w-full',
   identityGrid: 'gap-[4px] grid grid-cols-1 md:grid-cols-2',
-  matchSection: 'p-[2px] gap-[4px] flex flex-col',
-  matchHeader: 'gap-[4px] flex items-baseline justify-between',
-  matchRow: 'py-[2px] gap-[4px] flex items-center justify-between',
-  matchCopy: 'min-w-0',
-  matchName: 'truncate font-semibold',
-  matchMeta: 'truncate',
-  matchButton: 'px-[6px] py-[2px] min-h-[24px] shrink-0',
   footer: 'pt-[4px] gap-[4px] flex flex-wrap items-center justify-end',
   closeButton: 'p-0 size-[24px] inline-flex items-center justify-center',
   secondaryButton: 'px-[6px] py-[2px] min-h-[24px]',
@@ -133,18 +116,12 @@ const LAYOUT_STYLES = {
 
 export interface LeadCreateDialogProps {
   open: boolean
-  /** An existing Individual to make a lead of; null for a new person. */
+  /** The person, already in KR Homebase, to make a lead of; nothing is drawn without one (web patch 669). */
   contact: KRContactRecord | null
-  /** The directory's lead rows: a match who already has a lead opens it. */
-  potentialLeads?: readonly KRLeadContact[]
   onClose: () => void
   /** Called with the API's reply after a successful create (`created: false` when the person already had a lead). */
   onCreated: (saved: LeadSavedData) => void | Promise<void>
-  onSelectExistingLead?: (lead: Lead) => void
 }
-
-const NO_CONTACTS: readonly KRContactRecord[] = []
-const NO_MATCHES: readonly PossibleDuplicate[] = []
 
 function draftFromContact(contact: KRContactRecord | null): LeadCreateDraft {
   const parts = contact?.displayName.trim().split(/\s+/).filter(Boolean) ?? []
@@ -168,23 +145,17 @@ export function displayNameFromDraft(draft: Pick<LeadCreateDraft, 'preferredName
 }
 
 /**
- * The `POST /v1/leads` body for the dialog: `individualId` for an existing person, otherwise `person`.
+ * The `POST /v1/leads` body for the dialog: the person already in KR Homebase (web patch 669: a new person's lead is
+ * made in the contact editor).
  *
- * @param contact - The existing Individual, or null.
- * @param draft - The checked fields (email lower-cased, phone formatted).
- * @param approvedContactIds - The matches the person saw (new people only).
+ * @param contact - The existing Individual.
+ * @param draft - The dialog's fields; only the notes are sent (as the inquiry words).
  * @returns The create body (blank optional fields left out).
  */
-export function leadCreateBody(contact: Pick<KRContactRecord, 'id'> | null, draft: LeadCreateDraft, approvedContactIds: string[] = []): LeadCreateBody {
-  const optional = (value: string) => value.trim() || undefined
-  // A new person goes through the one new-contact body (web patch 667, docs/17 stage 2), as the contact editor's does.
-  const person = () => {
-    const fields = { ...emptyNewContactDraft(), firstName: draft.firstName, middleName: draft.middleName, lastName: draft.lastName, preferredName: draft.preferredName, email: draft.email, phone: draft.phone }
-    return leadPersonOf(newContactCreateBody(fields, { type: 'lead', kind: 'individual', approvedContactIds, notesTo: 'lead' }))
-  }
+export function leadCreateBody(contact: Pick<KRContactRecord, 'id'>, draft: Pick<LeadCreateDraft, 'notes'>): LeadCreateBody {
   return {
-    ...(contact ? { individualId: contact.id } : { person: person() }),
-    inquirySummary: optional(draft.notes),
+    individualId: contact.id,
+    inquirySummary: draft.notes.trim() || undefined,
     source: 'manual',
     status: 'new',
     urgency: 'normal',
@@ -197,35 +168,18 @@ export function leadCreateBody(contact: Pick<KRContactRecord, 'id'> | null, draf
  * The dialog owns its draft, saving state and error. It checks the fields, sends one create request, and hands the
  * reply to `onCreated`; the panel puts the lead in the list and opens it. Nothing is drawn while `open` is false.
  */
-export default function LeadCreateDialog({ contact: givenContact, onClose, onCreated, onSelectExistingLead, open, potentialLeads = [] }: LeadCreateDialogProps) {
-  // A person chosen from the matches ("Use this person").
-  const [chosen, setChosen] = useState<KRContactRecord | null>(null)
-  const contact = givenContact ?? chosen
-  const [draft, setDraft] = useState<LeadCreateDraft>(() => draftFromContact(givenContact))
+export default function LeadCreateDialog({ contact, onClose, onCreated, open }: LeadCreateDialogProps) {
+  const [draft, setDraft] = useState<LeadCreateDraft>(() => draftFromContact(contact))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const dialogRef = useRef<HTMLElement>(null)
   // The baseline is taken again each time the dialog opens, so a reopened dialog starts clean.
-  const baseline = useMemo(() => draftFromContact(givenContact), [givenContact, open])
+  const baseline = useMemo(() => draftFromContact(contact), [contact, open])
   const dirty = !draftsMatch(draft, baseline)
 
-  const store = useOptionalDataStore()
-  const contacts = store?.contacts ?? NO_CONTACTS
-  // Matches the API found at the save that the browser's list did not have.
-  const [apiMatches, setApiMatches] = useState<readonly PossibleDuplicate[]>(NO_MATCHES)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   // True once leaving was agreed to or the save is done: the move that follows is not asked about again.
   const mayLeaveRef = useRef(false)
-  // The check runs only for a new person, and only while the dialog is open.
-  const checking = open && !contact
-  const indexes = useMemo(() => (checking ? buildContactFuzzyIndexes(contacts) : null), [checking, contacts])
-  const found = useMemo(() => {
-    if (!indexes) return { exact: [], similar: [] }
-    return findDuplicatesOf({ kind: 'individual', firstName: draft.firstName, middleName: draft.middleName, lastName: draft.lastName, preferredName: draft.preferredName, legalName: '', email: draft.email, phone: draft.phone, early: true }, contacts, indexes)
-  }, [contacts, draft.email, draft.firstName, draft.lastName, draft.middleName, draft.phone, draft.preferredName, indexes])
-  const exact = useMemo(() => (checking ? joinDuplicates(found.exact, apiMatches) : []), [apiMatches, checking, found.exact])
-  const leadByContactId = useMemo(() => new Map(potentialLeads.flatMap((row) => (row.recordKind === 'lead' && row.lead && row.contact ? [[row.contact.id, row.lead] as const] : []))), [potentialLeads])
-
   const unsaved = open && dirty
   useReportUnsavedChanges('lead-create-dialog', unsaved)
   useWorkspaceLeaveGuard(unsaved, (proceed) => {
@@ -240,24 +194,14 @@ export default function LeadCreateDialog({ contact: givenContact, onClose, onCre
     else then()
   }
 
-  /** Makes the lead for a person already here, or (null) goes back to a new person. The notes stay. */
-  function choose(person: KRContactRecord | null): void {
-    setChosen(person)
-    setDraft((current) => ({ ...draftFromContact(person), notes: current.notes }))
-    setError('')
-    setApiMatches(NO_MATCHES)
-  }
-
   useEffect(() => {
     if (!open) return
-    setChosen(null)
-    setDraft(draftFromContact(givenContact))
+    setDraft(draftFromContact(contact))
     setSaving(false)
     setError('')
-    setApiMatches(NO_MATCHES)
     setLeaving(null)
     mayLeaveRef.current = false
-  }, [givenContact, open])
+  }, [contact, open])
 
   useEffect(() => {
     if (!open) return
@@ -273,72 +217,28 @@ export default function LeadCreateDialog({ contact: givenContact, onClose, onCre
   function updateDraft<K extends keyof LeadCreateDraft>(key: K, value: LeadCreateDraft[K]): void {
     setDraft((current) => ({ ...current, [key]: value }))
     setError('')
-    setApiMatches(NO_MATCHES)
   }
 
   async function createLead(): Promise<void> {
-    if (saving) return
-    const displayName = validateRequiredText(displayNameFromDraft(draft), 'Display name')
-    if (!displayName.ok) return setError(displayName.message ?? 'Display name is required.')
-    const firstName = validateRequiredText(draft.firstName, 'First name')
-    if (!firstName.ok) return setError(firstName.message ?? 'First name is required.')
-    const lastName = validateRequiredText(draft.lastName, 'Last name')
-    if (!lastName.ok) return setError(lastName.message ?? 'Last name is required.')
-    const email = validateEmailAddress(draft.email)
-    if (!email.ok) return setError(email.message ?? 'Email is invalid.')
-    const phone = normalizePhoneNumber(draft.phone)
-    if (!phone.ok) return setError(phone.message ?? 'Phone is invalid.')
+    if (saving || !contact) return
     setSaving(true)
     setError('')
     try {
-      L(`[LEAD_CREATE:196] create start existing=${contact ? 'yes' : 'no'}`)
-      const saved = await requestCreateLead(leadCreateBody(contact, { ...draft, firstName: firstName.value, lastName: lastName.value, email: email.value, phone: phone.value }, exact.map((match) => match.contact.id)))
+      L(`[LEAD_CREATE:196] create start contactId=${contact.id}`)
+      const saved = await requestCreateLead(leadCreateBody(contact, draft))
       L(`[LEAD_CREATE:198] create done leadId=${saved.lead.id} created=${saved.created}`)
       mayLeaveRef.current = true
       await onCreated(saved)
       onClose()
     } catch (caughtError) {
       L(`[LEAD_CREATE:202] create failed error=${caughtError instanceof Error ? caughtError.message : 'unknown'}`)
-      const matches = await refusedDuplicates(caughtError, contacts)
-      if (matches) {
-        setApiMatches(matches)
-        void store?.refresh()
-        setError(refusedDuplicateWords(matches.length))
-      } else setError(caughtError instanceof Error ? caughtError.message : 'Could not create the Lead.')
+      setError(caughtError instanceof Error ? caughtError.message : 'Could not create the Lead.')
     } finally {
       setSaving(false)
     }
   }
 
-  /** One list of contacts that may be the same one. A business cannot be a lead, so it has no button. */
-  function matchSection(title: string, hint: string, matches: readonly PossibleDuplicate[], strong: boolean) {
-    return (
-      <section aria-label={title} className={`${LAYOUT_STYLES.matchSection} ${strong ? STYLES.exactSection : STYLES.matchSection}`} data-kr-element={strong ? 'lead-create-exact-matches' : 'lead-create-similar-matches'}>
-        <div className={LAYOUT_STYLES.matchHeader}>
-          <strong className={STYLES.matchHeading}>{title}</strong>
-          <span className={STYLES.matchMeta}>{hint}</span>
-        </div>
-        {matches.map((match) => {
-          const lead = leadByContactId.get(match.contact.id)
-          return (
-            <div className={`${LAYOUT_STYLES.matchRow} ${STYLES.matchRow}`} key={match.contact.id}>
-              <div className={LAYOUT_STYLES.matchCopy}>
-                <div className={`${LAYOUT_STYLES.matchName} ${STYLES.matchName}`}>{match.contact.displayName}</div>
-                <div className={`${LAYOUT_STYLES.matchMeta} ${STYLES.matchMeta}`}>{[lead ? `Lead ${lead.lcid ?? ''}`.trim() : '', duplicateMatchWords(match)].filter(Boolean).join(' · ')}</div>
-              </div>
-              {lead ? (
-                <button className={`${LAYOUT_STYLES.matchButton} ${STYLES.matchButton}`} disabled={saving} type="button" onClick={() => leave(() => onSelectExistingLead?.(lead))}>Open existing</button>
-              ) : match.contact.kind === 'individual' ? (
-                <button className={`${LAYOUT_STYLES.matchButton} ${STYLES.matchButton}`} disabled={saving} title={`Make the lead for ${match.contact.displayName}`} type="button" onClick={() => choose(match.contact)}>Use this person</button>
-              ) : null}
-            </div>
-          )
-        })}
-      </section>
-    )
-  }
-
-  if (!open || typeof document === 'undefined') return null
+  if (!open || !contact || typeof document === 'undefined') return null
 
   return createPortal(
     <div
@@ -366,7 +266,7 @@ export default function LeadCreateDialog({ contact: givenContact, onClose, onCre
 
           <form className={LAYOUT_STYLES.body} onSubmit={(event) => { event.preventDefault(); void createLead() }}>
             {/* Lead dialog guidance: preserves the Add Contact form rhythm. */}
-            <p className={STYLES.helpText} id="lead-create-dialog-help">Create an Individual contact record and its operational Lead record. Company context belongs in Notes.</p>
+            <p className={STYLES.helpText} id="lead-create-dialog-help">Make a lead for {contact.displayName}, already in KR Homebase. Company context belongs in Notes.</p>
 
             {/* Reserved Add Contact controls: Entity and Client Account Create stay empty for the Individual-only Lead workflow. */}
             <div className={LAYOUT_STYLES.controls} data-kr-element="lead-create-controls-row">
@@ -374,15 +274,7 @@ export default function LeadCreateDialog({ contact: givenContact, onClose, onCre
               <div className={LAYOUT_STYLES.controlGroup} data-kr-element="lead-create-client-account-placeholder" />
             </div>
 
-            {/* A person chosen from the matches: the lead is theirs */}
-            {chosen ? (
-              <div className={LAYOUT_STYLES.chosenLine} data-kr-element="lead-create-chosen-row">
-                <span className={STYLES.fieldLabel}>The lead is for {chosen.displayName}, already in KR Homebase.</span>
-                <button className={`${LAYOUT_STYLES.secondaryButton} ${STYLES.secondaryButton}`} disabled={saving} type="button" onClick={() => choose(null)}>Someone else</button>
-              </div>
-            ) : null}
-
-            {/* Lead identity fields: the same Individual fields used by Add Contact. */}
+            {/* Lead identity fields: the person's own, shown and not editable (the API uses their record). */}
             <div className={LAYOUT_STYLES.fields} data-kr-element="lead-create-fields">
               <label className={LAYOUT_STYLES.field} data-kr-element="lead-create-display-name-row">
                 <span className={`${LAYOUT_STYLES.fieldLabelWithInfo} ${STYLES.fieldLabel}`}>
@@ -394,30 +286,24 @@ export default function LeadCreateDialog({ contact: givenContact, onClose, onCre
                 <output className={`${LAYOUT_STYLES.input} ${STYLES.input} block`} data-kr-element="lead-create-display-name-value">{displayNameFromDraft(draft) || '(not set)'}</output>
               </label>
               <div className={LAYOUT_STYLES.identityGrid} data-kr-element="lead-create-identity-row">
-                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>First name</span><input autoFocus={!contact} className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled={Boolean(contact)} value={draft.firstName} onChange={(event) => updateDraft('firstName', event.target.value)} /></label>
-                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Last name</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled={Boolean(contact)} value={draft.lastName} onChange={(event) => updateDraft('lastName', event.target.value)} /></label>
-                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Middle name</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled={Boolean(contact)} value={draft.middleName} onChange={(event) => updateDraft('middleName', event.target.value)} /></label>
-                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Preferred name</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled={Boolean(contact)} value={draft.preferredName} onChange={(event) => updateDraft('preferredName', event.target.value)} /></label>
+                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>First name</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled value={draft.firstName} onChange={(event) => updateDraft('firstName', event.target.value)} /></label>
+                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Last name</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled value={draft.lastName} onChange={(event) => updateDraft('lastName', event.target.value)} /></label>
+                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Middle name</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled value={draft.middleName} onChange={(event) => updateDraft('middleName', event.target.value)} /></label>
+                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Preferred name</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled value={draft.preferredName} onChange={(event) => updateDraft('preferredName', event.target.value)} /></label>
               </div>
               <div className={LAYOUT_STYLES.identityGrid} data-kr-element="lead-create-contact-methods-row">
-                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Email</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled={Boolean(contact)} type="email" value={draft.email} onChange={(event) => updateDraft('email', event.target.value)} /></label>
-                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Phone</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled={Boolean(contact)} value={draft.phone} onChange={(event) => updateDraft('phone', event.target.value)} /></label>
+                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Email</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled type="email" value={draft.email} onChange={(event) => updateDraft('email', event.target.value)} /></label>
+                <label className={LAYOUT_STYLES.field}><span className={STYLES.fieldLabel}>Phone</span><input className={`${LAYOUT_STYLES.input} ${STYLES.input}`} disabled value={draft.phone} onChange={(event) => updateDraft('phone', event.target.value)} /></label>
               </div>
-              <label className={LAYOUT_STYLES.fieldFull} data-kr-element="lead-create-notes-row"><span className={STYLES.fieldLabel}>Notes / company context</span><textarea className={`${LAYOUT_STYLES.textarea} ${STYLES.textarea}`} value={draft.notes} onChange={(event) => updateDraft('notes', event.target.value)} /></label>
+              <label className={LAYOUT_STYLES.fieldFull} data-kr-element="lead-create-notes-row"><span className={STYLES.fieldLabel}>Notes / company context</span><textarea autoFocus className={`${LAYOUT_STYLES.textarea} ${STYLES.textarea}`} value={draft.notes} onChange={(event) => updateDraft('notes', event.target.value)} /></label>
             </div>
-
-            <p className={STYLES.notice}>After creation, use Edit Contact to add the address, additional identity details, and other contact methods.</p>
 
             {/* Lead form actions: the primary action follows the same Add Contact placement. */}
             <footer className={`${LAYOUT_STYLES.footer} ${STYLES.footer}`}>
               {saving ? <RainbowBusySpinner busy label="Creating..." size={14} /> : null}
               <button className={`${LAYOUT_STYLES.secondaryButton} ${STYLES.secondaryButton}`} disabled={saving} type="button" onClick={() => leave(onClose)}>Cancel</button>
-              <button className={`${LAYOUT_STYLES.primaryButton} ${dirty ? STYLES.dirtyButton : STYLES.primaryButton}`} disabled={saving} type="submit">{saving ? 'Creating...' : exact.length ? 'Create Lead Anyway' : 'Create Lead'}</button>
+              <button className={`${LAYOUT_STYLES.primaryButton} ${dirty ? STYLES.dirtyButton : STYLES.primaryButton}`} disabled={saving} type="submit">{saving ? 'Creating...' : 'Create Lead'}</button>
             </footer>
-
-            {/* Existing contacts: the same email, phone or name first, then similar names; they grow downward */}
-            {exact.length ? matchSection('Already in KR Homebase?', 'The same email, phone or name.', exact, true) : null}
-            {found.similar.length ? matchSection('Similar names', 'Review before creating a duplicate.', found.similar, false) : null}
 
             {error ? <p className={STYLES.error} role="alert">{error}</p> : null}
           </form>

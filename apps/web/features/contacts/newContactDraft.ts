@@ -12,15 +12,16 @@
  *    name, or a name more than 80% alike, four at most.
  *
  * Who uses them: the contact editor's create mode (stage 3), the New contact box (`newContactForm.ts`, through
- * `draftFromNewContactForm`) and Create Lead (`leadCreateBody`, through `leadPersonOf`). Data Import keeps its own body
- * (`contactApiBody`): its rows are checked by the import's own rules, and moving it is stage 7. The New contact box and
- * Create Lead still draw their own duplicate lists; moving them to `newContactWarnings` is stages 4 and 5.
+ * `draftFromNewContactForm`; a lead through `leadPersonOf`). Data Import keeps its own body (`contactApiBody`): its rows
+ * are checked by the import's own rules, and moving it is stage 7. The New contact box keeps its lists while typing,
+ * and its Create asks the same question (`quickBoxQuestion`, stage 5, web patch 670). Create Lead makes a lead only for a person already here since
+ * web patch 669 (a new person's lead is made in the editor).
  *
  * Pure, so `newContactDraft.test.ts` checks it without a screen.
  */
 
 import { CONTACT_ADDRESS_TYPES, CONTACT_PHONE_KINDS, usStateCode, websiteAddress, type ContactAddressType, type ContactCreateBody, type ContactCreateLead, type ContactPhoneKind, type LeadCreateBody, type LeadPerson } from '@krhomebase/contracts'
-import { contactTypeLabel } from './contactEditPaste'
+import { contactTypeLabel, shownAddressType } from './contactEditPaste'
 import type { ContactFuzzyIndexes } from './contactSearchIndex'
 import { normalizePhoneNumber, validateEmailAddress } from './contactValidators'
 import { findDuplicatesOf, type DuplicateSearch, type DuplicatesFound, type NewContactForm, type NewContactType, type PossibleDuplicate } from './newContactForm'
@@ -83,13 +84,18 @@ function addressTypeOf(value: string | undefined): ContactAddressType | undefine
   return value && (CONTACT_ADDRESS_TYPES as readonly string[]).includes(value) ? (value as ContactAddressType) : undefined
 }
 
+/** An address's kind as saved: the one chosen, else the default the editor shows (web patch 670, `shownAddressType`). */
+function savedAddressType(kind: KRContactKind, value: string | undefined): ContactAddressType | undefined {
+  return addressTypeOf(shownAddressType(kind, value))
+}
+
 /** The one `POST /v1/contacts` body (see the file comment). Empty fields are left out. Check it first. */
 export function newContactCreateBody(draft: KRContactDraft, options: NewContactBodyOptions): ContactCreateBody {
   const { type, kind } = options
   const notes = kept(draft.notes)
   const notesToLead = type === 'lead' && options.notesTo === 'lead'
   const otherAddresses = (draft.otherAddresses ?? [])
-    .map((address) => ({ addressLine1: kept(address.addressLine1), addressLine2: kept(address.addressLine2), city: kept(address.city), state: usStateCode(address.state) || undefined, postalCode: kept(address.postalCode), addressType: addressTypeOf(address.addressType) }))
+    .map((address) => ({ addressLine1: kept(address.addressLine1), addressLine2: kept(address.addressLine2), city: kept(address.city), state: usStateCode(address.state) || undefined, postalCode: kept(address.postalCode), addressType: savedAddressType(kind, address.addressType) }))
     .filter((address) => address.addressLine1 || address.addressLine2 || address.city || address.state || address.postalCode)
   const related = [...new Set(draft.relatedContactIds ?? [])]
   const shared = {
@@ -105,7 +111,8 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     city: kept(draft.city),
     state: usStateCode(draft.state) || undefined,
     postalCode: kept(draft.postalCode),
-    addressType: addressTypeOf(draft.addressType),
+    // Only with a first address: the kind belongs to it.
+    addressType: [draft.addressLine1, draft.addressLine2, draft.city, draft.state, draft.postalCode].some((value) => kept(value)) ? savedAddressType(kind, draft.addressType) : undefined,
     ...(otherAddresses.length ? { otherAddresses } : {}),
     ...(related.length ? { relatedContactIds: related } : {}),
     notes: notesToLead ? undefined : notes,
@@ -231,6 +238,28 @@ export function leadPersonOf(body: ContactCreateBody): LeadPerson {
 export function newLeadBody(form: NewContactForm, approvedContactIds: string[]): LeadCreateBody {
   const body = newContactCreateBody(draftFromNewContactForm(form), { type: 'lead', kind: 'individual', approvedContactIds, notesTo: 'lead' })
   return { person: leadPersonOf(body), inquirySummary: body.lead?.inquirySummary }
+}
+
+/**
+ * The quick box's question before Create (web patch 670, docs/17 stage 5, "The WorkStream quick box shares the draft"):
+ * the likely duplicates of the matches it found, asked about as the editor asks ("Create contact ...?", the 2 by 2
+ * grid), and the contacts then told to the API as seen. Used by the WorkStream New contact box and the editor's people
+ * in the text, which both draw `NewContactBox`.
+ *
+ * @param exact - The same email, phone or name (with any the API named).
+ * @param similar - Similar names.
+ */
+export function quickBoxQuestion(exact: readonly PossibleDuplicate[], similar: readonly PossibleDuplicate[]): { warnings: DuplicateWarning[]; seen: PossibleDuplicate[] } {
+  const warnings = duplicateWarnings(exact, similar)
+  const seen = [...exact, ...warnings.filter((warning) => !exact.some((match) => match.contact.id === warning.contact.id)).map((warning) => ({ contact: warning.contact, reasons: [] }))]
+  return { warnings, seen }
+}
+
+/** The name a quick box's question asks about ("Create contact Dee Newton?"). */
+export function quickBoxName(form: NewContactForm): string {
+  const { fields } = form
+  const name = form.type === 'business' ? fields.legalName : [fields.firstName, fields.middleName, fields.lastName, fields.suffix].filter((part) => part.trim()).join(' ')
+  return name.trim() || 'without a name'
 }
 
 // ----------------------------------------------------------------------------------------------------------

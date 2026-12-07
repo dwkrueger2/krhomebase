@@ -274,6 +274,11 @@ export async function findDuplicateContacts(q: ContactEditQueries, subject: Cont
 export interface ContactCreateExtra {
   /** The statements for this try, for the new contact `contactId`. */
   statements(contactId: string, now: string): Promise<D1PreparedStatement[]>
+  /**
+   * A line for the new contact's notes on this try, after any notes sent (API patch 113: the lead's "See Lead L012", so
+   * the person points to the lead that holds the inquiry). Read after `statements`.
+   */
+  contactNote?(): string | null
   /** True when the batch failed because of a code these rows chose (a taken LCID): try again. */
   retryOn(error: unknown): boolean
   /** The refusal when every try clashed on such a code. */
@@ -351,6 +356,10 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
     const now = new Date().toISOString()
     const recordCode = generatePublicCode()
     const statements: D1PreparedStatement[] = []
+    // The extra rows are chosen first (the lead's LCID), so the contact's notes can name them; they are saved last,
+    // after the contact they point to (API patch 113).
+    const extraStatements = extra ? await extra.statements(contactId, now) : []
+    const notes = [clean(body.notes), extra?.contactNote?.() ?? null].filter(Boolean).join('\n\n') || null
     if (kind === 'individual') {
       const ssn = clean(body.ssn)
       const ssnDigits = ssn?.replace(/\D/g, '') ?? ''
@@ -364,7 +373,7 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
           suffix: clean(body.suffix),
           preferredName,
           isAttorney: body.isAttorney ? 1 : 0,
-          notes: clean(body.notes),
+          notes,
           titlePrefix: clean(body.titlePrefix),
           dob: clean(body.dob),
           ssn,
@@ -388,7 +397,7 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
           stateOfFormation: clean(body.stateOfFormation)?.toUpperCase() ?? null,
           entityStatus: enumOrFallback(body.entityStatus, ENTITY_STATUSES, 'active'),
           boiStatus: enumOrFallback(body.boiStatus, BOI_STATUSES, 'unknown'),
-          notes: clean(body.notes),
+          notes,
           partnershipType: clean(body.partnershipType) ? enumOrFallback(body.partnershipType, PARTNERSHIP_TYPES, 'lp') : null,
           managementStructure: clean(body.managementStructure) ? enumOrFallback(body.managementStructure, MANAGEMENT_STRUCTURES, 'unknown') : null,
           formationDate: clean(body.formationDate),
@@ -450,7 +459,7 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       clientId = account.clientId
       statements.push(...account.statements)
     }
-    if (extra) statements.push(...(await extra.statements(contactId, now)))
+    statements.push(...extraStatements)
 
     try {
       await q.run(statements)

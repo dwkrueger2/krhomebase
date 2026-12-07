@@ -25,6 +25,9 @@ describe('IDs in text', () => {
   it('finds task and WorkStream IDs, and leaves every other word', () => {
     expect(codeTextParts('See Task #T4K9QWS and ws#SHZ7GWE.')).toEqual(['See ', { target: { kind: 'task', code: 'T4K9QWS' }, label: 'Task #T4K9QWS' }, ' and ', { target: { kind: 'workstream', code: 'SHZ7GWE' }, label: 'ws#SHZ7GWE' }, '.'])
     expect(codeTextParts('Invoice #1234567, Task #abc1234, Task #T4K9QWS9')).toEqual(['Invoice #1234567, Task #abc1234, Task #T4K9QWS9'])
+    // Web patch 669: a lead written as "Lead L012" (the API's note on a new lead's person).
+    expect(codeTextParts('Met at the fair.\n\nSee Lead L012')).toEqual(['Met at the fair.\n\nSee ', { target: { kind: 'lead', code: 'L012' }, label: 'Lead L012' }])
+    expect(codeTextParts('Leading L012, Lead l012, Lead L01')).toEqual(['Leading L012, Lead l012, Lead L01'])
     expect(codeTextParts('')).toEqual([])
     const html = renderToStaticMarkup(<KRCodeText text="Done with Task #T4K9QWS" />)
     expect(html).toContain('data-kr-code-kind="task"')

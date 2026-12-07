@@ -441,9 +441,7 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
         contact={createContact}
         onClose={() => { setCreateContact(null); setCreateLeadOpen(false) }}
         onCreated={handleLeadCreated}
-        onSelectExistingLead={(lead) => { setCreateContact(null); setCreateLeadOpen(false); setSelectedLeadId(lead.id) }}
         open={createLeadOpen}
-        potentialLeads={leadRows}
       />
       {draft && selectedLead && editOpen ? <LeadEditCard draft={draft} error={error} lead={selectedLead} onClose={() => setEditOpen(false)} onDraftChange={setDraft} onSave={() => void saveLead()} saving={saving} /> : null}
       <LeadIndividualConfirmDialog

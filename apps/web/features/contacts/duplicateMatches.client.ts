@@ -46,5 +46,5 @@ export function joinDuplicates(exact: readonly PossibleDuplicate[], fromApi: rea
 
 /** The sentence under the form after a refusal. */
 export function refusedDuplicateWords(shown: number): string {
-  return shown ? 'Not created: this may already be in KR Homebase. Use one of the matches, or create anyway.' : 'Not created: the same contact may already exist. Refresh the contacts and try again.'
+  return shown ? 'Not created: this may already be in KR Homebase. Use one of the matches, or press Create again.' : 'Not created: the same contact may already exist. Refresh the contacts and try again.'
 }

@@ -8,6 +8,9 @@
  *    lives here, so moving between the two (a window made narrower) keeps what was typed.
  *  - **Duplicates:** the box looks through the whole contact list as the person types (`findPossibleDuplicates`). The API
  *    looks again at the save; a match it finds that the browser did not know is read and shown, and nothing is saved.
+ *    Since web patch 670 (docs/17 stage 5) **Create** asks the editor's question first when there are likely duplicates
+ *    ("Create contact ...?", the 2 by 2 grid, **Oops - Don't Create**, **Yes - This is a new Person**, and **Use this
+ *    one** on each card), through the one rule `quickBoxQuestion`.
  *  - **Leaving:** an unfinished form asks "Leave without saving?" (Cancel, the X, Escape, another screen, Log out).
  *  - The pasted text is never saved or logged. It is sent to the firm's AI model only when the person presses **Read with
  *    AI** (web patch 636); Stop, Create or closing ignores a late answer.
@@ -34,9 +37,12 @@ import { useWorkspaceLeaveGuard } from '@/components/shell/workspaceLeave.client
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import NewContactBox from '@/features/contacts/components/NewContactBox.client'
+import { DuplicateGrid } from '@/features/contacts/components/ContactEditPasteForm.client'
 import NewContactStepper from '@/features/contacts/components/NewContactStepper.client'
 import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex'
 import { joinDuplicates } from '@/features/contacts/duplicateMatches.client'
+import { quickBoxName, quickBoxQuestion } from '@/features/contacts/newContactDraft'
+import type { DuplicateWarning } from '@/features/contacts/personDuplicates'
 import { findPossibleDuplicates, newContactDirty, newContactForm, pasteCount, readingWords, withField, withPaste, withReading, type NewContactForm } from '@/features/contacts/newContactForm'
 import { mainStep, MAX_DISCOVERED_CONTACTS, nextOpenStep, otherSteps, stepResults, type NewContactStep } from '@/features/contacts/newContactSteps'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -116,6 +122,8 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
   const saver = useNewContactSave('WORKSTREAM_NEW_CONTACT')
   const { apiMatches, busy, error, savingRef } = saver
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  // The likely duplicates Create asks about (web patch 670)
+  const [duplicateAsk, setDuplicateAsk] = useState<readonly DuplicateWarning[] | null>(null)
   const [inSlot, setInSlot] = useState(() => isShown(slot))
   // The help tour (web patch 650): the box's own element is its host.
   const [tourHost, setTourHost] = useState<HTMLDivElement | null>(null)
@@ -274,11 +282,21 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
     else then()
   }
 
-  /** Creates the step on screen (the save is shared: `useNewContactSave`). */
-  const create = async (): Promise<void> => {
+  /**
+   * Creates the step on screen (the save is shared: `useNewContactSave`). Likely duplicates ask first; `confirmed` is the
+   * answer Yes - This is a new Person, and the contacts shown are then told to the API as seen (web patch 670).
+   */
+  const create = async (confirmed = false): Promise<void> => {
     if (savingRef.current) return
+    const { warnings, seen } = quickBoxQuestion(exact, found.similar)
+    if (warnings.length && !confirmed) {
+      L(`[WS_NEW_CONTACT:286] may be a duplicate warnings=${warnings.length}`)
+      setDuplicateAsk(warnings)
+      return
+    }
+    setDuplicateAsk(null)
     stopAi()
-    const saved = await saver.save(form, exact)
+    const saved = await saver.save(form, seen)
     if (!saved) return
     complete({ candidate: saved.kind === 'lead' ? createdLeadCandidate(saved.lead) : createdContactCandidate(saved.saved, saved.contact), created: true })
   }
@@ -350,6 +368,31 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
           )}
       {/* The open help tour (web patch 650) */}
       {tour.overlay}
+      {/* Likely duplicates: Create asks first (web patch 670), drawn into the page body over everything */}
+      {duplicateAsk
+        ? createPortal(
+            <div className={LAYOUT_STYLES.dialogLayer} {...inside(() => setDuplicateAsk(null))}>
+              <U6ConfirmationDialog
+                cancelLabel="Oops - Don't Create"
+                confirmLabel="Yes - This is a new Person"
+                description="Warning: this appears to be a duplicate of a contact already saved:"
+                open
+                title={`Create contact ${quickBoxName(form)}?`}
+                onCancel={() => setDuplicateAsk(null)}
+                onConfirm={() => void create(true)}
+              >
+                <DuplicateGrid
+                  onUse={(contact) => {
+                    setDuplicateAsk(null)
+                    complete({ candidate: contactTagCandidate(contact, new Map(leads.map((lead) => [lead.individualId, lead]))), created: false })
+                  }}
+                  warnings={duplicateAsk}
+                />
+              </U6ConfirmationDialog>
+            </div>,
+            page.body,
+          )
+        : null}
       {/* Leave without saving?: drawn into the page body, over everything */}
       {leaving
         ? createPortal(

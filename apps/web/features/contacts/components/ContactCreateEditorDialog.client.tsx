@@ -12,7 +12,12 @@
  *    (`newContactWarnings`): likely duplicates are shown two to a row (`DuplicateGrid`) with **Oops - Don't Create**
  *    and **Yes - Create**. Then one save, `POST /v1/contacts` (`newContactCreateBody`), which makes the lead in the
  *    same save for the Lead type. A refusal naming contacts the browser did not know asks the question again with them.
- *  - **Notes** are the contact's notes for every type (a lead's inquiry words are written on the lead later).
+ *  - **Notes** of a Lead are the lead's inquiry words (as the New contact box and Create Lead keep them), and the API
+ *    writes "See Lead L012" on the new person's notes, drawn as a link (web patch 669, API patch 113; the requester,
+ *    Dec 6, 2026: a lead has notes of its own, and dragging them onto the person "would be a problem"). Every other
+ *    type keeps them as the contact's notes.
+ *  - **Client number** (web patch 669): a Client gets the next free number in the box, checked as it is changed
+ *    (`useClientNumberCheck`, shared with the editor); a number taken or not a whole number stops Create.
  *  - **Not yet:** the Default office (set after the contact is created, in the editor or in Billing).
  *  - **Who opens it (web patch 668, docs/17 stage 4; the requester, Dec 6, 2026: "Start stage 4"):** Contacts → Add
  *    contact and the top bar's Create new → Client or contact (Non-client), Create new → Lead and Leads → Add Lead
@@ -33,6 +38,7 @@ import type { ClientOfficeChoice } from './ContactOfficeField.client'
 import { getIndividualDisplayName } from './ContactEditParts.client'
 import ContactEditPasteForm, { DuplicateGrid } from './ContactEditPasteForm.client'
 import { draftsMatch } from './ContactEditDialog.client'
+import { clientNumberProblem, useClientNumberCheck } from './useClientNumberCheck.client'
 import { ContactApiError, createContact, fetchContactDetail } from '../contactEdits.client'
 import { buildContactFuzzyIndexes } from '../contactSearchIndex'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
@@ -100,9 +106,19 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
 
   const kind = newContactKind(type, clientKind)
   const record = useMemo(() => newContactRecord(kind), [kind])
-  const dirty = !draftsMatch(draft, { ...emptyNewContactDraft(), isClient: draft.isClient })
+  // The suggested client number alone is not unsaved work.
+  const dirty = !draftsMatch({ ...draft, clientNumber: '' }, { ...emptyNewContactDraft(), isClient: draft.isClient })
   const indexes = useMemo(() => (open ? buildContactFuzzyIndexes(contacts) : null), [contacts, open])
   useReportUnsavedChanges('contact-create-editor', open && dirty)
+  const clientNumber = useClientNumberCheck({
+    open,
+    ready: true,
+    isClient: type === 'client',
+    clientNumber: draft.clientNumber,
+    savedClientNumber: null,
+    clientId: null,
+    onSuggested: (suggested) => setDraft((current) => (current.clientNumber?.trim() ? current : { ...current, clientNumber: suggested })),
+  })
 
   /** Back to an empty Non-client (or the type it opens on), for the next time it opens. */
   const reset = useCallback((): void => {
@@ -159,6 +175,8 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
     if (saving) return
     const problem = newContactDraftProblem(draft, kind)
     if (problem) return setError(problem)
+    const numberProblem = clientNumberProblem(type === 'client', draft.clientNumber ?? '', clientNumber.availability)
+    if (numberProblem) return setError(numberProblem)
     if (!indexes) return setError('The contact list is still loading. Try Create again in a moment.')
     const { found, warnings } = newContactWarnings(draft, kind, contacts, indexes, apiMatches)
     const seen = [...new Set([...found.exact, ...found.similar].map((match) => match.contact.id))]
@@ -175,7 +193,7 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
     setSaving(true)
     setSavePhase('saving')
     setError('')
-    const body = newContactCreateBody(draft, { type, kind, approvedContactIds, ...(type === 'lead' ? { lead: { source: 'manual', status: 'new', urgency: 'normal' } } : {}) })
+    const body = newContactCreateBody(draft, { type, kind, approvedContactIds, ...(type === 'lead' ? { lead: { source: 'manual', status: 'new', urgency: 'normal' }, notesTo: 'lead' as const } : {}) })
     try {
       L(`[CONTACT_CREATE_EDITOR:152] create start type=${type} kind=${kind}`)
       const saved = await createContact(body)
@@ -240,6 +258,11 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
         <section aria-busy={saving} aria-label="New contact" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-element="contact-create-editor" data-kr-id="ContactDetailEditDialog" ref={dialogRef} role="dialog">
           <ContactEditPasteForm
             canSave={!saving}
+            clientNumberAssignedTo={clientNumber.availability.assignedTo}
+            clientNumberAvailability={clientNumber.availability.state}
+            clientNumberAvailabilityNumber={clientNumber.availability.number}
+            clientNumberChanged={clientNumber.changed}
+            clientNumberSuggestionLoading={clientNumber.suggestionLoading}
             contact={record}
             dirty={dirty}
             draft={draft}
@@ -249,6 +272,7 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
             savingContact={saving}
             title={newContactTitle(type, kind, draft)}
             typeControl={typeControl}
+            onCheckClientNumberAvailability={clientNumber.check}
             onClose={requestClose}
             onDraftChange={changeDraft}
             onSave={requestCreate}

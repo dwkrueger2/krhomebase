@@ -111,7 +111,7 @@ export const ContactCreateBody = z
       .optional()
       .describe('More addresses after the first (API patch 111). New addresses only: an entry with an id is refused. With no first address, the first of these becomes the primary one.'),
     officeId: optionalText(80).describe('With createClient: the client\'s Default office, an office of the firm profile (API patch 111). Left out: the office follows the address state.'),
-    lead: ContactCreateLead.optional(),
+    lead: ContactCreateLead.optional().describe('A person only: makes them a lead in the same save (API patch 111). The notes of the new person end with "See Lead <LCID>", pointing to the lead, which holds the inquiry (API patch 113).'),
   })
   .strict()
 export type ContactCreateBody = z.infer<typeof ContactCreateBody>

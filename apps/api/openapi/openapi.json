@@ -10137,7 +10137,7 @@
                       }
                     },
                     "additionalProperties": false,
-                    "description": "Also make this person a lead, in the same save: a person is never saved without the lead asked for. Individuals only."
+                    "description": "A person only: makes them a lead in the same save (API patch 111). The notes of the new person end with \"See Lead <LCID>\", pointing to the lead, which holds the inquiry (API patch 113)."
                   }
                 },
                 "required": [
@@ -97682,7 +97682,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "description": "An existing person (or give `person`)."
+                    "description": "An existing person (or give `person`). A new lead adds \"See Lead <LCID>\" at the end of their notes (API patch 114); a person with a lead gets that lead back."
                   },
                   "person": {
                     "type": "object",

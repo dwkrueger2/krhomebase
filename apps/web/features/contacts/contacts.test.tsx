@@ -353,3 +353,17 @@ describe('Add contact (web patch 657, item 5; the contact editor since web patch
     expect(newContactCreateBody({ ...draft, firstName: 'Dee', lastName: 'Newton' }, { type: 'person', kind: 'individual' }).createClient).toBe(false)
   })
 })
+
+describe('the client number (web patch 669)', () => {
+  it('stops a save for a number that is not whole, is being checked, or is taken', async () => {
+    const { clientNumberProblem, normalizeClientNumberForLookup } = await import('./components/useClientNumberCheck.client')
+    expect(normalizeClientNumberForLookup('7')).toBe('007')
+    expect(normalizeClientNumberForLookup('0')).toBeNull()
+    expect(clientNumberProblem(false, 'abc', { state: 'idle' })).toBeNull()
+    expect(clientNumberProblem(true, 'abc', { state: 'idle' })).toMatch(/positive whole number/)
+    expect(clientNumberProblem(true, '200', { state: 'checking', number: '200' })).toMatch(/Checking/)
+    expect(clientNumberProblem(true, '200', { state: 'assigned', number: '200', assignedTo: 'Ann Example' })).toBe('Client Number 200 is already assigned to Ann Example.')
+    expect(clientNumberProblem(true, '310', { state: 'available', number: '310' })).toBeNull()
+    expect(clientNumberProblem(true, '', { state: 'idle' })).toBeNull()
+  })
+})

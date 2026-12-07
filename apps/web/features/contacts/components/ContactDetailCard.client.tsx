@@ -13,10 +13,14 @@
  * displaying what was put in the notes section of the Contact Editor"): the browser cache never holds notes (privacy:
  * `contactsStore.client.ts`), so a contact read from the cache has none, and the card said "No notes recorded" for a
  * contact that has them. Such a contact's notes are now read from the API (`useContactNotes`), once per saved version.
+ *
+ * Web patch 669: the notes draw a lead they name ("See Lead L012", which the API writes on a new lead's person, API
+ * patch 113) as a link to the lead (`KRCodeText`).
  */
 
 import { useEffect, useState } from 'react'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
+import KRCodeText from '@/components/ui/KRCodeText.client'
 import { L } from '@/lib/KRUtilities'
 import { fetchContactDetail } from '../contactEdits.client'
 import type { KRContactRecord } from '../types'
@@ -104,8 +108,9 @@ export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatt
         <div className={LAYOUT_STYLES.detailGrid}>
           <article className={`${LAYOUT_STYLES.infoCard} ${STYLES.infoCard}`}>
             <h3 className={`${LAYOUT_STYLES.sectionTitle} ${STYLES.sectionTitle}`}>Contact notes</h3>
+            {/* A lead named in the notes ("See Lead L012", web patch 669) is a link */}
             <p className={`${LAYOUT_STYLES.infoCardText} ${STYLES.infoCardText}`} data-kr-element="contact-detail-notes">
-              {notes}
+              <KRCodeText text={notes} />
             </p>
           </article>
           <button

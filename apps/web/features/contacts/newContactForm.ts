@@ -7,7 +7,7 @@
  * **The duplicate check** looks at every contact (clients, past clients, leads, other people and businesses), not only
  * active clients as Add contact does:
  *  - **exact:** the same email, phone or name, by the rule the API repeats at the save (contracts
- *    `contactDuplicates.ts`). The form stops: use that contact, or "Create anyway".
+ *    `contactDuplicates.ts`). The form stops: use that contact, or Create, which asks "Create contact ...?" first (web patch 670).
  *  - **similar:** a name close to it (`findContactMatches`), shown as a choice only.
  * Add contact and the lead dialog use the same check (`findDuplicatesOf`).
  *

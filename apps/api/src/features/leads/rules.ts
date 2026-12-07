@@ -164,6 +164,8 @@ function newLeadRows(q: LeadQueries, actor: Actor, fields: ContactCreateLead & {
         auditFor(actor, 'CREATE', id, { lcid, individualId, source, newPerson: true }),
       )
     },
+    // API patch 113 (the requester, Dec 6, 2026): the new person's notes point to the lead, which holds the inquiry.
+    contactNote: () => (lcid ? `See Lead ${lcid}` : null),
     retryOn: isLcidClash,
     exhausted,
   }
@@ -221,7 +223,7 @@ export async function createLead(q: LeadQueries, contacts: ContactEditQueries, a
         practiceArea: body.practiceArea?.trim() || null,
         now,
       },
-      auditFor(actor, 'CREATE', id, { lcid, individualId, source, newPerson: Boolean(body.person) }),
+      auditFor(actor, 'CREATE', id, { lcid, individualId, source, newPerson: Boolean(body.person), personNote: `See Lead ${lcid}` }),
     )
     if (saved) return { lead: serializeLead(await requireLead(q, id)), created: true }
   }

@@ -333,6 +333,10 @@ describe('POST /v1/contacts: a whole new contact in one save (API patch 111)', (
       summary: 'Source detail: Friend\nProbate',
     })
     expect(row("SELECT resource, action FROM audit_log WHERE target_table = 'lead' AND target_id = ?", data.leadId!)).toEqual({ resource: 'leads', action: 'CREATE' })
+    // API patch 113: the person's notes point to the lead, which holds the inquiry.
+    expect(row('SELECT notes FROM individual WHERE id = ?', data.contactId)).toEqual({ notes: 'See Lead L042' })
+    const withNotes = await created(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ivy', lastName: 'Lead', notes: 'Met at the fair.', lead: {} }))
+    expect(row('SELECT notes FROM individual WHERE id = ?', withNotes.contactId)).toEqual({ notes: `Met at the fair.\n\nSee Lead ${withNotes.lcid}` })
 
     // API patch 112: one contact's read says the person is a lead; the list does not.
     const one = (await (await send('GET', `/v1/contacts/${data.contactId}`, 'user-editor', 'staff')).json()) as { data: { contacts: Array<{ leadLcid?: string | null }> } }

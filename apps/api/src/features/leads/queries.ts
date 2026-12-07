@@ -86,7 +86,10 @@ export interface LeadQueries {
   activeStaffUser(userId: string): Promise<boolean>
   /** The highest number among `L<digits>` codes, or 0. */
   highestLcidNumber(): Promise<number>
-  /** Saves a new lead; false when its LCID was taken in between. */
+  /**
+   * Saves a new lead for a person already saved; false when its LCID was taken in between. In the same batch the
+   * person's notes get "See Lead <LCID>" at the end (API patch 114), as a person made with their lead does.
+   */
   insert(row: LeadInsert, audit: AuditEntry): Promise<boolean>
   /**
    * The statements that save a new lead with its audit row, for a caller that saves them in its own batch (API patch
@@ -180,7 +183,14 @@ export function createLeadQueries(db: D1Database): LeadQueries {
 
     async insert(row, audit) {
       try {
-        await db.batch(leadInsertStatements(row, audit))
+        // API patch 114 (the requester, Dec 6, 2026): the person points to the lead, after any notes they have.
+        const note = db
+          .prepare(
+            `UPDATE individual SET notes = CASE WHEN notes IS NULL OR TRIM(notes) = '' THEN ?2 ELSE notes || char(10) || char(10) || ?2 END, updated_at = ?3
+             WHERE id = ?1`,
+          )
+          .bind(row.individualId, `See Lead ${row.lcid}`, row.now)
+        await db.batch([...leadInsertStatements(row, audit), note])
         return true
       } catch (error) {
         if (isLcidClash(error)) return false

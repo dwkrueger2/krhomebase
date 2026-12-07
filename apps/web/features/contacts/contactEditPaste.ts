@@ -94,6 +94,19 @@ export function shownPhoneKind(field: 'phone' | 'phoneSecondary', kind: string |
   return kind || PHONE_DEFAULT_KIND[field]
 }
 
+/**
+ * The kind an address shows: the draft's own, else Home for a person and Office (`business`) for a business (web patch
+ * 670; the requester, Dec 6, 2026: no empty "Kind", "Home" for individuals and "Office" for entities). An address
+ * whose saved link never said a kind shows the default; a new contact's address is saved with it.
+ *
+ * @param contactKind - A person or a business.
+ * @param addressType - The draft's kind; empty when never said.
+ * @returns The kind shown.
+ */
+export function shownAddressType(contactKind: KRContactKind, addressType: string | null | undefined): string {
+  return addressType || (contactKind === 'entity' ? 'business' : 'home')
+}
+
 const KIND_WORDS: Readonly<Record<ContactPhoneKind, string>> = { office: 'office', cell: 'cell', home: 'home', fax: 'fax', other: 'other' }
 
 /**

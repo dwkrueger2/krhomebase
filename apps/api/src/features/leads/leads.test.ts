@@ -92,12 +92,23 @@ describe('POST /v1/leads', () => {
     const saved = await data(await call('POST', '/v1/leads', { individualId: 'i-cy', inquirySummary: 'Probate', sourceDetail: 'Friend', urgency: 'urgent' }), LeadSavedData)
     expect(saved).toMatchObject({ created: true, lead: { lcid: 'L009', individualId: 'i-cy', urgency: 'urgent', summary: 'Source detail: Friend\nProbate', status: 'new', source: 'manual' } })
     expect(one(`SELECT resource, action FROM audit_log WHERE target_id = ?`, saved.lead.id)).toEqual({ resource: 'leads', action: 'CREATE' })
+    // API patch 114: the person's notes point to the new lead, after the notes they had.
+    expect(one('SELECT notes FROM individual WHERE id = ?', 'i-cy')).toEqual({ notes: 'See Lead L009' })
+    run("UPDATE individual SET notes = 'Old client.' WHERE id = 'i-staff'")
+    const second = await data(await call('POST', '/v1/leads', { individualId: 'i-staff' }), LeadSavedData)
+    expect(one('SELECT notes FROM individual WHERE id = ?', 'i-staff')).toEqual({ notes: `Old client.\n\nSee Lead ${second.lead.lcid}` })
+    // A person who already has a lead gets that lead back, and no second line.
+    run("UPDATE individual SET notes = 'Old client.' WHERE id = 'i-bo'")
+    expect((await data(await call('POST', '/v1/leads', { individualId: 'i-bo' }), LeadSavedData)).created).toBe(false)
+    expect(one('SELECT notes FROM individual WHERE id = ?', 'i-bo')).toEqual({ notes: 'Old client.' })
   })
 
   it('creates a new person with email and phone', async () => {
     const saved = await data(await call('POST', '/v1/leads', { person: { firstName: 'Dee', lastName: 'New', email: 'Dee@Example.com', phone: '5550100002' } }), LeadSavedData)
     expect(saved.lead).toMatchObject({ displayName: 'Dee New', email: 'dee@example.com' })
     expect(saved.lead.icid).toMatch(/^[A-Z0-9]{7}$/)
+    // API patch 113: the new person's notes point to the lead.
+    expect(one('SELECT notes FROM individual WHERE id = (SELECT individual_id FROM lead WHERE id = ?)', saved.lead.id)).toEqual({ notes: `See Lead ${saved.lead.lcid}` })
   })
 
   it('saves the new person\'s address, and with duplicateCheck refuses one that looks the same until approved (API patch 86)', async () => {

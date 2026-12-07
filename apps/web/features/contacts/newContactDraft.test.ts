@@ -78,6 +78,33 @@ describe('the body', () => {
   })
 })
 
+describe('the address kind (web patch 670)', () => {
+  it('shows and saves Home for a person and Office for a business when none is chosen', async () => {
+    const { shownAddressType } = await import('./contactEditPaste')
+    expect([shownAddressType('individual', ''), shownAddressType('entity', undefined), shownAddressType('entity', 'mailing')]).toEqual(['home', 'business', 'mailing'])
+    const person = newContactCreateBody(draft({ firstName: 'Dee', lastName: 'Newton', addressLine1: '1 Main', otherAddresses: [address({ city: 'Plano' })] }), { type: 'person', kind: 'individual' })
+    expect([person.addressType, person.otherAddresses?.[0]?.addressType]).toEqual(['home', 'home'])
+    const business = newContactCreateBody(draft({ displayName: 'Zed LLC', city: 'Plano' }), { type: 'business', kind: 'entity' })
+    expect(business.addressType).toBe('business')
+    expect(newContactCreateBody(draft({ firstName: 'Dee', lastName: 'Newton' }), { type: 'person', kind: 'individual' }).addressType).toBeUndefined()
+  })
+})
+
+describe('the quick box question (web patch 670, stage 5)', () => {
+  it('asks about the matches and tells the API every contact shown', async () => {
+    const { quickBoxName, quickBoxQuestion } = await import('./newContactDraft')
+    const { newContactForm } = await import('./newContactForm')
+    const ann = { contact: CONTACTS[0]!, reasons: ['email' as const] }
+    const acme = { contact: CONTACTS[1]!, reasons: [] }
+    const { warnings, seen } = quickBoxQuestion([ann], [acme])
+    expect(warnings.map((warning) => warning.contact.id)).toContain('ann')
+    expect(seen.map((match) => match.contact.id)[0]).toBe('ann')
+    expect(quickBoxQuestion([], []).warnings).toEqual([])
+    expect(quickBoxName(newContactForm('dee q newton'))).toBe('Dee Q Newton')
+    expect(quickBoxName(newContactForm())).toBe('without a name')
+  })
+})
+
 describe('the duplicate question', () => {
   it('asks about the same email first, and a contact the API named', () => {
     const { warnings } = newContactWarnings(draft({ firstName: 'Dee', lastName: 'Newton', email: 'ann@example.com' }), 'individual', CONTACTS, INDEXES)
