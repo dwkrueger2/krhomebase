@@ -13,6 +13,9 @@
  * Changed from the old helpers: the builders need a letterhead (decision B5), but the screens have no firm profile, so
  * they build with a stand-in (`buildLetterhead(DEFAULT_FIRM_PROFILE)`); the print view always replaces it with the
  * chosen office's letterhead from the firm profile it reads on the server.
+ *
+ * Web patch 678 (the requester, Dec 7, 2026): the invoice handoff marks a draft (`draft`, `isDraftInvoice`: not locked,
+ * not void), so the print view draws DRAFT across its pages and a worded QR placeholder.
  */
 
 import { DEFAULT_FIRM_PROFILE, type BillingPlan, type BillingRecord } from '@krhomebase/contracts'
@@ -58,13 +61,23 @@ export function invoiceReportFromBilling({ invoice, entries, clientNumber, staff
 }
 
 /**
+ * Whether an invoice prints as a draft (web patch 678): not locked, not void. Sending locks an invoice, so a sent
+ * invoice is never a draft.
+ */
+export function isDraftInvoice(invoice: Pick<BillingInvoice, 'locked' | 'status'>): boolean {
+  return !invoice.locked && invoice.status !== 'Void'
+}
+
+/**
  * Builds the printable invoice and opens the print view.
  *
  * @returns null on success, otherwise a user-facing message explaining why the view did not open.
  */
 export function printInvoiceFromBilling(options: PrintInvoiceFromBillingOptions): string | null {
   const { invoice, clientNumber, send } = options
-  const reportData = invoiceReportFromBilling(options)
+  // Web patch 678 (the requester, Dec 7, 2026): an invoice that is not locked (so not sent) prints as a draft: DRAFT
+  // across each page and "QR code generated when sent" where the code goes. A voided invoice is not a draft.
+  const reportData = { ...invoiceReportFromBilling(options), draft: isDraftInvoice(invoice) }
   const sendContext: PrintHandoffSendContext | undefined =
     send && !invoice.id.startsWith('new_')
       ? { clientId: send.clientId, clientNumber, clientDisplayName: send.clientDisplayName, invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, matterNumber: invoice.matterNumber, dueDate: invoice.dueDate }

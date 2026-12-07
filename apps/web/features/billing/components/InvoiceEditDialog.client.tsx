@@ -54,6 +54,9 @@
 //    starts below the title bar and right of the left panel (`KRHWorkspace` publishes `--kr-shell-work-top` and
 //    `--kr-shell-work-left`; nothing set them before), and the editor is never taller than that area (`max-h-full`,
 //    was the whole window less 1.5rem), so its header stays in view on a short window; the entry list scrolls instead.
+//  - Web patch 678 (the requester, Dec 7, 2026): an unlocked invoice prints as a draft (DRAFT across the pages, no QR
+//    code). Lock and print now hands the print view the locked invoice (`openPrintView(true)`); before, it passed the
+//    copy read before the lock, which was harmless until the print view began to mark drafts.
 
 import { INVOICE_TERMS, INVOICE_TERMS_LABELS, invoiceDueDateFor, invoiceTermsLabel, invoiceTermsOf, sameBillTo, type BillingPlan, type InvoiceTerms } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
@@ -463,10 +466,13 @@ export default function InvoiceEditDialog({
     }
     openPrintView()
   }
-  /** Opens the print view for the current draft (no prompt). */
-  function openPrintView(): void {
+  /**
+   * Opens the print view for the current draft (no prompt). `locked` (web patch 678): Lock and print passes true, because
+   * the draft in this closure was read before the lock and would print as a draft (DRAFT across the pages).
+   */
+  function openPrintView(locked: boolean = draft.locked): void {
     const problem = printInvoiceFromBilling({
-      invoice: { ...draft, ...taxField, writeOff: -Math.abs(writeOff || 0), amountDue: totalDue, entryIds: entries.map((entry) => entry.id), planParts: planPartsNow, planAmounts: planAmountsNow, letterheadOfficeId: officeNow },
+      invoice: { ...draft, locked, ...taxField, writeOff: -Math.abs(writeOff || 0), amountDue: totalDue, entryIds: entries.map((entry) => entry.id), planParts: planPartsNow, planAmounts: planAmountsNow, letterheadOfficeId: officeNow },
       entries,
       clientNumber,
       staffOptions,
@@ -1020,7 +1026,7 @@ export default function InvoiceEditDialog({
               }))
               setDeliveryMessage(`Invoice #${draft.invoiceNumber || 'draft'} locked for sending.`)
               setPrintIntent(false)
-              openPrintView()
+              openPrintView(true)
             }}
             onPreview={() => {
               setPrintIntent(false)

@@ -1,7 +1,7 @@
 # Documents Agent Guide
 
-<small>Version 1.8</small><br>
-<small>Updated Dec 5, 2026 1:29am</small>
+<small>Version 1.9</small><br>
+<small>Updated Dec 7, 2026 10:29am</small>
 
 ## Purpose
 
@@ -32,6 +32,8 @@ Tax line (the requester, Nov 16, 2026, repository patch 54): `InvoiceReportData.
 ## The pay QR code
 
 The requester's request (Dec 5, 2026: "proper and valid image links", repository patch 120): a pay box draws the QR code only when it can be scanned. `payQrOf` (`reportParts.tsx`) decides for both invoice options and the Statement of Account: the code itself when the document has a pay link with `qrDataUri`, the navy placeholder square only on a sample (`PayOnlineInfo.sampleQr`, set by `sampleData.ts`), else no QR box and no words that name one. Before, a statement (which has no pay link yet) and an invoice sent or printed without a link printed the square, and the statement printed an empty "( )"; Option 2 never drew the real code. Tests: `templates.test.tsx`.
+
+Web patch 678 (the requester, Dec 7, 2026): `PayOnlineInfo.qrNote` puts words in a dashed box where the code goes (`pay-online-qr-note`; a real code still wins), and `InvoiceReportData.draft` marks a draft. Only the web print view sets them (a draft's "QR code generated when sent", the Dev Mode server's notice); the shared builders and the API leave them out. The diagonal DRAFT is `.kr-print-page-watermark` in `print-document.css`, written onto each page by the web's `PaginatedPrintPreview`.
 
 ## Bill to
 

@@ -78,6 +78,21 @@ describe('templates', () => {
     }
   })
 
+  it('draw the worded QR placeholder for a draft, and the real code over it (web patch 678)', () => {
+    const invoice = buildSampleInvoice(KS)
+    const draft = { ...invoice, payOnline: { url: '', urlNote: '', qrNote: 'QR code generated when sent' } }
+    for (const Template of [InvoiceReportOption1, InvoiceReportOption2]) {
+      const html = renderToStaticMarkup(<Template data={draft} />)
+      expect(html).toContain('data-kr-element="pay-online-qr-note"')
+      expect(html).toContain('QR code generated when sent')
+      expect(html).not.toContain('pay-online-qr-placeholder')
+      const linked = { ...draft, payOnline: { ...draft.payOnline, url: 'pay.example.test/p/abc', qrDataUri: 'data:image/svg+xml;base64,AAAA' } }
+      const real = renderToStaticMarkup(<Template data={linked} />)
+      expect(real).toContain('data-kr-element="pay-online-qr"')
+      expect(real).not.toContain('pay-online-qr-note')
+    }
+  })
+
   it('render the statement and the receipt', () => {
     const statement = renderToStaticMarkup(<StatementOfAccountReport data={buildSampleStatement(KS)} />)
     expect(statement).toContain('Statement of Account')

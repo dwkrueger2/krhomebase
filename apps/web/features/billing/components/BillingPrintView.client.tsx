@@ -34,6 +34,13 @@
  *    then prints. Later prints from the same tab reuse that link. The client's emailed link stays valid; both pay toward
  *    the same account. No link (draft, nothing due, a payment waiting to post) prints the placeholder and says why.
  *    Preview and the samples never issue a link.
+ *  - Web patch 678 (the requester, Dec 7, 2026: "a Diagonal DRAFT in watermark when printing an invoice that is not
+ *    locked or sent", a "Draft" placeholder for the QR code, and in Dev Mode a warning): a draft invoice (the
+ *    handoff's `draft`) is drawn with "DRAFT" across every page (`PaginatedPrintPreview`'s `watermark`, on screen and
+ *    on paper) and "QR code generated when sent" where the code goes (`qrNote`); Print asks for no pay link (the API
+ *    refuses one for a draft) and the note above the pages says so. On the Dev Mode server (`pnpm dev`) a locked
+ *    invoice asks for no pay link either (a printed link would be a real one, issued from a development computer): a
+ *    warning says invoices for clients are not printed from it, and the QR box says why it is empty.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -84,6 +91,19 @@ const STYLES = {
 // const b2 = STYLES.b2
 // const b3 = STYLES.b3
 // const b4 = STYLES.b4
+
+/** Web patch 678: `pnpm dev` (the Dev Mode server). A production build is never development. */
+const DEV_MODE_SERVER = process.env.NODE_ENV === 'development'
+/** Web patch 678: the words in the QR box of a draft invoice. */
+const DRAFT_QR_NOTE = 'QR code generated when sent'
+/** Web patch 678: the words in the QR box on the Dev Mode server. */
+const DEV_QR_NOTE = 'Dev Mode server: no QR code generated'
+/** Web patch 678: the screen-only note above a draft invoice. */
+const DRAFT_NOTE =
+  'Draft invoice (not locked or sent): DRAFT is printed across every page and there is no QR code or pay link. Lock the invoice (print for the client) to add them.'
+/** Web patch 678: the screen-only warning on the Dev Mode server. */
+const DEV_MODE_WARNING =
+  'Dev Mode server: invoices cannot be printed for clients from here. No QR code or pay link is generated; print from krhomebase.com.'
 
 const LAYOUT_STYLES = {
   identity: 'gap-[6px] flex min-w-0 flex-1 flex-wrap items-baseline',
@@ -161,9 +181,17 @@ export default function BillingPrintView({ documentKind, source, handoffKey, ini
   const invoice = useMemo(() => {
     if (documentKind !== 'invoice') return null
     const base = source === 'sample' ? buildSampleInvoice(letterhead) : handoffInvoice
-    const rVal = base ? { ...base, firm: letterhead, ...(printLink ? { payOnline: printLink } : {}) } : null
+    if (!base) return null
+    // Web patch 678: no code yet on a draft or on the Dev Mode server, so the QR box says why (a real link still wins).
+    const qrNote = base.draft ? DRAFT_QR_NOTE : DEV_MODE_SERVER && source === 'handoff' ? DEV_QR_NOTE : undefined
+    const payOnline = printLink ?? (qrNote ? { ...base.payOnline, qrNote } : base.payOnline)
+    const rVal: InvoiceReportData = { ...base, firm: letterhead, payOnline }
     return rVal
   }, [documentKind, handoffInvoice, letterhead, printLink, source])
+  /** Web patch 678: the invoice on screen is a draft (not locked or sent). */
+  const invoiceDraft = invoice?.draft === true
+  /** Web patch 678: warn on the Dev Mode server for a real invoice (the samples print as they always did). */
+  const devModeWarning = DEV_MODE_SERVER && documentKind === 'invoice' && source === 'handoff'
 
   const statement = useMemo(() => {
     if (documentKind !== 'statement') return null
@@ -188,7 +216,7 @@ export default function BillingPrintView({ documentKind, source, handoffKey, ini
         : `Statement of Account · ${statement?.accountHolder.name ?? ''}`
   const footerLeft = [letterhead.firmName, letterhead.tagline].filter(Boolean).join(' · ')
   const footerRight = [documentLabel, letterhead.stateName].filter(Boolean).join(' · ')
-  const paginationKey = `${documentKind}:${source}:${handoffKey ?? ''}:${option}:${letterhead.officeId}:${invoice?.lines.length ?? statement?.rows.length ?? 0}:${printLink?.url ?? ''}`
+  const paginationKey = `${documentKind}:${source}:${handoffKey ?? ''}:${option}:${letterhead.officeId}:${invoice?.lines.length ?? statement?.rows.length ?? 0}:${printLink?.url ?? ''}:${invoice?.payOnline.qrNote ?? ''}`
 
   // The browser tab title is the name a "Save as PDF" suggests.
   useEffect(() => {
@@ -206,7 +234,8 @@ export default function BillingPrintView({ documentKind, source, handoffKey, ini
    * code, then prints. Any failure prints the placeholder and says why.
    */
   async function printDocument(): Promise<void> {
-    if (documentKind !== 'invoice' || !sendContext || printLinkRequested.current) {
+    // Web patch 678: a draft gets no link (the API refuses one), and the Dev Mode server issues none.
+    if (documentKind !== 'invoice' || !sendContext || printLinkRequested.current || invoiceDraft || DEV_MODE_SERVER) {
       printNow()
       return
     }
@@ -254,8 +283,15 @@ export default function BillingPrintView({ documentKind, source, handoffKey, ini
   const sendOfficeId = firmProfileLoaded ? letterhead.officeId : null
   const canSend = Boolean((sendContext && invoice) || (statementSendContext && statement))
 
-  const preview = (content: ReactNode) => (
-    <PaginatedPrintPreview dataKrId="billing-print-preview" footerLeft={footerLeft} footerRight={footerRight} paginationKey={paginationKey} onPaginated={handlePaginated}>
+  const preview = (content: ReactNode, watermark?: string) => (
+    <PaginatedPrintPreview
+      dataKrId="billing-print-preview"
+      footerLeft={footerLeft}
+      footerRight={footerRight}
+      paginationKey={paginationKey}
+      watermark={watermark}
+      onPaginated={handlePaginated}
+    >
       {content}
     </PaginatedPrintPreview>
   )
@@ -322,6 +358,16 @@ export default function BillingPrintView({ documentKind, source, handoffKey, ini
           {sentNotice}
         </p>
       ) : null}
+      {devModeWarning ? (
+        <p className={`kr-print-screen-only ${LAYOUT_STYLES.message} ${STYLES.notice}`} data-kr-element="print-view-dev-mode-warning" role="alert">
+          {DEV_MODE_WARNING}
+        </p>
+      ) : null}
+      {invoiceDraft ? (
+        <p className={`kr-print-screen-only ${LAYOUT_STYLES.message} ${STYLES.info}`} data-kr-element="print-view-draft-note" role="status">
+          {DRAFT_NOTE}
+        </p>
+      ) : null}
       {printLinkNote ? (
         <p className={`kr-print-screen-only ${LAYOUT_STYLES.message} ${STYLES.info}`} data-kr-element="print-view-pay-link-note" role="status">
           {printLinkNote}
@@ -368,7 +414,7 @@ export default function BillingPrintView({ documentKind, source, handoffKey, ini
       ) : null}
 
       {/* Document pages: paginated preview shared by screen and print. */}
-      {invoice ? preview(option === 'option-1' ? <InvoiceReportOption1 data={invoice} /> : <InvoiceReportOption2 data={invoice} />) : null}
+      {invoice ? preview(option === 'option-1' ? <InvoiceReportOption1 data={invoice} /> : <InvoiceReportOption2 data={invoice} />, invoiceDraft ? 'DRAFT' : undefined) : null}
       {statement ? preview(<StatementOfAccountReport data={statement} />) : null}
       {receipt ? preview(<PaymentReceiptReport data={receipt} />) : null}
     </div>

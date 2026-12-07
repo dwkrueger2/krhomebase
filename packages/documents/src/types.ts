@@ -163,6 +163,12 @@ export interface PayOnlineInfo {
    * 106; before, a statement and an invoice sent without a pay link printed the placeholder).
    */
   sampleQr?: boolean
+  /**
+   * Web patch 678 (the requester, Dec 7, 2026): words for a placeholder where the QR code goes, when the document has
+   * no code to print yet ("QR code generated when sent" on a draft, the Dev Mode server's notice). Set only by the web
+   * print view; the API's documents never carry it. A real code (`qrDataUri` with a link) still wins.
+   */
+  qrNote?: string
 }
 
 /** Everything a rendered invoice needs. Totals are precomputed so templates only format. */
@@ -206,6 +212,12 @@ export interface InvoiceReportData {
   /** Client trust balance after this invoice; omitted rows are not printed. */
   trustBalanceAfter?: number
   payOnline: PayOnlineInfo
+  /**
+   * Web patch 678 (the requester, Dec 7, 2026): the invoice is a draft (not locked, so not sent). The web print view
+   * then draws "DRAFT" across every page and the worded QR placeholder. Set only by the web print handoff
+   * (`printInvoiceFromBilling`); the shared builder and the API's documents leave it out.
+   */
+  draft?: boolean
   /** Fine print above the footer. */
   finePrint: string
 }

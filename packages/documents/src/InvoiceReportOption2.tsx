@@ -353,7 +353,7 @@ function InvoicePayStrip({ data }: InvoiceReportOption2Props) {
   const qr = payQrOf(data.payOnline, payHref)
   return (
     <div className={`${LAYOUT_STYLES.payStrip} ${STYLES.camelRule}`} data-kr-element="invoice-pay-online">
-      {qr.show ? <QrPlaceholder imageSrc={qr.imageSrc} sizePt={71} /> : null}
+      {qr.show ? <QrPlaceholder imageSrc={qr.imageSrc} note={qr.note} sizePt={71} /> : null}
       <div className={LAYOUT_STYLES.payText}>
         <span className={STYLES.payText}>
           <span className={STYLES.payLead}>Pay online in under a minute.</span> {qr.show ? 'Scan the code or visit' : 'Visit'} the link in

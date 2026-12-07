@@ -22,6 +22,10 @@ const STYLES = {
   qrFrame: 'flex items-center justify-center border border-[var(--kr-print-cream-line)] bg-white',
   qrInner: 'flex items-center justify-center bg-[var(--kr-print-navy-fill)]',
   qrLabel: 'text-center text-[6.4pt] font-semibold uppercase tracking-[0.12em] text-[var(--kr-print-cream)]',
+  // Web patch 678: the worded placeholder (a draft, the Dev Mode server): a dashed outline, no navy fill, so it never
+  // passes for a code that can be scanned.
+  qrNoteFrame: 'flex items-center justify-center border border-dashed border-[var(--kr-print-secondary-line)] bg-white',
+  qrNoteLabel: 'px-[4pt] text-center text-[6.4pt] font-semibold uppercase leading-[1.25] tracking-[0.08em] text-[var(--kr-print-secondary-text)]',
   chip: 'px-[6pt] py-[2pt] rounded-full border border-[var(--kr-print-secondary-line)] text-[6.4pt] uppercase tracking-[0.06em] text-[var(--kr-print-chip)] whitespace-nowrap',
   payButton:
     'px-[12pt] py-[5pt] rounded-[3pt] bg-[var(--kr-print-navy-fill)] text-[7.9pt] font-semibold text-white whitespace-nowrap',
@@ -97,24 +101,42 @@ export interface QrPlaceholderProps {
   sizePt?: number
   /** QR code image for the invoice's pay link (data: URI, SVG); omitted → the navy placeholder. */
   imageSrc?: string
+  /** Web patch 678: words for a dashed placeholder (a draft, the Dev Mode server) instead of the navy square. */
+  note?: string
 }
 
 /**
- * What the pay box draws for its QR code: the code itself when the document has a pay link with one, the
+ * What the pay box draws for its QR code: the code itself when the document has a pay link with one, the worded
+ * placeholder when the web print view gave words (`qrNote`, web patch 678: a draft or the Dev Mode server), the
  * placeholder square on a sample (`sampleQr`), else nothing (`show` false).
  *
  * @param payOnline - The document's pay-online block.
  * @param payHref - Its link as an address (`payOnlineHref`), or '' when there is none.
- * @returns Whether to draw the QR box, and the image for it.
+ * @returns Whether to draw the QR box, and the image or the words for it.
  */
-export function payQrOf(payOnline: { qrDataUri?: string; sampleQr?: boolean }, payHref: string): { show: boolean; imageSrc?: string } {
+export function payQrOf(payOnline: { qrDataUri?: string; sampleQr?: boolean; qrNote?: string }, payHref: string): { show: boolean; imageSrc?: string; note?: string } {
   const imageSrc = payHref && payOnline.qrDataUri ? payOnline.qrDataUri : undefined
-  return imageSrc ? { show: true, imageSrc } : { show: Boolean(payOnline.sampleQr) }
+  if (imageSrc) return { show: true, imageSrc }
+  const note = payOnline.qrNote?.trim()
+  return note ? { show: true, note } : { show: Boolean(payOnline.sampleQr) }
 }
 
 /** Pay-link QR code (when `imageSrc` is given), or the placeholder square where it goes. */
-export function QrPlaceholder({ sizePt = 82, imageSrc }: QrPlaceholderProps) {
+export function QrPlaceholder({ sizePt = 82, imageSrc, note }: QrPlaceholderProps) {
   const inner = sizePt - 10
+  if (!imageSrc && note) {
+    return (
+      <div
+        aria-label={`QR code placeholder: ${note}`}
+        className={STYLES.qrNoteFrame}
+        data-kr-element="pay-online-qr-note"
+        role="img"
+        style={{ height: `${sizePt}pt`, width: `${sizePt}pt` }}
+      >
+        <span className={STYLES.qrNoteLabel}>{note}</span>
+      </div>
+    )
+  }
   if (imageSrc) {
     return (
       <div className={STYLES.qrFrame} data-kr-element="pay-online-qr" style={{ height: `${sizePt}pt`, width: `${sizePt}pt` }}>

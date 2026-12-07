@@ -177,7 +177,7 @@ function StatementBalanceAndPayRow({ data }: StatementOfAccountReportProps) {
         </div>
       </div>
       <div className={`${LAYOUT_STYLES.payBox} ${STYLES.payBox}`} data-kr-element="statement-pay-online">
-        {qr.show ? <QrPlaceholder imageSrc={qr.imageSrc} sizePt={82} /> : null}
+        {qr.show ? <QrPlaceholder imageSrc={qr.imageSrc} note={qr.note} sizePt={82} /> : null}
         <div className={LAYOUT_STYLES.payText}>
           <span className={STYLES.payTitle}>Pay online</span>
           <span className={STYLES.payText}>

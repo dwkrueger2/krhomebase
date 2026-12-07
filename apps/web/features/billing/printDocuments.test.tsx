@@ -17,7 +17,7 @@ import ReportsPanel from '@/features/reports/components/ReportsPanel.client'
 import BillingPrintView from './components/BillingPrintView.client'
 import InvoicePrintIntent from './components/InvoicePrintIntent.client'
 import PostedPaymentsLedger from './components/PostedPaymentsLedger.client'
-import { invoiceReportFromBilling, printInvoiceFromBilling, receiptFromBilling } from './printDocuments.client'
+import { invoiceReportFromBilling, isDraftInvoice, printInvoiceFromBilling, receiptFromBilling } from './printDocuments.client'
 
 const PAYMENT: BillingPayment = {
   id: 'pay-1',
@@ -79,7 +79,28 @@ describe('documents from the Billing record', () => {
     const [key, value] = [...stored.entries()][0]!
     expect(key.startsWith(PRINT_HANDOFF_PREFIX)).toBe(true)
     expect(JSON.parse(value).report.invoiceNumber).toBe('121')
+    // Web patch 678: a locked invoice is not a draft.
+    expect(JSON.parse(value).report.draft).toBe(false)
     expect(buildPrintViewUrl({ document: 'receipt', source: 'sample', office: 'firm-location-primary' })).toBe('/print/receipt?src=sample&office=firm-location-primary')
+  })
+})
+
+describe('draft invoices in the print view (web patch 678)', () => {
+  it('marks an invoice that is not locked, and never a locked or void one', () => {
+    expect(isDraftInvoice({ locked: false, status: 'Unpaid' })).toBe(true)
+    expect(isDraftInvoice({ locked: true, status: 'Unpaid' })).toBe(false)
+    expect(isDraftInvoice({ locked: false, status: 'Void' })).toBe(false)
+  })
+
+  it('hands an unlocked invoice over as a draft', () => {
+    const stored = new Map<string, string>()
+    vi.stubGlobal('window', {
+      localStorage: { setItem: (key: string, value: string) => stored.set(key, value), getItem: (key: string) => stored.get(key) ?? null, removeItem: (key: string) => stored.delete(key) },
+      open: () => ({}),
+    })
+    expect(printInvoiceFromBilling({ invoice: { ...RECORD.invoices[0]!, locked: false, status: 'Unpaid' }, entries: [], clientNumber: '501', staffOptions: [] })).toBeNull()
+    const [, value] = [...stored.entries()][0]!
+    expect(JSON.parse(value).report.draft).toBe(true)
   })
 })
 

@@ -26,6 +26,10 @@
  * compiler settings (`?? 0` on two row heights; `appendChild` for `append`). The documents it lays out (`PrintDocument` and the
  * templates) are in `packages/documents`; their stylesheet is `packages/documents/src/print-document.css`, imported by
  * `app/layout.tsx`. The `@page` rule belongs to the print page (`features/billing/components/BillingPrintView.module.css`).
+ *
+ * Web patch 678 (the requester, Dec 7, 2026): `watermark` writes a word across every page, diagonally and faint
+ * (`.kr-print-page-watermark` in `print-document.css`); the print view passes "DRAFT" for an invoice that is not
+ * locked. It is on screen and on paper.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -46,6 +50,8 @@ export interface PaginatedPrintPreviewProps {
   onPaginated?: (pageCount: number) => void
   /** Automation id for the preview root. */
   dataKrId?: string
+  /** Web patch 678: a word drawn diagonally across every page (e.g. "DRAFT"); left out, none. */
+  watermark?: string
 }
 
 /** Vertical space a block occupies including its margins. */
@@ -88,7 +94,7 @@ function cloneTableShell(table: HTMLTableElement): { table: HTMLTableElement; tb
  *
  * @returns Number of pages produced.
  */
-function paginate(measured: HTMLElement, target: HTMLElement, footerLeft: string, footerRight: string): number {
+function paginate(measured: HTMLElement, target: HTMLElement, footerLeft: string, footerRight: string, watermark?: string): number {
   const source = measured.querySelector<HTMLElement>('.kr-print-document')
   target.replaceChildren()
   if (!source) return 0
@@ -184,6 +190,15 @@ function paginate(measured: HTMLElement, target: HTMLElement, footerLeft: string
     footer.appendChild(left)
     footer.appendChild(right)
     page.appendChild(footer)
+    // Web patch 678: the watermark goes last, so it lies over the page's content.
+    if (watermark) {
+      const mark = document.createElement('div')
+      mark.className = 'kr-print-page-watermark'
+      mark.setAttribute('aria-hidden', 'true')
+      mark.setAttribute('data-kr-element', 'print-page-watermark')
+      mark.textContent = watermark
+      page.appendChild(mark)
+    }
     target.appendChild(label)
     target.appendChild(page)
   })
@@ -201,6 +216,7 @@ export default function PaginatedPrintPreview({
   inline,
   onPaginated,
   dataKrId,
+  watermark,
 }: PaginatedPrintPreviewProps) {
   const measureRef = useRef<HTMLDivElement>(null)
   const pagesRef = useRef<HTMLDivElement>(null)
@@ -229,10 +245,10 @@ export default function PaginatedPrintPreview({
     const measured = measureRef.current
     const target = pagesRef.current
     if (!measured || !target || fontPass === 0) return
-    const count = paginate(measured, target, footerLeft, footerRight)
+    const count = paginate(measured, target, footerLeft, footerRight, watermark)
     L(`[KR_PRINT_PAGINATE:196] key=${paginationKey} fontPass=${fontPass} pages=${count}`)
     onPaginated?.(count)
-  }, [fontPass, footerLeft, footerRight, onPaginated, paginationKey])
+  }, [fontPass, footerLeft, footerRight, onPaginated, paginationKey, watermark])
 
   return (
     <div
