@@ -203,7 +203,7 @@ export default function WorkStreamQuickEntryHelpDialog({ onClose }: HelpDialogPr
       </p>
       <ul className={`${LAYOUT_STYLES.list} ${STYLES.body}`}>
         <li><code className={STYLES.code}>/C306</code> identifies Client 306.</li>
-        <li><code className={STYLES.code}>Client:</code>, <code className={STYLES.code}>Client -</code> and <code className={STYLES.code}>Phone Call From</code> begin a name or record lookup. <code className={STYLES.code}>Lead:</code> is recognized; the lead lookup comes with the Leads screen.</li>
+        <li><code className={STYLES.code}>Client:</code>, <code className={STYLES.code}>Client -</code> and <code className={STYLES.code}>Phone Call From</code> begin a name or record lookup. <code className={STYLES.code}>Lead:</code> and a name or LCID lists the leads; the lead chosen owns the entry, as a lead tag does when no client is chosen.</li>
       </ul>
       <p className={`${LAYOUT_STYLES.example} ${STYLES.body}`}>
         Type at least three characters after a name cue. Press Tab or Enter to accept the highlighted suggestion (Up and Down move the highlight, Escape closes the list), or click it; the name and phone, when known, replace the cue. Accepting a client also makes it the entry&apos;s client.

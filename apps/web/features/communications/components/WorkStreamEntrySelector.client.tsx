@@ -12,7 +12,8 @@
  * Changed:
  * - The menus' open state lives here instead of in the editor; the editor still owns the chosen assignees.
  * - The client lookup searches the contacts the browser holds (client contacts with a client account only), not the
- *   old contacts request. Lead shows a sentence instead of a search: there is no lead lookup until the Leads screen.
+ *   old contacts request. Lead opens a search of the leads (web patch 680; the leads the tags read, `useTagLeads`), and
+ *   the lead chosen owns the entry (`onAcceptLead`).
  * - With a fixed context (the section opened for one client or lead) the switch does not open a lookup.
  * - The matter button shows for Client only (a lead has no matters, D12); its list comes from the parent.
  * - Type colors from `ACTIVITY_TYPE_STYLES`, SVG icons for the glyphs, 24px buttons with 11px text and 3px corners
@@ -28,7 +29,9 @@ import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { COMMUNICATION_ACTIVITY_TYPE_COMMAND_HINTS } from '../communicationActivityTypeTriggers'
 import { COMMUNICATION_CLIENT_STATE_OPTIONS, type CommunicationClientState, type WorkstreamCommunicationActivityType } from '../communicationTypes'
+import { useTagLeads } from '../useWorkstreamTagging.client'
 import { contextCandidateLabel, filterClientContacts } from '../workStreamContacts'
+import { rankTagLeads, type WorkstreamTagLead } from '../workstreamTags'
 import WorkstreamTypeButtons from './WorkstreamTypeButtons.client'
 
 /** A staff member available for task assignment in the shared editor. */
@@ -58,6 +61,8 @@ interface WorkStreamEntrySelectorProps {
   /** Contacts for the client lookup. */
   contacts: readonly KRContactRecord[]
   onAcceptContact: (contact: KRContactRecord) => void
+  /** A lead chosen in the Lead button's search (web patch 680). */
+  onAcceptLead?: (lead: WorkstreamTagLead) => void
   matterOptions: readonly WorkStreamRTEMatterOption[]
   selectedMatterNumber?: string | null
   onSelectMatter: (matter: WorkStreamRTEMatterOption | null) => void
@@ -137,6 +142,7 @@ export default function WorkStreamEntrySelector({
   leadButtonLabel,
   matterOptions,
   onAcceptContact,
+  onAcceptLead,
   onAssigneeIdsChange,
   onSelectClientState,
   onSelectMatter,
@@ -152,6 +158,9 @@ export default function WorkStreamEntrySelector({
   const [assigneeMenuOpen, setAssigneeMenuOpen] = useState(false)
   const [matterMenuOpen, setMatterMenuOpen] = useState(false)
   const contextEditMatches = contextEditKind === 'Client' ? filterClientContacts(contacts, contextEditQuery) : []
+  // Web patch 680: the Lead button searches the leads.
+  const leads = useTagLeads(contextEditKind === 'Lead')
+  const leadMatches = contextEditKind === 'Lead' ? rankTagLeads(contextEditQuery, leads, 8) : []
   const selectedActivityIsTask = activityTypes.includes('Tasks')
 
   /** Changes the state; Client and Lead also open their lookup unless the context is fixed. */
@@ -168,6 +177,12 @@ export default function WorkStreamEntrySelector({
 
   function acceptContact(contact: KRContactRecord): void {
     onAcceptContact(contact)
+    setContextEditKind(null)
+    setContextEditQuery('')
+  }
+
+  function acceptLead(lead: WorkstreamTagLead): void {
+    onAcceptLead?.(lead)
     setContextEditKind(null)
     setContextEditQuery('')
   }
@@ -199,13 +214,14 @@ export default function WorkStreamEntrySelector({
       {/* Client or lead lookup: opened by the Client or Lead button */}
       {contextEditKind && contextEditKind !== 'Internal' ? <div className={`${LAYOUT_STYLES.popover} ${STYLES.popover}`} data-kr-element="workstream-context-edit-menu" role="dialog" aria-label={`Edit ${contextEditKind.toLowerCase()} context`}>
         <div className={LAYOUT_STYLES.popoverRow}>
-          {contextEditKind === 'Client'
-            ? <input autoFocus aria-label="Search client context" className={STYLES.popoverInput} onChange={(event) => setContextEditQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setContextEditKind(null) } }} placeholder="Search client" value={contextEditQuery} />
-            : <span className={STYLES.popoverNote}>Lead lookup comes with the Leads screen. Open a lead there to write to it.</span>}
+          <input autoFocus aria-label={contextEditKind === 'Client' ? 'Search client context' : 'Search leads'} className={STYLES.popoverInput} data-kr-element={contextEditKind === 'Lead' ? 'workstream-lead-search' : undefined} onChange={(event) => setContextEditQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setContextEditKind(null) } else if (event.key === 'Enter' && contextEditKind === 'Lead' && leadMatches[0]) { event.preventDefault(); acceptLead(leadMatches[0]) } }} placeholder={contextEditKind === 'Client' ? 'Search client' : 'Search leads: name, LCID, email or phone'} value={contextEditQuery} />
           <button aria-label="Close the search" className={`${LAYOUT_STYLES.close} ${STYLES.close}`} onClick={() => setContextEditKind(null)} title="Close" type="button"><KRHomebaseIcon className={LAYOUT_STYLES.closeIcon} name="close" /></button>
         </div>
         {contextEditMatches.map((candidate) => <button className={`${LAYOUT_STYLES.suggestion} ${STYLES.suggestion}`} key={candidate.id} onClick={() => acceptContact(candidate)} type="button"><span className={STYLES.suggestionPrimary}>{contextCandidateLabel(candidate)}</span><small className={STYLES.suggestionMeta}>| {candidate.typeLabel} - ({candidate.icid ?? candidate.ecid ?? candidate.id})</small></button>)}
         {contextEditKind === 'Client' && !contextEditMatches.length ? <span className={STYLES.popoverNote}>{contacts.length ? 'No client matches yet; keep typing.' : 'The contact list is still loading...'}</span> : null}
+        {/* Lead search (web patch 680): the lead chosen owns the entry */}
+        {leadMatches.map((lead) => <button className={`${LAYOUT_STYLES.suggestion} ${STYLES.suggestion}`} data-kr-element="workstream-lead-search-result" key={lead.id} onClick={() => acceptLead(lead)} type="button"><span className={STYLES.suggestionPrimary}>{[lead.lcid, lead.displayName].filter(Boolean).join(' ')}</span><small className={STYLES.suggestionMeta}>| Lead{lead.email ? ` - ${lead.email}` : ''}</small></button>)}
+        {contextEditKind === 'Lead' && !leadMatches.length ? <span className={STYLES.popoverNote}>{leads.length ? 'No lead matches yet; keep typing.' : 'Reading the leads...'}</span> : null}
       </div> : null}
       {/* Task assignees: shown while Task is one of the chosen types */}
       {showAssigneeMenu && selectedActivityIsTask ? <div className={LAYOUT_STYLES.assigneeMenu} data-kr-element="workstream-assignee-context-menu">

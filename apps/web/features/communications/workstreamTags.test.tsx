@@ -14,7 +14,7 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import { cleanNoteHtml } from '@krhomebase/contracts'
 import CommunicationComposer from './components/CommunicationComposer.client'
 import WorkstreamTagList from './components/WorkstreamTagList.client'
-import { findWorkstreamTagTrigger, followWorkstreamTag, workstreamComposerPrompt, workstreamTagCandidates, retitleWorkstreamTagChips, workstreamTagChipAttributes, workstreamTagTarget, workstreamTagTitle } from './workstreamTags'
+import { findWorkstreamTagTrigger, followWorkstreamTag, rankTagLeads, WORKSTREAM_TAG_CHIP_PAGE_STYLES, WORKSTREAM_TAG_CHIP_STYLES, workstreamComposerPrompt, workstreamTagCandidates, retitleWorkstreamTagChips, workstreamTagChipAttributes, workstreamTagTarget, workstreamTagTitle } from './workstreamTags'
 
 const contact = (id: string, displayName: string, extra: Partial<KRContactRecord> = {}): KRContactRecord => ({
   id, kind: 'individual', typeLabel: 'Individual', displayName, titlePrefix: null, firstName: null, middleName: null, lastName: null, suffix: null,
@@ -80,6 +80,28 @@ describe('WorkStream tags (FB-0027)', () => {
     expect(other.map((candidate) => [candidate.label, candidate.meta, candidate.contact?.clientId])).toEqual([['081.3', 'Lease · Zed Other', 'cl-081']])
     expect(other[0]!.target).toEqual({ kind: 'matter', code: 'm-9', clientId: 'cl-081' })
     expect(workstreamTagCandidates({ kind: 'matter', query: '077.2' }, SOURCES)[0]!.target).toEqual({ kind: 'matter', code: 'm-2', clientId: 'cl-077' })
+  })
+
+  it('carries the lead on a lead line, ranks leads for the Lead search, and titles a lead chip (web patch 680)', () => {
+    const people = workstreamTagCandidates({ kind: 'person', query: 'dee' }, SOURCES)
+    const lead = people.find((candidate) => candidate.meta === 'Lead')!
+    expect(lead.lead).toEqual({ id: 'lead-1', lcid: 'L007', displayName: 'Dee Lead' })
+    expect(workstreamTagTitle(lead)).toBe('Lead L007 Dee Lead: open lead')
+    const more = [...LEADS, { id: 'lead-2', lcid: 'L008', individualId: 'c-eve', displayName: 'Eve Prospect', email: 'eve@example.com', phone: null }]
+    expect(rankTagLeads('', more, 1).map((one) => one.lcid)).toEqual(['L007'])
+    expect(rankTagLeads('eve', more).map((one) => one.lcid)).toEqual(['L008'])
+    expect(rankTagLeads('L007', more)[0]!.lcid).toBe('L007')
+    expect(rankTagLeads('nobody here', more)).toEqual([])
+    // A lead chip saved before web patch 680 gets the newer tip when drawn.
+    const saved = '<p><span data-ws-tag="lead" data-ws-code="L007" role="link" tabindex="0" title="Open lead L007 Dee Lead">L007 Dee Lead</span></p>'
+    expect(retitleWorkstreamTagChips(saved, CONTACTS)).toContain('title="Lead L007 Dee Lead: open lead"')
+  })
+
+  it('gives lead chips and non-client contact chips colors of their own (web patch 680, Leads stage C)', () => {
+    expect(WORKSTREAM_TAG_CHIP_STYLES).toContain('[data-ws-tag=lead]')
+    expect(WORKSTREAM_TAG_CHIP_STYLES).toContain('--kr-theme-workstream-tag-lead-line')
+    expect(WORKSTREAM_TAG_CHIP_STYLES).toContain('--kr-theme-workstream-tag-contact-line')
+    expect(WORKSTREAM_TAG_CHIP_PAGE_STYLES).toContain('--kr-theme-workstream-tag-lead-line')
   })
 
   it("names the client in a chip's tip, as the client link does (web patches 596 and 597)", () => {

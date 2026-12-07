@@ -93,7 +93,7 @@ export interface WorkstreamEditorProps {
   /** Told when the editor starts or stops holding changes (web patch 592). */
   onDirtyChange?: (dirty: boolean) => void
   /** The note as it is now, as plain text, and the chosen time (null: Now); for the billing note (web patch 615). */
-  onNoteChange?: (note: { text: string; activityAt: string | null }) => void
+  onNoteChange?: (note: { text: string; activityAt: string | null; html: string }) => void
   /** The browser's contact list, for the tags (web patch 593). Pass a stable list (the data store's), never a fresh `[]`. */
   contacts?: readonly KRContactRecord[]
   /** The entry's client (a contact's `clientId`), so the matter tag lists its matters first. */
@@ -220,7 +220,7 @@ export default function WorkstreamEditor({
           if (startHtmlRef.current === null) startHtmlRef.current = draft.html
           setDraftHtml(draft.html)
           setDraftActivityAt(draft.activityAt)
-          onNoteChange?.({ text: draft.body, activityAt: draft.activityAt })
+          onNoteChange?.({ text: draft.body, activityAt: draft.activityAt, html: draft.html })
           const trigger = detectCommunicationActivityTypeTrigger(draft.body)
           if (trigger) onActivityTypeDetected?.(trigger.activityType)
         }}

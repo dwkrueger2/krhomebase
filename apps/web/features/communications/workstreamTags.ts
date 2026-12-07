@@ -95,6 +95,8 @@ export interface WorkstreamTagCandidate {
   contact?: KRContactRecord
   /** The matter picked (sets the entry's matter when none is chosen). */
   matter?: WorkstreamTagMatter
+  /** The lead picked (web patch 680: becomes the entry's lead when no client or lead is chosen). */
+  lead?: Pick<WorkstreamTagLead, 'id' | 'lcid' | 'displayName'>
 }
 
 /** The words a tag kind is called by in the list and the prompts. */
@@ -176,6 +178,25 @@ export function scoreTagMatch(query: string, label: string, code: string | null,
   return searchText.includes(query) ? 600 : 0
 }
 
+/**
+ * The leads that fit a search, best first (web patch 680): the `Lead:` cue under the note and the Lead button's search.
+ * A blank search lists the first ones in the order given (newest first, as `fetchLeads` reads them).
+ *
+ * @param query - What was typed (a name, an LCID, an email or a phone).
+ * @param leads - The leads read for the tags.
+ * @param limit - At most this many (5 for the cue, 8 for the button).
+ */
+export function rankTagLeads(query: string, leads: readonly WorkstreamTagLead[], limit = 5): WorkstreamTagLead[] {
+  const words = query.trim().toLowerCase()
+  if (!words) return leads.slice(0, limit)
+  return leads
+    .map((lead, index) => ({ lead, index, value: scoreTagMatch(words, lead.displayName, lead.lcid, [lead.displayName, lead.lcid, lead.email, lead.phone].filter(Boolean).join(' ').toLowerCase()) }))
+    .filter((line) => line.value > 0)
+    .sort((left, right) => right.value - left.value || left.index - right.index)
+    .slice(0, limit)
+    .map((line) => line.lead)
+}
+
 /** The best lines for a tag being typed, at most six. */
 export function workstreamTagCandidates(
   trigger: { kind: WorkstreamTagKind; query: string },
@@ -238,6 +259,7 @@ export function workstreamTagCandidates(
         label: [lead?.lcid, contact.displayName].filter(Boolean).join(' '),
         meta: lead ? 'Lead' : ['Contact', contact.icid].filter(Boolean).join(' · '),
         target: lead?.lcid ? { kind: 'lead', code: lead.lcid } : { kind: 'contact', code: contact.icid ?? contact.id },
+        ...(lead ? { lead: { id: lead.id, lcid: lead.lcid, displayName: contact.displayName } } : {}),
       }, scoreTagMatch(query, contact.displayName, code, `${contactSearchText(contact)} ${code ?? ''}`.toLowerCase()))
     }
     // Leads whose person the browser's contact list does not hold.
@@ -249,6 +271,7 @@ export function workstreamTagCandidates(
         label: [lead.lcid, lead.displayName].filter(Boolean).join(' '),
         meta: 'Lead',
         target: { kind: 'lead', code: lead.lcid ?? lead.id },
+        lead: { id: lead.id, lcid: lead.lcid, displayName: lead.displayName },
       }, scoreTagMatch(query, lead.displayName, lead.lcid, [lead.displayName, lead.lcid, lead.email, lead.phone].filter(Boolean).join(' ').toLowerCase()))
     }
   } else {
@@ -303,10 +326,11 @@ function matterTitleWords(client: KRContactRecord | undefined, number: string, t
  * The chip's tip: what a click opens, by name (web patches 596 and 597, the requester: the link should read "Open
  * Client 090 Best In Class", as the context line's client link does). A client tag: "Open Client 090 Best In Class". A
  * matter tag: "Open Client 090 Best In Class · Matter 090.0 · Client General Matters". A lead or business keeps
- * "Open lead L007 Ann Example" (its label carries the name).
+ * "Open contact Acme LLC" (its label carries the name). A lead (web patch 680): "Lead L007 Ann Example: open lead".
  */
 export function workstreamTagTitle(candidate: WorkstreamTagCandidate): string {
   if (candidate.kind === 'client' && candidate.contact) return openClientWords(candidate.contact)
+  if (candidate.target.kind === 'lead') return `Lead ${candidate.label}: open lead`
   if (candidate.kind === 'matter') return matterTitleWords(candidate.contact, candidate.label, candidate.matter?.label)
   if (candidate.target.kind === 'user') return `Open ${candidate.label}`
   const words: Record<KRCodeKind, string> = { client: 'client', contact: 'contact', lead: 'lead', matter: 'matter', task: 'task', workstream: 'WorkStream entry', user: 'user', any: 'ID' }
@@ -341,7 +365,8 @@ function attributeText(value: string): string {
 /**
  * Gives every client and matter chip in a saved note's (cleaned) HTML its descriptive tip (web patch 597), so notes
  * saved before patch 596 read "Open Client 090 Best In Class · Matter 090.0 · ..." too. Only the `title` of a chip's
- * opening tag changes; a chip the contact list does not know keeps its stored tip.
+ * opening tag changes; a chip the contact list does not know keeps its stored tip. A lead chip saved before web patch
+ * 680 gets the lead tip's newer wording from its stored tip (the title is already escaped, so it is kept as it is).
  */
 export function retitleWorkstreamTagChips(html: string, contacts: readonly KRContactRecord[]): string {
   if (!contacts.length || !html.includes('data-ws-tag')) return html
@@ -350,6 +375,9 @@ export function retitleWorkstreamTagChips(html: string, contacts: readonly KRCon
     const kind = read('data-ws-tag')
     const code = read('data-ws-code')
     if (!kind || !code) return tag
+    // A lead chip saved before web patch 680 reads "Open lead L111 Name"; it now reads "Lead L111 Name: open lead".
+    const oldLeadTip = kind === 'lead' ? /^Open lead (.+)$/.exec(read('title') ?? '')?.[1] : undefined
+    if (oldLeadTip) return tag.replace(/\stitle="[^"]*"/, ` title="Lead ${oldLeadTip}: open lead"`)
     const title = workstreamTagTitleFor({ kind, code, clientId: read('data-ws-client') }, contacts)
     if (!title) return tag
     const titled = ` title="${attributeText(title)}"`
@@ -437,8 +465,18 @@ export function followWorkstreamTag(event: { target: EventTarget | null; type: s
 /**
  * The chip's look in a drawn note, by its attribute: a small boxed link in the Communication accent. Added to the
  * class of the element that holds the note's HTML (the thread, the entry dialog, the editor).
+ *
+ * Web patch 680 (Leads stage C, the requester, Dec 7, 2026): a lead's chip (`data-ws-tag="lead"`) and a non-client
+ * contact's (`data-ws-tag="contact"`) have colors of their own (`--kr-theme-workstream-tag-lead-*`, `-tag-contact-*`,
+ * personal WorkStream Colors). Their selectors name the attribute twice, so they win over the plain chip's whatever
+ * order the classes are written in.
  */
 export const WORKSTREAM_TAG_CHIP_STYLES = '[&_[data-ws-tag]]:px-[3px] [&_[data-ws-tag]]:cursor-pointer [&_[data-ws-tag]]:rounded-[3px] [&_[data-ws-tag]]:border [&_[data-ws-tag]]:border-(--kr-theme-communication-accent-strong) [&_[data-ws-tag]]:bg-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_14%,transparent)] [&_[data-ws-tag]]:font-semibold [&_[data-ws-tag]]:text-(color:--kr-theme-communication-accent) [&_[data-ws-tag]]:whitespace-nowrap [&_[data-ws-tag]:hover]:underline'
+  + ' [&_[data-ws-tag][data-ws-tag=lead]]:border-(--kr-theme-workstream-tag-lead-line) [&_[data-ws-tag][data-ws-tag=lead]]:bg-[color-mix(in_srgb,var(--kr-theme-workstream-tag-lead-line)_16%,transparent)] [&_[data-ws-tag][data-ws-tag=lead]]:text-(color:--kr-theme-workstream-tag-lead-text)'
+  + ' [&_[data-ws-tag][data-ws-tag=contact]]:border-(--kr-theme-workstream-tag-contact-line) [&_[data-ws-tag][data-ws-tag=contact]]:bg-[color-mix(in_srgb,var(--kr-theme-workstream-tag-contact-line)_14%,transparent)] [&_[data-ws-tag][data-ws-tag=contact]]:text-(color:--kr-theme-workstream-tag-contact-text)'
 
 /** The same chips on a page or a card in the theme's own colors (the task description, web patch 638). */
 export const WORKSTREAM_TAG_CHIP_PAGE_STYLES = '[&_[data-ws-tag]]:px-[3px] [&_[data-ws-tag]]:cursor-pointer [&_[data-ws-tag]]:rounded-[3px] [&_[data-ws-tag]]:border [&_[data-ws-tag]]:border-(--kr-theme-accent) [&_[data-ws-tag]]:bg-[color-mix(in_srgb,var(--kr-theme-accent)_14%,transparent)] [&_[data-ws-tag]]:font-semibold [&_[data-ws-tag]]:text-(color:--kr-theme-accent) [&_[data-ws-tag]]:whitespace-nowrap [&_[data-ws-tag]:hover]:underline'
+  // A lead and a non-client contact (web patch 680): their line color, darkened toward the page's text so it reads on a light card.
+  + ' [&_[data-ws-tag][data-ws-tag=lead]]:border-(--kr-theme-workstream-tag-lead-line) [&_[data-ws-tag][data-ws-tag=lead]]:bg-[color-mix(in_srgb,var(--kr-theme-workstream-tag-lead-line)_16%,transparent)] [&_[data-ws-tag][data-ws-tag=lead]]:text-[color-mix(in_srgb,var(--kr-theme-workstream-tag-lead-line)_45%,var(--kr-theme-text))]'
+  + ' [&_[data-ws-tag][data-ws-tag=contact]]:border-(--kr-theme-workstream-tag-contact-line) [&_[data-ws-tag][data-ws-tag=contact]]:bg-[color-mix(in_srgb,var(--kr-theme-workstream-tag-contact-line)_16%,transparent)] [&_[data-ws-tag][data-ws-tag=contact]]:text-[color-mix(in_srgb,var(--kr-theme-workstream-tag-contact-line)_45%,var(--kr-theme-text))]'

@@ -17,6 +17,8 @@
  *   it hands the name and its place in the note to `onNewContact`. `forgetLeads` reads the leads again after one is added.
  * - A third `+` (`newContactShortcut`, web patch 636) opens New contact at once; after a name that `+` is taken out of the note again.
  * - A chip cannot be typed into (`contenteditable="false"`); Backspace removes it whole.
+ * - Web patch 680: the same leads feed the `Lead:` cue and the Lead button's search (`useTagLeads`), so a lead can own
+ *   the entry; `forgetLeads` also drops them there.
  */
 
 import { workstreamTagsOf } from '@krhomebase/contracts'
@@ -33,7 +35,7 @@ import { findWorkstreamTagTrigger, newContactShortcut, workstreamTagCandidates, 
 /** The leads for the person tag, read once per page and shared by every editor. */
 let leadsRequest: Promise<WorkstreamTagLead[]> | null = null
 
-function loadTagLeads(): Promise<WorkstreamTagLead[]> {
+export function loadTagLeads(): Promise<WorkstreamTagLead[]> {
   leadsRequest ??= fetchLeads({ limit: 500 })
     .then((data) => data.leads.map((lead) => ({ id: lead.id, lcid: lead.lcid, individualId: lead.individualId, displayName: lead.displayName, email: lead.email, phone: lead.phone })))
     .catch((error: unknown) => {
@@ -45,6 +47,23 @@ function loadTagLeads(): Promise<WorkstreamTagLead[]> {
 }
 
 const NO_LEADS: readonly WorkstreamTagLead[] = []
+
+/**
+ * The leads for the `Lead:` cue and the Lead button (web patch 680): read once per page, the first time they are wanted.
+ *
+ * @param wanted - True once a lead search is open; nothing is read before.
+ * @returns The leads (empty until read, or when they could not be read).
+ */
+export function useTagLeads(wanted: boolean): readonly WorkstreamTagLead[] {
+  const [leads, setLeads] = useState<readonly WorkstreamTagLead[]>(NO_LEADS)
+  useEffect(() => {
+    if (!wanted) return undefined
+    let cancelled = false
+    void loadTagLeads().then((loaded) => { if (!cancelled) setLeads(loaded.length ? loaded : NO_LEADS) })
+    return () => { cancelled = true }
+  }, [wanted])
+  return leads
+}
 
 /** The staff users for the client tag (web patch 609), read once per page and shared by every editor. */
 let usersRequest: Promise<WorkstreamTagUser[]> | null = null

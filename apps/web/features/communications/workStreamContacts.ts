@@ -6,8 +6,8 @@
  * Ported from the helpers at the top of the old `hb-components/KR-Communications/WorkStreamRTE.client.tsx`
  * (`contactSearchText`, `rankContacts`, `contextCandidateLabel`, `contextCandidateInsertText`), unchanged in what they
  * do. Changed: they read the contacts the browser already holds (the data store, `useOptionalDataStore()`), so there is
- * no `loadWorkStreamContacts` call to the old `GET kr-api-v1/contacts?mode=collection`; a lead cue still finds nothing,
- * because there is no lead lookup until the Leads screen is ported.
+ * no `loadWorkStreamContacts` call to the old `GET kr-api-v1/contacts?mode=collection`. A lead cue finds no contacts
+ * here: since web patch 680 the editor lists leads for it (`rankTagLeads` in `workstreamTags.ts`).
  */
 
 import type { KRContactRecord } from '@/features/contacts/types'

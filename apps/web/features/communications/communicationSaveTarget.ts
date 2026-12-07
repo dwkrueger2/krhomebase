@@ -9,7 +9,9 @@
  * - a fixed context (the section opened for one client or lead) always wins;
  * - Client uses the client chosen in the composer (and its chosen matter);
  * - Internal finds client 050 in the browser's contact list and its matter 050.1 from the API;
- * - Lead without a fixed lead context, and Client without a chosen client, are blocked with a plain sentence.
+ * - Lead uses the lead chosen in the composer (web patch 680: a `!!` chip, the `Lead:` cue, the Lead button's search, or
+ *   a lead made with `+++`), as Client uses its client;
+ * - Lead without a chosen lead, and Client without a chosen client, are blocked with a plain sentence.
  *
  * The matter read is passed in (`loadMatters`), so the rules can be tested without the network.
  */
@@ -34,10 +36,24 @@ export interface CommunicationComposerOwner {
   displayName: string
 }
 
+/** A lead chosen in the composer (web patch 680). */
+export interface CommunicationComposerLead {
+  leadId: string
+  lcid: string | null
+  displayName: string
+}
+
+/** "Lead L012 Ann Example": the lead's words on the Lead button, the status line and the list's label. */
+export function composerLeadLabel(lead: Pick<CommunicationComposerLead, 'leadId' | 'lcid' | 'displayName'>): string {
+  return [lead.lcid ?? lead.leadId, lead.displayName].filter(Boolean).join(' ')
+}
+
 export interface CommunicationSaveTargetInput {
   context: CommunicationsContext | null | undefined
   clientState: CommunicationClientState
   composerOwner: CommunicationComposerOwner | null
+  /** The lead chosen in the composer, if any (web patch 680). */
+  composerLead?: CommunicationComposerLead | null
   /** The matter chosen with the Matter button, if any. */
   composerMatterId: string | null
   contacts: readonly KRContactRecord[]
@@ -52,7 +68,7 @@ export type CommunicationSaveTarget =
 export function saveTargetBlockReason(input: CommunicationSaveTargetInput): string | null {
   if (input.context?.leadId || input.context?.clientId) return null
   if (input.clientState === 'Client') return input.composerOwner ? null : 'Choose a client (or Internal) before sending a communication.'
-  if (input.clientState === 'Lead') return 'A lead\'s entries are written from the lead\'s own screen, which comes with the Leads port. Choose a client or Internal.'
+  if (input.clientState === 'Lead') return input.composerLead ? null : 'Choose a lead: tag one, type Lead: and a name, or search with the Lead button.'
   return null
 }
 
@@ -72,6 +88,7 @@ export async function resolveCommunicationSaveTarget(input: CommunicationSaveTar
   }
   const blocked = saveTargetBlockReason(input)
   if (blocked) throw new Error(blocked)
+  if (input.clientState === 'Lead' && input.composerLead) return { leadId: input.composerLead.leadId, label: `Lead ${composerLeadLabel(input.composerLead)}` }
   if (input.clientState === 'Client' && input.composerOwner) {
     const owner = input.composerOwner
     return { clientId: owner.clientId, ...(input.composerMatterId ? { matterId: input.composerMatterId } : {}), label: `Client ${owner.clientNumber ?? owner.displayName}` }

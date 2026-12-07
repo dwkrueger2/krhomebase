@@ -19,7 +19,7 @@
  * - A type filter reloads from the API with that type (it filtered the loaded entries).
  * - The context holds ids only (`clientId`, `leadId`, `matterId`); numbers are looked up for labels. Saving sends the
  *   ids (`communicationSaveTarget.ts`): the chosen matter, or none so the API uses the client's `.0` matter (D12);
- *   Internal saves to client 050, matter 050.1; a lead only with a fixed lead context (no lead lookup yet).
+ *   Internal saves to client 050, matter 050.1; a lead with a fixed lead context, or the lead chosen in the composer.
  * - Contacts come from the browser's data store (`useOptionalDataStore`), not a contacts request; the matter picker
  *   lists the chosen client's matters (`fetchClientMatters`).
  * - The viewer comes from `app/page.tsx` as `viewer` (it was the old session object `user`).
@@ -41,6 +41,11 @@
  *   note tags, with each person's details to copy or insert into the note; it reads the composer's HTML as it is typed.
  * - Dec 1, 2026 (web patch 602, the requester): emptying the note by hand lets go of the client and matter it chose
  *   (Cnt and Matter clear, Entry Context goes blank until something is tagged again); a send does not.
+ * - Dec 7, 2026 (web patch 680, Leads stage B, the requester): the composer saves to a lead. A lead chip (`!!`, `++`, or a
+ *   lead made with `+++`) while no client or lead is chosen, the `Lead:` cue or the Lead button's search chooses the lead
+ *   (`composerLead`): the Lead button reads `Lead:L012 Ann Example`, the list shows that lead's entries, the draft keeps
+ *   it, and emptying the note lets go of it as of a client. The firm feed's filter row has a **Leads** button
+ *   (`leadsOnly`, sent as the feed's `owner=lead`, API patch 121): only the entries that belong to a lead; All clears it.
  *
  * Web patch 650 (the requester, Dec 4, 2026): the section's three help tours (`useWorkstreamTours`): the editor, the
  * feed and Entry Context, each with its tour flag; only in the Workstream section itself.
@@ -58,7 +63,7 @@ import { fetchClientMatters } from '@/features/matters/api.client'
 import { newTaskInputs, newTaskRow, type NewTaskRow } from '@/features/tasks/entryTasks'
 import { L } from '@/lib/KRUtilities'
 import { createWorkstreamEntry, deleteWorkstreamEntry, fetchWorkstreamAssignees, updateWorkstreamEntry, WorkstreamApiError } from '../api.client'
-import { resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationComposerOwner, type CommunicationsContext } from '../communicationSaveTarget'
+import { composerLeadLabel, resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationComposerLead, type CommunicationComposerOwner, type CommunicationsContext } from '../communicationSaveTarget'
 import { communicationEntryFromActivity, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, communicationUserFromViewer, parseWorkstreamSlashCommands, subjectFromBody, type CommunicationClientState, type CommunicationEntry, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
 import { matchesMoreFilters, moreFilterCount, moreFilterQuery, NO_MORE_FILTERS, readFilterAddress, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
@@ -170,6 +175,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [inPlaceDirty, setInPlaceDirty] = useState(false)
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const [collapsedView, setCollapsedView] = useState(false)
+  // The Leads button of the firm feed (web patch 680): only the entries that belong to a lead.
+  const [leadsOnly, setLeadsOnly] = useState(false)
   const [composerActivityTypes, setComposerActivityTypes] = useState<WorkstreamCommunicationActivityType[]>(DEFAULT_COMPOSER_TYPES)
   // The new tasks written with the entry (web patch 630).
   const [composerTasks, setComposerTasks] = useState<NewTaskRow[]>([])
@@ -178,6 +185,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [saving, setSaving] = useState(false)
   const [composerClientState, setComposerClientState] = useState<CommunicationClientState>(context?.leadId ? 'Lead' : context?.clientId ? 'Client' : 'Internal')
   const [composerOwner, setComposerOwner] = useState<CommunicationComposerOwner | null>(null)
+  // The lead chosen in the composer (web patch 680): a lead chip, the `Lead:` cue or the Lead button.
+  const [composerLead, setComposerLead] = useState<CommunicationComposerLead | null>(null)
   const [composerMatter, setComposerMatter] = useState<WorkStreamRTEMatterOption | null>(null)
   const [assigneeOptions, setAssigneeOptions] = useState<WorkStreamRTEAssigneeOption[]>([])
   const [matterOptions, setMatterOptions] = useState<WorkStreamRTEMatterOption[]>([])
@@ -232,6 +241,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       setComposerClientState(state)
       setComposerOwner(state === 'Client' ? draft?.owner ?? null : null)
       setComposerMatter(state === 'Client' ? draft?.matter ?? null : null)
+      setComposerLead(state === 'Lead' ? draft?.lead ?? null : null)
       return
     }
     setComposerMatter(draft?.matter ?? null)
@@ -239,7 +249,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const workstreamDraft = useWorkstreamDraft({
     scope: viewer?.userId ?? null,
     placeId: draftPlaceId(context),
-    choices: { activityTypes: composerActivityTypes, clientState: composerClientState, owner: composerOwner, matter: composerMatter, tasks: composerTasks },
+    choices: { activityTypes: composerActivityTypes, clientState: composerClientState, owner: composerOwner, matter: composerMatter, lead: composerLead, tasks: composerTasks },
     restore: restoreComposer,
   })
 
@@ -249,14 +259,15 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     if (writesTasks && !composerTasks.length) setComposerTasks([newTaskRow({ assigneeUserIds: currentUser.id ? [currentUser.id] : [] })])
   }, [composerTasks.length, currentUser.id, writesTasks])
 
-  // The list's owner: the fixed context, else the client chosen in the composer, else the firm feed.
+  // The list's owner: the fixed context, else the client or lead (web patch 680) chosen in the composer, else the firm feed.
   const listClientId = context?.clientId ?? (!context?.leadId && composerClientState === 'Client' ? composerOwner?.clientId ?? null : null)
+  const listLeadId = context?.leadId ?? (!context?.clientId && composerClientState === 'Lead' ? composerLead?.leadId ?? null : null)
   const feed = useCommunicationsFeed({
     clientId: listClientId,
-    leadId: context?.leadId ?? null,
+    leadId: listLeadId,
     matterId: context?.matterId ?? null,
     subgroups: threadFilterTypes,
-    more: moreFilterQuery(moreFilters, viewer?.userId ?? null, new Date()),
+    more: { ...moreFilterQuery(moreFilters, viewer?.userId ?? null, new Date()), ...(leadsOnly && !listClientId && !listLeadId ? { owner: 'lead' as const } : {}) },
     currentUser,
   })
 
@@ -268,9 +279,10 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     || (context?.clientId ? `Client ${fixedClientContact?.clientNumber ?? context.clientId}` : null)
     || (context?.leadId ? `Lead ${context.leadId}` : null)
     || (listClientId && composerOwner ? `Client ${composerOwner.clientNumber ?? composerOwner.displayName} · ${composerOwner.displayName}` : null)
+    || (listLeadId && composerLead ? `Lead ${composerLeadLabel(composerLead)}` : null)
     || 'Firm WorkStream feed'
   const selectedMatterNumber = composerMatter?.number ?? (context?.matterId ? matterOptions.find((option) => option.id === context.matterId)?.number ?? null : null)
-  const blockReason = saveTargetBlockReason({ context, clientState: composerClientState, composerOwner, composerMatterId: composerMatter?.id ?? null, contacts })
+  const blockReason = saveTargetBlockReason({ context, clientState: composerClientState, composerOwner, composerLead, composerMatterId: composerMatter?.id ?? null, contacts })
 
   useEffect(() => {
     let cancelled = false
@@ -387,6 +399,19 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       setComposerClientState('Client')
       setComposerOwner({ clientId, clientNumber: contact.clientNumber, displayName: contact.clientDisplayName || contact.displayName })
       setComposerMatter(null)
+      setComposerLead(null)
+    })
+  }, [fixedContext])
+
+  /** A lead chosen in the composer (web patch 680): the entry is the lead's, and the list shows the lead's entries. */
+  const handleComposerLeadSelected = useCallback((lead: CommunicationComposerLead): void => {
+    if (fixedContext) return
+    guardInPlaceRef.current(() => {
+      setComposerClientState('Lead')
+      setComposerLead(lead)
+      setComposerOwner(null)
+      setComposerMatter(null)
+      L(`[COMMUNICATIONS_PANEL:330] lead chosen lead=${lead.lcid ?? lead.leadId}`)
     })
   }, [fixedContext])
 
@@ -397,6 +422,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         setComposerOwner(null)
         setComposerMatter(null)
       }
+      if (nextState !== 'Lead' && !fixedContext) setComposerLead(null)
       setComposerClientState(nextState)
     })
   }
@@ -410,8 +436,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     setComposerMatter(null)
     if (fixedContext) return
     setComposerOwner(null)
-    setComposerClientState((current) => (current === 'Client' ? 'Internal' : current))
-    L('[COMMUNICATIONS_PANEL:270] note emptied, client and matter released')
+    setComposerLead(null)
+    setComposerClientState((current) => (current === 'Client' || current === 'Lead' ? 'Internal' : current))
+    L('[COMMUNICATIONS_PANEL:270] note emptied, client, lead and matter released')
   }
 
   /** Opens an entry in place (web patch 597; `reply`, web patch 598); another entry's unsaved change is asked about first. */
@@ -456,7 +483,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     setSaving(true)
     setStatusOverride('Saving communication...')
     try {
-      const target = await resolveCommunicationSaveTarget({ context, clientState: composerClientState, composerOwner, composerMatterId: composerMatter?.id ?? null, contacts }, fetchClientMatters)
+      const target = await resolveCommunicationSaveTarget({ context, clientState: composerClientState, composerOwner, composerLead, composerMatterId: composerMatter?.id ?? null, contacts }, fetchClientMatters)
       L(`[COMMUNICATIONS_PANEL:205] save start types=${savedActivityTypes.join(',')} owner=${target.leadId ? 'lead' : 'client'}`)
       const { activity, taskError } = await createWorkstreamEntry({
         subgroup: mainType,
@@ -475,7 +502,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       workstreamDraft.onSent()
       setComposerTasks([])
       const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
-      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId) && matchesMoreFilters(activity, moreFilters, viewer?.userId ?? null, new Date())
+      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId) && matchesMoreFilters(activity, moreFilters, viewer?.userId ?? null, new Date()) && (!leadsOnly || Boolean(activity.leadId) || Boolean(listClientId || listLeadId))
       if (belongsToList) feed.prepend([entry])
       setStatusOverride(
         taskError
@@ -495,7 +522,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   return (
     <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={(element) => { panelRef.current = element; setTourHost(element) }} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
-      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
+      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
       <div className={LAYOUT_STYLES.columns}>
         {/* A chip pressed in the composer or an entry: see `followNoteTag` */}
         <NoteTagFollowContext.Provider value={followNoteTag}>
@@ -517,12 +544,13 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             initialAssigneeUserIds={workstreamDraft.editor.assigneeUserIds}
             initialBody={workstreamDraft.editor.body}
             initialHtml={workstreamDraft.editor.html}
-            leadButtonLabel={context?.leadId ? `Lead:${context.contextLabel || context.leadId}` : null}
+            leadButtonLabel={context?.leadId ? `Lead:${context.contextLabel || context.leadId}` : composerLead ? `Lead:${composerLeadLabel(composerLead)}` : null}
             matterOptions={matterOptions}
             newContactSlot={newContactSlot}
             onActivityTypesChange={setComposerActivityTypes}
             onClientStateChange={handleComposerClientStateChange}
             onContextContactSelected={handleComposerContextSelected}
+            onContextLeadSelected={handleComposerLeadSelected}
             tagClientId={ownerClientId}
             onDraftChange={(draft) => {
               workstreamDraft.onDraftChange(draft)
@@ -555,7 +583,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             tourButton={tours.feedButton}
             collapsedView={collapsedView}
             contextLabel={contextLabel}
-            emptyMessage={moreFilterCount(moreFilters) || threadFilterTypes.length ? 'No entries fit these filters.' : undefined}
+            emptyMessage={moreFilterCount(moreFilters) || threadFilterTypes.length || leadsOnly ? 'No entries fit these filters.' : undefined}
             onOpenPerson={openPerson}
             hasOlder={feed.hasOlder}
             loading={feed.loading}
@@ -591,7 +619,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
                   onDelete={deleteInPlace}
                   onDirtyChange={setInPlaceDirty}
                   onReassigned={(activity) => {
-                    const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !context?.leadId
+                    const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !listLeadId
                     feed.replace(communicationEntryFromActivity(activity, currentUser), stillBelongs)
                     setStatusOverride(`Reassigned ${activity.wsid} to ${activity.matterNumber ?? 'the client'}.`)
                   }}
@@ -636,7 +664,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         onCancel={() => setReassignWsid(null)}
         onReassigned={(activity) => {
           // Stays in a firm feed (with its new labels); leaves a list fixed to another client or matter.
-          const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !context?.leadId
+          const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !listLeadId
           feed.replace(communicationEntryFromActivity(activity, currentUser), stillBelongs)
           setStatusOverride(`Reassigned ${activity.wsid} to ${activity.matterNumber ?? 'the client'}.`)
           setReassignWsid(null)

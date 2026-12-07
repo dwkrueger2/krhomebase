@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newTaskRowsKey, type NewTaskRow } from '@/features/tasks/entryTasks'
-import type { CommunicationComposerOwner } from './communicationSaveTarget'
+import type { CommunicationComposerLead, CommunicationComposerOwner } from './communicationSaveTarget'
 import type { CommunicationClientState, WorkstreamCommunicationActivityType } from './communicationTypes'
 import type { WorkStreamRTEDraftState, WorkStreamRTEMatterOption } from './components/WorkStreamRTE.client'
 import { clearWorkstreamDraft, draftIsEmpty, draftTimeLabel, readWorkstreamDraft, saveWorkstreamDraft, type WorkstreamDraft } from './workstreamDrafts.client'
@@ -34,6 +34,8 @@ export interface WorkstreamComposerChoices {
   clientState: CommunicationClientState
   owner: CommunicationComposerOwner | null
   matter: WorkStreamRTEMatterOption | null
+  /** The lead picked in the composer (web patch 680). */
+  lead: CommunicationComposerLead | null
   /** The new tasks written with the entry (web patch 630). */
   tasks: readonly NewTaskRow[]
 }
@@ -101,6 +103,7 @@ export function useWorkstreamDraft({ choices, placeId, restore, scope }: UseWork
       clientState: current.clientState,
       owner: current.owner ? { ...current.owner } : null,
       matter: current.matter ? { id: current.matter.id, number: current.matter.number, label: current.matter.label ?? '' } : null,
+      lead: current.lead ? { ...current.lead } : null,
       assigneeUserIds: [...typed.assigneeUserIds],
       tasks: current.tasks.map(({ key: _key, ...task }) => ({ ...task, assigneeUserIds: [...task.assigneeUserIds] })),
     }))
@@ -153,7 +156,7 @@ export function useWorkstreamDraft({ choices, placeId, restore, scope }: UseWork
   const activityKey = choices.activityTypes.join('|')
   useEffect(() => {
     if (!draftIsEmpty({ ...typedRef.current, tasks: choicesRef.current.tasks })) schedule()
-  }, [activityKey, tasksKey, choices.clientState, choices.matter?.id, choices.owner?.clientId, schedule])
+  }, [activityKey, tasksKey, choices.clientState, choices.matter?.id, choices.owner?.clientId, choices.lead?.leadId, schedule])
 
   // A hidden tab or a page being left writes at once (it may not come back).
   useEffect(() => {

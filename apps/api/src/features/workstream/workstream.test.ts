@@ -358,6 +358,16 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
     expect((await call('GET', '/v1/workstream/feed?from=yesterday')).status).toBe(422)
   })
 
+  it("shows only a lead's entries, or only a client's, in the feed (owner, API patch 121)", async () => {
+    await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Client note', activityAt: '2026-11-01T10:00:00.000Z' })
+    await create({ subgroup: 'Notes', leadId: 'lead-1', title: 'Lead note', activityAt: '2026-11-02T10:00:00.000Z' })
+    const titles = async (query: string) => (await data(await call('GET', `/v1/workstream/feed?${query}`), WorkstreamListData)).activities.map((row) => row.title)
+    expect(await titles('owner=lead')).toEqual(['Lead note'])
+    expect(await titles('owner=client')).toEqual(['Client note'])
+    expect(await titles('owner=lead&subgroups=Emails')).toEqual([])
+    expect((await call('GET', '/v1/workstream/feed?owner=firm')).status).toBe(422)
+  })
+
   it('renames its only task with the entry while both have the same title (API patch 82)', async () => {
     const one1 = await create({ subgroup: 'Tasks', clientId: 'cl-55', title: 'Same' })
     const renamed = await data(await call('PATCH', `/v1/workstream/${one1.wsid}`, { title: 'New name' }), WorkstreamSavedData)

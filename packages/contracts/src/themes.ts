@@ -100,6 +100,11 @@ export const THEME_TOKEN_DEFINITIONS: readonly ThemeTokenDefinition[] = [
   t('--kr-theme-workstream-wip-line', null, 'WorkStream Colors', 'Work in progress line', 'color', true),
   t('--kr-theme-workstream-wip-fill', null, 'WorkStream Colors', 'Work in progress fill', 'color', true),
   t('--kr-theme-workstream-wip-text', null, 'WorkStream Colors', 'Work in progress text', 'color', true),
+  // Tag chips of a lead and of a non-client contact (web patch 680, the requester, Dec 7, 2026).
+  t('--kr-theme-workstream-tag-lead-line', null, 'WorkStream Colors', 'Lead tag line', 'color', true),
+  t('--kr-theme-workstream-tag-lead-text', null, 'WorkStream Colors', 'Lead tag text', 'color', true),
+  t('--kr-theme-workstream-tag-contact-line', null, 'WorkStream Colors', 'Non-client tag line', 'color', true),
+  t('--kr-theme-workstream-tag-contact-text', null, 'WorkStream Colors', 'Non-client tag text', 'color', true),
   // Teal, Orange, Danger and Success became personal on Nov 13, 2026 (the requester), so User Settings shows the
   // Action Colors too. The State Color Rule (DESIGN.md) still governs where they are used, not their shade.
   t('--kr-theme-teal', 'tealColor', 'Action Colors', 'Teal', 'color', true),
@@ -276,6 +281,10 @@ export const BUILT_IN_THEME: { light: ThemeValueMap; dark: ThemeValueMap } = {
     '--kr-theme-workstream-wip-line': '#ffb86b',
     '--kr-theme-workstream-wip-fill': '#4a2f1f',
     '--kr-theme-workstream-wip-text': '#ffd6b2',
+    '--kr-theme-workstream-tag-lead-line': '#f48fb1',
+    '--kr-theme-workstream-tag-lead-text': '#ffd1e3',
+    '--kr-theme-workstream-tag-contact-line': '#c9b98f',
+    '--kr-theme-workstream-tag-contact-text': '#efe5cb',
     '--kr-theme-table-heading-dark': '#21394f',
     '--kr-theme-table-heading-light': '#eef3f7',
     '--kr-theme-table-row-background-1': '#ffffff',

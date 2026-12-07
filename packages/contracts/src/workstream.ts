@@ -195,10 +195,15 @@ export const WorkstreamListQuery = z.object({
 })
 export type WorkstreamListQuery = z.infer<typeof WorkstreamListQuery>
 
+/** Whose entries the firm feed shows (API patch 121, the requester, Dec 7, 2026: the Leads button of the Workstream filters). */
+export const WorkstreamFeedOwner = z.enum(['lead', 'client']).describe('`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account.')
+export type WorkstreamFeedOwner = z.infer<typeof WorkstreamFeedOwner>
+
 export const WorkstreamFeedQuery = z.object({
   subgroup: WorkstreamSubgroup.optional().describe('Only this activity type.'),
   subgroups: subgroupList,
   assigneeUserId: id('Only entries assigned to this user.').optional(),
+  owner: WorkstreamFeedOwner.optional(),
   ...moreFilters,
   limit,
   cursor,

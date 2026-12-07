@@ -33,7 +33,7 @@ export function contactTagCandidate(contact: KRContactRecord, leadByPerson: Read
 
 /** A lead's line and chip. */
 function leadCandidate(lead: Pick<WorkstreamTagLead, 'id' | 'lcid'>, name: string): WorkstreamTagCandidate {
-  return { kind: 'person', key: `lead:${lead.id}`, label: [lead.lcid, name].filter(Boolean).join(' '), meta: 'Lead', target: { kind: 'lead', code: lead.lcid ?? lead.id } }
+  return { kind: 'person', key: `lead:${lead.id}`, label: [lead.lcid, name].filter(Boolean).join(' '), meta: 'Lead', target: { kind: 'lead', code: lead.lcid ?? lead.id }, lead: { id: lead.id, lcid: lead.lcid, displayName: name } }
 }
 
 /** The best lines for what was typed after `++`, at most six; a joint client shows once, found by either person's name. */

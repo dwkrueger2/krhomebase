@@ -120,6 +120,12 @@
   --kr-theme-workstream-wip-line: #ffb86b;
   --kr-theme-workstream-wip-fill: #4a2f1f;
   --kr-theme-workstream-wip-text: #ffd6b2;
+  /* Tag chips in a WorkStream note (web patch 680, the requester, Dec 7, 2026): a lead, and a contact who is not a
+     client, each in a color of its own; client, matter and user chips keep the Communication accent. */
+  --kr-theme-workstream-tag-lead-line: #f48fb1;
+  --kr-theme-workstream-tag-lead-text: #ffd1e3;
+  --kr-theme-workstream-tag-contact-line: #c9b98f;
+  --kr-theme-workstream-tag-contact-text: #efe5cb;
 
   /* Shared padding sets (top right bottom left). */
   --kr-theme-table-head-padding: 6px 8px 6px 8px;

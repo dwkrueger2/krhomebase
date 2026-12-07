@@ -86595,6 +86595,20 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "lead",
+                "client"
+              ],
+              "description": "`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account."
+            },
+            "required": false,
+            "description": "`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account.",
+            "name": "owner",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "minLength": 1,
               "maxLength": 200,
               "description": "Only entries this user recorded."

@@ -35,6 +35,7 @@ import { usePreferences } from '@/features/preferences/PreferencesProvider.clien
 import { workstreamComposerPrompt } from '../workstreamTags'
 import { COMMUNICATION_ACTIVITY_TYPE_TRIGGER_RULES } from '../communicationActivityTypeTriggers'
 import type { CommunicationContextCueMatch } from '../communicationContextTriggers'
+import type { CommunicationComposerLead } from '../communicationSaveTarget'
 import { WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationClientState, type CommunicationUser, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { ACTIVITY_TYPE_STYLES } from './CommunicationActivityIcon.client'
 import WorkStreamQuickEntryHelpDialog, { CommunicationContextHelpDialog } from './WorkStreamQuickEntryHelpDialog.client'
@@ -68,6 +69,8 @@ interface CommunicationComposerProps {
   onMatterChange?: (matter: WorkStreamRTEMatterOption | null) => void
   /** Promotes an accepted client lookup into the owning WorkStream context. */
   onContextContactSelected?: (contact: KRContactRecord) => void
+  /** A lead chosen to own the entry (web patch 680). */
+  onContextLeadSelected?: (lead: CommunicationComposerLead) => void
   /** The client the entry is for, so a tagged matter opens the right contact (FB-0027). */
   tagClientId?: string | null
   /** Saves the draft; a rejection keeps the draft in the editor. */
@@ -209,6 +212,7 @@ export default function CommunicationComposer({
   onActivityTypesChange,
   onClientStateChange,
   onContextContactSelected,
+  onContextLeadSelected,
   tagClientId,
   onDraftChange,
   onMatterChange,
@@ -276,6 +280,7 @@ export default function CommunicationComposer({
         onActivityTypesChange={onActivityTypesChange}
         onClientStateChange={onClientStateChange}
         onContextContactSelected={onContextContactSelected}
+        onContextLeadSelected={onContextLeadSelected}
         tagClientId={tagClientId}
         onDraftChange={(next) => {
           setDraft({ body: next.body, contextCue: next.contextCue, contextMatchCount: next.contextMatchCount })

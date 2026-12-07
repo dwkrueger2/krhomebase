@@ -12,6 +12,11 @@
  *
  * Changed Nov 30, 2026 (web patch 596): All and the seven types are the shared `WorkstreamTypeButtons`, the same
  * buttons as the client tab's SHOW row and the composer's "Log as" row.
+ *
+ * Changed Dec 7, 2026 (web patch 680, API patch 121; the requester: "need a filter for LEADs ... I think we can add a
+ * Leads Button"): a **Leads** toggle after the types shows only the entries that belong to a lead (the feed's `owner`).
+ * It is drawn only where the parent offers it (the firm feed); pressed, it takes the lead chip's color, and All activity
+ * is not lit.
  */
 
 import type { ReactNode } from 'react'
@@ -30,6 +35,10 @@ interface CommunicationActivityFiltersProps {
   unfiltered?: boolean
   /** All activity was pressed: every filter goes, the More filters too. */
   onAll?: () => void
+  /** Only a lead's entries (web patch 680). */
+  leadsOnly?: boolean
+  /** Turns Leads on or off; left out, the Leads button is not drawn (a client's or a lead's own list). */
+  onToggleLeadsOnly?: () => void
 }
 
 /** Reusable visual treatments for the activity filter categories and view toggle. */
@@ -41,6 +50,8 @@ const STYLES = {
   filter: 'px-[6px] h-[24px] cursor-pointer rounded-[3px] border text-[11px] font-bold leading-tight',
   collapsedIdle: 'border-(--kr-theme-communication-text-muted) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:bg-(--kr-theme-communication-reaction-surface)',
   collapsedActive: 'border-(--kr-theme-communication-text-muted) bg-(--kr-theme-communication-reaction-surface) text-(color:--kr-theme-communication-text)',
+  /** Leads pressed: the lead chip's colors (web patch 680), so the button says what the list now holds. */
+  leadsActive: 'border-(--kr-theme-workstream-tag-lead-line) bg-[color-mix(in_srgb,var(--kr-theme-workstream-tag-lead-line)_22%,transparent)] text-(color:--kr-theme-workstream-tag-lead-text)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -67,7 +78,7 @@ const LAYOUT_STYLES = {
  * The parent owns both values: the chosen type (which reloads the thread) and the collapsed view (which the thread
  * reads). This row only reports clicks.
  */
-export default function CommunicationActivityFilters({ collapsedView, onChangeActivityTypes, onToggleCollapsedView, moreFilters, onAll, selectedActivityTypes, unfiltered = true }: CommunicationActivityFiltersProps) {
+export default function CommunicationActivityFilters({ collapsedView, leadsOnly = false, onChangeActivityTypes, onToggleCollapsedView, onToggleLeadsOnly, moreFilters, onAll, selectedActivityTypes, unfiltered = true }: CommunicationActivityFiltersProps) {
   return (
     <div className={`${LAYOUT_STYLES.filterWrapper} ${STYLES.filterWrapper}`}>
       {/* Activity filter bar: one type at a time, then the collapsed view toggle */}
@@ -75,12 +86,18 @@ export default function CommunicationActivityFilters({ collapsedView, onChangeAc
         <span className={`${LAYOUT_STYLES.label} ${STYLES.label}`}>Filter by activity</span>
         {/* All, then a type button adds or removes that type (removing the last one goes back to All) */}
         <WorkstreamTypeButtons
-          all={{ pressed: selectedActivityTypes.length === 0 && unfiltered, onPress: () => (onAll ? onAll() : onChangeActivityTypes([])) }}
+          all={{ pressed: selectedActivityTypes.length === 0 && unfiltered && !leadsOnly, onPress: () => (onAll ? onAll() : onChangeActivityTypes([])) }}
           chosen={selectedActivityTypes}
           markerElement="workstream-activity-filter"
           onToggle={(type) => onChangeActivityTypes(toggledTypes(selectedActivityTypes, type))}
         />
         <span aria-hidden="true" className={`${LAYOUT_STYLES.separator} ${STYLES.separator}`} />
+        {/* Leads: only the entries that belong to a lead (web patch 680) */}
+        {onToggleLeadsOnly ? (
+          <button aria-pressed={leadsOnly} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${leadsOnly ? STYLES.leadsActive : STYLES.collapsedIdle}`} data-kr-element="workstream-activity-leads-filter" onClick={onToggleLeadsOnly} title={leadsOnly ? 'Show every entry again' : "Show only the entries that belong to a lead"} type="button">
+            Leads
+          </button>
+        ) : null}
         <button aria-pressed={collapsedView} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${collapsedView ? STYLES.collapsedActive : STYLES.collapsedIdle}`} data-kr-element="workstream-activity-collapsed-view" onClick={onToggleCollapsedView} title={collapsedView ? 'Show full communication entries' : 'Show condensed communication entries'} type="button">
           Collapsed view
         </button>

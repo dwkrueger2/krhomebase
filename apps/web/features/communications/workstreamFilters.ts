@@ -35,6 +35,8 @@ export interface WorkstreamFilterQuery {
   from?: string
   to?: string
   openTasks?: 'true'
+  /** The firm feed's Leads button (web patch 680, API patch 121): only entries that belong to a lead. */
+  owner?: 'lead'
 }
 
 /** How many filters are on. */

@@ -39,6 +39,10 @@
  * the SHOW buttons, with one more, **Matter** (the client's matters, `.0` first; the `.0` keeps the older entries saved
  * without a matter). All clears them. The list is filtered in the browser, as the SHOW buttons are. A matter code
  * followed from Entry Context opens this tab in a new browser tab filtered to that matter (`requestedMatter`).
+ *
+ * Changed Dec 7, 2026 (web patch 680, Leads stage E, the requester): Entry Context (`CommunicationAttributionPanel`)
+ * under the selected entry's card, for that entry (its client, matter and tags, with Copy and Insert), and under the
+ * editor while an entry is added or edited here (`entryContextClientId`). Layout polish is left for later.
  */
 
 import type { Matter, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
@@ -60,6 +64,7 @@ import WorkstreamEmailDialog, { type WorkstreamEmailSentResult } from './Workstr
 import WorkstreamEntryDialog, { type WorkstreamEntryCreateInput } from './WorkstreamEntryDialog.client'
 import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import WorkstreamSummaryCard, { type WorkstreamSummaryUpdate } from './WorkstreamSummaryCard.client'
+import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 
 /** Which entry was last asked to open in its row, and whether straight to the editor; counted so it can open again. */
 interface InPlaceRequest {
@@ -103,6 +108,8 @@ function reason(error: unknown, fallback: string): string {
 /** Spacing for the task notice above the ledger. */
 const LAYOUT_STYLES = {
   notice: 'mb-[4px]',
+  // Entry Context under the selected entry's card (web patch 680); layout polish is left for later (the requester).
+  entryContext: 'mt-[6px]',
 } as const
 
 /** The task notice: a short warning line in the danger color. */
@@ -336,7 +343,15 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         loadingMore={false}
         presentation={presentation}
         presentationOverrides={overrides}
-        renderDetail={(row) => <WorkstreamSummaryCard key={row.id} billingNoteClientId={clientId} row={row} onShowInPlace={(edit) => showInPlace(row.id, edit)} />}
+        renderDetail={(row) => (
+          <>
+            <WorkstreamSummaryCard key={row.id} billingNoteClientId={clientId} row={row} onShowInPlace={(edit) => showInPlace(row.id, edit)} />
+            {/* Entry Context for the selected entry (web patch 680): its client, matter and tags, to copy or insert */}
+            <div className={LAYOUT_STYLES.entryContext} data-kr-element="client-workstream-entry-context">
+              <CommunicationAttributionPanel key={`context-${row.id}`} clientId={row.activity.clientId ?? clientId} contacts={contacts} entryLabel={row.activity.wsid} matterId={row.activity.matterId} noteHtml={row.activity.noteHtml} />
+            </div>
+          </>
+        )}
         renderExpanded={(row) => (
           // The entry's full view in its expanded row, with the pencil straight to the editor (web patch 596).
           <WorkstreamEntryDialog
@@ -347,6 +362,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
             canDelete={viewer?.role === 'super_admin'}
             clientNumber={clientNumber}
             contacts={contacts}
+            entryContextClientId={clientId}
             inline
             viewerUserId={viewer?.userId ?? null}
             startEditing={inPlace.id === row.id && inPlace.edit}
@@ -439,6 +455,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
           clientNumber={clientNumber}
           contacts={contacts}
           defaultMatterId={generalMatter?.id ?? null}
+          entryContextClientId={clientId}
           matters={sortedMatters}
           viewerUserId={viewer?.userId ?? null}
           onClose={() => setAddOpen(false)}

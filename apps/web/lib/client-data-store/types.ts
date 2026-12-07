@@ -220,6 +220,8 @@ export interface ClientDraftElement extends ClientDataElement {
   /** The client picked in the composer (the firm feed only). */
   readonly owner: { clientId: string; clientNumber: string | null; displayName: string } | null
   readonly matter: { id: string; number: string; label: string } | null
+  /** The lead picked in the composer (web patch 680); older drafts have none. */
+  readonly lead?: { leadId: string; lcid: string | null; displayName: string } | null
   readonly assigneeUserIds: string[]
   /** The new tasks' rows (web patch 630); older drafts have none. */
   readonly tasks?: ReadonlyArray<{ title: string; dueDate: string | null; priority: string; assigneeUserIds: string[] }>

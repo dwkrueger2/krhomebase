@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { detectCommunicationActivityTypeTrigger } from './communicationActivityTypeTriggers'
 import { detectCommunicationContextCue } from './communicationContextTriggers'
+import CommunicationActivityFilters from './components/CommunicationActivityFilters.client'
 import { resolveCommunicationSaveTarget, saveTargetBlockReason, type CommunicationSaveTargetInput } from './communicationSaveTarget'
 import { communicationEntryFromActivity, communicationInitials, communicationUserFromViewer, parseWorkstreamSlashCommands, subjectFromBody, subjectIsDistinct } from './communicationTypes'
 import CommunicationComposer from './components/CommunicationComposer.client'
@@ -221,6 +222,24 @@ describe('save target', () => {
     await expect(resolveCommunicationSaveTarget({ ...base, clientState: 'Lead' }, internalMatters)).rejects.toThrow(/lead/)
     await expect(resolveCommunicationSaveTarget({ ...base, context: { leadId: 'ld-1' }, clientState: 'Lead' }, internalMatters)).resolves.toMatchObject({ leadId: 'ld-1' })
     await expect(resolveCommunicationSaveTarget({ ...base, context: { clientId: 'cl-9', matterId: 'm-9-1' } }, internalMatters)).resolves.toMatchObject({ clientId: 'cl-9', matterId: 'm-9-1' })
+  })
+
+  it('saves to the lead chosen in the composer (web patch 680, Leads stage B)', async () => {
+    const composerLead = { leadId: 'ld-7', lcid: 'L007', displayName: 'Dee Lead' }
+    expect(saveTargetBlockReason({ ...base, clientState: 'Lead', composerLead })).toBeNull()
+    await expect(resolveCommunicationSaveTarget({ ...base, clientState: 'Lead', composerLead }, internalMatters)).resolves.toEqual({ leadId: 'ld-7', label: 'Lead L007 Dee Lead' })
+    // A fixed context still wins over the composer's lead.
+    await expect(resolveCommunicationSaveTarget({ ...base, context: { leadId: 'ld-1' }, clientState: 'Lead', composerLead }, internalMatters)).resolves.toMatchObject({ leadId: 'ld-1' })
+  })
+
+  it('draws the Leads button only where the parent offers it, lit in the lead color and All not lit (web patch 680)', () => {
+    const props = { collapsedView: false, onChangeActivityTypes: () => undefined, onToggleCollapsedView: () => undefined, selectedActivityTypes: [] }
+    expect(renderToStaticMarkup(<CommunicationActivityFilters {...props} />)).not.toContain('workstream-activity-leads-filter')
+    const on = renderToStaticMarkup(<CommunicationActivityFilters {...props} leadsOnly onToggleLeadsOnly={() => undefined} />)
+    expect(on).toMatch(/aria-pressed="true"[^>]*data-kr-element="workstream-activity-leads-filter"/)
+    expect(on).toContain('--kr-theme-workstream-tag-lead-line')
+    const off = renderToStaticMarkup(<CommunicationActivityFilters {...props} onToggleLeadsOnly={() => undefined} />)
+    expect(off).toMatch(/aria-pressed="false"[^>]*data-kr-element="workstream-activity-leads-filter"/)
   })
 })
 

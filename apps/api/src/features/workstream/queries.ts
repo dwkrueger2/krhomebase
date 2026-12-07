@@ -150,6 +150,8 @@ export interface ActivityFilter {
   from?: string
   to?: string
   openTasks?: boolean
+  /** Only a lead's entries, or only a client's (the feed's Leads button, API patch 121). */
+  ownerKind?: 'lead' | 'client'
 }
 
 /** The position after which a page starts. */
@@ -357,6 +359,8 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
         }
         if (filter.clientId) where.push(`w.client_id = ${bind(filter.clientId)}`)
         if (filter.leadId) where.push(`w.lead_id = ${bind(filter.leadId)}`)
+        if (filter.ownerKind === 'lead') where.push('w.lead_id IS NOT NULL')
+        if (filter.ownerKind === 'client') where.push('w.client_id IS NOT NULL')
         if (filter.matterId) {
           const matter = bind(filter.matterId)
           where.push(filter.includeNoMatter ? `(w.matter_id = ${matter} OR w.matter_id IS NULL)` : `w.matter_id = ${matter}`)

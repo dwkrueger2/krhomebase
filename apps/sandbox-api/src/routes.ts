@@ -209,6 +209,10 @@ function activitiesFor(call: SandboxCall, owner: 'feed' | 'owned'): SandboxAnswe
     rows = rows.filter((row) => (clientId ? row.clientId === findClient(clientId)?.id : row.leadId === findLead(leadId!)?.id) && (!matterId || row.matterId === matterId))
   }
   if (types.length) rows = rows.filter((row) => row.subgroups.some((type) => types.includes(type)))
+  // The feed's owner filter (API patch 121): only a lead's entries, or only a client's.
+  const ownerKind = owner === 'feed' ? call.query.get('owner') : null
+  if (ownerKind === 'lead') rows = rows.filter((row) => row.leadId)
+  if (ownerKind === 'client') rows = rows.filter((row) => row.clientId)
   const assignee = call.query.get('assigneeUserId')
   if (assignee) rows = rows.filter((row) => row.assigneeUserIds.includes(assignee))
   return ok({ activities: rows, nextCursor: null } satisfies WorkstreamListData)

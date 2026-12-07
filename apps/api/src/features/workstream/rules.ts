@@ -354,7 +354,11 @@ export async function listActivities(q: WorkstreamQueries, query: WorkstreamList
 
 /** Every entry, newest first, one page (the Communications section). Writes nothing. */
 export async function feedActivities(q: WorkstreamQueries, query: WorkstreamFeedQuery, tasks?: WorkstreamTaskPort): Promise<WorkstreamListData> {
-  return page(await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId, ...moreFilters(query) }, decodeCursor(query.cursor), query.limit), query.limit, tasks)
+  return page(
+    await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId, ownerKind: query.owner, ...moreFilters(query) }, decodeCursor(query.cursor), query.limit),
+    query.limit,
+    tasks,
+  )
 }
 
 export async function getActivity(q: WorkstreamQueries, wsid: string, tasks?: WorkstreamTaskPort): Promise<WorkstreamSavedData> {

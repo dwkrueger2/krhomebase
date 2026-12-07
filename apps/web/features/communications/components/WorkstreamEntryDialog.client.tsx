@@ -68,6 +68,10 @@
  *   being written. It is offered only where there is a note to bill from (`billingNoteOffer`).
  * - A typed comment not yet added (or, since web patch 599, a comment being changed) is unsaved work: Close asks
  *   "Leave without saving?" as an edit does.
+ *
+ * Changed Dec 7, 2026 (web patch 680, Leads stage E, the requester): with `entryContextClientId` (the client's WorkStream
+ * tab), Entry Context (`CommunicationAttributionPanel`) shows under the editor while adding or editing: the client, the
+ * matter chosen and what the note tags, with Copy and Insert. It reads the note's HTML only when its chips change.
  */
 
 import { cleanNoteHtml, workstreamDateLocked, type Matter, type WorkstreamActivity, type WorkstreamSubgroup, type WorkstreamTaskInput } from '@krhomebase/contracts'
@@ -85,9 +89,11 @@ import type { KRContactRecord } from '@/features/contacts/types'
 import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import { useFollowNoteTag } from '../workstreamFollow.client'
 import { linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
+import { workstreamNoteChipKey } from '../workstreamEntryContext'
 import { communicationDateLabel, parseWorkstreamSlashCommands } from '../communicationTypes'
 import { activityTypesOf, ledgerRowFromActivity, titleFromNote } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
+import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 import communicationColors from './Communications.module.css'
 import WorkstreamComments from './WorkstreamComments.client'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
@@ -167,6 +173,11 @@ export interface WorkstreamEntryDialogProps {
   focusComment?: boolean
   /** The entry with its new `commentCount`, after a comment is added (web patch 598). */
   onCommentsChange?: (activity: WorkstreamActivity) => void
+  /**
+   * The client whose Entry Context shows under the editor while adding or editing (web patch 680, Leads stage E): the
+   * client, the matter and what the note tags, to copy or insert. Left out, none.
+   */
+  entryContextClientId?: string | null
 }
 
 /** Color, type, border, and general-esthetic utilities (Communication Colors). */
@@ -177,6 +188,7 @@ const STYLES = {
   eyebrow: 'm-0 text-[10px] font-[900] uppercase tracking-[0.07em] text-(color:--kr-theme-communication-text-muted)',
   title: 'm-0 text-[14px] font-[800] leading-[1.2] text-(color:--kr-theme-communication-text)',
   helper: 'm-0 text-[11px] text-(color:--kr-theme-communication-text-muted)',
+  entryContext: 'rounded-[3px] overflow-hidden',
   note: 'm-0 border-l-[3px] border-l-(--kr-theme-teal) text-[12px] leading-[1.4] whitespace-pre-line [overflow-wrap:anywhere] [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline',
   list: 'text-[11.5px] leading-[1.3]',
   link: 'text-[11px] font-[700] text-(color:--kr-theme-communication-accent) underline-offset-2 hover:underline',
@@ -212,6 +224,7 @@ const LAYOUT_STYLES = {
   dialog: 'max-h-[min(820px,calc(100vh-32px))] w-[min(720px,100%)] overflow-y-auto p-[10px]',
   header: 'pb-[6px] gap-[8px] flex items-start justify-between border-b',
   body: 'pt-[6px] gap-[5px] grid',
+  entryContext: 'mt-[2px]',
   contextRow: 'gap-[8px] flex items-center justify-between',
   note: 'pl-[8px]',
   list: 'm-0 pl-[16px]',
@@ -276,7 +289,7 @@ export function workstreamEntryChanged(state: {
 
 /** Draws the dialog for one entry, or for a new one. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
+  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, defaultMatterId = null, entryContextClientId = null, focusComment = false, inline = false, matters = [], onClose, onCommentsChange, onCreate, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
   const adding = !activity
   const [editing, setEditing] = useState(adding || startEditing)
   const [title, setTitle] = useState(activity?.title ?? '')
@@ -299,6 +312,9 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   const [billingNoteOpen, setBillingNoteOpen] = useState(false)
   const [draftHasText, setDraftHasText] = useState(Boolean(activity?.note.trim()))
   const draftNoteRef = useRef<{ text: string; activityAt: string | null }>({ text: activity?.note ?? '', activityAt: activity?.activityAt ?? null })
+  // Entry Context under the editor (web patch 680): the note's HTML, kept only when its chips change, so typing does not redraw it.
+  const [contextHtml, setContextHtml] = useState(activity?.noteHtml ?? '')
+  const contextChipKeyRef = useRef(workstreamNoteChipKey(activity?.noteHtml ?? ''))
   // What waits for "Leave without saving?": closing the dialog, or leaving edit for the full view.
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   const row = activity ? ledgerRowFromActivity(activity, clientNumber) : null
@@ -475,6 +491,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                 </label>
               ) : null}
               {editing ? (
+                <>
                 <WorkstreamEditor
                   key={`${activity?.wsid ?? 'new'}-${activity?.updatedAt ?? ''}`}
                   activityTypes={types}
@@ -503,12 +520,24 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   onCancel={() => guardLeave(leaveEditing)}
                   onDirtyChange={setEditorDirty}
                   onNoteChange={(draft) => {
-                    draftNoteRef.current = draft
+                    draftNoteRef.current = { text: draft.text, activityAt: draft.activityAt }
+                    const chipKey = workstreamNoteChipKey(draft.html)
+                    if (entryContextClientId && chipKey !== contextChipKeyRef.current) {
+                      contextChipKeyRef.current = chipKey
+                      setContextHtml(draft.html)
+                    }
                     setDraftHasText(Boolean(draft.text.trim()))
                   }}
                   onSave={save}
                   onTitleChange={setTitle}
                 />
+                {/* Entry Context for the entry being written (web patch 680): copy or insert into the note */}
+                {entryContextClientId ? (
+                  <div className={`${LAYOUT_STYLES.entryContext} ${STYLES.entryContext}`} data-kr-element="workstream-entry-context">
+                    <CommunicationAttributionPanel clientId={entryContextClientId} contacts={contacts} matterId={adding ? matterId || null : (activity?.matterId ?? null)} noteHtml={contextHtml} />
+                  </div>
+                ) : null}
+                </>
               ) : activity && row ? (
                 <>
                   {/* The matter is on the context line above (web patch 597: it was listed twice). */}

@@ -3252,6 +3252,7 @@
         "query.subgroup": {"required":false,"type":["string"],"enum":["PhoneCalls","Emails","Notes","Tasks","ReceivedFiles","SentFiles","WIP"]},
         "query.subgroups": {"required":false,"type":["string"],"maxLength":200},
         "query.assigneeUserId": {"required":false,"type":["string"],"minLength":1,"maxLength":200},
+        "query.owner": {"required":false,"type":["string"],"enum":["lead","client"]},
         "query.enteredByUserId": {"required":false,"type":["string"],"minLength":1,"maxLength":200},
         "query.assignedUserId": {"required":false,"type":["string"],"minLength":1,"maxLength":200},
         "query.mentionsUserId": {"required":false,"type":["string"],"minLength":1,"maxLength":200},

@@ -2,6 +2,9 @@
 /**
  * Help tour 2 of the Workstream section: reading the feed (web patch 650; the requester's plan of Dec 4, 2026). How to
  * write a tour: `components/trainer/Readme-trainer.md`. One entry is lit with `:first`, so a long list stays dark.
+ *
+ * Web patch 680 (Dec 7, 2026): the filters step names the new **Leads** button and lights it; the version is unchanged
+ * (raising it is the requester's choice, web AGENTS "Help tours" rule 2).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -19,9 +22,9 @@ export const workstreamFeedTour: TrainerTour = {
   steps: [
     {
       id: 'filters',
-      target: ['workstream-activity-filter', 'workstream-more-filters'],
+      target: ['workstream-activity-filter', 'workstream-activity-leads-filter', 'workstream-more-filters'],
       title: 'Show only what you need',
-      body: 'Press one or more types to see only those entries. **More filters** finds entries by who wrote them, mentions of you, tasks assigned to you, open tasks and dates. **All activity** clears every filter.',
+      body: 'Press one or more types to see only those entries. **More filters** finds entries by who wrote them, mentions of you, tasks assigned to you, open tasks and dates. **Leads**: only lead entries. **All activity** clears every filter.',
       art: <FilterPicture />,
       summary: { text: 'Types, More filters; All activity clears them.', place: 'below' },
     },

@@ -54,6 +54,10 @@
  *   for Now) and markers, nothing after today, with the family's keys (T today, N Now, M, H, Y, R, + and −; in the time
  *   box Up and Down an hour, Ctrl + Up and Ctrl + Down a minute), today in Central Time, typed numbers only and a keys
  *   help. Escape in the pop-up puts back the time it opened with.
+ * - Dec 7, 2026 (web patch 680, Leads stage B, the requester): a lead can own the entry. A lead chip (`!!`, `++`, or a lead
+ *   made with `+++`), while no client or lead is chosen, makes the entry the lead's (`onContextLeadSelected`), as a first
+ *   client chip does; the `Lead:` cue lists the leads (`rankTagLeads`, the leads the tags read) and the Lead button
+ *   searches them (`WorkStreamEntrySelector`).
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -64,7 +68,9 @@ import { detectCommunicationActivityTypeTrigger } from '../communicationActivity
 import { detectCommunicationContextCue, type CommunicationContextCueMatch } from '../communicationContextTriggers'
 import type { CommunicationClientState, CommunicationUser, WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { contextCandidateInsertText, contextCandidateLabel, rankContacts } from '../workStreamContacts'
-import type { WorkstreamTagCandidate } from '../workstreamTags'
+import type { CommunicationComposerLead } from '../communicationSaveTarget'
+import { useTagLeads } from '../useWorkstreamTagging.client'
+import { rankTagLeads, type WorkstreamTagCandidate, type WorkstreamTagLead } from '../workstreamTags'
 import RichNoteEditor, { type NoteValue, type RichNoteEditorHandle } from './RichNoteEditor.client'
 import WorkStreamEntrySelector, { type WorkStreamRTEAssigneeOption, type WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 
@@ -109,6 +115,8 @@ export interface WorkStreamRTEProps {
   selectedMatterNumber?: string | null
   onMatterChange?: (matter: WorkStreamRTEMatterOption | null) => void
   onContextContactSelected?: (contact: KRContactRecord) => void
+  /** A lead chosen to own the entry: a lead chip while nothing is chosen, the `Lead:` cue or the Lead button (web patch 680). */
+  onContextLeadSelected?: (lead: CommunicationComposerLead) => void
   /** The client the entry is for, so a tagged matter opens the right contact (FB-0027). */
   tagClientId?: string | null
   /** Entry Context's place for the New contact box (web patch 635); left out, the box is a pop-out. */
@@ -213,6 +221,7 @@ export default function WorkStreamRTE({
   onActivityTypesChange,
   onClientStateChange,
   onContextContactSelected,
+  onContextLeadSelected,
   onDraftChange,
   onHelpRequest,
   onMatterChange,
@@ -240,10 +249,20 @@ export default function WorkStreamRTE({
   const bodyRef = useRef(body)
   const suppressedAutoTriggerRef = useRef<string | null>(null)
   const assigneeKey = assigneeIds.join('|')
+  // Web patch 680: the `Lead:` cue lists the leads.
+  const cueLeads = useTagLeads(contextCue?.kind === 'lead')
+  const leadMatches = useMemo(() => (contextCue?.kind === 'lead' && contextCue.query.length >= 1 ? rankTagLeads(contextCue.query, cueLeads) : []), [contextCue, cueLeads])
+  const [leadHighlightedIndex, setLeadHighlightedIndex] = useState(0)
+  const [leadCueDismissed, setLeadCueDismissed] = useState<string | null>(null)
+  const shownLeadMatches = leadCueDismissed !== null && contextCue && leadCueDismissed === `${contextCue.prefix}|${contextCue.query}` ? [] : leadMatches
 
-  /** A chip went in: a first client or matter becomes the entry's own (FB-0027). */
+  /** A chip went in: a first client, lead (web patch 680) or matter becomes the entry's own (FB-0027). */
   function takeTagged(candidate: WorkstreamTagCandidate): void {
-    const noClientYet = !clientButtonLabel && !contextLocked
+    const noClientYet = !clientButtonLabel && !leadButtonLabel && !contextLocked
+    if (candidate.lead && noClientYet && onContextLeadSelected) {
+      onContextLeadSelected({ leadId: candidate.lead.id, lcid: candidate.lead.lcid, displayName: candidate.lead.displayName })
+      return
+    }
     if (candidate.contact && noClientYet) onContextContactSelected?.(candidate.contact)
     // A matter is taken only for the entry's own client (or with the client it just set), never another client's.
     const matterFits = candidate.matter && (noClientYet ? Boolean(candidate.contact) : candidate.matter.clientId === tagClientId)
@@ -327,6 +346,20 @@ export default function WorkStreamRTE({
     setContextMatches([])
   }
 
+  /** Accepts a lead for the `Lead:` cue (web patch 680): the cue becomes "L012 Ann Example", and the lead owns the entry. */
+  function acceptLead(lead: WorkstreamTagLead): void {
+    onContextLeadSelected?.({ leadId: lead.id, lcid: lead.lcid, displayName: lead.displayName })
+    if (contextCue) {
+      const currentBody = bodyRef.current
+      const words = [lead.lcid, lead.displayName].filter(Boolean).join(' ')
+      const start = currentBody.toLowerCase().lastIndexOf(contextCue.query.toLowerCase())
+      if (start >= 0) note.current?.setText(`${currentBody.slice(0, start)}${words}${currentBody.slice(start + contextCue.query.length)}`)
+      // The cue now reads the lead's words; its list stays closed for them.
+      setLeadCueDismissed(`${contextCue.prefix}|${start >= 0 ? words : contextCue.query}`)
+    }
+    setLeadHighlightedIndex(0)
+  }
+
   /** Sends the draft; the editor clears only after the parent's save succeeded. */
   async function submit(): Promise<void> {
     if (!body.trim() || disabled || !canSubmit || submitting) return
@@ -373,6 +406,15 @@ export default function WorkStreamRTE({
 
   /** The suggestions' keys; true when one was used. */
   function handleKey(event: ReactKeyboardEvent<HTMLDivElement>): boolean {
+    if (shownLeadMatches.length) {
+      const lead = shownLeadMatches[leadHighlightedIndex]
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setLeadHighlightedIndex((current) => event.key === 'ArrowDown' ? Math.min(current + 1, shownLeadMatches.length - 1) : Math.max(current - 1, 0))
+      else if ((event.key === 'Tab' || event.key === 'Enter') && !event.ctrlKey && !event.metaKey && lead) acceptLead(lead)
+      else if (event.key === 'Escape' && contextCue) setLeadCueDismissed(`${contextCue.prefix}|${contextCue.query}`)
+      else return false
+      event.preventDefault()
+      return true
+    }
     if (!contextMatches.length) return false
     const pick = contextMatches[contextHighlightedIndex]
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setContextHighlightedIndex((current) => event.key === 'ArrowDown' ? Math.min(current + 1, contextMatches.length - 1) : Math.max(current - 1, 0))
@@ -397,6 +439,7 @@ export default function WorkStreamRTE({
         leadButtonLabel={leadButtonLabel}
         matterOptions={matterOptions}
         onAcceptContact={acceptContact}
+        onAcceptLead={(lead) => onContextLeadSelected?.({ leadId: lead.id, lcid: lead.lcid, displayName: lead.displayName })}
         onAssigneeIdsChange={setAssigneeIds}
         onSelectClientState={onClientStateChange}
         onSelectMatter={(matter) => onMatterChange?.(matter)}
@@ -451,9 +494,11 @@ export default function WorkStreamRTE({
             onTagged={takeTagged}
           >
           {/* Context cue line: what the parser recognized and whether a match is ready */}
-          {contextCue ? <div className={`${LAYOUT_STYLES.contextCue} ${STYLES.contextCue}`} data-kr-element="communications-context-cue" role="status"><strong className={STYLES.contextCueStrong}>{contextCue.label} reference recognized:</strong>{' '}<code className={STYLES.contextTag}>{contextCue.prefix} {contextCue.query}</code>{' '}{contextCue.kind === 'lead' ? 'Lead lookup comes with the Leads screen.' : contextLookupLoading ? 'Looking up matching records...' : contextMatches.length ? 'Match ready. Press Tab or Enter to use it.' : 'No match found yet; keep typing to continue.'}</div> : null}
+          {contextCue ? <div className={`${LAYOUT_STYLES.contextCue} ${STYLES.contextCue}`} data-kr-element="communications-context-cue" role="status"><strong className={STYLES.contextCueStrong}>{contextCue.label} reference recognized:</strong>{' '}<code className={STYLES.contextTag}>{contextCue.prefix} {contextCue.query}</code>{' '}{contextCue.kind === 'lead' ? (shownLeadMatches.length ? 'Lead ready. Press Tab or Enter to use it.' : leadButtonLabel ? `Saving to ${leadButtonLabel.replace(/^Lead:/, 'Lead ')}.` : cueLeads.length ? 'No lead matches yet; keep typing.' : 'Reading the leads...') : contextLookupLoading ? 'Looking up matching records...' : contextMatches.length ? 'Match ready. Press Tab or Enter to use it.' : 'No match found yet; keep typing to continue.'}</div> : null}
           {/* Context suggestions: up to five contacts for the cue */}
           {contextMatches.length ? <div className={`${LAYOUT_STYLES.contextSuggestions} ${STYLES.contextSuggestions}`} data-kr-element="communications-context-suggestions" role="listbox" aria-label="Communication context suggestions">{contextMatches.map((candidate, index) => <button aria-selected={index === contextHighlightedIndex} className={`${LAYOUT_STYLES.suggestionLine} ${STYLES.contextSuggestion}`} data-kr-element="communications-context-suggestion" key={candidate.id} onMouseDown={(event) => event.preventDefault()} onClick={() => acceptContact(candidate)} role="option" type="button"><span className={STYLES.contextSuggestionPrimary}>{contextCandidateLabel(candidate)}</span><span className={STYLES.contextSuggestionMeta}>| {candidate.typeLabel} - ({candidate.icid ?? candidate.ecid ?? candidate.id})</span></button>)}</div> : null}
+          {/* Lead suggestions for the `Lead:` cue (web patch 680): the lead chosen owns the entry */}
+          {shownLeadMatches.length ? <div className={`${LAYOUT_STYLES.contextSuggestions} ${STYLES.contextSuggestions}`} data-kr-element="communications-lead-suggestions" role="listbox" aria-label="Lead suggestions">{shownLeadMatches.map((lead, index) => <button aria-selected={index === leadHighlightedIndex} className={`${LAYOUT_STYLES.suggestionLine} ${STYLES.contextSuggestion}`} data-kr-element="communications-lead-suggestion" key={lead.id} onMouseDown={(event) => event.preventDefault()} onClick={() => acceptLead(lead)} role="option" type="button"><span className={STYLES.contextSuggestionPrimary}>{[lead.lcid, lead.displayName].filter(Boolean).join(' ')}</span><span className={STYLES.contextSuggestionMeta}>| Lead{lead.email ? ` - ${lead.email}` : ''}</span></button>)}</div> : null}
           </RichNoteEditor>
         </div>
         {showSendButton ? (
