@@ -210,9 +210,6 @@ export default function InvoicesTab({
   const visibleInvoices = invoices.filter(
     (invoice) => (selectedMatter === 'ALL' || invoice.matterNumber === selectedMatter) && (showVoided || invoice.status !== 'Void'),
   )
-  const visibleEntries = entries.filter(
-    (entry) => selectedMatter === 'ALL' || entry.matterNumber === selectedMatter,
-  )
   /** Row lock icon: locked → unlock prompt (super admin only); unlocked → lock prompt. */
   function lockRow(event: MouseEvent, invoice: BillingInvoice): void {
     event.stopPropagation()
@@ -463,7 +460,8 @@ export default function InvoicesTab({
       </div>
       {editing ? (
         <InvoiceEditDialog
-          allEntries={visibleEntries.filter(
+          // Web patch 672: every matter's entries, not only the tab's chosen matter, so Add Open Time & Fees offers them all.
+          allEntries={entries.filter(
             (entry) => !entry.invoiceId || editing.entryIds.includes(entry.id),
           )}
           payments={payments}
@@ -472,6 +470,7 @@ export default function InvoicesTab({
           invoice={editing}
           matterNumbers={matterNumbers}
           matterTitles={matterTitles}
+          matterBillTo={matterBillTo}
           billingRates={billingRates}
           staffOptions={staffOptions}
           canUnlock={canUnlock}

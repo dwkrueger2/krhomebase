@@ -43,6 +43,13 @@
 //    Default should be due on receipt."): **Terms** (`invoice-terms`) beside Invoice date sets the due date from the
 //    invoice date (`invoiceDueDateFor` in contracts): Due upon receipt (the same day) or Net 30. Changing the invoice
 //    date keeps the chosen terms. An older invoice with another gap shows "Net n (as saved)" until a term is chosen.
+//  - Web patch 672 (the requester, Dec 6, 2026: "should allow selection of ... invoice-add-open-time-fees button when
+//    ANY matters on the client have billable time"): Add Open Time & Fees offers the open entries of every matter of
+//    the client (`openEntries`), grouped by matter in the pop-up. An invoice bills one matter (the API refuses another
+//    matter's entry, `VALIDATION_INVOICE_ENTRY_MISMATCH`), so a new invoice with nothing on it yet takes the matter of
+//    the entries added (`matterFree`; its Bill to follows that matter's usual payer when it was not changed by hand),
+//    and once it holds entries or plan parts, or is saved, only its own matter's entries can be added. The header now
+//    names the invoice's matter (`invoice-matter`), since it can change.
 
 import { INVOICE_TERMS, INVOICE_TERMS_LABELS, invoiceDueDateFor, invoiceTermsLabel, invoiceTermsOf, sameBillTo, type BillingPlan, type InvoiceTerms } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
@@ -86,6 +93,7 @@ const STYLES = {
     'px-2 py-1 rounded border border-[var(--kr-theme-orange,var(--kr-orange,#e45e25))] bg-[var(--kr-theme-orange,var(--kr-orange,#e45e25))] text-[9pt] font-semibold text-[var(--kr-theme-text-strong,#17212b)] hover:bg-[var(--kr-orange-dark,#b94a1e)] disabled:cursor-not-allowed disabled:opacity-50',
   headerTitle: 'text-[12pt] font-bold text-[var(--kr-theme-text,#243142)]',
   headerClient: 'text-[12pt] font-bold text-[var(--kr-theme-text,#243142)]',
+  headerMatter: 'text-[10pt] font-semibold text-[var(--kr-theme-text-muted,#526172)] whitespace-nowrap',
   entryHeader:
     'border-b border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[9pt] font-semibold',
   entryRow:
@@ -160,6 +168,8 @@ export interface InvoiceEditDialogProps {
   matterNumbers: readonly string[]
   /** Each matter's title by its number, for the entry dialog's matter lists. */
   matterTitles?: Readonly<Record<string, string>>
+  /** Each matter's usual payer by its number (Bill to): a new invoice that changes matter takes the new one's. */
+  matterBillTo?: Readonly<Record<string, BillingInvoice['billTo']>>
   staffOptions: readonly { id: string; label: string; staffCode?: string | null; defaultRateClassId?: string | null }[]
   /** FB-0008: the rate classes and the signed-in person, for a new time entry's rate. */
   billingRates?: BillingRatesForEntry
@@ -220,6 +230,7 @@ export default function InvoiceEditDialog({
   invoice,
   matterNumbers,
   matterTitles,
+  matterBillTo,
   billingRates,
   staffOptions,
   onCancel,
@@ -310,17 +321,18 @@ export default function InvoiceEditDialog({
   function stopDialogDrag(): void {
     dragRef.current = null
   }
-  const availableEntries = useMemo(
+  // Web patch 672: the open entries of every matter of the client, not only the invoice's own matter.
+  const openEntries = useMemo(
     () =>
       allEntries.filter(
         (entry) =>
-          entry.matterNumber === draft.matterNumber &&
           !entries.some((attached) => attached.id === entry.id) &&
           !entry.invoiceId &&
           // Billing plans: a plan's entry is billed in parts from the Billing Plans tab, never attached whole.
-          !entry.plan,
+          !entry.plan &&
+          entry.billingStatus !== 'Billed',
       ),
-    [allEntries, draft.matterNumber, entries],
+    [allEntries, entries],
   )
   const providerSummaries = useMemo(() => {
     const grouped = new Map<
@@ -371,6 +383,10 @@ export default function InvoiceEditDialog({
   /** Part 7f: nothing may change, because the invoice is locked or the person only reads billing. */
   const reviewOnly = locked || readOnly
   const isNew = draft.id.startsWith('new_')
+  /** Web patch 672: a new invoice with nothing on it yet takes the matter of the first entries added. */
+  const matterFree = isNew && entries.length === 0 && planParts.length === 0 && planAmounts.length === 0
+  /** The entries that can be added now: any matter's while the matter is free, else only the invoice's own. */
+  const addableEntries = matterFree ? openEntries : openEntries.filter((entry) => entry.matterNumber === draft.matterNumber)
   /** Bill to: the saved invoice still has another payer (or the client). */
   const billToUnsaved = !sameBillTo(draft.billTo, invoice.billTo)
   const savedEntryIds = allEntries.filter((entry) => invoice.entryIds.includes(entry.id)).map((entry) => entry.id)
@@ -406,13 +422,22 @@ export default function InvoiceEditDialog({
       ? 'Locked · payments attached (detach them before unlocking)'
       : 'Locked · sent to client')
 
+  /**
+   * Attaches the chosen entries. They are of one matter (the pop-up allows no other choice); a new, empty invoice takes
+   * that matter (web patch 672), and its Bill to follows the matter's usual payer unless it was changed by hand.
+   */
   function attach(ids: string[]): void {
-    setEntries((current) => [
-      ...current,
-      ...allEntries.filter(
-        (entry) => ids.includes(entry.id) && entry.matterNumber === draft.matterNumber,
-      ),
-    ])
+    const chosen = openEntries.filter((entry) => ids.includes(entry.id))
+    const matterNumber = matterFree ? (chosen[0]?.matterNumber ?? draft.matterNumber) : draft.matterNumber
+    if (matterNumber !== draft.matterNumber) {
+      setDraft((current) => ({
+        ...current,
+        matterNumber,
+        matterId: '',
+        billTo: sameBillTo(current.billTo, matterBillTo?.[current.matterNumber] ?? null) ? (matterBillTo?.[matterNumber] ?? null) : current.billTo,
+      }))
+    }
+    setEntries((current) => [...current, ...chosen.filter((entry) => entry.matterNumber === matterNumber)])
     setOpenTimeFees(false)
   }
 
@@ -531,6 +556,12 @@ export default function InvoiceEditDialog({
               <span className={STYLES.headerClient}>
                 [{clientNumber}] {draft.clientLabel}
               </span>
+              {/* Web patch 672: the matter this invoice bills; a new, empty invoice takes the matter of the entries added. */}
+              {draft.matterNumber ? (
+                <span className={STYLES.headerMatter} data-kr-element="invoice-matter" title={matterFree ? 'Adding entries sets the matter' : undefined}>
+                  · Matter {draft.matterNumber}
+                </span>
+              ) : null}
               {/* Lock icon: click to lock (any role) or unlock (super admin); paid invoices stay locked. */}
               {/* Part 7f: a reader sees the lock state only. */}
               {readOnly ? (
@@ -729,13 +760,15 @@ export default function InvoiceEditDialog({
                 <button
                   className={STYLES.accentButton}
                   data-kr-element="invoice-add-open-time-fees"
-                  disabled={locked || !availableEntries.length}
+                  disabled={locked || !openEntries.length}
                   title={
                     locked
                       ? lockReason
-                      : availableEntries.length
-                        ? 'Attach unbilled time and fee entries to this invoice'
-                        : 'No open entries to add'
+                      : !openEntries.length
+                        ? 'No open entries to add on any matter'
+                        : addableEntries.length
+                          ? 'Attach unbilled time and fee entries to this invoice'
+                          : `Open entries are on other matters; this invoice bills matter ${draft.matterNumber}`
                   }
                   type="button"
                   onClick={() => setOpenTimeFees(true)}
@@ -945,7 +978,10 @@ export default function InvoiceEditDialog({
         </footer>
         {openTimeFees ? (
           <AddOpenTimeFeesDialog
-            entries={availableEntries}
+            entries={openEntries}
+            invoiceMatter={draft.matterNumber}
+            matterFree={matterFree}
+            matterTitles={matterTitles}
             onAdd={attach}
             onCancel={() => setOpenTimeFees(false)}
           />
