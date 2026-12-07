@@ -826,10 +826,14 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       const lead = findLead(call.params.leadId ?? '')
       if (!lead) return refuse(404, 'LEAD_NOT_FOUND', 'No such lead in the sandbox.')
       if (lead.convertedClientId) return refuse(409, 'LEAD_ALREADY_CONVERTED', 'This lead is already a client.')
-      const number = (call.body as z.infer<typeof LeadConversionBody>).clientNumber ?? '903'
+      const body = call.body as z.infer<typeof LeadConversionBody>
+      const number = body.clientNumber ?? '903'
+      const clientId = body.clientId ?? NEW_ID('cl')
+      // API patch 120: the matter the entries moved to (the one asked for, else the .0) and whether an account was opened.
       return ok({
-        lead: { ...lead, status: 'won', convertedClientId: NEW_ID('cl'), convertedClientNumber: number, updatedAt: SAMPLE_NOW },
-        clientId: NEW_ID('cl'), clientNumber: number, generalMatterNumber: `${number}.0`, movedWorkstreamEntries: ACTIVITIES.filter((row) => row.leadId === lead.id).length,
+        lead: { ...lead, status: 'won', convertedClientId: clientId, convertedClientNumber: number, updatedAt: SAMPLE_NOW },
+        clientId, clientNumber: number, generalMatterNumber: `${number}.0`, matterId: body.matterId ?? NEW_ID('mat'), matterNumber: body.matterId ? `${number}.1` : `${number}.0`, newAccount: !body.clientId,
+        movedWorkstreamEntries: ACTIVITIES.filter((row) => row.leadId === lead.id).length,
       } satisfies LeadConvertedData)
     },
   },

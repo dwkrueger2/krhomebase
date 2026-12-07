@@ -30,6 +30,10 @@
  *    Executor or Trustee there. The people are kept here (unsaved work) and saved right after the contact
  *    (`savePendingMembers`); a refusal there is told and the editor is emptied, so nothing is created twice: the
  *    people are added from the saved contact's own People.
+ *  - **A lead for a person already saved** (web patch 679; the requester, Dec 7, 2026: the editor "does not allow to
+ *    pick Lead from existing contact"): with the Lead type and `onUseExisting`, the Type row has a search for people
+ *    already saved, clients too (`ExistingPersonPicker`). Choosing one asks "Leave without saving?" when the form holds
+ *    work, then closes and hands the person to the caller as Use this person does.
  *  - **Lighter opening** (web patch 676): the duplicate check's search index is built when Create is pressed, not on
  *    every opening and every contact list change.
  */
@@ -49,6 +53,7 @@ import { clientNumberProblem, useClientNumberCheck } from './useClientNumberChec
 import { ContactApiError, createContact, fetchContactDetail, savePendingMembers } from '../contactEdits.client'
 import { pendingAccount, type AccountMemberDraft } from '../clientAccountDraft'
 import ClientAccountPeopleDialog from './ClientAccountPeopleDialog.client'
+import ExistingPersonPicker from './ExistingPersonPicker.client'
 import { buildContactFuzzyIndexes } from '../contactSearchIndex'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { refusedDuplicates } from '../duplicateMatches.client'
@@ -63,8 +68,8 @@ const LAYOUT_STYLES = {
   viewport: 'flex min-h-full items-center justify-center',
   dialog: 'p-(--kr-theme-padding-2-6) relative w-fit max-w-[calc(100vw-12px)] max-h-[calc(100vh-20px)] max-[640px]:max-h-screen overflow-y-auto',
   // The type row: its label in the editor's label column, the lists beside it
-  typeRow: 'mb-[4px] gap-x-[3px] grid grid-cols-[92px_minmax(0,1fr)] items-center',
-  typeLists: 'gap-[6px] flex min-w-0 items-center',
+  typeRow: 'mb-[4px] gap-x-[3px] grid grid-cols-[92px_minmax(0,1fr)] items-start',
+  typeLists: 'gap-[6px] flex min-w-0 items-start',
   typeList: 'min-h-[24px] px-[4px] w-[132px]',
 } as const
 
@@ -73,7 +78,7 @@ const STYLES = {
   backdrop: 'bg-[color-mix(in_srgb,var(--kr-theme-brand-secondary)_68%,transparent)]',
   dialog:
     'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-(family-name:--kr-theme-font-body) text-(color:--kr-theme-text) shadow-[0_16px_42px_rgba(0,30,58,0.28)]',
-  typeLabel: 'text-[11px] font-[780] text-(color:--kr-theme-text-muted)',
+  typeLabel: 'text-[11px] font-[780] leading-[24px] text-(color:--kr-theme-text-muted)',
   typeList:
     'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-60',
 } as const
@@ -107,6 +112,8 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
   const [savePhase, setSavePhase] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [error, setError] = useState('')
   const [discardOpen, setDiscardOpen] = useState(false)
+  // A saved person chosen in the Lead search while the form holds work: used once Leave is pressed (web patch 679).
+  const [pendingPerson, setPendingPerson] = useState<KRContactRecord | null>(null)
   // The duplicate question is open with these warnings; `seen` are the contacts the person was shown.
   const [ask, setAsk] = useState<{ warnings: readonly DuplicateWarning[]; seen: readonly string[] } | null>(null)
   // Contacts the API named when it refused a save, which the browser's list may not have.
@@ -168,6 +175,19 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [ask, discardOpen, open, peopleOpen, requestClose])
+
+  /** A person chosen in the Lead search: handed to the caller, after "Leave without saving?" when there is work. */
+  function chooseExistingPerson(person: KRContactRecord): void {
+    if (!onUseExisting || saving) return
+    L(`[CONTACT_CREATE_EDITOR:existing] lead for saved person contactId=${person.id} dirty=${dirty}`)
+    if (dirty) {
+      setPendingPerson(person)
+      setDiscardOpen(true)
+      return
+    }
+    close()
+    onUseExisting(person, 'lead')
+  }
 
   /** A type chosen from the list: the Is Client box follows it. */
   function chooseType(next: NewContactType): void {
@@ -266,6 +286,7 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
             <option value="entity">Business</option>
           </select>
         ) : null}
+        {type === 'lead' && onUseExisting ? <ExistingPersonPicker contacts={contacts} disabled={saving} onChoose={chooseExistingPerson} /> : null}
       </span>
     </div>
   )
@@ -359,13 +380,19 @@ export default function ContactCreateEditorDialog({ initialType = 'person', onCl
               <U6ConfirmationDialog
                 cancelLabel="Stay"
                 confirmLabel="Leave"
-                description="This new contact is not saved. Leave the editor and lose it?"
+                description={pendingPerson ? `This new contact is not saved. Leave it and make the lead for ${pendingPerson.displayName} instead?` : 'This new contact is not saved. Leave the editor and lose it?'}
                 open
                 title="Leave without saving?"
-                onCancel={() => setDiscardOpen(false)}
-                onConfirm={() => {
+                onCancel={() => {
                   setDiscardOpen(false)
+                  setPendingPerson(null)
+                }}
+                onConfirm={() => {
+                  const person = pendingPerson
+                  setDiscardOpen(false)
+                  setPendingPerson(null)
                   close()
+                  if (person) onUseExisting?.(person, 'lead')
                 }}
               />
             </div>,

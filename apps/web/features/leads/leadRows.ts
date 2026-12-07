@@ -19,9 +19,17 @@
  *    here (the lead routes do not change the person; Edit Contact does).
  *  - An individual who already has a loaded lead carries it (`leadId`, `leadNumber`), so choosing that person opens
  *    the lead instead of asking to add them again.
+ *
+ * Changed Dec 7, 2026 (web patch 679, API patch 120; the requester: "a Lead can't be created from an existing person.
+ * This should be permitted", and clients may become leads):
+ *  - A client's lead is listed (it was left out with every lead whose person is a client); only a converted lead waits
+ *    for Show converted. Its status reads "New · Client 307" (`directoryStatusLabel`).
+ *  - A person may have several leads over time, one open at most (`isOpenLead`). The individual row carries their open
+ *    lead, else their newest (`leadForPerson`), so a person whose lead is Lost can be asked about a new one.
+ *  - `conversionMessage` names the matter the entries moved to, and says when the person was already a client.
  */
 
-import { LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_URGENCY_LABELS, type Lead, type LeadConvertedData, type LeadSavedData } from '@krhomebase/contracts'
+import { isOpenLead, LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_URGENCY_LABELS, type Lead, type LeadConvertedData, type LeadSavedData } from '@krhomebase/contracts'
 import type { KRContactRecord } from '@/features/contacts/types'
 
 /** Lead source shown by the lead ledger (the contract's list; `client_prospect` is no longer a source). */
@@ -87,9 +95,9 @@ export function sortRows(rows: KRLeadContact[]): KRLeadContact[] { return [...ro
 /**
  * Builds the two directory lists from the loaded leads and the data store's contacts.
  *
- * Leads: newest first, as the API sends them (D10). A lead whose person is already a client is left out, as in the
- * old screen, unless `includeConverted` is on; then converted leads stay and say so in their status.
- * Individuals: active individual contacts by name, each carrying its loaded lead.
+ * Leads: newest first, as the API sends them (D10). A converted lead is left out unless `includeConverted` is on;
+ * then it stays and says so in its status. A client's lead that is not converted is listed (web patch 679).
+ * Individuals: active individual contacts by name, each carrying its open lead, else its newest (`leadForPerson`).
  *
  * @param leads - The loaded leads (pages joined, newest first).
  * @param contacts - The data store's contacts.
@@ -99,20 +107,34 @@ export function sortRows(rows: KRLeadContact[]): KRLeadContact[] { return [...ro
 export function directoryRows(leads: readonly Lead[], contacts: readonly KRContactRecord[], includeConverted = false): { leadRows: KRLeadContact[]; individualRows: KRLeadContact[] } {
   const contactById = new Map(contacts.map((contact) => [contact.id, contact]))
   const contactByIcid = new Map(contacts.filter((contact) => contact.icid).map((contact) => [contact.icid!.toLowerCase(), contact]))
-  const clientIcids = new Set(contacts.filter((contact) => contact.isClient && contact.icid).map((contact) => contact.icid!.toLowerCase()))
   const leadRows = leads
-    .map((lead) => ({ lead, contact: contactForLead(lead, contactById, contactByIcid) }))
-    .filter(({ contact, lead }) => includeConverted || (!lead.convertedClientId && !contact?.isClient && (!lead.icid || !clientIcids.has(lead.icid.toLowerCase()))))
-    .map(({ contact, lead }) => leadRow(lead, contact))
-  const leadByIndividual = new Map(leads.map((lead) => [lead.individualId, lead]))
+    .filter((lead) => includeConverted || !lead.convertedClientId)
+    .map((lead) => leadRow(lead, contactForLead(lead, contactById, contactByIcid)))
+  const leadByIndividual = leadForPerson(leads)
   const individualRows = sortRows(contacts.filter((contact) => contact.kind === 'individual' && contact.clientStatus !== 'inactive').map((contact) => contactRow(contact, leadByIndividual.get(contact.id) ?? null)))
   return { leadRows, individualRows }
 }
 
-/** Status column text: the lead's status (and "converted" when it became a client), else the client status. */
+/**
+ * Each person's lead for the Individuals list (web patch 679): their open lead, else their newest. `leads` are newest
+ * first, as the API sends them.
+ */
+export function leadForPerson(leads: readonly Lead[]): Map<string, Lead> {
+  const chosen = new Map<string, Lead>()
+  for (const lead of leads) {
+    const earlier = chosen.get(lead.individualId)
+    if (!earlier || (!isOpenLead(earlier) && isOpenLead(lead))) chosen.set(lead.individualId, lead)
+  }
+  return chosen
+}
+
+/** Status column text: the lead's status (and "converted" when it became a client; "· Client 307" for a client's lead), else the client status. */
 export function directoryStatusLabel(row: KRLeadContact): string {
   if (row.lead?.convertedClientNumber) return `Client ${row.lead.convertedClientNumber}`
-  if (row.leadStatus) return LEAD_STATUS_LABELS[row.leadStatus as Lead['status']] ?? row.leadStatus
+  if (row.leadStatus) {
+    const status = LEAD_STATUS_LABELS[row.leadStatus as Lead['status']] ?? row.leadStatus
+    return row.recordKind === 'lead' && row.contact?.isClient && row.clientNumber ? `${status} · Client ${row.clientNumber}` : status
+  }
   return row.clientStatus ?? 'Contact'
 }
 
@@ -143,16 +165,32 @@ export function noteTitle(note: string): string {
   return firstLine.slice(0, 160)
 }
 
+/**
+ * The lead note for a closing reason (web patch 679): "Closed as Lost: <reason>", or null when no reason was typed.
+ *
+ * @param statusLabel - The status the lead was saved as ("Lost", "Archived").
+ * @param reason - What the person typed; blank saves no note.
+ */
+export function closingReasonNote(statusLabel: string, reason: string): string | null {
+  const text = reason.trim()
+  return text ? `Closed as ${statusLabel}: ${text}` : null
+}
+
 /** The sentence after a create: a new lead, or the person's existing lead returned instead (one lead per person). */
 export function createdLeadMessage(saved: LeadSavedData): string {
   const code = leadNumber(saved.lead)
-  return saved.created ? `Created ${code} for ${saved.lead.displayName}.` : `This person already has lead ${code}.`
+  return saved.created ? `Created ${code} for ${saved.lead.displayName}.` : `This person already has open lead ${code}.`
 }
 
-/** The sentence after a conversion: "Lead L007 is now client 501 (501.0); 3 Workstream entries moved." */
+/**
+ * The sentence after a conversion: "Lead L007 is now client 501 (501.0); 3 Workstream entries moved.", or for a person
+ * already a client (web patch 679) "Lead L012 is won for client 307 (307.2); 1 Workstream entry moved."
+ */
 export function conversionMessage(data: LeadConvertedData): string {
   const moved = data.movedWorkstreamEntries
-  return `Lead ${leadNumber(data.lead)} is now client ${data.clientNumber} (${data.generalMatterNumber}); ${moved} Workstream ${moved === 1 ? 'entry' : 'entries'} moved.`
+  const matter = data.matterNumber || data.generalMatterNumber
+  const head = data.newAccount === false ? `Lead ${leadNumber(data.lead)} is won for client ${data.clientNumber}` : `Lead ${leadNumber(data.lead)} is now client ${data.clientNumber}`
+  return `${head} (${matter}); ${moved} Workstream ${moved === 1 ? 'entry' : 'entries'} moved.`
 }
 
 /** The line under the list when more leads exist on the server (D10). */

@@ -14,6 +14,10 @@
  * `contactsStore.client.ts`), so a contact read from the cache has none, and the card said "No notes recorded" for a
  * contact that has them. Such a contact's notes are now read from the API (`useContactNotes`), once per saved version.
  *
+ * Web patch 679 (the requester, Dec 7, 2026: a lead can be made from a person already saved, a client too): a person's
+ * card has **Create Lead** under the notes when `onCreateLead` is given (the workspace gives it to people who may create
+ * contacts); the workspace opens Create Lead for this person, which opens their open lead instead when they have one.
+ *
  * Web patch 669: the notes draw a lead they name ("See Lead L012", which the API writes on a new lead's person, API
  * patch 113) as a link to the lead (`KRCodeText`).
  */
@@ -33,6 +37,8 @@ const LAYOUT_STYLES = {
   infoCard: 'min-w-0 px-[10px] py-[9px]',
   infoCardText: 'm-0',
   sectionTitle: 'm-0 mb-[4px]',
+  actionRow: 'flex items-center',
+  actionButton: 'px-[10px] py-[3px] min-h-[26px] inline-flex items-center',
 } as const
 
 const STYLES = {
@@ -45,6 +51,7 @@ const STYLES = {
     'w-full rounded-[2px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-left cursor-pointer transition-colors hover:border-(--kr-theme-brand-primary) hover:bg-(--kr-theme-brand-primary) disabled:cursor-not-allowed disabled:opacity-60',
   billingButtonTitle: 'text-[12px] font-extrabold uppercase tracking-[0.08em] text-(color:--kr-theme-text-inverse)',
   billingButtonText: 'whitespace-pre-wrap text-[12px] leading-[1.4] text-(color:--kr-theme-text-inverse) opacity-85',
+  actionButton: 'rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[11px] font-extrabold text-(color:--kr-theme-text) cursor-pointer hover:border-(--kr-theme-brand-primary-active) hover:text-(color:--kr-theme-brand-primary-active)',
 } as const
 
 export interface ContactDetailCardProps {
@@ -59,6 +66,8 @@ export interface ContactDetailCardProps {
   onOpenContact?: (contactId: string) => void
   /** Opens Billing for this client account. */
   onOpenBilling?: (clientId: string) => void
+  /** Opens Create Lead for this person (web patch 679). Absent: no button. */
+  onCreateLead?: () => void
 }
 
 /** What the notes card shows while the notes are read, when they could not be read, and when there are none. */
@@ -96,7 +105,7 @@ function useContactNotes(contact: KRContactRecord): string {
   return read.notes || NOTES_NONE
 }
 
-export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatter, onOpenContact, onOpenBilling }: ContactDetailCardProps) {
+export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatter, onOpenContact, onOpenBilling, onCreateLead }: ContactDetailCardProps) {
   const notes = useContactNotes(contact)
   return (
     <div className={`${LAYOUT_STYLES.cardShell} ${STYLES.cardShell}`} data-kr-id="ContactDetailCard" data-kr-component="ContactDetailCard">
@@ -129,6 +138,14 @@ export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatt
             </p>
           </button>
         </div>
+        {/* Create Lead (web patch 679): a lead for this person, a client too */}
+        {onCreateLead ? (
+          <div className={LAYOUT_STYLES.actionRow}>
+            <button className={`${LAYOUT_STYLES.actionButton} ${STYLES.actionButton}`} data-kr-action="contact-detail-create-lead" onClick={onCreateLead} title={`Make a lead for ${contact.displayName}, or open the lead they have`} type="button">
+              Create Lead
+            </button>
+          </div>
+        ) : null}
       </section>
     </div>
   )

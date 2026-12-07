@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.13</small><br>
-<small>Updated Dec 7, 2026 2:37am</small>
+<small>Version 2.14</small><br>
+<small>Updated Dec 7, 2026 11:34am</small>
 
 ## Purpose
 
@@ -154,9 +154,9 @@ The contract test gives write routes a full-schema test database (the maintenanc
 
 `src/features/leads/` (plan 10, stage 3; old `kr-api-v1/leads`; as-is record `docs/API/WorkStream_AsIs_Reference.md` section 4): `GET /v1/leads` (newest first by `received_at`, paged; converted leads only with `includeConverted=true`; `viewer`), `GET /v1/leads/{leadId}` (id or LCID), `POST /v1/leads`, `PATCH /v1/leads/{leadId}`, `POST /v1/leads/{leadId}/conversion`. Read: the old office read roles; write: the old office write roles; create and convert also need `contacts.create` (route `permission`).
 
-- **Create:** an existing person (`individualId`) or a new one (`person`, created by contact-edits' `createContact` with email and phone). One lead per person and one per public inquiry: a repeat returns the existing lead with `created: false`. LCID `L` and the highest number plus one (three digits at least), retried on a clash. "Source detail:" goes first in the summary once. `person` also takes an address, a second phone, a website and `duplicateCheck`, with the same refusal as `POST /v1/contacts` (API patch 86).
+- **Create:** an existing person (`individualId`, a client too) or a new one (`person`, created by contact-edits' `createContact` with email and phone). One **open** lead per person (API patch 120; contracts `isOpenLead`) and one lead per public inquiry: a repeat returns the existing lead with `created: false`, while a person whose latest lead is Won, Lost, Archived or converted gets a new lead with its own LCID. LCID `L` and the highest number plus one (three digits at least), retried on a clash. "Source detail:" goes first in the summary once. `person` also takes an address, a second phone, a website and `duplicateCheck`, with the same refusal as `POST /v1/contacts` (API patch 86).
 - **Notes (decision 10, Nov 13, 2026):** lead notes are Workstream `Notes` entries on the lead; there is no notes route here.
-- **Conversion (decision 11, Nov 13, 2026):** contact-edits' `setClientStatus` opens the person's client account (next free number or the one given, with its `.0`) or reactivates theirs; then one batch marks the lead `won`, sets `converted_client_id`, moves the lead's `workstream_activity` rows to the client's `.0` matter, and writes the audit row. A second conversion answers 409 `LEAD_ALREADY_CONVERTED`.
+- **Conversion (decision 11, Nov 13, 2026):** contact-edits' `setClientStatus` opens the person's client account (next free number or the one given, with its `.0`) or reactivates theirs; then one batch marks the lead `won`, sets `converted_client_id`, moves the lead's `workstream_activity` rows to the client's `.0` matter, and writes the audit row. A second conversion answers 409 `LEAD_ALREADY_CONVERTED`. Since API patch 120 a client's lead opens no account: `clientId` (the person's own account or one they are a current member of, else 422 `LEAD_CONVERSION_CLIENT_MISMATCH`), or without it the person's own account, is used as it is (an inactive own account is made active; the name changes only when `displayName` is sent). `matterId` (a matter of that client, else 422 `LEAD_CONVERSION_MATTER_MISMATCH`) receives the entries instead of the `.0`; the reply adds `matterId`, `matterNumber` and `newAccount`.
 
 ## Tasks
 

@@ -11,16 +11,23 @@
  * Changed: the portal carries `data-kr-theme-scope="krhomebase"` so the theme tokens apply; the visual classes moved
  * to `STYLES` and the spacing to `LAYOUT_STYLES` (the old file kept both in `STYLES`); colors read the tokens without
  * fixed fallbacks; Escape cancels.
+ *
+ * Web patch 679 (the requester, Dec 7, 2026: clients may become leads; a person may have a new lead after a closed one):
+ * the question says when the person is a client already ("Client 307: the lead records new work they asked about")
+ * and when they had an earlier lead (`earlierLead`, Lost, Won or Archived: a new lead gets its own code).
  */
 
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { LEAD_STATUS_LABELS, type Lead } from '@krhomebase/contracts'
 import type { KRContactRecord } from '@/features/contacts/types'
 
 /** Props for the confirmation shown before an existing Individual becomes a Lead. */
 export interface LeadIndividualConfirmDialogProps {
   open: boolean
   contact: KRContactRecord | null
+  /** The person's earlier lead, closed (web patch 679); the new lead gets its own code. */
+  earlierLead?: Lead | null
   onCancel: () => void
   onConfirm: () => void
 }
@@ -69,13 +76,21 @@ function addressLabel(contact: KRContactRecord): string {
   return [contact.addressLine1, contact.addressLine2, [contact.city, contact.state, contact.postalCode].filter(Boolean).join(', ')].filter(Boolean).join(', ') || 'No address recorded'
 }
 
+/** The question above the details: a client already, an earlier lead, or neither (web patch 679). */
+export function leadConfirmQuestion(contact: Pick<KRContactRecord, 'isClient' | 'clientNumber'>, earlierLead: Pick<Lead, 'lcid' | 'status'> | null = null): string {
+  const parts: string[] = []
+  if (contact.isClient) parts.push(`This Individual is already Client ${contact.clientNumber ?? ''}`.trimEnd() + '. The lead records new work they asked about; when it is won, its entries move to a matter of their account.')
+  if (earlierLead) parts.push(`Their earlier lead ${earlierLead.lcid ?? ''} is ${LEAD_STATUS_LABELS[earlierLead.status as Lead['status']] ?? earlierLead.status}; a new lead gets its own code.`.replace('lead  is', 'lead is'))
+  return parts.length ? parts.join(' ') : 'This Individual is not currently a Lead or Client. Review the known details before creating the Lead record.'
+}
+
 /**
  * Confirms adding an existing Individual to the operational Lead List.
  *
  * @param props - `open`, the Individual, and the Cancel and confirm handlers (the panel then opens Create Lead for
  *   that person). Nothing is drawn while closed or without a contact.
  */
-export default function LeadIndividualConfirmDialog({ contact, onCancel, onConfirm, open }: LeadIndividualConfirmDialogProps) {
+export default function LeadIndividualConfirmDialog({ contact, earlierLead = null, onCancel, onConfirm, open }: LeadIndividualConfirmDialogProps) {
   useEffect(() => {
     if (!open) return
     function cancelOnEscape(event: KeyboardEvent): void {
@@ -100,7 +115,7 @@ export default function LeadIndividualConfirmDialog({ contact, onCancel, onConfi
 
           {/* Known Individual details: provide enough context to prevent selecting the wrong person. */}
           <div className={LAYOUT_STYLES.body}>
-            <p className={`${LAYOUT_STYLES.text} ${STYLES.question}`}>This Individual is not currently a Lead or Client. Review the known details before creating the Lead record.</p>
+            <p className={`${LAYOUT_STYLES.text} ${STYLES.question}`} data-kr-element="lead-individual-question">{leadConfirmQuestion(contact, earlierLead)}</p>
             <div aria-label="Known Individual details" className={`${LAYOUT_STYLES.details} ${STYLES.details}`} data-kr-element="lead-individual-known-details">
               <div className={`${LAYOUT_STYLES.detail} ${STYLES.detail}`}><span className={STYLES.detailLabel}>Name</span><span className={STYLES.detailValue}>{contact.displayName}</span></div>
               <div className={`${LAYOUT_STYLES.detail} ${STYLES.detail}`}><span className={STYLES.detailLabel}>Address</span><span className={STYLES.detailValue}>{addressLabel(contact)}</span></div>

@@ -34,6 +34,18 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = { manual: 'Manual'
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = { new: 'New', contacted: 'Contacted', qualified: 'Qualified', proposal: 'Proposal', won: 'Won', lost: 'Lost', archived: 'Archived' }
 export const LEAD_URGENCY_LABELS: Record<LeadUrgency, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' }
 
+/**
+ * Statuses that close a lead (API patch 120, the requester, Dec 7, 2026): Won, Lost (not interested, or turned the work
+ * down) and Archived. A person whose latest lead is closed (or converted) may be given a new lead with its own LCID; a
+ * person with an open lead gets that lead back.
+ */
+export const LEAD_CLOSED_STATUSES: readonly LeadStatus[] = ['won', 'lost', 'archived']
+
+/** True while a lead is open: not converted and not Won, Lost or Archived. */
+export function isOpenLead(lead: { status: string; convertedClientId?: string | null }): boolean {
+  return !lead.convertedClientId && !(LEAD_CLOSED_STATUSES as readonly string[]).includes(lead.status)
+}
+
 const text = (max: number) => z.string().trim().max(max)
 
 export const Lead = z.object({
@@ -129,7 +141,7 @@ export type ContactCreateLead = z.infer<typeof ContactCreateLead>
 
 export const LeadCreateBody = z
   .object({
-    individualId: text(200).min(1).optional().describe('An existing person (or give `person`). A new lead adds "See Lead <LCID>" at the end of their notes (API patch 114); a person with a lead gets that lead back.'),
+    individualId: text(200).min(1).optional().describe('An existing person, a client too (or give `person`). A new lead adds "See Lead <LCID>" at the end of their notes (API patch 114). A person with an open lead gets that lead back; one whose latest lead is Won, Lost, Archived or converted gets a new lead (API patch 120).'),
     person: LeadPerson.optional().describe('A new person (or give `individualId`); saved with the lead in one save (API patch 111).'),
     ...leadFields,
     publicInquiryId: text(200).optional().describe('The public inquiry it came from (needs source `public_inquiry`); a repeat returns the existing lead.'),
@@ -139,7 +151,7 @@ export type LeadCreateBody = z.infer<typeof LeadCreateBody>
 
 export const LeadSavedData = z.object({
   lead: Lead.describe('The lead after the save.'),
-  created: z.boolean().describe('False when the person already had a lead (or the public inquiry already made one), which is returned instead.'),
+  created: z.boolean().describe('False when the person already had an open lead (or the public inquiry already made one), which is returned instead.'),
 })
 export type LeadSavedData = z.infer<typeof LeadSavedData>
 
@@ -154,17 +166,25 @@ export const LeadUpdateBody = z
   .refine((body) => Object.keys(body).length > 0, { message: 'Send at least one field to change.' })
 export type LeadUpdateBody = z.infer<typeof LeadUpdateBody>
 
-export const LeadConversionBody = z.object({
-  clientNumber: text(12).optional().describe('The client number to use; the next free number when left out.'),
-  displayName: text(300).optional().describe("The client account's name; the person's name when left out."),
-})
+export const LeadConversionBody = z
+  .object({
+    clientNumber: text(12).optional().describe('The client number for a new account; the next free number when left out. Not with `clientId`.'),
+    displayName: text(300).optional().describe("A new account's name (the person's name when left out); an existing account keeps its name unless this is given."),
+    // API patch 120 (the requester, Dec 7, 2026): a client may become a lead, and converting it opens no new account.
+    clientId: text(200).optional().describe("An existing client account to convert into: the person's own account or one they are a member of. Left out, the person's own account is used, or a new one is opened."),
+    matterId: text(200).optional().describe("A matter of that client to move the lead's Workstream entries into (for example a new matter for the work won); the client's `.0` when left out."),
+  })
+  .refine((body) => !(body.clientId && body.clientNumber), { message: 'Give a client number for a new account, or an existing account (clientId), not both.' })
 export type LeadConversionBody = z.infer<typeof LeadConversionBody>
 
 export const LeadConvertedData = z.object({
   lead: Lead.describe('The lead after conversion (status Won, linked to the client).'),
   clientId: z.string().describe('The client account.'),
   clientNumber: z.string().describe('Its number.'),
-  generalMatterNumber: z.string().describe('Its `.0` matter, where the lead\'s Workstream entries now are.'),
+  generalMatterNumber: z.string().describe('Its `.0` matter.'),
+  matterId: z.string().describe("The matter the lead's Workstream entries moved to (API patch 120): the one asked for, else the `.0`."),
+  matterNumber: z.string().describe("That matter's number."),
+  newAccount: z.boolean().describe('False when the person was already an active client of that account (nothing was opened); true when an account was opened or made active.'),
   movedWorkstreamEntries: z.number().int().describe('How many Workstream entries moved from the lead to the client.'),
 })
 export type LeadConvertedData = z.infer<typeof LeadConvertedData>

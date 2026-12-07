@@ -7,9 +7,8 @@
  * Ported from the old `hb-components/KR-Leads/LeadsPanel.client.tsx`. Unchanged: the hero ("Lead directory", the
  * Individuals and Leads filter cards, "Lead review and follow-up: [L007] Name" while a lead is open), the five-result
  * search above the full-width ledger, a lead row opens the lead, an individual row asks "Add Individual ... to the
- * Lead List?" and then opens Create Lead for that person (not for clients, and not for people who may not create
- * leads), Add Lead opens Create Lead for a new person (the contact editor with Lead chosen since web patch 668), leads whose person is a client are left out, the status
- * region's sentences, and the `data-kr-*` markers.
+ * Lead List?" and then opens Create Lead for that person (not for people who may not create leads; clients may be leads
+ * since web patch 679), Add Lead opens Create Lead for a new person (the contact editor with Lead chosen since web patch 668), the status region's sentences, and the `data-kr-*` markers.
  *
  * Changed:
  *  - Calls go through `../api.client.ts` (`fetchLeads`, `updateLead`, `convertLead`; the create dialog calls
@@ -39,6 +38,13 @@
  * Leads with `?lead=<code>`; the panel opens that lead, reading it on its own (`fetchLead`) when it is not in the loaded
  * page.
  *
+ * Dec 7, 2026 (web patch 679, API patch 120; the requester: a lead from an existing person, a client may be a lead, and a
+ * lead may be closed): a client's row offers Create Lead like anyone's, and the conversion of a client's lead goes into
+ * their own account and a matter chosen in `LeadConvertDialog` (the `.0`, another, or a new one made first with
+ * `createMatter`); no account is opened. One open lead per person: an Individual whose lead is open opens it, one whose
+ * lead is closed (Won, Lost, Archived or converted) is asked about a new lead, which gets its own LCID. Saving a lead
+ * as Lost or Archived asks for an optional reason, saved as a WorkStream Notes entry on the lead (`closingReasonNote`).
+ *
  * Dec 7, 2026 (web patch 676; the requester: open Leads must not show stale data, reloaded "behind the scenes"): when
  * another person changes a lead (`features/changes`, `subscribeChanges`), the first page is read again quietly and
  * merged (`mergeFreshLeads`): changed leads are replaced and new ones put first, older pages stay, no spinner or status
@@ -47,7 +53,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { newsTouches, subscribeChanges } from '@/features/changes/changeFeed.client'
-import type { Lead, LeadsData } from '@krhomebase/contracts'
+import { isOpenLead, LEAD_STATUS_LABELS, type Lead, type LeadsData } from '@krhomebase/contracts'
+import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import { createWorkstreamEntry } from '@/features/communications/api.client'
+import { createMatter } from '@/features/matters/api.client'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import { KRModuleHero } from '@/components/ui/KRModuleHero.client'
@@ -61,8 +70,8 @@ import type { NewContactType } from '@/features/contacts/newContactForm'
 import type { ContactCreateData } from '@krhomebase/contracts'
 import { L } from '@/lib/KRUtilities'
 import { convertLead, fetchLead, fetchLeads, updateLead } from '../api.client'
-import { appendLeads, mergeFreshLeads, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadNumber, moreLeadsLine, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
-import LeadConvertDialog from './LeadConvertDialog.client'
+import { appendLeads, mergeFreshLeads, closingReasonNote, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadForPerson, leadNumber, moreLeadsLine, noteTitle, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
+import LeadConvertDialog, { type LeadConvertChoice } from './LeadConvertDialog.client'
 import LeadCreateDialog from './LeadCreateDialog.client'
 import LeadDetailCard from './LeadDetailCard.client'
 import LeadDetailWorkspace, { type LeadsViewer } from './LeadDetailWorkspace.client'
@@ -98,6 +107,7 @@ const STYLES = {
   button: 'px-[10px] py-[3px] gap-[4px] min-h-[26px] inline-flex items-center rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[11px] font-extrabold text-(color:--kr-theme-text) cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
   backIcon: 'size-[12px] rotate-90',
   icon: 'size-[12px]',
+  reason: 'mt-[6px] px-[6px] py-[2px] min-h-[56px] w-full resize-y rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] leading-tight text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active)',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -138,6 +148,11 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
   // Add Lead: the contact editor for a new person, Lead chosen (web patch 668, docs/17 stage 4)
   const [newPersonOpen, setNewPersonOpen] = useState(false)
   const [createPromptContact, setCreatePromptContact] = useState<KRContactRecord | null>(null)
+  // The person's closed lead, named in the "Add ... to the Lead List?" question (web patch 679).
+  const [createPromptEarlier, setCreatePromptEarlier] = useState<Lead | null>(null)
+  // Saving a lead as Lost or Archived asks for an optional reason first (web patch 679).
+  const [closingOpen, setClosingOpen] = useState(false)
+  const [closingReason, setClosingReason] = useState('')
   const [convertOpen, setConvertOpen] = useState(false)
   const [converting, setConverting] = useState(false)
   const [convertError, setConvertError] = useState('')
@@ -255,23 +270,29 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     }
   }
 
+  /**
+   * A directory row: a lead row opens its lead; an Individual opens their open lead, else (none, or only a closed one)
+   * asks whether to add them to the Lead List (web patch 679: clients too, and a closed lead is named in the question).
+   */
   function selectDirectoryRow(row: KRLeadContact): void {
     setError('')
-    if (row.lead) {
+    if (row.lead && (row.recordKind === 'lead' || isOpenLead(row.lead))) {
       setSelectedLeadId(row.lead.id)
       return
     }
     if (!row.contact) return
+    askNewLead(row.contact, row.lead ?? null)
+  }
+
+  /** Asks "Add ... to the Lead List?" for a person without an open lead, naming their closed lead when there is one. */
+  function askNewLead(contact: KRContactRecord, earlierLead: Lead | null): void {
     setSelectedLeadId(null)
     if (!rights.canCreate) {
       setStatus('Your role can view Individuals but cannot create Leads.')
       return
     }
-    if (row.contact.isClient) {
-      setStatus(`${row.contact.displayName} is already a Client and is not available as a Lead.`)
-      return
-    }
-    setCreatePromptContact(row.contact)
+    setCreatePromptEarlier(earlierLead)
+    setCreatePromptContact(contact)
   }
 
   /**
@@ -301,14 +322,20 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     }
   }
 
-  /** A likely duplicate chosen in the editor: a person who is not a client gets Create Lead; anyone else is told. */
+  /**
+   * A person chosen in the editor (a likely duplicate, or the Lead mode's existing-person search): their open lead opens;
+   * otherwise Create Lead for them, clients too (web patch 679). A business, or another type, opens the contact.
+   */
   function chooseExistingPerson(contact: KRContactRecord, type: NewContactType): void {
     if (type !== 'lead' || contact.kind !== 'individual') {
       openContact(navigation, contact)
       return
     }
-    if (contact.isClient) {
-      setStatus(`${contact.displayName} is already a Client and is not available as a Lead.`)
+    setNewPersonOpen(false)
+    const known = leadForPerson(leads).get(contact.id) ?? null
+    if (known && isOpenLead(known)) {
+      setSelectedLeadId(known.id)
+      setStatus(`${contact.displayName} already has open lead ${leadNumber(known)}.`)
       return
     }
     setCreateContact(contact)
@@ -324,7 +351,22 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     if (saved.created) void dataStore?.refresh()
   }
 
-  async function saveLead(): Promise<void> {
+  /** True when the draft closes the lead as Lost or Archived (it was not already): the reason is asked first. */
+  function closesLead(): boolean {
+    return Boolean(selectedLead && draft && (draft.status === 'lost' || draft.status === 'archived') && draft.status !== selectedLead.status)
+  }
+
+  /** The edit dialog's Save: a lead closing as Lost or Archived asks for an optional reason first (web patch 679). */
+  function requestSaveLead(): void {
+    if (closesLead()) {
+      setClosingReason('')
+      setClosingOpen(true)
+      return
+    }
+    void saveLead()
+  }
+
+  async function saveLead(reason = ''): Promise<void> {
     if (!selectedLead || !draft) return
     setSaving(true)
     setError('')
@@ -333,6 +375,18 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
       setLeads((current) => upsertLead(current, saved.lead))
       setStatus(`Saved ${leadNumber(saved.lead)}.`)
       setEditOpen(false)
+      setClosingOpen(false)
+      const note = closingReasonNote(LEAD_STATUS_LABELS[saved.lead.status] ?? saved.lead.status, reason)
+      if (note) {
+        // The lead is saved; a note that fails is said, and the status stands.
+        try {
+          await createWorkstreamEntry({ subgroup: 'Notes', leadId: saved.lead.id, title: noteTitle(note), note })
+          setStatus(`Saved ${leadNumber(saved.lead)} with the reason as a lead note.`)
+        } catch (caught) {
+          L(`[LEADS_PANEL:closing] reason note failed leadId=${saved.lead.id} error=${caught instanceof Error ? caught.message : 'unknown'}`)
+          setError(`Saved ${leadNumber(saved.lead)}, but the reason could not be saved as a note. Add it on the Detail tab.`)
+        }
+      }
     } catch (caughtError) {
       L(`[LEADS_PANEL:220] save failed leadId=${selectedLead.id} error=${caughtError instanceof Error ? caughtError.message : 'unknown'}`)
       setError(caughtError instanceof Error ? caughtError.message : 'Could not save the Lead.')
@@ -341,13 +395,28 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     }
   }
 
-  async function convertSelectedLead(clientNumber: string): Promise<void> {
+  /**
+   * Converts the open lead: into a new account (its number, blank for the next free one), or, for a client, into their
+   * account and the matter chosen; a new matter is made first (web patch 679).
+   */
+  async function convertSelectedLead(choice: LeadConvertChoice): Promise<void> {
     if (!selectedLead) return
     setConverting(true)
     setConvertError('')
     try {
-      L(`[LEADS_PANEL:232] convert start leadId=${selectedLead.id} numberGiven=${Boolean(clientNumber)}`)
-      const data = await convertLead(selectedLead.id, clientNumber ? { clientNumber } : {})
+      L(`[LEADS_PANEL:232] convert start leadId=${selectedLead.id} kind=${choice.kind}`)
+      let body: Parameters<typeof convertLead>[1] = {}
+      if (choice.kind === 'new-account') body = choice.clientNumber ? { clientNumber: choice.clientNumber } : {}
+      else {
+        let matterId = choice.matterId
+        if (choice.newMatterTitle) {
+          const made = await createMatter(choice.clientId, { title: choice.newMatterTitle })
+          matterId = made.matter.id
+          L(`[LEADS_PANEL:240] new matter for conversion leadId=${selectedLead.id} matter=${made.matter.matterNumber}`)
+        }
+        body = matterId ? { clientId: choice.clientId, matterId } : { clientId: choice.clientId }
+      }
+      const data = await convertLead(selectedLead.id, body)
       L(`[LEADS_PANEL:234] convert done leadId=${selectedLead.id} client=${data.clientNumber} moved=${data.movedWorkstreamEntries}`)
       if (includeConverted) setLeads((current) => upsertLead(current, data.lead))
       else {
@@ -466,9 +535,33 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
         onCreated={handleLeadCreated}
         open={createLeadOpen}
       />
-      {draft && selectedLead && editOpen ? <LeadEditCard draft={draft} error={error} lead={selectedLead} onClose={() => setEditOpen(false)} onDraftChange={setDraft} onSave={() => void saveLead()} saving={saving} /> : null}
+      {draft && selectedLead && editOpen ? <LeadEditCard draft={draft} error={error} lead={selectedLead} onClose={() => setEditOpen(false)} onDraftChange={setDraft} onSave={requestSaveLead} saving={saving} /> : null}
+      {/* Closing reason (web patch 679): asked before a lead is saved as Lost or Archived; blank saves no note. */}
+      <U6ConfirmationDialog
+        busy={saving}
+        busyLabel="Saving..."
+        cancelLabel="Back"
+        confirmLabel={`Save as ${draft ? LEAD_STATUS_LABELS[draft.status] ?? draft.status : ''}`}
+        description="Why is this lead closing? The reason is saved as a note on the lead. Leave it blank to save without one."
+        error={closingOpen ? error : ''}
+        onCancel={() => setClosingOpen(false)}
+        onConfirm={() => void saveLead(closingReason)}
+        open={closingOpen}
+        title={selectedLead ? `Close ${leadNumber(selectedLead)}?` : 'Close the lead?'}
+      >
+        <textarea
+          aria-label="Reason (optional)"
+          className={STYLES.reason}
+          data-kr-element="lead-closing-reason"
+          maxLength={2000}
+          onChange={(event) => setClosingReason(event.target.value)}
+          placeholder="For example: chose another firm; not ready to proceed."
+          value={closingReason}
+        />
+      </U6ConfirmationDialog>
       <LeadIndividualConfirmDialog
         contact={createPromptContact}
+        earlierLead={createPromptEarlier}
         onCancel={() => setCreatePromptContact(null)}
         onConfirm={() => {
           if (!createPromptContact) return
@@ -478,7 +571,7 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
         }}
         open={Boolean(createPromptContact)}
       />
-      <LeadConvertDialog busy={converting} error={convertError} lead={selectedLead} open={convertOpen && Boolean(selectedLead)} onCancel={() => setConvertOpen(false)} onConfirm={(clientNumber) => void convertSelectedLead(clientNumber)} />
+      <LeadConvertDialog busy={converting} contact={selectedContact} error={convertError} lead={selectedLead} open={convertOpen && Boolean(selectedLead)} onCancel={() => setConvertOpen(false)} onConfirm={(choice) => void convertSelectedLead(choice)} />
     </section>
   )
 }

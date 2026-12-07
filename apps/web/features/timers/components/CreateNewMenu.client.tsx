@@ -15,6 +15,9 @@
  * contact editor, which replaced `ContactCreateDialog` and Create Lead's form for a new person. The development-only
  * "Contact (new editor)" choice of web patch 667 is gone.
  *
+ * Web patch 679 (the requester, Dec 7, 2026): a client may be a lead, so Use this person (and the editor's Lead-mode
+ * search for an existing person) opens Create Lead for a client too.
+ *
  * The API decides what a person may do; a refusal is shown as one sentence.
  */
 
@@ -170,7 +173,7 @@ export default function CreateNewMenu() {
           onClose={() => setDialog(null)}
           onCreated={contactCreated}
           onUseExisting={(contact, type) => {
-            if (type === 'lead' && contact.kind === 'individual' && !contact.isClient) {
+            if (type === 'lead' && contact.kind === 'individual') {
               setLeadPerson(contact)
               setDialog('lead-person')
               return

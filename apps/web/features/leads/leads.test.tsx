@@ -14,16 +14,19 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { KRContactRecord } from '@/features/contacts/types'
 import LeadConvertDialog from '@/features/leads/components/LeadConvertDialog.client'
+import { leadConfirmQuestion } from '@/features/leads/components/LeadIndividualConfirmDialog.client'
 import { displayNameFromDraft, leadCreateBody } from '@/features/leads/components/LeadCreateDialog.client'
 import LeadDetailCard from '@/features/leads/components/LeadDetailCard.client'
 import LeadsPanel from '@/features/leads/components/LeadsPanel.client'
 import {
   appendLeads,
+  closingReasonNote,
   conversionMessage,
   createdLeadMessage,
   directoryRows,
   directoryStatusLabel,
   draftFromLead,
+  leadForPerson,
   mergeFreshLeads,
   moreLeadsLine,
   noteTitle,
@@ -108,8 +111,8 @@ const CONTACTS = [
 ]
 
 describe('directory rows', () => {
-  it('leaves out leads whose person is a client unless converted leads are shown', () => {
-    expect(directoryRows(LEADS, CONTACTS).leadRows.map((row) => row.leadNumber)).toEqual(['L007'])
+  it("lists a client's lead (web patch 679) and leaves out converted leads unless they are shown", () => {
+    expect(directoryRows(LEADS, CONTACTS).leadRows.map((row) => row.leadNumber)).toEqual(['L007', 'L006'])
     expect(directoryRows(LEADS, CONTACTS, true).leadRows.map((row) => row.leadNumber)).toEqual(['L007', 'L006', 'L005'])
   })
 
@@ -118,12 +121,21 @@ describe('directory rows', () => {
     expect(individualRows.map((row) => row.displayName)).toEqual(['Cal Client', 'Lee Lead', 'Pat Person'])
     expect(individualRows.find((row) => row.id === 'ind_1')?.lead?.lcid).toBe('L007')
     expect(individualRows.find((row) => row.id === 'ind_4')?.lead).toBeNull()
+    expect(individualRows.find((row) => row.id === 'ind_2')?.lead?.lcid).toBe('L006')
+  })
+
+  it('gives each person their open lead, else their newest (web patch 679)', () => {
+    const closedNewer = lead('lead_9', 'L009', 'ind_1', 'Lee Lead', { status: 'lost' })
+    const openOlder = lead('lead_8', 'L008', 'ind_1', 'Lee Lead', { status: 'new' })
+    expect(leadForPerson([closedNewer, openOlder]).get('ind_1')?.lcid).toBe('L008')
+    expect(leadForPerson([closedNewer, lead('lead_7', 'L007', 'ind_1', 'Lee Lead', { status: 'archived' })]).get('ind_1')?.lcid).toBe('L009')
   })
 
   it('labels the status, and a converted lead by its client', () => {
     const rows = directoryRows(LEADS, CONTACTS, true).leadRows
     expect(directoryStatusLabel(rows[0]!)).toBe('Contacted')
     expect(directoryStatusLabel(rows[2]!)).toBe('Client 509')
+    expect(directoryStatusLabel(rows[1]!)).toMatch(/ · Client 502$/)
   })
 
   it('finds five at most, an exact identifier first', () => {
@@ -150,13 +162,27 @@ describe('sentences and small helpers', () => {
 
   it('says whether a create made a lead or found the person\'s lead', () => {
     expect(createdLeadMessage({ lead: LEADS[0]!, created: true })).toBe('Created L007 for Lee Lead.')
-    expect(createdLeadMessage({ lead: LEADS[0]!, created: false })).toBe('This person already has lead L007.')
+    expect(createdLeadMessage({ lead: LEADS[0]!, created: false })).toBe('This person already has open lead L007.')
+  })
+
+  it('asks about a new lead for a client, and names a closed earlier lead (web patch 679)', () => {
+    const client = { isClient: true, clientNumber: '502' }
+    expect(leadConfirmQuestion(client)).toContain('502')
+    const earlier = leadConfirmQuestion({ isClient: false, clientNumber: null }, { lcid: 'L004', status: 'lost' })
+    expect(earlier).toContain('Their earlier lead L004 is Lost; a new lead gets its own code.')
+  })
+
+  it('makes the closing reason note only when a reason was typed (web patch 679)', () => {
+    expect(closingReasonNote('Lost', '  chose another firm ')).toBe('Closed as Lost: chose another firm')
+    expect(closingReasonNote('Archived', '   ')).toBeNull()
   })
 
   it('reports a conversion with the client, its .0 matter and the moved entries', () => {
-    const data = { lead: LEADS[0]!, clientId: 'cl_1', clientNumber: '501', generalMatterNumber: '501.0', movedWorkstreamEntries: 3 }
+    const data = { lead: LEADS[0]!, clientId: 'cl_1', clientNumber: '501', generalMatterNumber: '501.0', matterId: 'mat_1', matterNumber: '501.0', newAccount: true, movedWorkstreamEntries: 3 }
     expect(conversionMessage(data)).toBe('Lead L007 is now client 501 (501.0); 3 Workstream entries moved.')
     expect(conversionMessage({ ...data, movedWorkstreamEntries: 1 })).toBe('Lead L007 is now client 501 (501.0); 1 Workstream entry moved.')
+    // A client's lead (web patch 679): no new account, the chosen matter named.
+    expect(conversionMessage({ ...data, newAccount: false, matterNumber: '501.2' })).toBe('Lead L007 is won for client 501 (501.2); 3 Workstream entries moved.')
   })
 
   it('says when older leads exist (D10)', () => {
@@ -241,6 +267,15 @@ describe('first draws', () => {
     expect(html).toContain('Make Lee Lead (L007) a client?')
     expect(html).toContain('Client number')
     expect(html).toContain('Leave blank for the next free number.')
+  })
+
+  it("converts a client's lead into their account: no client number, the matter is chosen (web patch 679)", () => {
+    const client = CONTACTS[1]!
+    const html = renderToStaticMarkup(<LeadConvertDialog busy={false} contact={client} error="" lead={LEADS[1]!} open onCancel={() => {}} onConfirm={() => {}} />)
+    expect(html).toContain('Convert L006 for Client 502')
+    expect(html).toContain('No account is opened')
+    expect(html).toContain('Mark won')
+    expect(html).not.toContain('Client number')
   })
 })
 

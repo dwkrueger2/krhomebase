@@ -2003,12 +2003,14 @@
       "callNumber": 1,
       "tools": "tools granted leads:write (frame channel only).",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee. Permission: contacts.create.",
-      "tables": ["audit_log","client","entity","individual","individual_contact_method","lead","matter","matter_party","task","user","workstream_activity"],
+      "tables": ["audit_log","client","client_member","entity","individual","individual_contact_method","lead","matter","matter_party","task","user","workstream_activity"],
       "request": {
         "path.leadId": {"required":true,"type":["string"],"minLength":1,"maxLength":200},
         "body": {"required":true,"type":["object"]},
         "body.clientNumber": {"required":false,"type":["string"],"maxLength":12},
-        "body.displayName": {"required":false,"type":["string"],"maxLength":300}
+        "body.displayName": {"required":false,"type":["string"],"maxLength":300},
+        "body.clientId": {"required":false,"type":["string"],"maxLength":200},
+        "body.matterId": {"required":false,"type":["string"],"maxLength":200}
       },
       "replies": {
         "200": {
@@ -2042,6 +2044,9 @@
           "reply.data.clientId": {"required":true,"type":["string"]},
           "reply.data.clientNumber": {"required":true,"type":["string"]},
           "reply.data.generalMatterNumber": {"required":true,"type":["string"]},
+          "reply.data.matterId": {"required":true,"type":["string"]},
+          "reply.data.matterNumber": {"required":true,"type":["string"]},
+          "reply.data.newAccount": {"required":true,"type":["boolean"]},
           "reply.data.movedWorkstreamEntries": {"required":true,"type":["integer"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }

@@ -18,7 +18,9 @@
  * Add contact and the pencil (stage 1d-3): shown when the person may create or edit contacts
  * (`useContactCapabilities`). Add contact opens the contact editor for a new contact (`ContactCreateEditorDialog`, web
  * patch 668, docs/17 stage 4; it replaced `ContactCreateDialog`); the new contact is loaded into the data store and
- * opened. A likely duplicate the person chose to open instead is opened. The pencil opens the contact and its editor.
+ * opened. A likely duplicate the person chose to open instead is opened (with the Lead type, and from its search for a
+ * person already saved, Create Lead opens for that person instead: web patch 679). The pencil opens the contact and its
+ * editor.
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -30,6 +32,7 @@ import { requestContactEdit } from '../contactEditRequests'
 import { openContact } from '../openContact'
 import type { KRContactRecord } from '../types'
 import { useContactCapabilities } from '../useContactCapabilities.client'
+import LeadCreateDialog from '@/features/leads/components/LeadCreateDialog.client'
 import ContactCreateEditorDialog from './ContactCreateEditorDialog.client'
 import ContactLedger from './ContactLedger.client'
 
@@ -67,6 +70,8 @@ export default function ContactsPanel() {
   const [activeFilters, setActiveFilters] = useState<ContactLedgerFilter[]>(['clients'])
   const capabilities = useContactCapabilities()
   const [createOpen, setCreateOpen] = useState(false)
+  // A saved person chosen for a lead in the editor's Lead type (web patch 679): Create Lead for them.
+  const [leadPerson, setLeadPerson] = useState<KRContactRecord | null>(null)
   const [createStatus, setCreateStatus] = useState('')
   const [createError, setCreateError] = useState('')
 
@@ -152,7 +157,21 @@ export default function ContactsPanel() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreated={handleContactCreated}
-        onUseExisting={(contact) => openContact(navigation, contact)}
+        onUseExisting={(contact, type) => {
+          if (type === 'lead' && contact.kind === 'individual') setLeadPerson(contact)
+          else openContact(navigation, contact)
+        }}
+        useLabel={(type) => (type === 'lead' ? 'Use this person' : 'Open')}
+      />
+      {/* Use this person, or the Lead type's search: Create Lead for a person already saved (web patch 679) */}
+      <LeadCreateDialog
+        contact={leadPerson}
+        onClose={() => setLeadPerson(null)}
+        onCreated={(saved) => {
+          setLeadPerson(null)
+          navigation.openSection('leads', saved.lead.lcid ?? saved.lead.id)
+        }}
+        open={Boolean(leadPerson)}
       />
     </section>
   )

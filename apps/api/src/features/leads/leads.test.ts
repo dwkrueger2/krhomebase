@@ -5,6 +5,8 @@
  * viewer); create for an existing person, for a new person (with email and phone), the one-lead-per-person and
  * public-inquiry repeats; change (only the fields sent, clearing, the assignee check); conversion (client account
  * with its .0, the lead Won and linked, its Workstream moved; a second conversion refused); permissions and roles.
+ * API patch 120: a new lead for a person whose lead is closed; a client's lead converted into their own account or one
+ * they are a member of, into a chosen matter, with no new account and no rename.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/leads/leads.test.ts
  */
@@ -146,6 +148,17 @@ describe('POST /v1/leads', () => {
     expect(people()).toBe(before + 1)
   })
 
+  it('gives a new lead to a person whose lead is Lost, Archived or converted, and returns an open one (API patch 120)', async () => {
+    expect((await data(await call('POST', '/v1/leads', { individualId: 'i-ann' }), LeadSavedData)).created).toBe(false)
+    await data(await call('PATCH', '/v1/leads/L007', { status: 'lost' }), LeadSavedData)
+    const fresh = await data(await call('POST', '/v1/leads', { individualId: 'i-ann', inquirySummary: 'Came back about a trust' }), LeadSavedData)
+    expect(fresh).toMatchObject({ created: true, lead: { lcid: 'L009', status: 'new', individualId: 'i-ann' } })
+    // The new lead is now the open one; asking again returns it.
+    expect(await data(await call('POST', '/v1/leads', { individualId: 'i-ann' }), LeadSavedData)).toMatchObject({ created: false, lead: { id: fresh.lead.id } })
+    await data(await call('PATCH', '/v1/leads/L008', { status: 'archived' }), LeadSavedData)
+    expect((await data(await call('POST', '/v1/leads', { individualId: 'i-bo' }), LeadSavedData)).lead.lcid).toBe('L010')
+  })
+
   it('returns the existing lead for the same person or public inquiry, and checks the source', async () => {
     expect(await data(await call('POST', '/v1/leads', { individualId: 'i-ann' }), LeadSavedData)).toMatchObject({ created: false, lead: { id: 'lead-ann' } })
     expect(await errorCode(await call('POST', '/v1/leads', { individualId: 'i-cy', publicInquiryId: 'pi-1' }), 422)).toBe('LEAD_PUBLIC_INQUIRY_SOURCE')
@@ -176,6 +189,38 @@ describe('POST /v1/leads/{leadId}/conversion', () => {
     expect((await data(await call('GET', '/v1/leads'), LeadsData)).leads.map((lead) => lead.lcid)).toEqual(['L008'])
     expect((await data(await call('GET', '/v1/leads?includeConverted=true'), LeadsData)).leads).toHaveLength(2)
     expect(await errorCode(await call('POST', '/v1/leads/lead-ann/conversion', {}), 409)).toBe('LEAD_ALREADY_CONVERTED')
+  })
+
+  it("converts a client's new lead into their own account and a chosen matter, opening nothing (API patch 120)", async () => {
+    const first = await data(await call('POST', '/v1/leads/lead-ann/conversion', { clientNumber: '501', displayName: 'Ann Lead Family' }), LeadConvertedData)
+    expect(first.newAccount).toBe(true)
+    // Ann is client 501; her new inquiry becomes a lead, then work won on a new matter.
+    const lead = await data(await call('POST', '/v1/leads', { individualId: 'i-ann', inquirySummary: 'New trust' }), LeadSavedData)
+    expect(lead.created).toBe(true)
+    run(`INSERT INTO workstream_activity (id, wsid, lead_id, subgroup, subject) VALUES ('wsa-3', 'JK78LM9', ?, 'Notes', 'Trust call')`, lead.lead.id)
+    const matterRes = await call('POST', `/v1/clients/${first.clientId}/matters`, { title: 'Trust' })
+    expect(matterRes.status).toBe(200)
+    const matter = ((await matterRes.json()) as { data: { matter: { id: string; matterNumber: string } } }).data.matter
+    expect(await errorCode(await call('POST', `/v1/leads/${lead.lead.id}/conversion`, { matterId: 'mat-none' }), 422)).toBe('LEAD_CONVERSION_MATTER_MISMATCH')
+    expect(await errorCode(await call('POST', `/v1/leads/${lead.lead.id}/conversion`, { clientId: first.clientId, clientNumber: '777' }), 422)).toBe('VALIDATION_FAILED')
+    const done = await data(await call('POST', `/v1/leads/${lead.lead.id}/conversion`, { matterId: matter.id }), LeadConvertedData)
+    expect(done).toMatchObject({ clientId: first.clientId, clientNumber: '501', newAccount: false, matterId: matter.id, matterNumber: matter.matterNumber, movedWorkstreamEntries: 1, lead: { status: 'won', convertedClientNumber: '501' } })
+    expect(one('SELECT matter_id, client_id, lead_id FROM workstream_activity WHERE id = ?', 'wsa-3')).toEqual({ matter_id: matter.id, client_id: first.clientId, lead_id: null })
+    // No second account, and the account kept its name.
+    expect(one('SELECT COUNT(*) AS n, MAX(display_name) AS name FROM client WHERE individual_id = ?', 'i-ann')).toEqual({ n: 1, name: 'Ann Lead Family' })
+  })
+
+  it("converts into an account the person is a member of, and refuses someone else's (API patch 120)", async () => {
+    run(`INSERT INTO client (id, client_number, client_type, individual_id, display_name) VALUES ('cl-bo', '601', 'individual', 'i-bo', 'Bo Old')`)
+    run(`INSERT INTO client (id, client_number, client_type, display_name) VALUES ('cl-joint', '602', 'group', 'Lead and Plain'), ('cl-other', '603', 'group', 'Other')`)
+    run(`INSERT INTO client_member (id, client_id, individual_id, member_role) VALUES ('cm-1', 'cl-joint', 'i-ann', 'spouse')`)
+    run(`INSERT INTO matter (id, matter_number, title, practice_area_lookup_id, status_lookup_id, created_by_user_id) VALUES ('mat-602', '602.0', 'Client General Matters', 'lk_practice_area_miscellaneous', 'lk_matter_status_open', 'u-staff')`)
+    run(`INSERT INTO matter_party (id, matter_id, client_id, party_role_lookup_id, is_primary_client) VALUES ('mp-602', 'mat-602', 'cl-joint', 'lk_party_role_primary_client', 1)`)
+    expect(await errorCode(await call('POST', '/v1/leads/lead-ann/conversion', { clientId: 'cl-other' }), 422)).toBe('LEAD_CONVERSION_CLIENT_MISMATCH')
+    expect(await errorCode(await call('POST', '/v1/leads/lead-ann/conversion', { clientId: 'cl-bo' }), 422)).toBe('LEAD_CONVERSION_CLIENT_MISMATCH')
+    const done = await data(await call('POST', '/v1/leads/lead-ann/conversion', { clientId: 'cl-joint' }), LeadConvertedData)
+    expect(done).toMatchObject({ clientId: 'cl-joint', clientNumber: '602', newAccount: false, matterId: 'mat-602', matterNumber: '602.0' })
+    expect(one('SELECT COUNT(*) AS n FROM client WHERE individual_id = ?', 'i-ann')).toEqual({ n: 0 })
   })
 
   it('refuses a taken client number and a person without the permission', async () => {

@@ -7,7 +7,10 @@
  * - `individual`, `individual_contact_method`: the person's name and current email and phone (current rows only,
  *   primary first, then the newest; the old route's rule).
  * - `user`, `individual`: the assignee's name. `client`: the converted client's number.
- * - `workstream_activity`, `matter`, `matter_party`: on conversion, the lead's entries (and their tasks, `task`) move to the client's `.0`.
+ * - `workstream_activity`, `matter`, `matter_party`: on conversion, the lead's entries (and their tasks, `task`) move to the client's `.0`,
+ *   or since API patch 120 to a matter of that client chosen by the caller.
+ * - `client`, `client_member` (API patch 120): the account a lead may be converted into, the person's own or one they are a
+ *   current member of (no `end_date`).
  *
  * Lists are newest first by `received_at` (index `idx_lead_status_received`), paged with a cursor of `received_at`
  * and `id`. Writes are one batch with the `audit_log` row (resource `leads`). A new LCID is the crud Worker's rule:
@@ -75,11 +78,21 @@ export interface LeadUpdate {
   now: string
 }
 
+/** A client account a lead's person may be converted into (API patch 120). */
+export interface LeadClientRow {
+  id: string
+  client_number: string
+  individual_id: string | null
+  display_name: string | null
+  status: string | null
+}
+
 export interface LeadQueries {
   /** Up to `limit + 1` leads after the cursor, newest first. */
   list(filter: { status?: string; includeConverted: boolean }, cursor: { receivedAt: string; id: string } | null, limit: number): Promise<LeadRow[]>
   /** One lead by id or LCID. */
   lead(idOrLcid: string): Promise<LeadRow | null>
+  /** The person's latest lead (newest received), in any status. */
   leadForIndividual(individualId: string): Promise<LeadRow | null>
   leadForPublicInquiry(publicInquiryId: string): Promise<LeadRow | null>
   individualExists(individualId: string): Promise<boolean>
@@ -99,8 +112,14 @@ export interface LeadQueries {
   update(row: LeadUpdate, audit: AuditEntry): Promise<void>
   /** The client's `.0` matter id. */
   generalMatterId(clientId: string): Promise<string | null>
-  /** Marks the lead converted (status won) and moves its Workstream entries to the client's `.0`; returns how many moved. */
-  convert(leadId: string, clientId: string, generalMatterId: string, now: string, audit: AuditEntry): Promise<number>
+  /** The account when it is the person's own or one they are a current member of; null otherwise (API patch 120). */
+  clientForPerson(clientId: string, individualId: string): Promise<LeadClientRow | null>
+  /** The person's own client account (`client.individual_id`), the active one first; null when they have none. */
+  ownClient(individualId: string): Promise<LeadClientRow | null>
+  /** The matter when it belongs to the client (`matter_party`); null otherwise (API patch 120). */
+  matterOfClient(matterId: string, clientId: string): Promise<{ id: string; matter_number: string } | null>
+  /** Marks the lead converted (status won) and moves its Workstream entries to the matter given (the `.0`, or the one chosen); returns how many moved. */
+  convert(leadId: string, clientId: string, matterId: string, now: string, audit: AuditEntry): Promise<number>
 }
 
 const LEAD_SELECT = `SELECT l.id, l.lcid, l.individual_id, l.public_inquiry_id, l.source, l.status, l.urgency, l.summary, l.practice_area,
@@ -217,6 +236,34 @@ export function createLeadQueries(db: D1Database): LeadQueries {
           .first<{ id: string }>()
         return row?.id ?? null
       }),
+
+    clientForPerson: (clientId, individualId) =>
+      run(() =>
+        db
+          .prepare(
+            `SELECT c.id, c.client_number, c.individual_id, c.display_name, c.status FROM client c
+              WHERE c.id = ?1 AND (c.individual_id = ?2 OR EXISTS (SELECT 1 FROM client_member cm WHERE cm.client_id = c.id AND cm.individual_id = ?2 AND cm.end_date IS NULL))
+              LIMIT 1`,
+          )
+          .bind(clientId, individualId)
+          .first<LeadClientRow>(),
+      ),
+
+    ownClient: (individualId) =>
+      run(() =>
+        db
+          .prepare("SELECT id, client_number, individual_id, display_name, status FROM client WHERE individual_id = ?1 ORDER BY (status = 'active') DESC, created_at LIMIT 1")
+          .bind(individualId)
+          .first<LeadClientRow>(),
+      ),
+
+    matterOfClient: (matterId, clientId) =>
+      run(() =>
+        db
+          .prepare('SELECT m.id, m.matter_number FROM matter m WHERE m.id = ?1 AND EXISTS (SELECT 1 FROM matter_party mp WHERE mp.matter_id = m.id AND mp.client_id = ?2) LIMIT 1')
+          .bind(matterId, clientId)
+          .first<{ id: string; matter_number: string }>(),
+      ),
 
     async convert(leadId, clientId, generalMatterId, now, audit) {
       const results = await run(() =>

@@ -99853,7 +99853,7 @@
         }
       },
       "post": {
-        "summary": "Creates a lead for an existing person, or for a new person created with their email, phone and address (with duplicateCheck, refused when they look like an existing contact); a repeat returns the existing lead.",
+        "summary": "Creates a lead for an existing person (a client too), or for a new person created with their email, phone and address (with duplicateCheck, refused when they look like an existing contact); a person with an open lead gets it back, one whose lead is closed gets a new one.",
         "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes lead; Writes individual, individual_contact_method, address and individual_address for a new person; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_INDIVIDUAL_NOT_FOUND, LEAD_PUBLIC_INQUIRY_SOURCE, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
@@ -99869,7 +99869,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "description": "An existing person (or give `person`). A new lead adds \"See Lead <LCID>\" at the end of their notes (API patch 114); a person with a lead gets that lead back."
+                    "description": "An existing person, a client too (or give `person`). A new lead adds \"See Lead <LCID>\" at the end of their notes (API patch 114). A person with an open lead gets that lead back; one whose latest lead is Won, Lost, Archived or converted gets a new lead (API patch 120)."
                   },
                   "person": {
                     "type": "object",
@@ -100241,7 +100241,7 @@
                         },
                         "created": {
                           "type": "boolean",
-                          "description": "False when the person already had a lead (or the public inquiry already made one), which is returned instead."
+                          "description": "False when the person already had an open lead (or the public inquiry already made one), which is returned instead."
                         }
                       },
                       "required": [
@@ -100789,7 +100789,7 @@
                         },
                         "created": {
                           "type": "boolean",
-                          "description": "False when the person already had a lead (or the public inquiry already made one), which is returned instead."
+                          "description": "False when the person already had an open lead (or the public inquiry already made one), which is returned instead."
                         }
                       },
                       "required": [
@@ -101352,7 +101352,7 @@
                         },
                         "created": {
                           "type": "boolean",
-                          "description": "False when the person already had a lead (or the public inquiry already made one), which is returned instead."
+                          "description": "False when the person already had an open lead (or the public inquiry already made one), which is returned instead."
                         }
                       },
                       "required": [
@@ -101630,8 +101630,8 @@
     },
     "/v1/leads/{leadId}/conversion": {
       "post": {
-        "summary": "Converts a lead: the person becomes a client (next free number and its .0 matter), the lead is marked Won, and its Workstream entries move to the .0 matter.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes client, matter and matter_party (the client account); Writes lead and workstream_activity; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_NOT_FOUND, LEAD_ALREADY_CONVERTED, LEAD_CONVERSION_FAILED, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Converts a lead: the person becomes a client (next free number and its .0 matter), or a client's lead uses their account; the lead is marked Won, and its Workstream entries move to the .0 or the matter chosen.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes client, matter and matter_party (the client account); Writes lead and workstream_activity; Writes audit_log.\n\nOutside tools: tools granted leads:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, LEAD_NOT_FOUND, LEAD_ALREADY_CONVERTED, LEAD_CONVERSION_FAILED, LEAD_CONVERSION_CLIENT_MISMATCH, LEAD_CONVERSION_MATTER_MISMATCH, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, LEADS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "leads"
         ],
@@ -101659,12 +101659,22 @@
                   "clientNumber": {
                     "type": "string",
                     "maxLength": 12,
-                    "description": "The client number to use; the next free number when left out."
+                    "description": "The client number for a new account; the next free number when left out. Not with `clientId`."
                   },
                   "displayName": {
                     "type": "string",
                     "maxLength": 300,
-                    "description": "The client account's name; the person's name when left out."
+                    "description": "A new account's name (the person's name when left out); an existing account keeps its name unless this is given."
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "An existing client account to convert into: the person's own account or one they are a member of. Left out, the person's own account is used, or a new one is opened."
+                  },
+                  "matterId": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "A matter of that client to move the lead's Workstream entries into (for example a new matter for the work won); the client's `.0` when left out."
                   }
                 }
               }
@@ -101888,7 +101898,19 @@
                         },
                         "generalMatterNumber": {
                           "type": "string",
-                          "description": "Its `.0` matter, where the lead's Workstream entries now are."
+                          "description": "Its `.0` matter."
+                        },
+                        "matterId": {
+                          "type": "string",
+                          "description": "The matter the lead's Workstream entries moved to (API patch 120): the one asked for, else the `.0`."
+                        },
+                        "matterNumber": {
+                          "type": "string",
+                          "description": "That matter's number."
+                        },
+                        "newAccount": {
+                          "type": "boolean",
+                          "description": "False when the person was already an active client of that account (nothing was opened); true when an account was opened or made active."
                         },
                         "movedWorkstreamEntries": {
                           "type": "integer",
@@ -101900,6 +101922,9 @@
                         "clientId",
                         "clientNumber",
                         "generalMatterNumber",
+                        "matterId",
+                        "matterNumber",
+                        "newAccount",
                         "movedWorkstreamEntries"
                       ]
                     },
@@ -102085,7 +102110,7 @@
             }
           },
           "422": {
-            "description": "The client number is not valid or is taken (VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED).",
+            "description": "The client number is not valid or is taken (VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED), the account is not the person's (LEAD_CONVERSION_CLIENT_MISMATCH), or the matter is not that client's (LEAD_CONVERSION_MATTER_MISMATCH).",
             "content": {
               "application/json": {
                 "schema": {

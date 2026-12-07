@@ -20,11 +20,18 @@
  * Nov 18, 2026 (web patch 571, "Following a code"): a followed matter number from another screen does the same
  * (`useContactViewRequest`, `contactViewRequests.ts`).
  *
+ * Dec 7, 2026 (web patch 679): the Detail tab's **Create Lead** (a person, for someone who may create contacts) opens
+ * Create Lead (`LeadCreateDialog` from `features/leads`) for this person; the saved lead, or the open lead they already
+ * had, opens in Leads.
+ *
  * Dec 4, 2026 (FB-0030, web patch 649): a request for the WorkStream tab with a matter (Entry Context's matter code, in a
  * new tab) opens the WorkStream filtered to that matter (`requestedMatter`).
  */
 
 import { requestWorkspaceLeave } from '@/components/shell/workspaceLeave.client'
+import { useShellNavigation } from '@/components/shell/shellNavigation'
+import LeadCreateDialog from '@/features/leads/components/LeadCreateDialog.client'
+import { useContactCapabilities } from '../useContactCapabilities.client'
 import { useMemo, useState } from 'react'
 import MenuStyleOne, { type MenuStyleOneItem } from '@/components/ui/MenuStyleOne.client'
 import ClientWorkstreamTab from '@/features/communications/components/ClientWorkstreamTab.client'
@@ -63,6 +70,10 @@ const LAYOUT_STYLES = {
 
 export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpenContact, onOpenBilling, canMaintain = false, onResolved, viewer = null }: ContactDetailWorkspaceProps) {
   const [activeMenuItemId, setActiveMenuItemId] = useState('detail')
+  const navigation = useShellNavigation()
+  const capabilities = useContactCapabilities()
+  // Create Lead for this person (web patch 679).
+  const [leadOpen, setLeadOpen] = useState(false)
   const [requestedMatterId, setRequestedMatterId] = useState<string | null>(null)
   // A page asked for by address (the record panel's jumps): Projects & Matters with that matter selected, or WorkStream.
   // FB-0030 (web patch 649): WorkStream with a matter opens the WorkStream filtered to it; `count` asks again for a repeat.
@@ -96,6 +107,7 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
           onEdit={onEdit}
           onOpenBilling={onOpenBilling}
           onOpenContact={onOpenContact}
+          onCreateLead={contact.kind === 'individual' && capabilities.canCreate ? () => setLeadOpen(true) : undefined}
           onOpenMatter={(matterId) => {
             setRequestedMatterId(matterId)
             setActiveMenuItemId('projects-matters')
@@ -174,6 +186,16 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
           // A WorkStream entry being changed asks before its tab goes (web patch 631).
           onActiveItemChange: (id: string) => requestWorkspaceLeave(() => setActiveMenuItemId(id)),
         }}
+      />
+      {/* Create Lead for this person (web patch 679): the lead opens in Leads */}
+      <LeadCreateDialog
+        contact={leadOpen ? contact : null}
+        onClose={() => setLeadOpen(false)}
+        onCreated={(saved) => {
+          setLeadOpen(false)
+          navigation.openSection('leads', saved.lead.lcid ?? saved.lead.id)
+        }}
+        open={leadOpen}
       />
     </div>
   )

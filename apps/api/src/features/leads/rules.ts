@@ -20,8 +20,22 @@
  * - "Source detail" is not added a second time when the summary already starts with it (the old import doubled it).
  * - A change may clear the summary and practice area, and may set the assignee (an active staff user); the old one
  *   could do neither.
+ *
+ * Changed Dec 7, 2026 (API patch 120, the requester: "a Lead can't be created from an existing person. This should be
+ * permitted", and clients may become leads):
+ * - One **open** lead per person, not one lead ever: a person whose latest lead is Won, Lost, Archived or converted
+ *   (`isOpenLead`) is given a new lead with its own LCID, so each inquiry keeps its own history. A person with an open
+ *   lead still gets that lead back (`created: false`).
+ * - A client may be a lead (nothing here ever refused one; the Leads screen did). Converting a client's lead opens no
+ *   new account: `clientId` names the account (the person's own, or one they are a current member of), and without it
+ *   the person's own account is used when they have one. An existing account keeps its name unless `displayName` is
+ *   sent (the conversion renamed it to the person's name before). An inactive own account is made active.
+ * - `matterId` sends the lead's Workstream entries to a matter of that client (for example a new matter for the work
+ *   won) instead of the `.0`. The reply names the matter (`matterId`, `matterNumber`) and whether an account was
+ *   opened or made active (`newAccount`).
  */
 
+import { isOpenLead } from '@krhomebase/contracts'
 import type { ContactCreateBody, ContactCreateData, ContactCreateLead, Lead, LeadConversionBody, LeadConvertedData, LeadCreateBody, LeadsData, LeadSavedData, LeadsQuery, LeadUpdateBody } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import type { ContactEditQueries } from '../contact-edits/queries.ts'
@@ -197,8 +211,9 @@ export async function createLead(q: LeadQueries, contacts: ContactEditQueries, a
   let individualId = body.individualId ?? null
   if (individualId) {
     if (!(await q.individualExists(individualId))) throw new LeadError('LEAD_INDIVIDUAL_NOT_FOUND', 404, 'No person has that id.')
+    // API patch 120: only an open lead is returned; a closed or converted one leaves room for a new lead.
     const existing = await q.leadForIndividual(individualId)
-    if (existing) return { lead: serializeLead(existing), created: false }
+    if (existing && isOpenLead({ status: existing.status, convertedClientId: existing.converted_client_id })) return { lead: serializeLead(existing), created: false }
   } else {
     // API patch 111: the new person and the lead are one batch (`createContact` with the lead's rows), so a refused
     // lead no longer leaves a person behind. Every field of the person goes through, its address and duplicate check too.
@@ -248,25 +263,60 @@ export async function updateLead(q: LeadQueries, actor: Actor, idOrLcid: string,
 }
 
 /**
- * Converts a lead: the person becomes a client (the next free number, or the one given, and its `.0` matter; an
- * existing account of the person is made active), the lead is marked Won and linked, and its Workstream entries move
- * to the `.0` matter. The account is saved first (its own batch); running the conversion again after a failure finds
- * that account and finishes.
+ * Converts a lead. The account: `clientId` when given (the person's own, or one they are a current member of), else
+ * the person's own account, else a new one (the next free number, or the one given, with its `.0`). The person's own
+ * account is made active when it was not (`setClientStatus`); an account of theirs that is active, or one they are a
+ * member of, is used as it is. The lead is marked Won and linked, and its Workstream entries move to `matterId` (a
+ * matter of that client) or the `.0`. The account is saved first (its own batch); running the conversion again after
+ * a failure finds that account and finishes.
  */
 export async function convertLead(q: LeadQueries, contacts: ContactEditQueries, actor: Actor, idOrLcid: string, body: LeadConversionBody, now: string): Promise<LeadConvertedData> {
   const current = await requireLead(q, idOrLcid)
   if (current.converted_client_id) throw new LeadError('LEAD_ALREADY_CONVERTED', 409, `This lead is already client ${current.converted_client_number ?? ''}.`.replace(' .', '.'))
-  const displayName = body.displayName?.trim() || name(current.preferred_name, current.first_name, current.last_name, 'Client')
-  const account = await setClientStatus(contacts, { contactId: current.individual_id, kind: 'individual', isClient: true, displayName, clientNumber: body.clientNumber }, actor)
+  const chosen = body.clientId ? await q.clientForPerson(body.clientId, current.individual_id) : await q.ownClient(current.individual_id)
+  if (body.clientId && !chosen) throw new LeadError('LEAD_CONVERSION_CLIENT_MISMATCH', 422, "That client account is not this person's own account or one they are a member of.")
+
+  let account: { clientId: string | null; clientNumber: string | null; generalMatterNumber: string | null }
+  let newAccount = true
+  if (chosen && (chosen.individual_id !== current.individual_id || (chosen.status === 'active' && !body.displayName?.trim()))) {
+    // A client already: nothing to open (a member account is never changed here).
+    account = { clientId: chosen.id, clientNumber: chosen.client_number, generalMatterNumber: `${chosen.client_number}.0` }
+    newAccount = false
+  } else if (chosen) {
+    // The person's own account, made active (and renamed only when a name was sent).
+    account = await setClientStatus(contacts, { contactId: current.individual_id, kind: 'individual', isClient: true, clientId: chosen.id, ...(body.displayName?.trim() ? { displayName: body.displayName.trim() } : {}) }, actor)
+    newAccount = chosen.status !== 'active'
+  } else {
+    const displayName = body.displayName?.trim() || name(current.preferred_name, current.first_name, current.last_name, 'Client')
+    account = await setClientStatus(contacts, { contactId: current.individual_id, kind: 'individual', isClient: true, displayName, clientNumber: body.clientNumber }, actor)
+  }
   if (!account.clientId || !account.clientNumber) throw new LeadError('LEAD_CONVERSION_FAILED', 409, 'The client account could not be opened.')
-  const matterId = await q.generalMatterId(account.clientId)
-  if (!matterId) throw new LeadError('LEAD_CONVERSION_FAILED', 409, 'The client has no .0 Client General Matters for the lead\'s Workstream entries.')
-  const moved = await q.convert(current.id, account.clientId, matterId, now, auditFor(actor, 'CONVERT', current.id, { clientId: account.clientId, clientNumber: account.clientNumber }, account.clientId))
+
+  let matter: { id: string; matter_number: string }
+  if (body.matterId) {
+    const found = await q.matterOfClient(body.matterId, account.clientId)
+    if (!found) throw new LeadError('LEAD_CONVERSION_MATTER_MISMATCH', 422, `That matter is not a matter of client ${account.clientNumber}.`)
+    matter = found
+  } else {
+    const generalId = await q.generalMatterId(account.clientId)
+    if (!generalId) throw new LeadError('LEAD_CONVERSION_FAILED', 409, 'The client has no .0 Client General Matters for the lead\'s Workstream entries.')
+    matter = { id: generalId, matter_number: account.generalMatterNumber ?? `${account.clientNumber}.0` }
+  }
+  const moved = await q.convert(
+    current.id,
+    account.clientId,
+    matter.id,
+    now,
+    auditFor(actor, 'CONVERT', current.id, { clientId: account.clientId, clientNumber: account.clientNumber, matterId: matter.id, matterNumber: matter.matter_number, newAccount }, account.clientId),
+  )
   return {
     lead: serializeLead(await requireLead(q, current.id)),
     clientId: account.clientId,
     clientNumber: account.clientNumber,
     generalMatterNumber: account.generalMatterNumber ?? `${account.clientNumber}.0`,
+    matterId: matter.id,
+    matterNumber: matter.matter_number,
+    newAccount,
     movedWorkstreamEntries: moved,
   }
 }
