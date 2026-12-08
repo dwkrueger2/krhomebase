@@ -16,6 +16,9 @@
  *    tag chip (`chipBesideCaret`), and **Clear** (the eraser, after Link) empties the note as one edit,
  *    so Ctrl+Z brings it back. Every note editor gets both: the Workstream composer, a client's entry editor, Edit note
  *    and a task's description.
+ *  - Web patch 683 (voice notes stage V1, `docs/20_Voice_Notes_Plan.md`): the **microphone** after Clear
+ *    (`DictationButton`) types dictated phrases in at the caret, on this computer only. Escape, Clear and the parent's
+ *    `clear` stop it; the words not yet final show in the slot under the note.
  */
 
 import { cleanNoteHtml } from '@krhomebase/contracts'
@@ -30,6 +33,7 @@ import { chipBesideCaret, chipPlace, removeChip, replaceWithChips, type NewConta
 import { useFollowNoteTag } from '../workstreamFollow.client'
 import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
 import { WORKSTREAM_TAG_CHIP_PAGE_STYLES, WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
+import DictationButton, { type DictationControl } from './DictationButton.client'
 import NoteLinkBox from './NoteLinkBox.client'
 import type { WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 import WorkstreamNewContact, { type NewContactResult } from './WorkstreamNewContact.client'
@@ -184,6 +188,9 @@ export default function RichNoteEditor({
   const [active, setActive] = useState(false)
   // Whether there is anything to clear (web patch 681).
   const [filled, setFilled] = useState(false)
+  // Dictation (web patch 683): the microphone's handle, and the slot under the note for the words not yet final.
+  const dictation = useRef<DictationControl | null>(null)
+  const [dictationLine, setDictationLine] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     const editor = editorRef.current
     const doc = editor?.ownerDocument
@@ -274,6 +281,7 @@ export default function RichNoteEditor({
   useImperativeHandle(handle, () => ({
     html: () => editorRef.current?.innerHTML ?? '',
     clear: () => {
+      dictation.current?.stop()
       tagging.close()
       links.forget()
       if (editorRef.current) editorRef.current.innerHTML = ''
@@ -348,6 +356,7 @@ export default function RichNoteEditor({
   function clearNote(): void {
     const editor = editorRef.current
     if (!editor) return
+    dictation.current?.stop()
     tagging.close()
     editor.focus()
     editor.ownerDocument.getSelection()?.selectAllChildren(editor)
@@ -366,6 +375,12 @@ export default function RichNoteEditor({
     // An open tag list takes the arrow keys, Tab, Enter and Escape first (FB-0027).
     if (tagging.handleKeyDown(event) || links.onKeyDown(event) || onKey?.(event)) return
     if (removeChipAtCaret(event)) return
+    // Escape stops dictation first (web patch 683); a form around the note sees a handled Escape.
+    if (event.key === 'Escape' && dictation.current?.active()) {
+      event.preventDefault()
+      dictation.current.stop()
+      return
+    }
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && onSubmit) {
       event.preventDefault()
       onSubmit()
@@ -410,6 +425,8 @@ export default function RichNoteEditor({
         <button aria-label="Clear the note" className={look.symbol} data-kr-element="rich-note-clear" disabled={disabled || !filled} onMouseDown={(event) => event.preventDefault()} onClick={clearNote} title="Clear the note (Ctrl+Z brings it back)" type="button">
           <KRHomebaseIcon className={STYLES.symbolIcon} name="eraser" />
         </button>
+        {/* Dictate (web patch 683): after Clear; on this computer only, greyed where the browser cannot promise that */}
+        <DictationButton buttonClassName={look.symbol} control={dictation} disabled={disabled} editorRef={editorRef} line={dictationLine} lineClassName={look.said} onInserted={() => { if (editorRef.current) handleInput(editorRef.current) }} />
         {toolbarEnd}
       </div>
       {/* Note: the contentEditable surface */}
@@ -433,6 +450,8 @@ export default function RichNoteEditor({
         role="textbox"
         suppressContentEditableWarning
       />
+      {/* Dictation line (web patch 683): the words not yet final, or why dictation stopped; drawn by DictationButton */}
+      <div ref={setDictationLine} />
       {/* Tag list (FB-0027): the records for the tag being typed */}
       {tagging.trigger && tagging.trigger.kind !== 'newContact' ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onNewContact={tagging.offersNew ? tagging.startNewContact : undefined} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
       {/* Why the save is waiting (web patch 635) */}

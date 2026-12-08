@@ -718,6 +718,19 @@ const ICONS = {
         ),
     },
 
+    /** A microphone on its stand: dictation in a note, on this computer only (voice notes, web patch 683). */
+    microphone: {
+        kind: 'line',
+        body: (
+            <>
+                <rect x="9" y="3" width="6" height="11" rx="3"/>
+                <path d="M5 11a7 7 0 0 0 14 0"/>
+                <path d="M12 18v3"/>
+                <path d="M8 21h8"/>
+            </>
+        ),
+    },
+
     /** A page with lines: the Note activity type (Communications; replaces the old `▤` text glyph). */
     note: {
         kind: 'line',

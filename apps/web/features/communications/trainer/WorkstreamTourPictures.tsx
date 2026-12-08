@@ -42,6 +42,19 @@ export function NoteWritePicture() {
   )
 }
 
+/** Dictation (web patch 683): the microphone is on; finished words are in the note, words still being heard under it. */
+export function DictatePicture() {
+  return (
+    <TrainerPictureFrame>
+      <PictureToggle label="B" on={false} width={12} x={9} y={8} />
+      <PictureToggle label="Mic" on width={22} x={24} y={8} />
+      <PictureText text="Called the bank." x={9} y={34} />
+      <PictureCursor x={80} y={26} />
+      <PictureText muted text="left a message..." x={9} y={54} />
+    </TrainerPictureFrame>
+  )
+}
+
 /** A client tag: two at signs and a name list the clients; the pick becomes a link. */
 export function ClientTagPicture() {
   return (

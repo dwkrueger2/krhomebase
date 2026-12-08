@@ -7,11 +7,14 @@
  * Web patch 681 (Leads stage D): a client's WorkStream tab offers this tour for its composer too, so the "Where the entry
  * is saved" step says the client is already chosen there. Its version was not raised.
  *
+ * Web patch 683 (voice notes stage V1): the note step's "Or say it" picture shows the microphone (a picture, not a step:
+ * a tour has seven steps at most). Its version was not raised.
+ *
  * The tags shown are the usual ones; each person may change theirs (Preferences, WorkStream tags), so the words say so.
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
-import { ClientTagPicture, NewContactTagPicture, NoteWritePicture, TagListPicture } from './WorkstreamTourPictures'
+import { ClientTagPicture, DictatePicture, NewContactTagPicture, NoteWritePicture, TagListPicture } from './WorkstreamTourPictures'
 
 export const WORKSTREAM_EDITOR_TOUR_ID = 'workstream-editor'
 
@@ -53,6 +56,7 @@ export const workstreamEditorTour: TrainerTour = {
         { id: 'tag', title: 'Tag a client', text: 'Type @@ and a name, then pick. The note links to the client, and the entry takes it.', art: <ClientTagPicture /> },
         { id: 'tags', title: 'The usual tags', text: 'Yours may differ: User Settings, Preferences, WorkStream tags.', art: <TagListPicture /> },
         { id: 'new-contact', title: 'Someone new? Type +++', text: 'It opens the New contact box. That box has its own tour.', art: <NewContactTagPicture /> },
+        { id: 'dictate', title: 'Or say it', text: 'Press the microphone and speak; again or Escape stops. Ums are left out. It stays on this computer.', art: <DictatePicture /> },
       ],
       summary: { text: 'Write it; tag clients, matters and people.', place: { inside: 'note' } },
     },
