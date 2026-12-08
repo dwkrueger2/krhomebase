@@ -1,9 +1,9 @@
 # Voice Notes (Dictation in the Note Editor): Plan
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 8, 2026 10:40am</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 8, 2026 1:11pm</small>
 
-**Status:** stage V1 built (web patch 683) and tried by the requester ("The microphone behavior works well", Dec 8, 2026; the voice bar in web patch 684). Stage V3, Tidy with AI, built as designed in section 5 (API patch 122, web patch 685, repository patch 144). Stages V2, V4 and V5 not started. Decisions 1 to 3 are made (section 2); the questions in section 8 are open.
+**Status:** stage V1 built (web patch 683) and tried by the requester ("The microphone behavior works well", Dec 8, 2026; the voice bar in web patch 684). Stage V3, Tidy with AI, built as designed in section 5 (API patch 122, web patch 685, repository patch 144). Stage V3b (probable chips, the tag rematch and the firm's instructions) and stage V3d (suggested tasks) are planned with the requester's answers (decision 4, Dec 8, 2026; repository patch 145) and not started. Stages V2, V4 and V5 not started. The questions in section 8 are open.
 
 ## 1. What the requester asked (Dec 7, 2026)
 
@@ -16,6 +16,13 @@ A text-message composer will come later. This plan starts with the WorkStream co
 1. **Audio never goes to the browser maker's servers.** "I don't want to send things to the Browser servers. That needs to be avoided for privacy reasons and our commitment to privacy." Dictation runs only where the browser turns speech into text on the computer itself. There is no fallback to a server, ever, without a new decision.
 2. **Try the browser's on-device recognition first; a Whisper server comes later, if at all.** "Lets try the experimental implementation before implementing the Whisper server. I worry about context with our jargon with whisper." Stage V5 (section 5) is held until stages V1 and V2 have been used.
 3. **A Tidy button; the Auto AI switch stays** (Dec 8, 2026): "Work on the AI tidy design. Keep the toggle but add a tidy button." Tidy is pressed by the person, once per note; the greyed Auto AI switch keeps its place for stage V4. Earlier (Dec 7, 2026) the requester asked for "some format that JSON that it should actually come and send back for the available chips" without "too heavy context", and accepted that the cost per note is small.
+4. **Probable chips, matched in the browser** (Dec 8, 2026; stages V3b and V3d). The AI names what looks like a record; the browser matches it against the lists it already holds, so the contact list never goes to the AI. The requester's answers:
+   - **A.** "Yes save as plain words. You can make this a yellow note in the Entry Context window."
+   - **B.** "have the > 85% confidence prompt the user to auto match the following in a note. Give enough contect to make a decision. Approve Auto Chips pop up and [Text] --> [KRH Context] example something like Bob Smith ---> Bob Smith, Email, Phone etc"
+   - **C.** Resolving "is best in the entry context".
+   - **D.** "Typing inside a yellow name turn into plain words. But we want to make sure the parser is still working. Sometimes when a user types they may add a marker (@@) before a word and that should attempt a rematch with the next two words. Make sure you edge case test this because this could be buggy real fast."
+   - **E.** "Tasks need context to add and AI will be good about grabbing these up."
+   - **Two parts to the instructions:** "I don't want the Super Admin level workstream context to be the sole entry for the request because otherwise we could screw up the expected JSON match. So it will be 2 parts." Part 1 is built in and fixes the JSON; part 2 is the firm's own words, added when, for example, tasks are being missed: "if Note says Bob called about the funding and that it, then I would expect a task suggestion by ai and assignment and due date to be suggested by our program."
 
 ## 3. What exists today
 
@@ -67,11 +74,83 @@ A text-message composer will come later. This plan starts with the WorkStream co
 - **What comes back:** one JSON object, `{"note": "...", "mentions": [{"text": "...", "kind": "client|matter|person|lead|business"}]}`. `note` is the tidied note with every token in place. `mentions` are names or numbers in the note that are not chips yet (at most eight).
 - **Checked before it is shown** (`apps/api/src/features/note-cleanup/rules.ts`): every token exactly once and no other; no digits, email or web address that the note did not have; between 40% and 130% of the note's words (plus five). A reply that fails is refused (502 `NOTE_CLEANUP_REPLY_REFUSED`, with the reason), and the note is not changed.
 - **Seen before it is taken.** The tidied note shows under the editor, chips and links drawn back in, with **Accept** (one undoable edit; Ctrl+Z puts the note back) and **Keep mine**. Typing in the note while the preview shows closes it, since it no longer matches.
-- **Mentions** are listed in the preview ("Not tagged yet: Sarah Harris (person)") so the person can tag them with their own prefix. **Later (V3b):** match them in the browser against the contact list, leads and staff (`workstreamTags.ts`) and offer a chip for each; never add one by itself.
+- **Mentions** are listed in the preview ("Not tagged yet: Sarah Harris (person)") so the person can tag them with their own prefix. Stage V3b (below) replaces this list with probable chips.
 - **API:** contracts `noteCleanup.ts`; purpose `workstream-note-cleanup` (in `GPT_GENERATE_PURPOSES` and the GPT Worker, deployed first); `POST /v1/workstream/note-cleanup` (staff roles, `WORKSTREAM_ROLES`; closed to outside tools); `GET` (staff) and `PUT` (super admin) `/v1/firm/note-cleanup`, the `lookup` settings row `lk_kr_note_cleanup` (on, hourly limit; defaults on and 60); an audit row (resource `workstream`, action `NOTE_CLEANUP`) with the model, characters and tokens only, never the text; 2,048 output tokens, 45 seconds; the person's model, else the firm default (`chooseGptModel`).
 - **Settings card:** Firm Settings → Billing Rates → **Tidy with AI** (On, Limit an hour), under Read with AI.
 - **Later (V3c):** a Test for a super admin (as Read with AI has); the firm's own style words for tidying; one call that answers both the tidied note and the billing note.
 - **Cost (estimate, Dec 7, 2026):** about 450 tokens of instructions, the note (about 200 tokens a dictated minute) and about 250 tokens back: 800 to 1,000 tokens a press. The GPT Model Gateway's usage report shows the real numbers (`request_kind` `workstream-note-cleanup`).
+
+### V3b: probable chips, the tag rematch and the firm's instructions (planned; decision 4)
+
+**What the AI sends back (part 1, built in).** The same one call and the same JSON, with more in each mention:
+
+```json
+{
+  "note": "Bob Smith called about the funding for ⟦1⟧.",
+  "mentions": [
+    { "text": "Bob Smith", "kind": "person", "hint": "caller about the funding", "variants": ["Robert Smith"] }
+  ],
+  "tasks": [
+    { "what": "Call Bob Smith back about the funding", "who": "", "when": "", "why": "Bob Smith called about the funding" }
+  ]
+}
+```
+
+- `text` is the exact words in the tidied note (the API already refuses a mention that is not there). `kind` (client, matter, person, lead, business) is a hint for ordering only. `hint` (at most 60 characters) and `variants` (at most three other spellings, at most 40 characters each) are optional. `tasks` is stage V3d.
+- The built-in instructions fix this shape. Every check of section V3 stays, and anything outside the shape is dropped by the API.
+
+**The firm's own instructions (part 2).** A super admin may upload a Markdown file of the firm's words for tidying, for what counts as a name, and for when a note means a task (for example "a call about funding means a follow-up"). It is added after the built-in instructions, under a heading saying it cannot change the reply's shape. It is kept as the AI billing note keeps its file: R2 `DOCUMENTS`, `firm-settings/ai-instructions/workstream-note.md`, through `aiInstructions.ts` (a second name beside `billing-note`), with the earlier file kept under `history/` and an audit row. The Tidy with AI card gets Show, Download .md and, for a super admin, Upload .md. Without a file, part 1 alone is sent.
+
+**Probable chips (after Accept).**
+1. Each mention's words in the accepted note are wrapped as a **probable chip**: `<span data-ws-probable="person" data-ws-probable-id="p1">Bob Smith</span>`. It looks like a chip in yellow, with a jagged left edge beside its color, which tells the person it is not tagged yet. The jag is a Tailwind `clip-path`, no CSS file; the colors are three new theme settings (fill, line, text; light and dark) under WorkStream Colors.
+2. **Never saved** (answer A). A probable chip is saved, and kept in the browser draft, as its plain words. The composer's `html()` takes them out before Send and the draft, and contracts `cleanNoteHtml` drops a span without `data-ws-tag` to its text in any case (checked by a test).
+3. **Typing inside one** turns it into plain words (answer D). Backspace and Delete beside it work on its letters, not the whole chip.
+
+**Matching, in the browser only** (`probableMatches.ts`, pure, tested):
+- Every list is searched, whatever the kind says: contacts and businesses through `lib/fuzzy-match` (`contactSearchIndex.ts`, its index built once per contact-list version), leads (`useTagLeads`), staff users (as `@@` lists them) and matter numbers (the contact list's `relatedMatters`). The name, then each variant, is tried.
+- Each candidate gets a score from 0 to 100. The entry's own client, that client's people and related contacts come first; an exact name scores above a close one.
+
+**Approve auto chips (answer B).** When a probable chip's best match scores **85 or more** and no second match is within 10 points, it is offered in a box under the note, in the Tidy line's place, right after Accept:
+- One row per name, ticked: **[Bob Smith] → Bob Smith · Client 307 · bob@example.com · (555) 010-0123 · Dallas**, with what makes it that record: type, client or lead code, email, phone, city, and "Related to Client 307" when it is the entry's client's person.
+- **Approve selected** turns the ticked ones into chips with `replaceWithChips`, as one undoable edit (a client chip then sets the entry's client, as `@@` does). **Not now** leaves them yellow. Nothing becomes a chip without this press.
+
+**Resolving in Entry Context (answers A and C).**
+- A yellow section at the top of Entry Context, **Probable names (n)**, lists each probable chip still in the note, with a yellow notice: "Names left yellow are saved as plain words."
+- Each name opens to its best one to three matches, each with the same context line and **Use**. **New contact** opens the `++` box with the name filled in. **Not a name** makes it plain words. Each is one undoable edit.
+- A click on a yellow chip in the note opens its row there. Where Entry Context is not drawn (Edit note in a dialog, a task description, screens under 1024px), the same row opens in a small pop-up under the chip.
+
+**The tag rematch (answer D).** Typing a tag prefix straight before words already written (`@@` before "Bob Smith called") makes the tag list search the next one or two words after the caret: "Bob Smith", and "Bob" when the two words find nothing. A pick replaces the prefix and those words with the chip, as one undoable edit. Today the list reads only what is typed after the prefix (`findWorkstreamTagTrigger` reads the text before the caret), so this is new.
+- **Rules:** only when the caret sits right after the prefix and the next character is a letter or digit. The words stop at a space after the second word, punctuation, the end of the line, a chip or a link. The matter prefix takes the next number only (`077.1`). Typing a letter after the prefix uses what is typed, as today.
+- **Edge cases, each a test:**
+  - the prefix at the start of the note, in the middle of a line, and at the end (no words after it: as today);
+  - one word after it; three words (two are taken);
+  - punctuation straight after a word ("Bob," and "Bob Smith.");
+  - a line break after the first word;
+  - a chip or a link after the prefix (no rematch);
+  - the prefix typed inside a yellow name (it turns into plain words first, then matches);
+  - two prefixes in a row (`@@@@`);
+  - each of the six tags, `++` and `+++` (New contact's shortcuts unchanged);
+  - Escape (the words stay as they were);
+  - Undo after a pick (the prefix and the words come back);
+  - the caret moved away (the list closes);
+  - Backspace over the prefix.
+
+**Stages.**
+1. **API and contracts** (API patch, no migration): the mention fields, `tasks` (shape only), part 2 (the file, its routes and the card's needs), tests.
+2. **Web, the tag rematch** with every edge case above. It needs no AI, so it can go first.
+3. **Web, probable chips:** the marker, its look and color settings, wrapping on Accept, plain words on save and in the draft, typing inside.
+4. **Web, matching** and **Approve auto chips**.
+5. **Web, Entry Context's Probable names** and the pop-up where Entry Context is not drawn.
+6. **Docs:** this plan, the guides, the editor tour's note step.
+
+**Cost:** the extra instructions and fields add about 150 tokens to a press, and the firm's file its own length.
+
+### V3d: suggested tasks (planned; decision 4, answer E)
+
+- **The AI finds the task** (`tasks`, at most three): `what` (a short task title), `who` (a name as said, or empty), `when` (a phrase as said, such as "by Friday", or empty) and `why` (the words of the note it came from). Part 1 asks for tasks the note implies; part 2 may say more, for the firm's habits.
+- **KR Homebase chooses the person and the date:** `who` is matched in the browser against the staff list; with no match, the person writing the entry. `when` is read in the browser (today, tomorrow, a weekday, next week, "in 3 days", a date) with the work-date rules; with none, a default number of business days from the Tidy with AI card.
+- **Shown, never added by itself:** each suggestion is a row in the entry's task strip (`WorkstreamTaskStrip`) marked Suggested, with its person and date, and **Add** and **Dismiss**. Adding one gives the entry the Task type.
+- **Example:** "Bob called about the funding." gives "Call Bob Smith back about the funding", the writer, due in the default business days.
 
 ### V4: Auto AI and the text-message composer
 
@@ -102,6 +181,8 @@ Only if the on-device recognizer is not good enough or not available on the firm
 2. **Auto AI (stage V4):** the Tidy button is the pressed form (decision 3). Should the switch, when on, tidy on Send when the note was dictated and is over a word count, still showing the preview first?
 3. **Spoken words:** which words will people say for tags and types ("client", "matter", "lead", "log as ...")?
 4. **Firm terms for biasing:** a short list of the firm's words (practice terms, product names) to add to `phrases`, kept where? (A `lookup` settings row is the obvious place.)
+5. **Suggested tasks' defaults (V3d):** with no staff name in the note, is the task the writer's (proposed), or the client's responsible person when one is named? How many business days when the note gives no date (2 proposed)?
+6. **Auto chips (V3b):** 85 points or more and no second match within 10 points (proposed). Should a client chip approved this way also set the entry's client, as `@@` does (proposed yes)?
 
 ## 9. Sources
 

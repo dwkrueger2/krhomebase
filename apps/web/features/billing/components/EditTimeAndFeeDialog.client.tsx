@@ -24,6 +24,8 @@
 //    ask "Leave without saving?" (Leave, Stay) while it does.
 //  - Flat fees (the requester, Dec 4, 2026; web patch 653): a flat fee is saved with rate 0 and with hours only when its
 //    time is tracked, and changing a Time entry to Flat Fee Service starts the Flat Fee Amount at 0 (`chooseKind`).
+//  - Web patch 686 (the requester, Dec 8, 2026): a new entry's Billing status starts as "Bill Next Invoice", not
+//    "Delay Bill". A saved entry keeps its own status.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { billingRateClassLabel, type BillingRateClass } from '@krhomebase/contracts'
@@ -202,7 +204,8 @@ function initialEntry(
       hours: 0,
       rate: ownClass?.rate ?? 0,
       amount: 0,
-      billingStatus: 'Delay Bill',
+      // A new entry is billed on the next invoice unless the person chooses otherwise (web patch 686, the requester).
+      billingStatus: 'Bill Next Invoice',
       staffId: staff?.id ?? '',
       staff: staff?.label ?? '',
       invoiceId: null,
