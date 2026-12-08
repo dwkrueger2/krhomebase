@@ -19,6 +19,9 @@
  *  - Web patch 683 (voice notes stage V1, `docs/20_Voice_Notes_Plan.md`): the **microphone** after Clear
  *    (`DictationButton`) types dictated phrases in at the caret, on this computer only. Escape, Clear and the parent's
  *    `clear` stop it; the words not yet final show in the slot under the note.
+ *  - Web patch 685 (voice notes stage V3; the requester, Dec 8, 2026: "Keep the toggle but add a tidy button"): the
+ *    **wand** after the microphone (`NoteTidyButton`) has the AI model tidy the note, chips and links kept as tokens, and
+ *    shows the result in a slot under the note with Accept and Keep mine. Typing, Clear and the parent's `clear` close it.
  */
 
 import { cleanNoteHtml } from '@krhomebase/contracts'
@@ -35,6 +38,7 @@ import { useWorkstreamInsertTarget } from '../workstreamInsert.client'
 import { WORKSTREAM_TAG_CHIP_PAGE_STYLES, WORKSTREAM_TAG_CHIP_STYLES, type WorkstreamTagCandidate } from '../workstreamTags'
 import DictationButton, { type DictationControl } from './DictationButton.client'
 import NoteLinkBox from './NoteLinkBox.client'
+import NoteTidyButton, { type NoteTidyControl } from './NoteTidyButton.client'
 import type { WorkStreamRTEMatterOption } from './WorkStreamEntrySelector.client'
 import WorkstreamNewContact, { type NewContactResult } from './WorkstreamNewContact.client'
 import WorkstreamTagList from './WorkstreamTagList.client'
@@ -105,6 +109,8 @@ const STYLES = {
     idle: 'border-(--kr-theme-communication-line)',
     active: 'border-(--kr-theme-communication-accent-strong) ring-2 ring-[color-mix(in_srgb,var(--kr-theme-communication-accent-strong)_28%,transparent)]',
     said: 'text-[11px] text-(color:--kr-theme-communication-text-muted)',
+    // The tidied note's preview (web patch 685): the note's text, chips and links, without the box.
+    tidied: `${WORKSTREAM_TAG_CHIP_STYLES} text-[12px] leading-[1.3] text-(color:--kr-theme-communication-text) whitespace-pre-wrap [overflow-wrap:anywhere] [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline`,
   },
   page: {
     symbol: 'w-[22px] h-[22px] p-0 inline-flex items-center justify-center cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-transparent text-[12px] leading-none text-(color:--kr-theme-text) hover:border-(--kr-theme-accent) hover:text-(color:--kr-theme-accent) disabled:cursor-not-allowed disabled:opacity-40',
@@ -112,6 +118,7 @@ const STYLES = {
     idle: 'border-(--kr-theme-line)',
     active: 'border-(--kr-theme-accent)',
     said: 'text-[11px] text-(color:--kr-theme-text-muted)',
+    tidied: `${WORKSTREAM_TAG_CHIP_PAGE_STYLES} text-[12px] leading-[1.3] text-(color:--kr-theme-text) whitespace-pre-wrap [overflow-wrap:anywhere] [&_a]:text-(color:--kr-theme-accent) [&_a]:underline`,
   },
   symbolBold: 'font-extrabold',
   symbolItalic: 'font-serif italic font-bold',
@@ -191,6 +198,9 @@ export default function RichNoteEditor({
   // Dictation (web patch 683): the microphone's handle, and the slot under the note for the words not yet final.
   const dictation = useRef<DictationControl | null>(null)
   const [dictationLine, setDictationLine] = useState<HTMLDivElement | null>(null)
+  // Tidy with AI (web patch 685): the wand's handle, and the slot under the note for its preview.
+  const tidy = useRef<NoteTidyControl | null>(null)
+  const [tidyLine, setTidyLine] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     const editor = editorRef.current
     const doc = editor?.ownerDocument
@@ -282,6 +292,7 @@ export default function RichNoteEditor({
     html: () => editorRef.current?.innerHTML ?? '',
     clear: () => {
       dictation.current?.stop()
+      tidy.current?.dismiss()
       tagging.close()
       links.forget()
       if (editorRef.current) editorRef.current.innerHTML = ''
@@ -357,6 +368,7 @@ export default function RichNoteEditor({
     const editor = editorRef.current
     if (!editor) return
     dictation.current?.stop()
+    tidy.current?.dismiss()
     tagging.close()
     editor.focus()
     editor.ownerDocument.getSelection()?.selectAllChildren(editor)
@@ -364,7 +376,9 @@ export default function RichNoteEditor({
     handleInput(editor)
   }
 
-  function handleInput(element: HTMLDivElement): void {
+  function handleInput(element: HTMLDivElement, typed = true): void {
+    // A tidied note shown under it no longer matches once the person changes the note (web patch 685).
+    if (typed) tidy.current?.dismiss()
     // FB-0017: a cleared editor keeps a stray line break, so `:empty` (the prompt) never matched again; empty it.
     if (!(element.textContent ?? '').trim() && !element.querySelector('a, img')) element.innerHTML = ''
     report(true)
@@ -427,6 +441,8 @@ export default function RichNoteEditor({
         </button>
         {/* Dictate (web patch 683): after Clear; on this computer only, greyed where the browser cannot promise that */}
         <DictationButton buttonClassName={look.symbol} control={dictation} disabled={disabled} editorRef={editorRef} line={dictationLine} lineClassName={look.said} onInserted={() => { if (editorRef.current) handleInput(editorRef.current) }} />
+        {/* Tidy with AI (web patch 685): after the microphone; greyed while the note is empty or Tidy is switched off */}
+        <NoteTidyButton buttonClassName={look.symbol} control={tidy} disabled={disabled} editorRef={editorRef} filled={filled} line={tidyLine} noteClassName={look.tidied} onApplied={() => { if (editorRef.current) handleInput(editorRef.current, false) }} onBeforeTidy={() => { const was = dictation.current?.active() ?? false; dictation.current?.stop(); return was }} tone={tone} />
         {toolbarEnd}
       </div>
       {/* Note: the contentEditable surface */}
@@ -452,6 +468,8 @@ export default function RichNoteEditor({
       />
       {/* Dictation line (web patch 683): the words not yet final, or why dictation stopped; drawn by DictationButton */}
       <div ref={setDictationLine} />
+      {/* Tidy line (web patch 685): the tidied note with Accept and Keep mine, or why it was not tidied; drawn by NoteTidyButton */}
+      <div ref={setTidyLine} />
       {/* Tag list (FB-0027): the records for the tag being typed */}
       {tagging.trigger && tagging.trigger.kind !== 'newContact' ? <WorkstreamTagList candidates={tagging.candidates} highlighted={tagging.highlighted} kind={tagging.trigger.kind} onHighlight={tagging.setHighlighted} onNewContact={tagging.offersNew ? tagging.startNewContact : undefined} onPick={tagging.accept} prefix={tagging.trigger.prefix} query={tagging.trigger.query} /> : null}
       {/* Why the save is waiting (web patch 635) */}

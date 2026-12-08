@@ -92,6 +92,7 @@ import EmployeePoliciesCard from '@/features/firm/components/EmployeePoliciesCar
 import BillingRatesCard from '@/features/firm/components/BillingRatesCard.client'
 import BillingNoteAiCard from '@/features/billing-note/components/BillingNoteAiCard.client'
 import ContactReadingCard from '@/features/contact-reading/components/ContactReadingCard.client'
+import NoteCleanupCard from '@/features/note-cleanup/components/NoteCleanupCard.client'
 import FirmProfileCard from '@/features/firm/components/FirmProfileCard.client'
 import EmployeeDocumentsCard from '@/features/employee-documents/components/EmployeeDocumentsCard.client'
 import { StripePaymentConfigurationPage } from '@/features/payment-providers/components/StripePaymentConfigurationPage.client'
@@ -196,6 +197,8 @@ export default async function HomePage() {
             <BillingNoteAiCard />
             {/* Read with AI's settings (web patch 636) */}
             <ContactReadingCard />
+            {/* Tidy with AI's settings (web patch 685) */}
+            <NoteCleanupCard />
           </div>
         }
         isSuperAdmin={isSuperAdmin}

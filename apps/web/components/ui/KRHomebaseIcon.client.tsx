@@ -998,6 +998,23 @@ const ICONS = {
         ),
     },
 
+    /** A wand with sparks: Tidy with AI, which tidies a note on a press (voice notes stage V3, web patch 685). */
+    wand: {
+        kind: 'line',
+        body: (
+            <>
+                <path d="m4 20 11-11"/>
+                <path d="m13 7 4 4"/>
+                <path d="M18 2v3"/>
+                <path d="M16.5 3.5h3"/>
+                <path d="M21 8v2"/>
+                <path d="M20 9h2"/>
+                <path d="M9 2v2"/>
+                <path d="M8 3h2"/>
+            </>
+        ),
+    },
+
     /** An outlined triangle with an exclamation mark, in the caller's color. The filled versions are badges below. */
     warning: {
         kind: 'line',

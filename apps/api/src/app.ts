@@ -27,6 +27,7 @@ import { registerUsers } from './features/users/routes.ts'
 import { registerFirm } from './features/firm/routes.ts'
 import { registerBillingNote } from './features/billing-note/routes.ts'
 import { registerContactReading } from './features/contact-reading/routes.ts'
+import { registerNoteCleanup } from './features/note-cleanup/routes.ts'
 import { registerEmployeeDocuments } from './features/employee-documents/routes.ts'
 import { registerPaymentProviders } from './features/payment-providers/routes.ts'
 import { registerMaintenance } from './features/maintenance/routes.ts'
@@ -107,6 +108,7 @@ export function createApp() {
   registerWorkstream(app)
   registerBillingNote(app)
   registerContactReading(app)
+  registerNoteCleanup(app)
   registerLeads(app)
   registerTasks(app)
   registerHomebaseFeedback(app)

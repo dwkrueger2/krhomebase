@@ -1,9 +1,9 @@
 # Voice Notes (Dictation in the Note Editor): Plan
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 7, 2026 10:14pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 8, 2026 10:40am</small>
 
-**Status:** stage V1 built (web patch 683, the requester, Dec 7, 2026: "Start stage V1"; not yet tried with a real microphone); stages V2 to V5 not started. Decisions 1 and 2 are made (section 2); the questions in section 8 are open.
+**Status:** stage V1 built (web patch 683) and tried by the requester ("The microphone behavior works well", Dec 8, 2026; the voice bar in web patch 684). Stage V3, Tidy with AI, built as designed in section 5 (API patch 122, web patch 685, repository patch 144). Stages V2, V4 and V5 not started. Decisions 1 to 3 are made (section 2); the questions in section 8 are open.
 
 ## 1. What the requester asked (Dec 7, 2026)
 
@@ -15,6 +15,7 @@ A text-message composer will come later. This plan starts with the WorkStream co
 
 1. **Audio never goes to the browser maker's servers.** "I don't want to send things to the Browser servers. That needs to be avoided for privacy reasons and our commitment to privacy." Dictation runs only where the browser turns speech into text on the computer itself. There is no fallback to a server, ever, without a new decision.
 2. **Try the browser's on-device recognition first; a Whisper server comes later, if at all.** "Lets try the experimental implementation before implementing the Whisper server. I worry about context with our jargon with whisper." Stage V5 (section 5) is held until stages V1 and V2 have been used.
+3. **A Tidy button; the Auto AI switch stays** (Dec 8, 2026): "Work on the AI tidy design. Keep the toggle but add a tidy button." Tidy is pressed by the person, once per note; the greyed Auto AI switch keeps its place for stage V4. Earlier (Dec 7, 2026) the requester asked for "some format that JSON that it should actually come and send back for the available chips" without "too heavy context", and accepted that the cost per note is small.
 
 ## 3. What exists today
 
@@ -59,12 +60,18 @@ A text-message composer will come later. This plan starts with the WorkStream co
 
 ### V3: Tidy with AI (API, contracts, GPT Worker, web)
 
-- **One call per note, only when asked.** **Tidy with AI** under the editor, offered only after dictation in that note and when the note is long enough to need it. Never one call per phrase. The same text asked again reuses the answer kept in memory for the page.
-- **Chips are protected.** Before sending, each chip becomes a token (`⟦1⟧`); the model never sees client names and cannot change or drop a chip. The answer is refused, and the note kept, if a token is missing or repeated, if a number, date, email or phone appears that was not in the note (the Read with AI check), or if its length is far from the note's.
-- **Seen before it is taken.** The tidied note shows as a preview with **Accept** and **Keep mine**; Accept is one undoable edit.
-- **Saving calls.** When the person also asks for a billing note, one call may return both (a later step; the billing note's purpose and frame change then).
-- **API:** contracts purpose `workstream-note-cleanup` (in `GPT_GENERATE_PURPOSES` and the GPT Worker, deployed first); `POST /v1/workstream/note-cleanup` (staff roles, `WORKSTREAM_ROLES`; closed to outside tools); the `lookup` settings row `lk_kr_note_cleanup` (on, hourly limit; added to `docs/Schema_9.0/table_lookup.html`); an audit row (resource `workstream`, action `NOTE_CLEANUP`) with counts only, never the text; a small output limit and a model that does not think; a test for a super admin as the billing note has.
-- **Settings card** beside the billing note's (Firm Settings → Billing Rates), with the GPT instructions for tidying (the firm's style), as the billing note keeps its instructions file.
+**Built in API patch 122, web patch 685 and repository patch 144** (decision 3), with the parts marked "later" still to come.
+
+- **The button.** A wand (**Tidy**, `rich-note-tidy`) after the microphone in `RichNoteEditor`'s formatting row, so every note editor has it (web patch 681's rule). It is offered for any note, typed or dictated, greyed while the note has fewer than four words or while Tidy is switched off. Pressing it stops dictation first. One call per press; the same text pressed again on the same page reuses the answer kept in memory.
+- **What is sent** (`noteCleanupText.ts`, web): the note as plain text, one line per line. Each chip and each link becomes a numbered token (`⟦1⟧`, `⟦2⟧`), so the model never sees client names or addresses and cannot change or drop a chip or a link. Bold, italic and underline are not sent and are not kept; the preview says so when the note had any. No list of possible chips, no client record, no earlier entries: only the note (at most 5,000 characters) and the built-in instructions.
+- **What comes back:** one JSON object, `{"note": "...", "mentions": [{"text": "...", "kind": "client|matter|person|lead|business"}]}`. `note` is the tidied note with every token in place. `mentions` are names or numbers in the note that are not chips yet (at most eight).
+- **Checked before it is shown** (`apps/api/src/features/note-cleanup/rules.ts`): every token exactly once and no other; no digits, email or web address that the note did not have; between 40% and 130% of the note's words (plus five). A reply that fails is refused (502 `NOTE_CLEANUP_REPLY_REFUSED`, with the reason), and the note is not changed.
+- **Seen before it is taken.** The tidied note shows under the editor, chips and links drawn back in, with **Accept** (one undoable edit; Ctrl+Z puts the note back) and **Keep mine**. Typing in the note while the preview shows closes it, since it no longer matches.
+- **Mentions** are listed in the preview ("Not tagged yet: Sarah Harris (person)") so the person can tag them with their own prefix. **Later (V3b):** match them in the browser against the contact list, leads and staff (`workstreamTags.ts`) and offer a chip for each; never add one by itself.
+- **API:** contracts `noteCleanup.ts`; purpose `workstream-note-cleanup` (in `GPT_GENERATE_PURPOSES` and the GPT Worker, deployed first); `POST /v1/workstream/note-cleanup` (staff roles, `WORKSTREAM_ROLES`; closed to outside tools); `GET` (staff) and `PUT` (super admin) `/v1/firm/note-cleanup`, the `lookup` settings row `lk_kr_note_cleanup` (on, hourly limit; defaults on and 60); an audit row (resource `workstream`, action `NOTE_CLEANUP`) with the model, characters and tokens only, never the text; 2,048 output tokens, 45 seconds; the person's model, else the firm default (`chooseGptModel`).
+- **Settings card:** Firm Settings → Billing Rates → **Tidy with AI** (On, Limit an hour), under Read with AI.
+- **Later (V3c):** a Test for a super admin (as Read with AI has); the firm's own style words for tidying; one call that answers both the tidied note and the billing note.
+- **Cost (estimate, Dec 7, 2026):** about 450 tokens of instructions, the note (about 200 tokens a dictated minute) and about 250 tokens back: 800 to 1,000 tokens a press. The GPT Model Gateway's usage report shows the real numbers (`request_kind` `workstream-note-cleanup`).
 
 ### V4: Auto AI and the text-message composer
 
@@ -80,19 +87,19 @@ Only if the on-device recognizer is not good enough or not available on the firm
 - Dictation and the matcher run in the browser: no API call per phrase, no GPT call per phrase.
 - Interim words are drawn outside the note; the note changes only when a phrase is finished; Entry Context redraws only when the note's chips change (`workstreamNoteChipKey`, as today).
 - The dictation code is downloaded only on the first press.
-- GPT is called only by Tidy with AI (and later Auto AI), once per note, with the chips turned into tokens; the answer is kept for the page.
+- GPT is called only by Tidy with AI (and later Auto AI), once per press, with the chips and links turned into tokens; the answer is kept for the page, so pressing again on the same text calls nothing.
 
 ## 7. Privacy rules
 
 1. Never start recognition without `processLocally = true`; never fall back to a server.
 2. No audio is recorded, stored or sent by KR Homebase.
-3. The dictated text is a note like a typed one: never logged; the AI call (V3) sends it only on a press, without client names, and its audit row holds counts only.
+3. The dictated text is a note like a typed one: never logged; the AI call (V3) sends it only on a press, without the chips' names or the links' addresses, and its audit row holds counts only.
 4. A browser that cannot keep speech on the computer gets no dictation, with the reason.
 
 ## 8. Open questions for the requester
 
 1. **Browsers:** which browsers and computers do staff use? On-device recognition is expected in desktop Chrome and Edge only.
-2. **Auto AI:** tidy only when pressed (recommended), or on Send when the note was dictated and is over a word count?
+2. **Auto AI (stage V4):** the Tidy button is the pressed form (decision 3). Should the switch, when on, tidy on Send when the note was dictated and is over a word count, still showing the preview first?
 3. **Spoken words:** which words will people say for tags and types ("client", "matter", "lead", "log as ...")?
 4. **Firm terms for biasing:** a short list of the firm's words (practice terms, product names) to add to `phrases`, kept where? (A `lookup` settings row is the obvious place.)
 
