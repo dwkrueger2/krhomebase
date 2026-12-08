@@ -1,0 +1,47 @@
+/**
+ * file: apps/web/features/communications/components/DictationButton.module.css
+ * The voice bar behind the microphone while dictating (web patch 684; the requester, Dec 7, 2026: "a bar that would just
+ * go vertically up and down on the background of the little microphone icon"). A CSS file because it is an animation
+ * (AGENTS_05, "When a separate CSS file is appropriate"); its color and place are in DictationButton's STYLES maps.
+ *
+ * `.voiceBar` rests low while the microphone is open and quiet; `.voiceBarHearing` is added while a voice was heard in
+ * the last moment, and moves the bar up and down at uneven heights so it reads as speech. With reduced motion the bar
+ * stands still at half height while a voice is heard.
+ */
+.voiceBar {
+  transform: scaleY(0.12);
+  transform-origin: bottom;
+  transition: transform 160ms ease-out;
+}
+
+.voiceBarHearing {
+  animation: krDictationVoice 0.9s ease-in-out infinite;
+}
+
+@keyframes krDictationVoice {
+  0% {
+    transform: scaleY(0.3);
+  }
+  20% {
+    transform: scaleY(0.85);
+  }
+  40% {
+    transform: scaleY(0.45);
+  }
+  60% {
+    transform: scaleY(1);
+  }
+  80% {
+    transform: scaleY(0.4);
+  }
+  100% {
+    transform: scaleY(0.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voiceBarHearing {
+    animation: none;
+    transform: scaleY(0.55);
+  }
+}

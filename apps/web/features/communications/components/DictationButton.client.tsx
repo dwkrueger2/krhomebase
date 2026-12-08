@@ -14,6 +14,10 @@
  *   the note, so the note and the form around it are not redrawn while the person talks.
  * - **Stopped by** pressing it again, Escape, Clear, a save that empties the note, leaving the note, or leaving the page
  *   (`control`, which `RichNoteEditor` calls). The last words heard still go in.
+ * - **The voice bar** (web patch 684; the requester, Dec 7, 2026): while listening, a red bar behind the icon rests low,
+ *   and moves up and down while a voice was heard in the last moment (`onVoice`: speech began or words came in). It
+ *   follows the recognizer's own events, so no second microphone stream is opened to measure the sound.
+ * - **Experimental** (web patch 684): every tip starts with it, since on-device speech is new in the browsers.
  */
 
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react'
@@ -22,6 +26,7 @@ import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import { insertDictated } from '../dictationInsert.client'
 import type { DictationSession } from '../dictationSession.client'
 import { canDictateOnDevice } from '../dictationSupport'
+import motion from './DictationButton.module.css'
 
 /** What the editor around it may do. */
 export interface DictationControl {
@@ -56,6 +61,8 @@ const STYLES = {
   listening: 'border-(--kr-theme-danger) text-(color:--kr-theme-danger) bg-[color-mix(in_srgb,var(--kr-theme-danger)_14%,transparent)] hover:border-(--kr-theme-danger) hover:text-(color:--kr-theme-danger)',
   dot: 'size-[6px] rounded-full bg-(--kr-theme-danger)',
   heard: 'italic',
+  // The voice bar: the danger red, soft enough that the icon stays clear over it.
+  voiceBar: 'rounded-[2px] bg-[color-mix(in_srgb,var(--kr-theme-danger)_38%,transparent)]',
   problem: 'font-bold text-(color:--kr-theme-warning)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -70,21 +77,31 @@ const STYLES = {
 
 const LAYOUT_STYLES = {
   line: 'm-0 mt-[3px] gap-[4px] flex items-center',
+  // While listening the button holds the voice bar; the icon is drawn after it, so it stays on top.
+  listeningButton: 'relative overflow-hidden',
+  voiceBar: 'absolute inset-[1px]',
+  icon: 'relative',
 } as const
 
-/** The button's tip in each state. */
+/** The button's tip in each state; each starts with "Experimental" (web patch 684). */
 const TIPS: Record<DictationState, string> = {
-  off: 'Dictate: speak into the note. Speech is turned into words on this computer only; nothing is sent anywhere.',
-  starting: 'Starting the microphone...',
-  downloading: 'Downloading English speech to this computer (once)...',
-  listening: 'Listening on this computer. Press again or Escape to stop.',
+  off: 'Experimental. Dictate: speak into the note. Speech is turned into words on this computer only; nothing is sent anywhere.',
+  starting: 'Experimental. Starting the microphone...',
+  downloading: 'Experimental. Downloading English speech to this computer (once)...',
+  listening: 'Experimental. Listening on this computer. Press again or Escape to stop.',
 }
+
+/** How long after the last sign of a voice the bar keeps moving. */
+const VOICE_HOLD_MS = 700
 
 /** See the file comment. */
 export default function DictationButton({ buttonClassName, control, disabled = false, editorRef, line, lineClassName, onInserted }: DictationButtonProps) {
   const [state, setState] = useState<DictationState>('off')
   const [heard, setHeard] = useState('')
   const [problem, setProblem] = useState('')
+  // A voice was heard in the last VOICE_HOLD_MS: the voice bar moves.
+  const [hearing, setHearing] = useState(false)
+  const voiceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Whether this browser can keep speech on the computer: read once it is drawn (no window on the server).
   const [supported, setSupported] = useState(true)
   const session = useRef<DictationSession | null>(null)
@@ -100,6 +117,20 @@ export default function DictationButton({ buttonClassName, control, disabled = f
     setSupported(canDictateOnDevice(win))
   }, [editorRef])
 
+  /** A voice was heard: the bar moves, and settles VOICE_HOLD_MS after the last sign. Redraws only when it turns. */
+  function heardVoice(): void {
+    setHearing(true)
+    if (voiceTimer.current) clearTimeout(voiceTimer.current)
+    voiceTimer.current = setTimeout(() => setHearing(false), VOICE_HOLD_MS)
+  }
+
+  /** The voice bar settles at once. */
+  function quiet(): void {
+    if (voiceTimer.current) clearTimeout(voiceTimer.current)
+    voiceTimer.current = null
+    setHearing(false)
+  }
+
   /** Stops listening, or a start still under way. */
   function stop(): void {
     cancelled.current = true
@@ -107,6 +138,7 @@ export default function DictationButton({ buttonClassName, control, disabled = f
     session.current = null
     setState('off')
     setHeard('')
+    quiet()
   }
 
   useImperativeHandle(control, () => ({ stop, active: () => state !== 'off' }))
@@ -121,7 +153,13 @@ export default function DictationButton({ buttonClassName, control, disabled = f
     // `stop` only touches refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, editorRef])
-  useEffect(() => () => session.current?.stop(), [])
+  useEffect(
+    () => () => {
+      session.current?.stop()
+      if (voiceTimer.current) clearTimeout(voiceTimer.current)
+    },
+    [],
+  )
 
   /** The press: starts (the file comment), or stops when listening. */
   async function press(): Promise<void> {
@@ -141,6 +179,7 @@ export default function DictationButton({ buttonClassName, control, disabled = f
       onDownloading: () => setState('downloading'),
       onListening: () => setState('listening'),
       onInterim: setHeard,
+      onVoice: heardVoice,
       onFinal: (words) => {
         const note = editorRef.current
         if (note && insertDictated(note, words)) onInsertedRef.current()
@@ -149,6 +188,7 @@ export default function DictationButton({ buttonClassName, control, disabled = f
         session.current = null
         setState('off')
         setHeard('')
+        quiet()
         if (reason) setProblem(reason)
       },
     })
@@ -164,15 +204,17 @@ export default function DictationButton({ buttonClassName, control, disabled = f
       <button
         aria-label={on ? 'Stop dictating' : 'Dictate'}
         aria-pressed={on}
-        className={`${buttonClassName} ${on ? STYLES.listening : ''}`}
+        className={`${buttonClassName} ${on ? `${LAYOUT_STYLES.listeningButton} ${STYLES.listening}` : ''}`}
         data-kr-element="rich-note-dictate"
         disabled={disabled || (!supported && !on)}
         onClick={() => void press()}
         onMouseDown={(event) => event.preventDefault()}
-        title={supported ? TIPS[state] : 'Dictation needs speech recognition that runs on this computer; this browser does not offer it.'}
+        title={supported ? TIPS[state] : 'Experimental. Dictation needs speech recognition that runs on this computer; this browser does not offer it.'}
         type="button"
       >
-        <KRHomebaseIcon className={STYLES.icon} name="microphone" />
+        {/* Voice bar: rests low while listening, moves while a voice is heard (web patch 684) */}
+        {state === 'listening' ? <span aria-hidden="true" className={`${LAYOUT_STYLES.voiceBar} ${STYLES.voiceBar} ${motion.voiceBar} ${hearing ? motion.voiceBarHearing : ''}`} data-kr-element="rich-note-dictate-voice-bar" /> : null}
+        <KRHomebaseIcon className={`${LAYOUT_STYLES.icon} ${STYLES.icon}`} name="microphone" />
       </button>
       {/* Under the note: the words not yet final, or why dictation stopped */}
       {line && said

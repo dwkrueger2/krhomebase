@@ -45,7 +45,8 @@ function fakeWindow(availability: string, { local = true, install = true, keeps 
   return { win: { SpeechRecognition: Recognizer } as unknown as Window, made, Recognizer: FakeRecognizer }
 }
 
-function callbacks(): DictationCallbacks & { stopped: Array<string | null>; finals: string[]; interims: string[] } {
+function callbacks(): DictationCallbacks & { stopped: Array<string | null>; finals: string[]; interims: string[]; voices: number[] } {
+  const voices: number[] = []
   const stopped: Array<string | null> = []
   const finals: string[] = []
   const interims: string[] = []
@@ -53,6 +54,8 @@ function callbacks(): DictationCallbacks & { stopped: Array<string | null>; fina
     stopped,
     finals,
     interims,
+    voices,
+    onVoice: () => voices.push(Date.now()),
     onInterim: (words) => interims.push(words),
     onFinal: (words) => finals.push(words),
     onListening: () => undefined,
@@ -113,6 +116,8 @@ describe('dictation on this computer only (web patch 683)', () => {
     recognizer.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: 'called the bank' }], { isFinal: true }), Object.assign([{ transcript: 'and left' }], { isFinal: false })] })
     expect(heard.finals).toEqual(['called the bank'])
     expect(heard.interims.at(-1)).toBe('and left')
+    // The microphone's voice bar hears of each delivery of words.
+    expect(heard.voices).toHaveLength(1)
     session?.stop()
     expect(recognizer.stop).toHaveBeenCalled()
     expect(heard.stopped).toEqual([null])

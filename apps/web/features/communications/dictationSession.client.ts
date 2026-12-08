@@ -47,6 +47,8 @@ export interface SpeechRecognizer {
   onresult: ((event: RecognitionEvent) => void) | null
   onerror: ((event: RecognitionErrorEvent) => void) | null
   onend: (() => void) | null
+  /** Speech began (before the first words are known); not in every browser. */
+  onspeechstart?: (() => void) | null
   start: () => void
   stop: () => void
   abort: () => void
@@ -87,6 +89,8 @@ export interface DictationCallbacks {
   onStopped: (problem: string | null) => void
   /** The language is being downloaded to this computer. */
   onDownloading?: () => void
+  /** A voice was heard just now (speech began, or words came in): the microphone's voice bar moves (web patch 684). */
+  onVoice?: () => void
 }
 
 /** A running session. */
@@ -191,8 +195,10 @@ export async function startDictation(win: Window, callbacks: DictationCallbacks)
       else interim += words
     }
     quickEnds = 0
+    callbacks.onVoice?.()
     callbacks.onInterim(interim)
   }
+  recognizer.onspeechstart = () => callbacks.onVoice?.()
   recognizer.onerror = (event) => {
     const sentence = event.error in ERROR_SENTENCES ? ERROR_SENTENCES[event.error] : `Dictation stopped (${event.error}).`
     L(`[DICTATION:207] error ${event.error}`)
