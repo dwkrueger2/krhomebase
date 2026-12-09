@@ -106,6 +106,11 @@ export const ContactCreateBody = z
       .max(100)
       .optional()
       .describe('Related contacts, individual ids (API patch 111): for a person, both people show each other; for an entity, related people.'),
+    relatedEntityIds: z
+      .array(z.string().trim().min(1).max(80))
+      .max(100)
+      .optional()
+      .describe("A person only: the businesses on their Related Entities list, entity ids (API patch 127). Each is linked as Related Contact (`entity_contact`), the same link the business's own Related contacts makes; ignored for a business."),
     otherAddresses: z
       .array(ContactOtherAddressInput)
       .max(5)
@@ -173,6 +178,10 @@ export const ContactUpdateBody = z
     // FB-0023 (API patch 57): people taken off this contact's Related Contacts list who stay on their own list
     // ("only this list"). Anyone else left out of relatedContactIds leaves both lists, as before.
     relatedContactsRemovedHereOnly: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
+    // API patch 127 (the requester, Dec 9, 2026): a person's Related Entities, entity ids, as the whole list of the
+    // businesses they are linked to as Related Contact. Left out: unchanged. A business where they hold another role
+    // (point of contact, registered agent, executor, trustee) is not changed from here. Ignored for a business.
+    relatedEntityIds: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
     email: optionalText(254),
     phone: optionalText(40),
     phoneSecondary: optionalText(40),

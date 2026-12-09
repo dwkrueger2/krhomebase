@@ -7,7 +7,7 @@
  * together (`group`, shown as a "joint account"). Its people are `client_member` rows:
  *  - A joint account's members are the clients (husband and wife; two people together). Exactly one is Primary.
  *  - An entity's account lists the people who act for it: an estate's Executor, a trust's Trustee, a company's
- *    Authorized contact. The firm represents the executor or trustee in that capacity.
+ *    Authorized contact, and the people who work there (Employee, migration 150; the requester, Dec 9, 2026). The firm represents the executor or trustee in that capacity.
  *  - A person's own account may list others too (an Agent under a power of attorney, a Billing contact).
  * Each member says whether they receive the bills (the Send dialogs start with only those) and whether they sign the
  * engagement letter. A person with a date of death never receives bills.
@@ -20,8 +20,11 @@
 
 import { z } from 'zod'
 
-/** The roles a member may hold (`client_member.member_role`; the last five since migration 137). */
-export const CLIENT_MEMBER_ROLES = ['primary', 'spouse', 'co_client', 'executor', 'administrator', 'trustee', 'guardian', 'agent', 'authorized_contact', 'billing_contact', 'member', 'other'] as const
+/**
+ * The roles a member may hold (`client_member.member_role`; executor to agent since migration 137; employee since
+ * migration 150, API patch 127: a person who works for the business whose account it is).
+ */
+export const CLIENT_MEMBER_ROLES = ['primary', 'spouse', 'co_client', 'executor', 'administrator', 'trustee', 'guardian', 'agent', 'authorized_contact', 'employee', 'billing_contact', 'member', 'other'] as const
 export const ClientMemberRole = z.enum(CLIENT_MEMBER_ROLES)
 export type ClientMemberRole = z.infer<typeof ClientMemberRole>
 
@@ -36,6 +39,7 @@ export const CLIENT_MEMBER_ROLE_LABELS: Record<ClientMemberRole, string> = {
   guardian: 'Guardian',
   agent: 'Agent (power of attorney)',
   authorized_contact: 'Authorized contact',
+  employee: 'Employee',
   billing_contact: 'Billing contact',
   member: 'Member',
   other: 'Other',

@@ -9690,7 +9690,7 @@
       },
       "post": {
         "summary": "Create a person or entity with every field the edit card saves (methods, addresses, related contacts, the compliance fields of a business); with createClient, also its client account, General Matter and Default office; with lead, also the lead of the person (an outside tool also needs leads:write); with duplicateCheck, refuse one that looks like an existing contact. One batch.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With addresses: writes address and individual_address or entity_address; With related contacts: writes individual_relationship or entity_contact; With createClient: writes client, matter, matter_party; With lead: writes lead; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_INVALID_WEBSITE, VALIDATION_INVALID_DATE_OF_DEATH, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_OFFICE_NEEDS_CLIENT, VALIDATION_OFFICE_UNKNOWN, VALIDATION_LEAD_NEEDS_PERSON, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, TOOL_FORBIDDEN, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With addresses: writes address and individual_address or entity_address; With related contacts: writes individual_relationship or entity_contact; With createClient: writes client, matter, matter_party; With lead: writes lead; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_INVALID_WEBSITE, VALIDATION_INVALID_DATE_OF_DEATH, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_RELATED_ENTITY_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_OFFICE_NEEDS_CLIENT, VALIDATION_OFFICE_UNKNOWN, VALIDATION_LEAD_NEEDS_PERSON, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, TOOL_FORBIDDEN, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -10071,6 +10071,16 @@
                     },
                     "maxItems": 100,
                     "description": "Related contacts, individual ids (API patch 111): for a person, both people show each other; for an entity, related people."
+                  },
+                  "relatedEntityIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "maxItems": 100,
+                    "description": "A person only: the businesses on their Related Entities list, entity ids (API patch 127). Each is linked as Related Contact (`entity_contact`), the same link the business's own Related contacts makes; ignored for a business."
                   },
                   "otherAddresses": {
                     "type": "array",
@@ -11682,7 +11692,7 @@
       },
       "patch": {
         "summary": "Save the contact edit card in one batch. Needs contacts.update, or the contact must be your own. Refuses a stale expectedUpdatedAt.",
-        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact; When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_INVALID_DATE_OF_DEATH, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact (a person’s Related Entities too, API patch 127); When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_RELATED_ENTITY_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_INVALID_DATE_OF_DEATH, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -11912,6 +11922,15 @@
                     "maxItems": 100
                   },
                   "relatedContactsRemovedHereOnly": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "maxItems": 100
+                  },
+                  "relatedEntityIds": {
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -14415,6 +14434,7 @@
                             "guardian",
                             "agent",
                             "authorized_contact",
+                            "employee",
                             "billing_contact",
                             "member",
                             "other"
@@ -15378,6 +15398,7 @@
                             "guardian",
                             "agent",
                             "authorized_contact",
+                            "employee",
                             "billing_contact",
                             "member",
                             "other"

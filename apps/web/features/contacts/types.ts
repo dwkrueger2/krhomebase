@@ -203,6 +203,11 @@ export interface KRContactDraft {
    * patch 585). Anyone else removed leaves both lists. Sent as `relatedContactsRemovedHereOnly`.
    */
   relatedContactsRemovedHereOnly?: string[]
+  /**
+   * A person's businesses linked as Related contact (web patch 693, API patch 127), entity ids. Left out: the list is
+   * not sent. Other roles at a business are not in it (they are set on the business or under People).
+   */
+  relatedEntityIds?: string[]
   /** Firm-assigned client number; blank means the server may estimate one on client creation. */
   clientNumber?: string
 }

@@ -71,6 +71,8 @@ export const PLAN_INVOICES_OFFICE_MIGRATION = join(MIGRATIONS, 'Migration_Patch1
 export const ACCOUNT_PEOPLE_MIGRATION = join(MIGRATIONS, 'Migration_Patch137_12_07_account_people_date_of_death.sql')
 /** Migration 149: `user_timer`, the top bar timers with their notes (API patch 126). Built with fullSchema until Schema 9.0 is regenerated with it. */
 export const USER_TIMER_MIGRATION = join(MIGRATIONS, 'Migration_Patch149_12_09_user_timer.sql')
+/** Migration 150: the account role `employee` (client_member rebuilt). Built with fullSchema until Schema 9.0 is regenerated with it. */
+export const MEMBER_ROLE_EMPLOYEE_MIGRATION = join(MIGRATIONS, 'Migration_Patch150_12_09_member_role_employee.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -274,6 +276,9 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     // Migration 149 is not in schema_d1_v9_0.sql until the pages are regenerated from the live database; then it is skipped.
     const hasTimers = sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE name = 'user_timer'").get() as { n: number }
     if (!hasTimers.n) sqlite.exec(withoutOpeningLogRow(readFileSync(USER_TIMER_MIGRATION, 'utf8')))
+    // Migration 150, the same way: skipped once schema_d1_v9_0.sql already allows 'employee'.
+    const hasEmployee = sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE name = 'client_member' AND sql LIKE '%''employee''%'").get() as { n: number }
+    if (!hasEmployee.n) sqlite.exec(withoutOpeningLogRow(readFileSync(MEMBER_ROLE_EMPLOYEE_MIGRATION, 'utf8')))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))

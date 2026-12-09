@@ -548,6 +548,41 @@ describe('PATCH /v1/contacts/{contactId}', () => {
     expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('CONTACT_CONFLICT')
   })
 
+  // API patch 127 (the requester, Dec 9, 2026): a person's Related Entities, the same entity_contact row the business's
+  // own Related contacts writes.
+  it('links a business from the person, ends and restores it, and leaves other roles and an omitted list alone', async () => {
+    const links = () => rows<{ id: string; role_lookup_id: string; end_date: string | null }>("SELECT id, role_lookup_id, end_date FROM entity_contact WHERE individual_id = 'ind-ann' AND entity_id = 'ent-acme' ORDER BY role_lookup_id")
+    env.sqlite.prepare("INSERT INTO entity_contact (id, entity_id, individual_id, role_lookup_id, is_primary) VALUES ('ect-poc', 'ent-acme', 'ind-ann', 'lk_entity_contact_role_principal', 1)").run()
+    expect((await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, relatedEntityIds: ['ent-acme'] })).status).toBe(200)
+    const added = links().find((link) => link.role_lookup_id === 'lk_entity_contact_role_related_contact')
+    expect(added).toMatchObject({ end_date: null })
+    // Left out: unchanged.
+    await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', annEdit)
+    expect(links().filter((link) => !link.end_date).length).toBe(2)
+    // Taken off: the Related Contact row ends; the point of contact stays.
+    await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, relatedEntityIds: [] })
+    expect(links()).toEqual([
+      { id: 'ect-poc', role_lookup_id: 'lk_entity_contact_role_principal', end_date: null },
+      { id: added!.id, role_lookup_id: 'lk_entity_contact_role_related_contact', end_date: expect.any(String) },
+    ])
+    // Added back: the same row again, no second row.
+    await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, relatedEntityIds: ['ent-acme'] })
+    expect(links().filter((link) => link.role_lookup_id === 'lk_entity_contact_role_related_contact')).toEqual([{ id: added!.id, role_lookup_id: 'lk_entity_contact_role_related_contact', end_date: null }])
+    // The person's card lists the business.
+    const read = await send('GET', '/v1/contacts/ind-ann', 'user-editor', 'staff')
+    expect(JSON.stringify(await read.json())).toContain('Acme Test LLC')
+  })
+
+  it('refuses a business that does not exist, saving nothing, and saves a new person with their business', async () => {
+    const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, relatedEntityIds: ['ent-missing'] })
+    expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('VALIDATION_RELATED_ENTITY_NOT_FOUND')
+    expect(row<{ value: string }>("SELECT value FROM individual_contact_method WHERE id = 'm1'").value).toBe('ann@example.com')
+    const created = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'Worker', relatedEntityIds: ['ent-acme'] })
+    expect(created.status).toBe(201)
+    const data = ContactCreateData.parse(((await created.json()) as { data: unknown }).data)
+    expect(rows("SELECT id FROM entity_contact WHERE individual_id = ? AND entity_id = 'ent-acme' AND role_lookup_id = 'lk_entity_contact_role_related_contact' AND end_date IS NULL", data.contactId).length).toBe(1)
+  })
+
   it('refuses a related person who does not exist, saving nothing', async () => {
     const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, relatedContactIds: ['ind-missing'] })
     expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND')

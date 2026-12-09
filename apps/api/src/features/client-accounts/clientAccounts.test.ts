@@ -111,6 +111,12 @@ describe('reading and saving the people of an account', () => {
     expect(saved.members[0]).toMatchObject({ name: 'Bob Example', roleLabel: 'Executor', receivesBills: true })
   })
 
+  it("records a business's employee (migration 150, API patch 127)", async () => {
+    const saved = await account(await send('PUT', '/v1/clients/cl-estate/account', { members: [{ individualId: 'ind-cat', role: 'employee', isPrimary: false, receivesBills: false, signsEngagement: false }] }))
+    expect(saved.members[0]).toMatchObject({ name: expect.any(String), role: 'employee', roleLabel: 'Employee' })
+    expect(rows<{ member_role: string }>("SELECT member_role FROM client_member WHERE individual_id = 'ind-cat' AND end_date IS NULL")).toEqual([{ member_role: 'employee' }])
+  })
+
   it('refuses two Primaries, a missing person, a deceased person receiving bills, a stale save and a joint account without its person', async () => {
     expect(await code(await send('PUT', '/v1/clients/cl-ann/account', { makeJoint: true, members: [ann, { ...bob, isPrimary: true }] }), 422)).toBe('VALIDATION_CLIENT_MEMBERS')
     expect(await code(await send('PUT', '/v1/clients/cl-ann/account', { makeJoint: true, members: [ann, { ...bob, individualId: 'ind-nobody' }] }), 422)).toBe('CLIENT_MEMBER_NOT_FOUND')

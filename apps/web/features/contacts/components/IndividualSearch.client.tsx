@@ -4,6 +4,9 @@
  * Search-as-you-type picker for a person (related contacts, point of contact, registered agent). Ported Nov 9, 2026 (plan stage 1d-3) from the old `hb-components/modules/contacts/components/IndividualSearch.client.tsx`. 
  * Behavior unchanged; it searches the data store. Its fallback outside the store loads the list once through
  * `fetchContactList` (old: `kr-api-v1/contacts?mode=collection`).
+ *
+ * Web patch 693 (the requester, Dec 9, 2026): `kind="entity"` searches businesses instead (a person's Related
+ * Entities), by name, ECID or client number; the result shows the ECID. People are the default, as before.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
@@ -48,10 +51,12 @@ export interface IndividualSearchProps {
   onAddLater?: () => void
   /** Input label used for accessibility and the visible field caption. */
   label?: string
+  /** Which contacts to find: people (the default) or businesses (web patch 693). */
+  kind?: 'individual' | 'entity'
 }
 
 function searchText(contact: KRContactRecord): string {
-  return [contact.displayName, contact.firstName, contact.middleName, contact.lastName, contact.preferredName, contact.icid, contact.clientNumber, contact.email]
+  return [contact.displayName, contact.firstName, contact.middleName, contact.lastName, contact.preferredName, contact.icid, contact.ecid, contact.clientNumber, contact.email]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
@@ -63,7 +68,7 @@ function matchScore(query: string, contact: KRContactRecord): number {
   const text = searchText(contact)
   const name = contact.displayName.toLowerCase()
   if (name === normalized) return 1000
-  if (contact.icid?.toLowerCase() === normalized) return 980
+  if (contact.icid?.toLowerCase() === normalized || contact.ecid?.toLowerCase() === normalized) return 980
   if (name.startsWith(normalized)) return 900
   if (text.includes(normalized)) return 700
   let position = 0
@@ -75,11 +80,11 @@ function matchScore(query: string, contact: KRContactRecord): number {
   return 300 - Math.min(250, text.length - normalized.length)
 }
 
-/** Returns the five highest-ranked individual contacts for the popup. */
-function rankIndividuals(query: string, contacts: readonly KRContactRecord[], excludeIds: readonly string[]): KRContactRecord[] {
+/** Returns the five highest-ranked contacts of the kind asked for (people unless told otherwise) for the popup. */
+function rankIndividuals(query: string, contacts: readonly KRContactRecord[], excludeIds: readonly string[], kind: 'individual' | 'entity' = 'individual'): KRContactRecord[] {
   const excluded = new Set(excludeIds)
   return contacts
-    .filter((contact) => contact.kind === 'individual' && contact.clientStatus !== 'inactive' && !excluded.has(contact.id))
+    .filter((contact) => contact.kind === kind && contact.clientStatus !== 'inactive' && !excluded.has(contact.id))
     .map((contact) => ({ contact, score: matchScore(query, contact) }))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => right.score - left.score || left.contact.displayName.localeCompare(right.contact.displayName))
@@ -94,6 +99,7 @@ export default function IndividualSearch({
   disabled = false,
   onAddLater,
   label = 'Search individual',
+  kind = 'individual',
 }: IndividualSearchProps) {
   const dataStore = useOptionalDataStore()
   const [value, setValue] = useState('')
@@ -141,7 +147,7 @@ export default function IndividualSearch({
         setOpen(true)
         if (dataStore) {
           setLoading(dataStore.contactsLoading)
-          if (!dataStore.contactsLoading) setMatches(rankIndividuals(query, sharedContacts ?? [], excludeIds))
+          if (!dataStore.contactsLoading) setMatches(rankIndividuals(query, sharedContacts ?? [], excludeIds, kind))
           setHighlightedIndex(0)
           return
         }
@@ -153,14 +159,14 @@ export default function IndividualSearch({
             if (cancelled) return
             const loaded = response.contacts.map((row, index) => contactFromApiRow(row as unknown as Record<string, unknown>, index))
             setContacts(loaded)
-            setMatches(rankIndividuals(query, loaded, excludeIds))
+            setMatches(rankIndividuals(query, loaded, excludeIds, kind))
           } catch {
             if (!cancelled) setMatches([])
           } finally {
             if (!cancelled) setLoading(false)
           }
         } else {
-          setMatches(rankIndividuals(query, contacts, excludeIds))
+          setMatches(rankIndividuals(query, contacts, excludeIds, kind))
         }
         setHighlightedIndex(0)
       }
@@ -170,10 +176,10 @@ export default function IndividualSearch({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [contacts, dataStore, excludedIdsKey, query, sharedContacts])
+  }, [contacts, dataStore, excludedIdsKey, kind, query, sharedContacts])
 
   function activate(contact: KRContactRecord): void {
-    onSelect({ id: contact.id, displayName: contact.displayName, icid: contact.icid ?? null, relationship: 'Related contact' })
+    onSelect({ id: contact.id, displayName: contact.displayName, icid: (kind === 'entity' ? contact.ecid : contact.icid) ?? null, relationship: 'Related contact' })
     setValue('')
     setOpen(false)
     setMatches([])
@@ -224,7 +230,7 @@ export default function IndividualSearch({
       />
       {open && query.length >= 3 ? (
         <div className={`${LAYOUT_STYLES.popup} ${popupPlacement === 'up' ? LAYOUT_STYLES.popupUp : ''}`} id={listboxId} role="listbox" aria-label={label}>
-          {loading ? <p className={STYLES.empty}>Searching individuals...</p> : null}
+          {loading ? <p className={STYLES.empty}>{kind === 'entity' ? 'Searching businesses...' : 'Searching individuals...'}</p> : null}
           {!loading && matches.length ? (
             <div className={LAYOUT_STYLES.list}>
               {matches.map((contact, index) => (
@@ -245,8 +251,8 @@ export default function IndividualSearch({
                     <span className={`${STYLES.meta} ${index === highlightedIndex ? 'text-[var(--kr-theme-text-inverse,#fff)]' : ''}`}>
                       | {contact.typeLabel}{contact.isClient ? ' - Client' : ''}
                     </span>
-                    {contact.icid ? <span className={`${STYLES.icid} ${index === highlightedIndex ? STYLES.icidActive : ''}`}>
-                      - ({contact.icid})
+                    {(kind === 'entity' ? contact.ecid : contact.icid) ? <span className={`${STYLES.icid} ${index === highlightedIndex ? STYLES.icidActive : ''}`}>
+                      - ({kind === 'entity' ? contact.ecid : contact.icid})
                     </span> : null}
                   </span>
                 </button>
@@ -255,7 +261,7 @@ export default function IndividualSearch({
           ) : null}
           {!loading && !matches.length ? (
             <div className={LAYOUT_STYLES.actionRow}>
-              <p className={STYLES.empty}>No matching individual found.</p>
+              <p className={STYLES.empty}>{kind === 'entity' ? 'No matching business found.' : 'No matching individual found.'}</p>
               {onAddLater ? <button className={STYLES.addLater} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { onAddLater(); setOpen(false) }}>Add Later</button> : null}
             </div>
           ) : null}

@@ -132,6 +132,16 @@ function contactClientNumberLabel(row: KRContactRecord): string {
   return row.clientNumber?.trim() || 'NC'
 }
 
+/** The contact's own code: an entity's ECID, a person's ICID (web patch 693). Empty when it has none. */
+function contactCode(row: KRContactRecord): string {
+  return (row.kind === 'entity' ? row.ecid : row.icid)?.trim() ?? ''
+}
+
+/** The name of that code: ECID for an entity, ICID for a person. */
+function contactCodeLabel(row: KRContactRecord): string {
+  return row.kind === 'entity' ? 'ECID' : 'ICID'
+}
+
 function ContactHoverCopyLine({ label, value, emptyText }: { label: string; value: string | null; emptyText: string }) {
   const displayValue = value?.trim() || emptyText
   return (
@@ -152,7 +162,8 @@ export function ContactLedgerRowHoverCard({ row, onSelectContact, onEditContact 
         <KRCopyButton value={row.displayName} label="name" />
       </h4>
       <p className={STYLES.summaryLine}><strong>Type:</strong> {row.typeLabel}</p>
-      <p className={STYLES.summaryLine}><strong>ICID:</strong> {row.icid?.trim() ? <KRCodeLink code={row.icid.trim()} kind="contact" /> : '—'}</p>
+      {/* A business shows its ECID, a person its ICID (web patch 693; the requester, Dec 9, 2026). */}
+      <p className={STYLES.summaryLine}><strong>{contactCodeLabel(row)}:</strong> {contactCode(row) ? <KRCodeLink code={contactCode(row)} kind="contact" /> : '—'}</p>
       <p className={STYLES.summaryLine}><strong>Client No:</strong> {contactClientNumberLabel(row)}</p>
       <ContactHoverCopyLine label="Email" value={row.email} emptyText="No email" />
       <ContactHoverCopyLine label="Phone" value={row.phone} emptyText="No phone" />

@@ -79,6 +79,7 @@ import type { ContactFieldProblems } from '@/features/contacts/contactSaveProble
 import { formatTaxId } from '@/features/contacts/taxIdFormat'
 import type { KRContactAddress, KRContactDraft, KRContactRecord } from '@/features/contacts/types'
 import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndividualDisplayName, type ClientNumberAvailability } from '@/features/contacts/components/ContactEditParts.client'
+import { ContactEditRelatedEntities } from '@/features/contacts/components/ContactEditRelatedEntities.client'
 import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
@@ -273,6 +274,8 @@ const LAYOUT_STYLES = {
   icon: 'size-[14px]',
   // Under Notes: matters beside related contacts, as in the Legacy design.
   related: 'pt-[4px] gap-x-[10px] gap-y-[4px] grid min-w-0 grid-cols-[minmax(150px,0.7fr)_minmax(0,1.6fr)] items-start',
+  /** Web patch 693: Related entities under Related contacts, in the same column. */
+  relatedSecond: 'col-start-2 min-w-0',
   button: 'h-[26px] px-[10px]',
   // The save button keeps its place while hidden, so nothing moves when it appears.
   hidden: 'invisible',
@@ -995,6 +998,12 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       <div className={`${LAYOUT_STYLES.related} ${STYLES.section}`} data-kr-element="contact-related-records">
         <ClientEditCardCurrentMatters contact={contact} />
         <ClientEditCardRelatedContacts contact={contact} draft={draft} onDraftChange={onDraftChange} onEditRelatedContact={onEditRelatedContact} savingContact={busy} />
+        {/* Web patch 693: a person's businesses, linked from the person's side (the same link as the business's Related contacts). */}
+        {person ? (
+          <div className={LAYOUT_STYLES.relatedSecond}>
+            <ContactEditRelatedEntities contact={contact} draft={draft} onDraftChange={onDraftChange} onEditRelatedContact={onEditRelatedContact} savingContact={busy} />
+          </div>
+        ) : null}
       </div>
 
       {errorMessage ? <p className={STYLES.error} role="alert">{errorMessage}</p> : null}

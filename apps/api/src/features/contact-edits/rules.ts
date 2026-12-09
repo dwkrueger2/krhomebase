@@ -364,6 +364,9 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
   const registeredAgentId = kind === 'entity' ? clean(body.registeredAgentId) : null
   // Every chosen person must exist; refused here, before anything is saved.
   await requireIndividuals(q, idSet([...relatedIds, pointOfContactId, registeredAgentId]))
+  // API patch 127: a person's businesses; refused here too, before anything is saved. A business has none.
+  const relatedEntityIds = kind === 'individual' ? idSet(body.relatedEntityIds ?? []) : []
+  await requireEntities(q, relatedEntityIds)
   const contactId = newId(kind === 'individual' ? 'ind' : 'ent')
 
   for (let attempt = 1; attempt <= PUBLIC_CODE_MAX_ATTEMPTS; attempt += 1) {
@@ -466,6 +469,8 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
 
     // API patch 111: related contacts, and a business's point of contact and registered agent, by the edit card's rules.
     if (kind === 'individual' && relatedIds.length) statements.push(...(await individualRelationshipStatements(q, actor, contactId, relatedIds, [], now)))
+    // API patch 127: a new person's businesses (Related Entities), linked as Related Contact.
+    if (kind === 'individual' && relatedEntityIds.length) statements.push(...(await personEntityStatements(q, actor, contactId, relatedEntityIds, now)))
     if (kind === 'entity' && (relatedIds.length || pointOfContactId || registeredAgentId)) {
       statements.push(...(await entityContactStatements(q, actor, contactId, pointOfContactId, registeredAgentId, relatedIds, now)))
     }
@@ -688,6 +693,41 @@ async function requireIndividuals(q: ContactEditQueries, ids: string[]): Promise
   if (ids.some((id) => !found.has(id))) throw new ContactEditError('VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND', 422, 'A chosen person no longer exists.')
 }
 
+async function requireEntities(q: ContactEditQueries, ids: string[]): Promise<void> {
+  if (!ids.length) return
+  const found = new Set(await q.existingEntityIds(ids))
+  if (ids.some((id) => !found.has(id))) throw new ContactEditError('VALIDATION_RELATED_ENTITY_NOT_FOUND', 422, 'A chosen business no longer exists.')
+}
+
+/**
+ * A person's Related Entities as a replace set (API patch 127; the requester, Dec 9, 2026: "Goal is to provide a link
+ * to related entity. Not reinvent the relationship."). It is the same `entity_contact` row the business's own editor
+ * writes under Related contacts, so both sides always agree. Only the Related Contact role is changed from the
+ * person's side: a business where the person is the point of contact, the registered agent, an executor or a trustee
+ * stays as it is (those are set on the business, and a role on an account is set under People). A business left out
+ * has its Related Contact row ended; one added back has its earlier row restored, else a new row.
+ */
+async function personEntityStatements(q: ContactEditQueries, actor: Actor, individualId: string, entityIds: string[], now: string): Promise<D1PreparedStatement[]> {
+  await requireEntities(q, entityIds)
+  const links = (await q.entityLinksOfPerson(individualId)).filter((row) => row.role_lookup_id === ENTITY_ROLE_RELATED)
+  const statements: D1PreparedStatement[] = []
+  for (const row of links.filter((link) => !link.end_date && !entityIds.includes(link.entity_id))) {
+    statements.push(q.endEntityContact(row.id, now), auditFor(q, actor, 'UPDATE', 'entity_contact', row.id, { ended: true, from: 'person' }))
+  }
+  for (const entityId of entityIds) {
+    const rows = links.filter((link) => link.entity_id === entityId)
+    if (rows.some((link) => !link.end_date)) continue
+    const earlier = rows[0]
+    if (earlier) {
+      statements.push(q.restoreEntityContact(earlier.id, 0, now), auditFor(q, actor, 'UPDATE', 'entity_contact', earlier.id, { restored: true, from: 'person' }))
+      continue
+    }
+    const id = newId('ect')
+    statements.push(q.insertEntityContact(id, entityId, individualId, ENTITY_ROLE_RELATED, 0, now), auditFor(q, actor, 'CREATE', 'entity_contact', id, { role: ENTITY_ROLE_RELATED, from: 'person' }))
+  }
+  return statements
+}
+
 /**
  * The Related Contacts of one person as a replace set. Two people share one `individual_relationship` row, shown on
  * both lists. FB-0023 (API patch 57, the requester, Nov 23, 2026): a person left out of `relatedIds` leaves both
@@ -862,6 +902,8 @@ export async function updateContact(
     }
     displayName = individualDisplayName(firstName, lastName, preferredName)
     statements.push(...(await individualRelationshipStatements(q, actor, contactId, idSet(body.relatedContactIds ?? []), idSet(body.relatedContactsRemovedHereOnly ?? []), now)))
+    // API patch 127: left out keeps the person's businesses as they are (an older browser never sends it).
+    if (body.relatedEntityIds !== undefined) statements.push(...(await personEntityStatements(q, actor, contactId, idSet(body.relatedEntityIds), now)))
   } else {
     const legalName = clean(body.displayName)
     if (!legalName) throw new ContactEditError('VALIDATION_MISSING_ENTITY_NAME', 422, 'Legal name is required.')

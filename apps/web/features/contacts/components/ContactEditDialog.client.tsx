@@ -83,6 +83,7 @@ import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { getIndividualDisplayName } from './ContactEditParts.client'
 import ContactEditPasteForm from './ContactEditPasteForm.client'
 import { normalizeClientNumberForLookup, useClientNumberCheck } from './useClientNumberCheck.client'
+import { editableRelatedEntityIds } from './ContactEditRelatedEntities.client'
 
 const LAYOUT_STYLES = {
   backdrop: 'py-[10px] px-(--kr-theme-padding-2-6) fixed inset-0 z-[1000] overflow-y-auto',
@@ -164,7 +165,14 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     isClient: contact.isClient,
     clientNumber: contact.clientNumber ?? '',
     relatedContactIds: contact.relatedContacts.map((related) => related.id),
+    // Web patch 693: a person's businesses linked as Related contact.
+    ...(contact.kind === 'individual' ? { relatedEntityIds: editableRelatedEntityIds(contact) } : {}),
   }
+}
+
+/** True when two id lists hold the same ids, in any order (web patch 693). */
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return [...left].sort().join(',') === [...right].sort().join(',')
 }
 
 /** True when two lists of extra addresses hold the same values in the same order (web patch 661). */
@@ -177,8 +185,8 @@ export function otherAddressesMatch(left: KRContactDraft['otherAddresses'], righ
 export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolean {
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]) as Set<keyof KRContactDraft>
   for (const key of keys) {
-    if (key === 'relatedContactIds') {
-      if (JSON.stringify(left.relatedContactIds ?? []) !== JSON.stringify(right.relatedContactIds ?? [])) return false
+    if (key === 'relatedContactIds' || key === 'relatedEntityIds') {
+      if (JSON.stringify(left[key] ?? []) !== JSON.stringify(right[key] ?? [])) return false
       continue
     }
     // Web patch 661: the addresses after the primary one, by their values in order.
@@ -489,6 +497,9 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       relatedContactIds: draft.relatedContactIds ?? [],
       // FB-0023: people removed from this list only (never someone still on the list).
       relatedContactsRemovedHereOnly: (draft.relatedContactsRemovedHereOnly ?? []).filter((id) => !(draft.relatedContactIds ?? []).includes(id)),
+      // Web patch 693 (API patch 127): a person's businesses, sent only when the list changed, so an older API and an
+      // unchanged list never touch them.
+      ...(contact.kind === 'individual' && draft.relatedEntityIds && !sameIds(draft.relatedEntityIds, editableRelatedEntityIds(contact)) ? { relatedEntityIds: draft.relatedEntityIds } : {}),
       titlePrefix: text(draft.titlePrefix),
       firstName: text(draft.firstName),
       middleName: text(draft.middleName),
@@ -579,7 +590,8 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       // FB-0023: a related contact added or removed also changes the other person's list; read the changes since the
       // last sync so their card shows it too (the API marks both people changed).
       const relatedBefore = contact.relatedContacts.map((related) => related.id).sort().join(',')
-      if (relatedBefore !== [...(draft.relatedContactIds ?? [])].sort().join(',')) void dataStore?.refresh()
+      const entitiesChanged = contact.kind === 'individual' && Boolean(draft.relatedEntityIds) && !sameIds(draft.relatedEntityIds ?? [], editableRelatedEntityIds(contact))
+      if (entitiesChanged || relatedBefore !== [...(draft.relatedContactIds ?? [])].sort().join(',')) void dataStore?.refresh()
       // The Default office last (web patch 657): the contact is saved even when the office is refused.
       if (!(await saveOffice())) return
       setSavePhase('saved')

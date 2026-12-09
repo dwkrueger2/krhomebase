@@ -115,6 +115,8 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     addressType: [draft.addressLine1, draft.addressLine2, draft.city, draft.state, draft.postalCode].some((value) => kept(value)) ? savedAddressType(kind, draft.addressType) : undefined,
     ...(otherAddresses.length ? { otherAddresses } : {}),
     ...(related.length ? { relatedContactIds: related } : {}),
+    // Web patch 693 (API patch 127): a new person's businesses (Related entities); a business has none.
+    ...(kind === 'individual' && draft.relatedEntityIds?.length ? { relatedEntityIds: [...new Set(draft.relatedEntityIds)] } : {}),
     notes: notesToLead ? undefined : notes,
     createClient: type === 'client',
     ...(type === 'client' ? { clientNumber: kept(draft.clientNumber), officeId: options.officeId || undefined } : {}),

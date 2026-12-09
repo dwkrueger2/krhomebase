@@ -43,6 +43,8 @@ export type RelationshipRow = {
 export type RelationshipSide = 'a_to_b' | 'b_to_a'
 /** A person linked to an entity in a role. */
 export type EntityContactRow = { id: string; individual_id: string; role_lookup_id: string; end_date: string | null }
+/** The same link read from the person's side (API patch 127): which business, in which role. */
+export type PersonEntityRow = { id: string; entity_id: string; role_lookup_id: string; end_date: string | null }
 /** A login account linked to a person. */
 export type LinkedUserRow = { id: string; individual_id: string | null; email: string; updated_at: string | null }
 /** A client account. */
@@ -191,6 +193,10 @@ export interface ContactEditQueries {
   relationshipsOf(individualId: string): Promise<RelationshipRow[]>
   entityContactsOf(entityId: string): Promise<EntityContactRow[]>
   existingIndividualIds(ids: string[]): Promise<string[]>
+  /** API patch 127: a person's links to businesses (`entity_contact` by `individual_id`), current and ended. */
+  entityLinksOfPerson(individualId: string): Promise<PersonEntityRow[]>
+  /** API patch 127: which of these entity ids exist. */
+  existingEntityIds(ids: string[]): Promise<string[]>
   linkedUsersOf(individualId: string): Promise<LinkedUserRow[]>
   loginEmailTakenByOther(email: string, userId: string): Promise<boolean>
   clientsByNumber(clientNumber: string): Promise<ClientRow[]>
@@ -292,6 +298,14 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
     },
     entityContactsOf(entityId) {
       return all<EntityContactRow>(db.prepare('SELECT id, individual_id, role_lookup_id, end_date FROM entity_contact WHERE entity_id = ?1').bind(entityId))
+    },
+    entityLinksOfPerson(individualId) {
+      return all<PersonEntityRow>(db.prepare('SELECT id, entity_id, role_lookup_id, end_date FROM entity_contact WHERE individual_id = ?1 ORDER BY created_at, id').bind(individualId))
+    },
+    async existingEntityIds(ids) {
+      if (!ids.length) return []
+      const rows = await all<{ id: string }>(db.prepare('SELECT id FROM entity WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(ids)))
+      return rows.map((row) => row.id)
     },
     async existingIndividualIds(ids) {
       if (!ids.length) return []
