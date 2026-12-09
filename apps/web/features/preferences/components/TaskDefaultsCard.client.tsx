@@ -5,7 +5,10 @@
  * V3d): what a task the AI suggests from the person's note gets when the note does not say. A name or a date in the
  * note always wins.
  *
- * - "Assign a suggested task to me when the note names no staff member" (on by default).
+ * - "When the note names no staff member, assign it to": **Me** (the default), **These people** (one or more staff
+ *   users, chosen from the staff list and shown as chips; the requester, Dec 8, 2026: "let the user set the task to
+ *   another user or task default" and "Allow user to select default multiple user assignment") or **My task default**
+ *   (the Task Settings card above: you, or nobody).
  * - "Due in N business days when the note gives no date" (2 by default; 1 to 30; Saturdays and Sundays skipped).
  *
  * Under them, one sample line shows what a suggested task would get from a made-up note. Saved as the preference
@@ -19,20 +22,39 @@
  */
 
 import { useEffect, useState } from 'react'
-import { SUGGESTED_TASK_DUE_DAYS_MAX, SUGGESTED_TASK_DUE_DAYS_MIN, type SuggestedTaskDefaultsPreference } from '@krhomebase/contracts'
+import {
+  SUGGESTED_TASK_DUE_DAYS_MAX,
+  SUGGESTED_TASK_DUE_DAYS_MIN,
+  SUGGESTED_TASK_MAX_USERS,
+  type SuggestedTaskAssignChoice,
+} from '@krhomebase/contracts'
+import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { PreferencesApiError } from '@/features/preferences/api.client'
 import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
-import { addBusinessDays, parseDueBusinessDays, taskDefaultsChanged } from '@/features/preferences/taskDefaults'
+import {
+  addBusinessDays,
+  assignedWords,
+  parseDueBusinessDays,
+  staffName,
+  taskDefaultsChanged,
+  taskDefaultsDraft,
+  taskDefaultsPeopleProblem,
+} from '@/features/preferences/taskDefaults'
+import { useTaskStaff } from '@/features/tasks/useTaskStaff.client'
 import { L } from '@/lib/KRUtilities'
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
   choice: 'cursor-pointer text-[12.5px] text-(color:--kr-theme-text)',
   label: 'text-[12.5px] text-(color:--kr-theme-text)',
+  legend: 'p-0 text-[12.5px] font-[600] text-(color:--kr-theme-text)',
+  chip: 'rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-muted-surface) text-[12px] leading-tight text-(color:--kr-theme-text)',
+  chipRemove: 'cursor-pointer border-0 bg-transparent text-(color:--kr-theme-text-muted) hover:text-(color:--kr-theme-danger) disabled:cursor-not-allowed',
+  add: 'px-[3px] py-[2px] h-[22px] max-w-[220px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12px] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active) disabled:opacity-60',
   days: 'px-[3px] py-[2px] h-[22px] w-[40px] rounded-[2px] border bg-(--kr-theme-card-surface) text-right text-[13px] tabular-nums text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active) disabled:opacity-60',
   daysGood: 'border-(--kr-theme-line)',
   daysBad: 'border-(--kr-theme-danger)',
@@ -58,7 +80,11 @@ const STYLES = {
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
   body: 'gap-[4px] grid',
+  assignGroup: 'm-0 p-0 gap-[2px] grid border-0 min-w-0',
   assignRow: 'gap-[3px] inline-flex items-center justify-self-start',
+  peopleRow: 'ml-[18px] gap-[3px] flex flex-wrap items-center',
+  chip: 'pl-[5px] pr-[2px] py-[1px] gap-[2px] inline-flex items-center',
+  chipRemove: 'px-[2px] inline-flex items-center',
   dueRow: 'gap-[3px] inline-flex flex-wrap items-center justify-self-start',
   sample: 'mt-[2px] px-[6px] py-[3px] gap-x-[10px] gap-y-[1px] grid grid-cols-1 md:grid-cols-[auto_minmax(0,1fr)] max-w-[640px]',
   sampleRow: 'gap-[4px] flex flex-wrap items-baseline',
@@ -75,46 +101,78 @@ function shortDay(date: Date): string {
 export default function TaskDefaultsCard() {
   const { data, save } = usePreferences()
   const saved = data.preferences.suggestedTaskDefaults
-  const [assign, setAssign] = useState(saved.assignToMeWhenNoStaff)
+  const [choice, setChoice] = useState<SuggestedTaskAssignChoice>(saved.assignWhenNoStaff)
+  const [people, setPeople] = useState<readonly string[]>(saved.assignUserIds)
   const [daysText, setDaysText] = useState(String(saved.dueInBusinessDays))
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const { staff, failed: staffFailed, want: wantStaff } = useTaskStaff()
+
+  // The staff list names the chosen people and fills the Add list; it is read once per page.
+  useEffect(() => wantStaff(), [wantStaff])
+
   // A newer saved value (this card's save, or another copy in a pop-out) replaces the form.
   useEffect(() => {
-    setAssign(saved.assignToMeWhenNoStaff)
+    setChoice(saved.assignWhenNoStaff)
+    setPeople(saved.assignUserIds)
     setDaysText(String(saved.dueInBusinessDays))
   }, [saved])
 
   const days = parseDueBusinessDays(daysText)
+  const draft = taskDefaultsDraft(choice, people, days ?? saved.dueInBusinessDays)
+  const peopleProblem = taskDefaultsPeopleProblem(choice, people)
   // A box that does not read as a number differs from what was saved, so it counts as a change, but cannot be saved.
-  const dirty = days === null || taskDefaultsChanged(saved, { assignToMeWhenNoStaff: assign, dueInBusinessDays: days })
+  const dirty = days === null || taskDefaultsChanged(saved, draft)
+  const canSave = days !== null && peopleProblem === null && !saving
   useReportUnsavedChanges('user-task-defaults', dirty)
+  const addable = staff.filter((person) => !people.includes(person.id))
 
   const today = new Date()
   const due = addBusinessDays(today, days ?? saved.dueInBusinessDays)
 
   /** Saves the draft. */
   async function saveDraft(): Promise<void> {
-    if (days === null || saving) return
-    const next: SuggestedTaskDefaultsPreference = { assignToMeWhenNoStaff: assign, dueInBusinessDays: days }
+    if (!canSave || days === null) return
+    const next = taskDefaultsDraft(choice, people, days)
     setSaving(true)
     setError(null)
     try {
       await save({ suggestedTaskDefaults: next })
       setStatus('Task defaults saved to your account.')
     } catch (caught) {
-      L(`[TASK_DEFAULTS:107] save failed error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      L(`[TASK_DEFAULTS:150] save failed error=${caught instanceof Error ? caught.message : 'unknown'}`)
       setError(caught instanceof PreferencesApiError ? caught.message : 'Task defaults were not saved. Try again.')
     } finally {
       setSaving(false)
     }
   }
 
+  /** Chooses Me, These people or My task default. */
+  function choose(next: SuggestedTaskAssignChoice): void {
+    setChoice(next)
+    setStatus(null)
+  }
+
+  /** Adds a person to "These people" and chooses it. */
+  function addPerson(id: string): void {
+    if (!id || people.includes(id) || people.length >= SUGGESTED_TASK_MAX_USERS) return
+    setPeople([...people, id])
+    setChoice('users')
+    setStatus(null)
+  }
+
+  /** Takes a person off "These people". */
+  function removePerson(id: string): void {
+    setPeople(people.filter((candidate) => candidate !== id))
+    setStatus(null)
+  }
+
   /** Puts back the saved values. */
   function undo(): void {
-    setAssign(saved.assignToMeWhenNoStaff)
+    setChoice(saved.assignWhenNoStaff)
+    setPeople(saved.assignUserIds)
     setDaysText(String(saved.dueInBusinessDays))
     setStatus(null)
     setError(null)
@@ -128,7 +186,7 @@ export default function TaskDefaultsCard() {
           <button className={`${STYLES.undo} ${dirty ? '' : LAYOUT_STYLES.hidden}`} data-kr-action="undo-task-defaults" disabled={saving} onClick={undo} type="button">
             Undo
           </button>
-          <button className={`${STYLES.save} ${dirty ? '' : LAYOUT_STYLES.hidden}`} data-kr-action="save-task-defaults" disabled={days === null || saving} onClick={() => void saveDraft()} type="button">
+          <button className={`${STYLES.save} ${dirty ? '' : LAYOUT_STYLES.hidden}`} data-kr-action="save-task-defaults" disabled={!canSave} onClick={() => void saveDraft()} type="button">
             Save Changes
           </button>
         </div>
@@ -140,19 +198,57 @@ export default function TaskDefaultsCard() {
       title="Task defaults"
     >
       <div className={LAYOUT_STYLES.body}>
-        {/* Assign row: who gets a suggested task when the note names no staff member */}
-        <label className={`${LAYOUT_STYLES.assignRow} ${STYLES.choice}`} data-kr-element="task-defaults-assign-row">
-          <input
-            checked={assign}
-            disabled={saving}
-            type="checkbox"
-            onChange={(event) => {
-              setAssign(event.target.checked)
-              setStatus(null)
-            }}
-          />
-          Assign a suggested task to me when the note names no staff member
-        </label>
+        {/* Assign group: who gets a suggested task when the note names no staff member */}
+        <fieldset className={LAYOUT_STYLES.assignGroup} data-kr-element="task-defaults-assign-row">
+          <legend className={STYLES.legend}>When the note names no staff member, assign the task to</legend>
+          <label className={`${LAYOUT_STYLES.assignRow} ${STYLES.choice}`}>
+            <input checked={choice === 'me'} disabled={saving} name="task-defaults-assign" onChange={() => choose('me')} type="radio" />
+            Me
+          </label>
+          <label className={`${LAYOUT_STYLES.assignRow} ${STYLES.choice}`}>
+            <input checked={choice === 'users'} disabled={saving} name="task-defaults-assign" onChange={() => choose('users')} type="radio" />
+            These people
+          </label>
+
+          {/* People: the chosen people as chips, and a list to add one more */}
+          <div className={LAYOUT_STYLES.peopleRow} data-kr-element="task-defaults-people">
+            {people.map((id) => (
+              <span className={`${LAYOUT_STYLES.chip} ${STYLES.chip}`} data-kr-element="task-defaults-person" key={id}>
+                {staffName(id, staff)}
+                <button
+                  aria-label={`Remove ${staffName(id, staff)}`}
+                  className={`${LAYOUT_STYLES.chipRemove} ${STYLES.chipRemove}`}
+                  disabled={saving}
+                  onClick={() => removePerson(id)}
+                  title="Remove"
+                  type="button"
+                >
+                  <KRHomebaseIcon className="size-[10px]" name="close" />
+                </button>
+              </span>
+            ))}
+            <select
+              aria-label="Add a person"
+              className={STYLES.add}
+              data-kr-element="task-defaults-add-person"
+              disabled={saving || addable.length === 0 || people.length >= SUGGESTED_TASK_MAX_USERS}
+              onChange={(event) => addPerson(event.target.value)}
+              value=""
+            >
+              <option value="">{staffFailed ? 'Staff list not read' : people.length === 0 ? 'Choose a person...' : 'Add another person...'}</option>
+              {addable.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {staffName(person.id, staff)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <label className={`${LAYOUT_STYLES.assignRow} ${STYLES.choice}`}>
+            <input checked={choice === 'task-default'} disabled={saving} name="task-defaults-assign" onChange={() => choose('task-default')} type="radio" />
+            My task default ({data.preferences.assignCreatorByDefault ? 'me' : 'nobody'}, from Task Settings)
+          </label>
+        </fieldset>
 
         {/* Due row: business days to the due date when the note gives no date */}
         <div className={`${LAYOUT_STYLES.dueRow} ${STYLES.label}`} data-kr-element="task-defaults-due-row">
@@ -174,7 +270,15 @@ export default function TaskDefaultsCard() {
         </div>
 
         {/* Result line: the problem, the save result, or the rule in words */}
-        {days === null ? (
+        {peopleProblem && choice === 'users' && dirty ? (
+          <p className={STYLES.error} id="task-defaults-due-hint" role="alert">
+            {peopleProblem}
+          </p>
+        ) : staffFailed ? (
+          <p className={STYLES.error} id="task-defaults-due-hint" role="alert">
+            The staff list could not be read, so names may be missing. Open this page again to try once more.
+          </p>
+        ) : days === null ? (
           <p className={STYLES.error} id="task-defaults-due-hint" role="alert">
             Enter a whole number of business days from {SUGGESTED_TASK_DUE_DAYS_MIN} to {SUGGESTED_TASK_DUE_DAYS_MAX}.
           </p>
@@ -199,7 +303,7 @@ export default function TaskDefaultsCard() {
           <span className={STYLES.sampleLabel}>Suggested task</span>
           <span className={LAYOUT_STYLES.sampleRow}>
             <span>Assigned:</span>
-            <span className={STYLES.sampleValue}>{assign ? 'you' : 'nobody yet (you choose)'}</span>
+            <span className={STYLES.sampleValue}>{assignedWords(draft, staff, data.preferences.assignCreatorByDefault)}</span>
             <span>· Due:</span>
             <span className={STYLES.sampleValue}>{shortDay(due)}</span>
           </span>

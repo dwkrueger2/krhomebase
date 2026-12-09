@@ -1,7 +1,7 @@
 # Voice Notes (Dictation in the Note Editor): Plan
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 8, 2026 6:09pm</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 8, 2026 7:12pm</small>
 
 **Status:** stage V1 built (web patch 683) and tried by the requester ("The microphone behavior works well", Dec 8, 2026; the voice bar in web patch 684). Stage V3, Tidy with AI, built as designed in section 5 (API patch 122, web patch 685, repository patch 144). Stage V3b (probable chips, the tag rematch and the firm's instructions) is built (API patch 123, web patch 687, repository patch 146; "As built" below). Stage V3d (suggested tasks) is planned with the requester's answers (decision 4, Dec 8, 2026; repository patch 145; questions 5 and 6 answered the same day); its Task defaults setting is built (API patch 124, web patch 688), the suggestions themselves are not. Stages V2, V4 and V5 not started. The questions in section 8 are open.
 
@@ -190,7 +190,7 @@ Only if the on-device recognizer is not good enough or not available on the firm
 2. **Auto AI (stage V4):** the Tidy button is the pressed form (decision 3). Should the switch, when on, tidy on Send when the note was dictated and is over a word count, still showing the preview first?
 3. **Spoken words:** which words will people say for tags and types ("client", "matter", "lead", "log as ...")?
 4. **Firm terms for biasing:** a short list of the firm's words (practice terms, product names) to add to `phrases`, kept where? (A `lookup` settings row is the obvious place.)
-5. **Suggested tasks' defaults (V3d): answered Dec 8, 2026.** The requester: "Make this a user setting." Each person sets them (assign to me when the note names no staff member; due in N business days). User Settings → Preferences has grown too long, so it gets a left section nav, and Time Card moves onto the Employee File contact card. The design was mocked up at `/test/user-settings` (`apps/test/user-settings/`); the requester approved it ("Mockup looks good. Lets implement this in user settings") and it is built: User Settings → Preferences → Tasks → Task defaults (`TaskDefaultsCard`, preference `suggestedTaskDefaults`, key `task-defaults`; API patch 124, web patch 688).
+5. **Suggested tasks' defaults (V3d): answered Dec 8, 2026.** The requester: "Make this a user setting." Each person sets them (who gets the task when the note names no staff member: me, one or more people they choose, or their Task Settings default; due in N business days; the people added the same day: "let the user set the task to another user or task default", "Allow user to select default multiple user assignment"; API patch 125, web patch 689). User Settings → Preferences has grown too long, so it gets a left section nav, and Time Card moves onto the Employee File contact card. The design was mocked up at `/test/user-settings` (`apps/test/user-settings/`); the requester approved it ("Mockup looks good. Lets implement this in user settings") and it is built: User Settings → Preferences → Tasks → Task defaults (`TaskDefaultsCard`, preference `suggestedTaskDefaults`, key `task-defaults`; API patch 124, web patch 688).
 6. **Auto chips (V3b): answered Dec 8, 2026.** The requester: "What ever we have been using works well but there will need to be a bit of space on the left for the 'jagged edge'." Built so ("As built" under V3b). The requester then asked (Dec 8, 2026) for the chip to look like the tour flag's pennant with its tails on the left and a yellow outline all round; drawn for review at `/test/note-chips` beside today's chip (web patch 688), not yet in the editor.
 
 ## 9. Sources

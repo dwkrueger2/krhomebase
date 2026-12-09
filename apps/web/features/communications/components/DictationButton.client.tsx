@@ -18,6 +18,9 @@
  *   and moves up and down while a voice was heard in the last moment (`onVoice`: speech began or words came in). It
  *   follows the recognizer's own events, so no second microphone stream is opened to measure the sound.
  * - **Experimental** (web patch 684): every tip starts with it, since on-device speech is new in the browsers.
+ * - **Yellow** (web patch 690; the requester, Dec 9, 2026: "Let's do yellow because that's the color of the unprocessed
+ *   chips"): while not listening the icon is tinted with the probable chip's yellow, mixed with the button's own text
+ *   color so it stays readable on the dark Communication Colors and on a page. Listening, it is red as before.
  */
 
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react'
@@ -57,6 +60,9 @@ type DictationState = 'off' | 'starting' | 'downloading' | 'listening'
 /** Color, type and state utilities. */
 const STYLES = {
   icon: 'size-[13px]',
+  // Not listening (web patch 690): the probable chip's yellow, mixed with the button's text color (`currentColor` here
+  // is the button's), so it reads on dark and on a page.
+  idleIcon: 'text-[color-mix(in_srgb,var(--kr-theme-workstream-tag-probable-line)_70%,currentColor)]',
   // Listening: the danger red, so the person sees the microphone is open.
   listening: 'border-(--kr-theme-danger) text-(color:--kr-theme-danger) bg-[color-mix(in_srgb,var(--kr-theme-danger)_14%,transparent)] hover:border-(--kr-theme-danger) hover:text-(color:--kr-theme-danger)',
   dot: 'size-[6px] rounded-full bg-(--kr-theme-danger)',
@@ -214,7 +220,7 @@ export default function DictationButton({ buttonClassName, control, disabled = f
       >
         {/* Voice bar: rests low while listening, moves while a voice is heard (web patch 684) */}
         {state === 'listening' ? <span aria-hidden="true" className={`${LAYOUT_STYLES.voiceBar} ${STYLES.voiceBar} ${motion.voiceBar} ${hearing ? motion.voiceBarHearing : ''}`} data-kr-element="rich-note-dictate-voice-bar" /> : null}
-        <KRHomebaseIcon className={`${LAYOUT_STYLES.icon} ${STYLES.icon}`} name="microphone" />
+        <KRHomebaseIcon className={`${LAYOUT_STYLES.icon} ${STYLES.icon} ${on ? '' : STYLES.idleIcon}`} name="microphone" />
       </button>
       {/* Under the note: the words not yet final, or why dictation stopped */}
       {line && said

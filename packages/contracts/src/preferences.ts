@@ -20,7 +20,7 @@
  *   workstream-tags   {"workstreamTagPrefixes": {"client": "@@", "entity": "$$", "person": "!!", "matter": "##"}}   (FB-0027, Nov 24, 2026; ## and $$ swapped in web patch 591)
  *   workstream-contact-tags   {"workstreamContactTags": {"contact": "++", "newContact": "+++"}}   (web patch 637)
  *   tasks        {"assignCreatorByDefault": true}   (plan 10, stage 5, decision D20 of Nov 13, 2026)
- *   task-defaults {"suggestedTaskDefaults": {"assignToMeWhenNoStaff": true, "dueInBusinessDays": 2}}   (suggested tasks, voice notes V3d; Dec 8, 2026)
+ *   task-defaults {"suggestedTaskDefaults": {"assignWhenNoStaff": "me", "assignUserIds": [], "dueInBusinessDays": 2}}   (suggested tasks, voice notes V3d; Dec 8, 2026)
  *   ai           {"aiModelCode": "ABC1234" | null}   (the billing note, Dec 1, 2026; null means the firm default model)
  *   billing-note {"billingNoteContext": {"pastBilling": true, "workstreamMonths": "none"}}   (the billing note's last context choice)
  *   trainer      {"trainer": {"enabled": null, "skipHintSeen": false, "tours": {...}}}   (help tours, docs/15_Trainer_Help_Tours_Plan.md)
@@ -194,13 +194,31 @@ export const SUGGESTED_TASK_DUE_DAYS_MIN = 1
 export const SUGGESTED_TASK_DUE_DAYS_MAX = 30
 
 /**
+ * Who a suggested task goes to when the note names no staff member (the requester, Dec 8, 2026: "let the user set the
+ * task to another user or task default"; "Allow user to select default multiple user assignment"): `me` (the note's
+ * writer), `users` (one or more staff users, `assignUserIds`, the writer may be among them), or `task-default` (as the person's Task Settings say for a task they make: themselves when "Assign new tasks to me by
+ * default" is on, nobody when it is off).
+ */
+export const SUGGESTED_TASK_ASSIGN_CHOICES = ['me', 'users', 'task-default'] as const
+/** The most people a suggested task may be given by default. */
+export const SUGGESTED_TASK_MAX_USERS = 10
+export const SuggestedTaskAssignChoice = z.enum(SUGGESTED_TASK_ASSIGN_CHOICES)
+export type SuggestedTaskAssignChoice = z.infer<typeof SuggestedTaskAssignChoice>
+
+/**
  * Task defaults (User Settings → Preferences → Tasks; the requester, Dec 8, 2026, voice notes plan V3d,
  * `docs/20_Voice_Notes_Plan.md`): what a task the AI suggests from the person's note gets when the note does not say.
  * A name or a date in the note always wins. Saved now; read by the suggested tasks when stage V3d is built.
  */
 export const SuggestedTaskDefaultsPreference = z
   .object({
-    assignToMeWhenNoStaff: z.boolean().describe("Assign a suggested task to the note's writer when the note names no staff member."),
+    assignWhenNoStaff: SuggestedTaskAssignChoice.describe(
+      "Who gets a suggested task when the note names no staff member: me (the note's writer), users (assignUserIds) or task-default (the person's Task Settings).",
+    ),
+    assignUserIds: z
+      .array(z.string().trim().min(1).max(64))
+      .max(SUGGESTED_TASK_MAX_USERS)
+      .describe('The staff users chosen when assignWhenNoStaff is users (1 to 10, each once); empty otherwise.'),
     dueInBusinessDays: z
       .number()
       .int()
@@ -209,10 +227,18 @@ export const SuggestedTaskDefaultsPreference = z
       .describe("Business days (Saturdays and Sundays skipped) from the note's date to the due date when the note gives no date."),
   })
   .strict()
+  .refine((value) => (value.assignWhenNoStaff === 'users') === (value.assignUserIds.length > 0), {
+    message: 'Choose at least one person for "These people", and nobody otherwise.',
+    path: ['assignUserIds'],
+  })
+  .refine((value) => new Set(value.assignUserIds).size === value.assignUserIds.length, {
+    message: 'Choose each person once.',
+    path: ['assignUserIds'],
+  })
   .describe("Defaults for tasks the AI suggests from the person's notes.")
 export type SuggestedTaskDefaultsPreference = z.infer<typeof SuggestedTaskDefaultsPreference>
-/** The starting values (the requester, Dec 8, 2026: on, and 2 business days). */
-export const DEFAULT_SUGGESTED_TASK_DEFAULTS: SuggestedTaskDefaultsPreference = { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }
+/** The starting values (the requester, Dec 8, 2026: the writer, and 2 business days). */
+export const DEFAULT_SUGGESTED_TASK_DEFAULTS: SuggestedTaskDefaultsPreference = { assignWhenNoStaff: 'me', assignUserIds: [], dueInBusinessDays: 2 }
 
 /**
  * The person's own AI model (the requester, Dec 1, 2026: "The user choice can override the default model in the user

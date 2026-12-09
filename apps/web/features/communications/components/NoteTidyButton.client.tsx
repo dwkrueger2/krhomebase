@@ -18,6 +18,9 @@
  * - **Probable chips** (web patch 687; voice notes stage V3b): the names the model noticed are yellow in the preview and
  *   go into the note that way on Accept (`withProbableChips`); the line under the preview says they are saved as plain
  *   words until tagged. Each one is resolved in Entry Context or tagged by hand.
+ * - **The rainbow border** (web patch 690; the requester, Dec 9, 2026: "Let's add just a rainbow border around the tidy
+ *   up icon"): a 1px rainbow drawn over the button's own border, so the wand stands out a little from the formatting
+ *   buttons. It is a ring only (a mask cuts out the middle), so the icon and the button's hover stay as they were.
  */
 
 import { cleanNoteHtml, NOTE_CLEANUP_MIN_WORDS, NOTE_CLEANUP_TEXT_MAX_CHARS, type NoteCleanupMention } from '@krhomebase/contracts'
@@ -69,6 +72,9 @@ type TidyState =
 /** Color, type, border, and general-esthetic utilities, on the dark Communication Colors and on a page. */
 const STYLES = {
   icon: 'size-[13px]',
+  // The rainbow ring over the button's border (web patch 690): the RainbowBusySpinner's colors, so AI work reads as one
+  // family; fixed colors, as the spinner's are. The mask shows the 1px padding only, so the middle stays clear.
+  rainbow: 'pointer-events-none rounded-[3px] [background:linear-gradient(135deg,#ff0000,#ff9900,#ffff00,#00cc00,#0066ff,#6600cc)] [mask:linear-gradient(#000_0_0)_content-box_exclude,linear-gradient(#000_0_0)]',
   dark: {
     box: 'rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-composer-surface)',
     heading: 'text-[10.5px] font-bold uppercase tracking-[.04em] text-(color:--kr-theme-communication-text-muted)',
@@ -97,6 +103,9 @@ const STYLES = {
 
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
+  // The button holds the rainbow ring, laid over its 1px border.
+  wand: 'relative',
+  rainbow: 'absolute inset-[-1px] p-px',
   line: 'm-0 mt-[3px] gap-[4px] flex items-center',
   box: 'mt-[3px] px-[6px] py-[4px] gap-[3px] grid',
   head: 'gap-[6px] flex flex-wrap items-center justify-between',
@@ -185,7 +194,7 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
     <>
       <button
         aria-label="Tidy with AI"
-        className={buttonClassName}
+        className={`${buttonClassName} ${LAYOUT_STYLES.wand}`}
         data-kr-element="rich-note-tidy"
         disabled={disabled || !filled || !on || busy}
         onMouseDown={(event) => event.preventDefault()}
@@ -193,6 +202,8 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
         title={on ? withModelLine(TIDY_TIP_ON, model.line) : TIP_OFF}
         type="button"
       >
+        {/* Rainbow ring over the button's border (web patch 690) */}
+        <span aria-hidden="true" className={`${LAYOUT_STYLES.rainbow} ${STYLES.rainbow}`} data-kr-element="rich-note-tidy-rainbow" />
         <KRHomebaseIcon className={STYLES.icon} name="wand" />
       </button>
       {line && state.kind !== 'idle'

@@ -17,12 +17,14 @@ import { idleStatus } from '@/components/shell/IdleLogoutMonitor.client'
 import { SHELL_NAV_ITEMS, type ShellSectionId } from '@/components/shell/navigation'
 import PreferenceFieldsCard from '@/features/preferences/components/PreferenceFieldsCard.client'
 import PreferencesPage from '@/features/preferences/components/PreferencesPage.client'
+import TaskDefaultsCard from '@/features/preferences/components/TaskDefaultsCard.client'
 import { findPreferenceItem, movePreferenceItem, PREFERENCE_NAV_GROUPS, preferenceItemsInOrder, preferenceTrail } from '@/features/preferences/preferencesNav'
-import { addBusinessDays, parseDueBusinessDays, taskDefaultsChanged } from '@/features/preferences/taskDefaults'
+import { addBusinessDays, assignedWords, parseDueBusinessDays, staffName, taskDefaultsChanged, taskDefaultsDraft, taskDefaultsPeopleProblem } from '@/features/preferences/taskDefaults'
+import type { SuggestedTaskDefaultsPreference } from '@krhomebase/contracts'
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider.client'
 import { AUTH_ERROR_MESSAGES, AUTH_NOTICE_CODES } from '@/features/auth/authErrors'
 
-const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
+const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignWhenNoStaff: 'me', assignUserIds: [], dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
 const USER = { displayName: 'Test Person', firmName: 'Test Firm', avatarInitials: 'TP' }
 const PANELS = Object.fromEntries(SHELL_NAV_ITEMS.map((item) => [item.id, <p key={item.id}>panel-{item.id}</p>])) as Record<ShellSectionId, ReactNode>
 
@@ -107,9 +109,47 @@ describe('Task defaults (web patch 688)', () => {
   })
 
   it('is dirty only while a value differs from the saved one', () => {
-    const saved = { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }
-    expect(taskDefaultsChanged(saved, { ...saved })).toBe(false)
+    const saved: SuggestedTaskDefaultsPreference = { assignWhenNoStaff: 'users', assignUserIds: ['u-1', 'u-2'], dueInBusinessDays: 2 }
+    expect(taskDefaultsChanged(saved, { ...saved, assignUserIds: ['u-1', 'u-2'] })).toBe(false)
     expect(taskDefaultsChanged(saved, { ...saved, dueInBusinessDays: 3 })).toBe(true)
+    expect(taskDefaultsChanged(saved, { ...saved, assignUserIds: ['u-2', 'u-1'] })).toBe(true)
+    expect(taskDefaultsChanged(saved, { ...saved, assignWhenNoStaff: 'task-default' })).toBe(true)
+  })
+
+  it('keeps the people only with These people, and asks for at least one', () => {
+    expect(taskDefaultsDraft('me', ['u-1'], 2)).toEqual({ assignWhenNoStaff: 'me', assignUserIds: [], dueInBusinessDays: 2 })
+    expect(taskDefaultsDraft('users', ['u-1', 'u-2'], 4)).toEqual({ assignWhenNoStaff: 'users', assignUserIds: ['u-1', 'u-2'], dueInBusinessDays: 4 })
+    expect(taskDefaultsPeopleProblem('users', [])).toBe('Choose at least one person, or another choice.')
+    expect(taskDefaultsPeopleProblem('users', ['u-1'])).toBeNull()
+    expect(taskDefaultsPeopleProblem('task-default', [])).toBeNull()
+  })
+
+  it('draws the three choices, a chip for each saved person and the Add list', () => {
+    const chosen: UserPreferencesData = { ...SAVED, preferences: { ...SAVED.preferences, assignCreatorByDefault: false, suggestedTaskDefaults: { assignWhenNoStaff: 'users', assignUserIds: ['u-1', 'u-2'], dueInBusinessDays: 3 } } }
+    const html = renderToStaticMarkup(
+      <PreferencesProvider initial={chosen}>
+        <TaskDefaultsCard />
+      </PreferencesProvider>,
+    )
+    expect(html).toContain('data-kr-id="user-task-defaults-KRModuleCard"')
+    expect(html).toContain('When the note names no staff member, assign the task to')
+    expect(html).toContain('These people')
+    expect(html).toContain('My task default (nobody, from Task Settings)')
+    expect(html.match(/data-kr-element="task-defaults-person"/g)).toHaveLength(2)
+    expect(html).toContain('data-kr-element="task-defaults-add-person"')
+    expect(html).toContain('Add another person...')
+  })
+
+  it('names the people and the task default in the sample', () => {
+    const staff = [
+      { id: 'u-1', label: 'AB - Ann Bell', displayName: 'Ann Bell', staffCode: 'AB' },
+      { id: 'u-2', label: 'Cy Dunn', displayName: 'Cy Dunn', staffCode: null },
+    ]
+    expect(staffName('u-1', staff)).toBe('AB · Ann Bell')
+    expect(staffName('u-9', staff)).toBe('A user no longer listed')
+    expect(assignedWords(taskDefaultsDraft('users', ['u-1', 'u-2'], 2), staff, true)).toBe('Ann Bell, Cy Dunn')
+    expect(assignedWords(taskDefaultsDraft('task-default', [], 2), staff, false)).toBe('nobody yet (your Task Settings)')
+    expect(assignedWords(taskDefaultsDraft('me', [], 2), staff, false)).toBe('you')
   })
 })
 

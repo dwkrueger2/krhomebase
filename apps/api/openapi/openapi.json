@@ -47797,9 +47797,24 @@
                             "suggestedTaskDefaults": {
                               "type": "object",
                               "properties": {
-                                "assignToMeWhenNoStaff": {
-                                  "type": "boolean",
-                                  "description": "Assign a suggested task to the note's writer when the note names no staff member."
+                                "assignWhenNoStaff": {
+                                  "type": "string",
+                                  "enum": [
+                                    "me",
+                                    "users",
+                                    "task-default"
+                                  ],
+                                  "description": "Who gets a suggested task when the note names no staff member: me (the note's writer), users (assignUserIds) or task-default (the person's Task Settings)."
+                                },
+                                "assignUserIds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "maxItems": 10,
+                                  "description": "The staff users chosen when assignWhenNoStaff is users (1 to 10, each once); empty otherwise."
                                 },
                                 "dueInBusinessDays": {
                                   "type": "integer",
@@ -47809,7 +47824,8 @@
                                 }
                               },
                               "required": [
-                                "assignToMeWhenNoStaff",
+                                "assignWhenNoStaff",
+                                "assignUserIds",
                                 "dueInBusinessDays"
                               ],
                               "additionalProperties": false,
@@ -48337,9 +48353,24 @@
                   "suggestedTaskDefaults": {
                     "type": "object",
                     "properties": {
-                      "assignToMeWhenNoStaff": {
-                        "type": "boolean",
-                        "description": "Assign a suggested task to the note's writer when the note names no staff member."
+                      "assignWhenNoStaff": {
+                        "type": "string",
+                        "enum": [
+                          "me",
+                          "users",
+                          "task-default"
+                        ],
+                        "description": "Who gets a suggested task when the note names no staff member: me (the note's writer), users (assignUserIds) or task-default (the person's Task Settings)."
+                      },
+                      "assignUserIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "maxItems": 10,
+                        "description": "The staff users chosen when assignWhenNoStaff is users (1 to 10, each once); empty otherwise."
                       },
                       "dueInBusinessDays": {
                         "type": "integer",
@@ -48349,7 +48380,8 @@
                       }
                     },
                     "required": [
-                      "assignToMeWhenNoStaff",
+                      "assignWhenNoStaff",
+                      "assignUserIds",
                       "dueInBusinessDays"
                     ],
                     "additionalProperties": false,
@@ -48676,9 +48708,24 @@
                             "suggestedTaskDefaults": {
                               "type": "object",
                               "properties": {
-                                "assignToMeWhenNoStaff": {
-                                  "type": "boolean",
-                                  "description": "Assign a suggested task to the note's writer when the note names no staff member."
+                                "assignWhenNoStaff": {
+                                  "type": "string",
+                                  "enum": [
+                                    "me",
+                                    "users",
+                                    "task-default"
+                                  ],
+                                  "description": "Who gets a suggested task when the note names no staff member: me (the note's writer), users (assignUserIds) or task-default (the person's Task Settings)."
+                                },
+                                "assignUserIds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "maxItems": 10,
+                                  "description": "The staff users chosen when assignWhenNoStaff is users (1 to 10, each once); empty otherwise."
                                 },
                                 "dueInBusinessDays": {
                                   "type": "integer",
@@ -48688,7 +48735,8 @@
                                 }
                               },
                               "required": [
-                                "assignToMeWhenNoStaff",
+                                "assignWhenNoStaff",
+                                "assignUserIds",
                                 "dueInBusinessDays"
                               ],
                               "additionalProperties": false,
