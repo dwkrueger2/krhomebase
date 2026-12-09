@@ -58,6 +58,7 @@ import { linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STY
 import { subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
 import { useFollowNoteTag } from '../workstreamFollow.client'
 import type { WriterPhoto } from '../writerPhotos'
+import { NoteFold } from './NoteFold.client'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import WriterIcon from './WriterIcon.client'
 
@@ -267,7 +268,7 @@ export default function CommunicationThread({ tourButton, collapsedView, context
                     {renderInPlace?.(message)}
                   </div>
                 ) : <>
-                <div className={STYLES.bubble} title={canOpen ? 'Double-click to edit' : undefined} onDoubleClick={(event) => { if (!canOpen || isOwnPress(event.target)) return; event.stopPropagation(); onOpenInPlace?.(message.wsid, true) }}>{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}<NoteText body={message.body} bodyHtml={message.bodyHtml} contacts={contacts} /></div>
+                <div className={STYLES.bubble} title={canOpen ? 'Double-click to edit' : undefined} onDoubleClick={(event) => { if (!canOpen || isOwnPress(event.target)) return; event.stopPropagation(); onOpenInPlace?.(message.wsid, true) }}><NoteFold fadeColor="var(--kr-theme-communication-surface-elevated)">{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}<NoteText body={message.body} bodyHtml={message.bodyHtml} contacts={contacts} /></NoteFold></div>
                 {message.attachments.length ? <div className={LAYOUT_STYLES.attachments}>{message.attachments.map((attachment) => <a className={`${LAYOUT_STYLES.attachment} ${STYLES.attachment}`} href={attachment.url} key={attachment.url} rel="noopener noreferrer" target="_blank" onClick={(event) => event.stopPropagation()}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> {attachment.label}</a>)}</div> : null}
                 {/* The entry's tasks, on their line (web patch 630) */}
                 <EntryTasks adding={addingTaskTo === message.wsid} canWrite={canOpen} tasks={message.activity?.tasks} wsid={message.wsid} onAddingEnd={() => setAddingTaskTo(null)} />

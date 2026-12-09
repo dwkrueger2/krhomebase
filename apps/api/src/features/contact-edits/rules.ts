@@ -43,7 +43,7 @@
 import { CONTACT_POSSIBLE_DUPLICATE, contactDuplicateReasons, websiteAddress, type ContactDuplicateMatch, type ContactDuplicateSubject } from '@krhomebase/contracts'
 import type { ClientStatusBody, ClientStatusData, ContactAddressType, ContactCreateBody, ContactCreateData, ContactPhoneKind, ContactUpdateBody } from '@krhomebase/contracts'
 import type { AddressFields, AddressLinkRow, ClientRow, ContactEditQueries, ContactKind, EntityContactRow, MethodRow, NewMethod, RelationshipRow, RelationshipSide } from './queries.ts'
-import { ADDITIONAL_PHONE_LABEL, addressTypeLookupId, contactMethodSlots, PHONE_KIND_LABEL, phoneKindOfLabel, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
+import { ADDITIONAL_PHONE_LABEL, addressTypeLookupId, contactMethodSlots, otherPhoneRows, PHONE_KIND_LABEL, phoneKindOfLabel, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
 import { isFirmOffice } from '../billing/office.ts'
 import { builtInProfile, readFirmProfile } from '../firm/rules.ts'
 
@@ -336,6 +336,9 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
   if ((body.otherAddresses ?? []).some((entry) => clean(entry.id))) {
     throw new ContactEditError('VALIDATION_ADDRESS_NOT_FOUND', 422, 'A new contact holds no addresses yet: send more addresses without an id.')
   }
+  if ((body.otherPhones ?? []).some((entry) => clean(entry.id))) {
+    throw new ContactEditError('VALIDATION_PHONE_NOT_FOUND', 422, 'A new contact holds no phones yet: send more phones without an id.')
+  }
 
   const preferredName = clean(body.preferredName)
   const displayName = kind === 'individual' ? individualDisplayName(firstName!, lastName!, preferredName) : legalName!
@@ -353,10 +356,15 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
   const phone = normalizePhone(body.phone)
   const phoneSecondary = normalizePhone(body.phoneSecondary)
   const fax = normalizePhone(body.fax)
+  // API patch 128: the phones after the first two, empty ones left out.
+  const morePhones = (body.otherPhones ?? []).flatMap((entry) => {
+    const value = normalizePhone(entry.phone)
+    return value ? [{ value, phoneKind: entry.phoneKind ?? null }] : []
+  })
   const website = requireWebsite(body.website)
   if (body.duplicateCheck) {
     const approved = new Set(body.duplicateCheck.approvedContactIds)
-    const matches = (await findDuplicateContacts(q, { kind, firstName, lastName, preferredName, legalName, emails: [email], phones: [phone, phoneSecondary] })).filter((match) => !approved.has(match.contactId))
+    const matches = (await findDuplicateContacts(q, { kind, firstName, lastName, preferredName, legalName, emails: [email], phones: [phone, phoneSecondary, ...morePhones.map((entry) => entry.value)] })).filter((match) => !approved.has(match.contactId))
     if (matches.length) throw new ContactEditError(CONTACT_POSSIBLE_DUPLICATE, 409, 'A contact with the same email, phone or name already exists.', { matches })
   }
   const relatedIds = idSet(body.relatedContactIds ?? [])
@@ -453,6 +461,12 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'phone', value: phoneSecondary, label: body.phoneSecondaryKind ? PHONE_KIND_LABEL[body.phoneSecondaryKind] : ADDITIONAL_PHONE_LABEL, canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
       contactMethodCount += 1
     }
+    // API patch 128: more phones, each a little later than the one before, so the read keeps their order.
+    morePhones.forEach((entry, at) => {
+      const id = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'phone', value: entry.value, label: entry.phoneKind ? PHONE_KIND_LABEL[entry.phoneKind] : ADDITIONAL_PHONE_LABEL, canText: 1, now: laterBy(now, at + 1) }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      contactMethodCount += 1
+    })
     // API patch 111: the fax, saved as the edit card saves it.
     if (fax) {
       const id = newId(kind === 'individual' ? 'icm' : 'ecm')
@@ -613,6 +627,52 @@ function addressTypeStatements(q: ContactEditQueries, actor: Actor, kind: Contac
   const lookupId = addressTypeLookupId(addressType)
   if (link.address_type_lookup_id === lookupId) return []
   return [q.setAddressLinkType(kind, link.id, lookupId, now), auditFor(q, actor, 'UPDATE', `${kind}_address`, link.id, { addressType })]
+}
+
+/**
+ * The phones after `phone` and `phoneSecondary` (API patch 128; the requester, Dec 9, 2026: "add up to 10 separate phone
+ * number"). `list` is the whole list, as `otherAddressStatements` takes it: an entry with the id of a phone the contact
+ * holds after its first two (`otherPhoneRows`, the read's own rule) changes it (an empty number ends it), one without an
+ * id is added (when not empty), and such a phone the list leaves out is ended (`valid_to`). Any other id is refused, so a
+ * save never changes another contact's phone or one of the two slots. New rows are not primary, labeled by their kind or
+ * Additional phone, and each is a millisecond later than the one before, so the read keeps the order sent.
+ */
+function otherPhoneStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, methods: readonly MethodRow[], list: NonNullable<ContactUpdateBody['otherPhones']>, now: string): D1PreparedStatement[] {
+  const others = otherPhoneRows(methods)
+  const statements: D1PreparedStatement[] = []
+  const kept = new Set<string>()
+  let added = 0
+  for (const entry of list) {
+    const value = normalizePhone(entry.phone)
+    const id = clean(entry.id)
+    if (id) {
+      const row = others.find((candidate) => candidate.id === id)
+      if (!row) throw new ContactEditError('VALIDATION_PHONE_NOT_FOUND', 422, 'A phone in the list does not belong to this contact.')
+      if (!value) continue
+      kept.add(row.id)
+      const newLabel = entry.phoneKind && phoneKindOfLabel(row.label) !== entry.phoneKind ? PHONE_KIND_LABEL[entry.phoneKind] : null
+      if (value === row.value && row.is_primary === 0 && !newLabel) continue
+      statements.push(q.updateMethod(kind, row.id, value, 0, null, now, newLabel), auditFor(q, actor, 'UPDATE', `${kind}_contact_method`, row.id, { contactType: 'phone', ...(newLabel ? { phoneKind: entry.phoneKind } : {}) }))
+    } else if (value) {
+      added += 1
+      const newRowId = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(
+        q.insertMethod(kind, { id: newRowId, contactId, contactType: 'phone', value, label: entry.phoneKind ? PHONE_KIND_LABEL[entry.phoneKind] : ADDITIONAL_PHONE_LABEL, useContext: kind === 'individual' ? 'client_contact' : 'general', isPrimary: 0, canText: 1, now: laterBy(now, added) }),
+        auditFor(q, actor, 'CREATE', `${kind}_contact_method`, newRowId),
+      )
+    }
+  }
+  for (const row of others) {
+    if (kept.has(row.id)) continue
+    statements.push(q.updateMethod(kind, row.id, row.value, 0, now.slice(0, 10), now), auditFor(q, actor, 'UPDATE', `${kind}_contact_method`, row.id, { contactType: 'phone', ended: true }))
+  }
+  return statements
+}
+
+/** An ISO time `ms` milliseconds after `now` (API patch 128: the order of phones added in one save). */
+function laterBy(now: string, ms: number): string {
+  const time = Date.parse(now)
+  return Number.isNaN(time) ? now : new Date(time + ms).toISOString()
 }
 
 /**
@@ -950,6 +1010,8 @@ export async function updateContact(
     ...(await addressStatements(q, actor, kind, contactId, body, now)),
     // API patch 108: the addresses after the primary one; left out by an older browser, so unchanged.
     ...(body.otherAddresses === undefined ? [] : await otherAddressStatements(q, actor, kind, contactId, body.otherAddresses, now)),
+    // API patch 128: the phones after the first two; left out by an older browser or tool, so unchanged.
+    ...(body.otherPhones === undefined ? [] : otherPhoneStatements(q, actor, kind, contactId, methods, body.otherPhones, now)),
   )
   if (loginEmail?.changed) {
     statements.push(

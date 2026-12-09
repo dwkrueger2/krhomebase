@@ -15,7 +15,7 @@
  * `changedSinceFloor`.
  */
 
-import { CONTACT_ADDRESS_TYPES, clientMemberRoleLabel, type ContactAccountMembership, type ContactAddressType, type ContactDetail, type ContactListItem, type ContactPhoneKind } from '@krhomebase/contracts'
+import { CONTACT_ADDRESS_TYPES, CONTACT_MAX_OTHER_PHONES, clientMemberRoleLabel, type ContactAccountMembership, type ContactAddressType, type ContactDetail, type ContactListItem, type ContactOtherPhone, type ContactPhoneKind } from '@krhomebase/contracts'
 import type { ContactMatterRow, ContactPhotoRow, ContactTables } from './queries.ts'
 
 /** A contact card before the login-account fields are added. */
@@ -322,6 +322,26 @@ export function contactMethodSlots<T extends ContactMethodSlotRow>(rows: readonl
 }
 
 /**
+ * The phones after the two slots (API patch 128): every other open phone row, oldest first (then by id), at most
+ * `CONTACT_MAX_OTHER_PHONES`. The contact edit uses the same rule to know which rows its `otherPhones` list holds.
+ *
+ * @param rows - Contact-method rows of one contact.
+ * @returns The rows, in the order a screen lists them.
+ */
+export function otherPhoneRows<T extends ContactMethodSlotRow>(rows: readonly T[]): T[] {
+  const { primary, secondary } = contactMethodSlots(rows, 'phone')
+  return rows
+    .filter((row) => row.contact_type === 'phone' && !row.valid_to && row !== primary && row !== secondary)
+    .sort((left, right) => left.created_at.localeCompare(right.created_at) || left.id.localeCompare(right.id))
+    .slice(0, CONTACT_MAX_OTHER_PHONES)
+}
+
+/** The wire shape of the phones after the two slots (API patch 128). */
+function otherPhonesOf(rows: ContactMethodRow[]): ContactOtherPhone[] {
+  return otherPhoneRows(rows).map((row) => ({ id: row.id, phone: row.value, phoneKind: phoneKindOfLabel(row.label) }))
+}
+
+/**
  * Selects the primary value for a contact type.
  *
  * @param rows - Candidate contact-method rows.
@@ -557,6 +577,8 @@ export function serializeContacts(
       phoneSecondary: secondaryContactValue(methods, 'phone'),
       phoneKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').primary?.label),
       phoneSecondaryKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').secondary?.label),
+      // API patch 128: the phones after the first two.
+      otherPhones: otherPhonesOf(methods),
       fax: primaryContactValue(methods, 'fax'),
       website: primaryContactValue(methods, 'web'),
       addressLine1: address?.street1 ?? '',
@@ -659,6 +681,8 @@ export function serializeContacts(
       phoneSecondary: secondaryContactValue(methods, 'phone'),
       phoneKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').primary?.label),
       phoneSecondaryKind: phoneKindOfLabel(contactMethodSlots(methods, 'phone').secondary?.label),
+      // API patch 128: the phones after the first two.
+      otherPhones: otherPhonesOf(methods),
       fax: primaryContactValue(methods, 'fax'),
       website: primaryContactValue(methods, 'web'),
       addressLine1: address?.street1 ?? '',

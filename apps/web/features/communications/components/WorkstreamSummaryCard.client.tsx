@@ -43,6 +43,7 @@ import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
 import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
 import { commentCountLabel } from './WorkstreamComments.client'
 import { activityTypesOf, type LedgerActivityRow } from '../workstreamLedgerRows'
+import { NoteFold } from './NoteFold.client'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
 import { matterLabel, NoteBody, updatedLine } from './WorkstreamEntryDialog.client'
 
@@ -64,6 +65,7 @@ const STYLES = {
   title: 'm-0 text-[14px] font-[800] leading-[1.2] text-(color:--kr-theme-communication-text)',
   context: 'm-0 text-[11px] text-(color:--kr-theme-communication-text-muted)',
   pill: 'rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-reaction-surface) text-[10.5px] font-[800] text-(color:--kr-theme-communication-text)',
+  noteLines: 'text-[12px] leading-[1.35]',
   note: 'm-0 border-l-[3px] border-l-(--kr-theme-teal) text-[12px] leading-[1.35] whitespace-pre-line [overflow-wrap:anywhere] [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline',
   label: 'm-0 text-[10px] font-[900] uppercase tracking-[0.07em] text-(color:--kr-theme-communication-text-muted)',
   list: 'text-[11.5px] leading-[1.3]',
@@ -119,7 +121,10 @@ export default function WorkstreamSummaryCard({ billingNoteClientId = null, onSh
         <span className={`${LAYOUT_STYLES.pill} ${STYLES.pill}`}>{matterLabel(activity, row.matterNumber)}</span>
 
         {/* The narrative and what comes next. */}
-        <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
+        {/* Web patch 694: a long note folds to five lines, with "...." and a chevron to open it. */}
+        <NoteFold className={STYLES.noteLines} fadeColor="var(--kr-theme-communication-surface-elevated)">
+          <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
+        </NoteFold>
         {nextSteps ? <p className={STYLES.label}>Next steps</p> : null}
         {nextSteps}
         {/* The replies (web patch 598): read and added in the entry's row. */}

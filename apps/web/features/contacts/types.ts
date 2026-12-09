@@ -49,6 +49,14 @@ export interface KRContactPhoto {
 }
 
 /** One more address of a contact (web patch 661). `id` is the address's id; a new one in a draft has none. */
+/** A phone after `phone` and `phoneSecondary` (web patch 694, API patch 128); `id` is absent on one not saved yet. */
+export interface KRContactPhone {
+  id?: string
+  phone: string
+  /** office, cell, home or other; empty when the saved label does not say. */
+  phoneKind?: string
+}
+
 export interface KRContactAddress {
   id?: string
   addressLine1: string
@@ -125,6 +133,8 @@ export interface KRContactRecord {
   postalCode: string
   /** The addresses after the primary one (web patch 661, API patch 108); absent from an older API or cache. */
   otherAddresses?: KRContactAddress[]
+  /** The phones after `phone` and `phoneSecondary`, ten in all (web patch 694, API patch 128); absent from an older API or cache. */
+  otherPhones?: KRContactPhone[]
   /** What the primary address is (web patch 666, API patch 110); null when never said. */
   addressType?: string | null
   status: string
@@ -191,6 +201,8 @@ export interface KRContactDraft {
   postalCode: string
   /** The addresses after the primary one (web patch 661): sent only when they differ from the saved ones. */
   otherAddresses?: KRContactAddress[]
+  /** The phones after the first two (web patch 694): sent only when they differ from the saved ones. */
+  otherPhones?: KRContactPhone[]
   /** What the primary address is (web patch 666); empty when never said. */
   addressType?: string
   notes: string

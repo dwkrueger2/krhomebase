@@ -92,6 +92,22 @@ export const ContactPhoneKind = z.enum(CONTACT_PHONE_KINDS).describe('What the p
 export type ContactPhoneKind = z.infer<typeof ContactPhoneKind>
 
 /**
+ * More phones (API patch 128; the requester, Dec 9, 2026: "lets fix this to add up to 10 separate phone number"): a
+ * contact holds `phone` and `phoneSecondary` and up to `CONTACT_MAX_OTHER_PHONES` more, so ten phones in all, any of
+ * them the same kind (two offices). The fax stays its own number.
+ */
+export const CONTACT_MAX_PHONES = 10
+export const CONTACT_MAX_OTHER_PHONES = CONTACT_MAX_PHONES - 2
+
+/** One phone after `phone` and `phoneSecondary` (API patch 128). */
+export const ContactOtherPhone = z.object({
+  id: z.string().describe('The contact method row id.'),
+  phone: z.string().describe('The number as saved.'),
+  phoneKind: ContactPhoneKind.nullable().describe('What the number is, read from its label; null when the label does not say.'),
+})
+export type ContactOtherPhone = z.infer<typeof ContactOtherPhone>
+
+/**
  * What an address is (API patch 110): the `value` of an `address_type` row of the `lookup` table, saved as the address
  * link's `address_type_lookup_id` (`lk_address_type_<value>`). No migration: the rows and the column already exist.
  */
@@ -176,6 +192,7 @@ const contactFields = {
   postalCode: z.string(),
   addressType: ContactAddressType.nullable().optional().describe('What the primary address is, or null when it was never said. API patch 110; optional so a browser can read an older API.'),
   otherAddresses: z.array(ContactOtherAddress).optional().describe("The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."),
+  otherPhones: z.array(ContactOtherPhone).optional().describe("The contact's current phones after `phone` and `phoneSecondary`, oldest first, at most 8. API patch 128; optional so a browser can read an older API."),
   status: z.string(),
   notes: z.string().nullable(),
   isClient: z.boolean().describe('True when the contact has an active client account, directly or as a group member.'),

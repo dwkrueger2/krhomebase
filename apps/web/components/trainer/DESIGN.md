@@ -38,8 +38,8 @@ rounded:
 
 # Design System: KR Homebase help tours
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 4, 2026 11:34pm</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 9, 2026 2:05pm</small>
 
 This is the design of the help tours only (`apps/web/components/trainer/`). Impeccable loads one main design file for all of `apps/web`, so it reaches this file through the trainer's brief (`.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`), which it loads by itself for any file of this folder and which says to read this file first. Here this file comes before `apps/web/DESIGN.md`. Nothing here changes any other screen. The AGENTS files come first (root `AGENTS.md`, "Impeccable").
 
@@ -84,7 +84,7 @@ Sheet corners 4px. The tab's outer corner is 10px, which makes it read as a fold
 
 ## Components
 
-- **Card:** tab ("Step 2 of 5"), sheet with a 3px top line, title, words, drawing or pictures, then Skip tour (a quiet link), for Internal Developers Report and Pick (quiet links), Back, Next. The last Next reads **See it all**.
+- **Card:** tab ("Step 2 of 5", then a small X that ends the tour as Skip tour does; web patch 694, the requester, Dec 9, 2026), sheet with a 3px top line, title, words, drawing or pictures, then Skip tour (a quiet link), for Internal Developers Report and Pick (quiet links), Back, Next. The last Next reads **See it all**.
 - **Pictures:** every tour draws with the shared pieces in `TrainerPictureParts.tsx`. A tour file has no drawing, color or class of its own (a test checks).
 - **Cascade:** two or three overlapping pictures, each 14px lower. The front one is full strength.
 - **Summary:** a number on the corner of each part, every note, and one last line with Back and Done. When the screen has another tour, the line ends with **Next tour:** and its name as the main button, and Done becomes the second (web patch 650).

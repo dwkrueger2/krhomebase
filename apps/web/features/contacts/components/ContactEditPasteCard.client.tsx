@@ -68,9 +68,18 @@
  *    saved yet" are history.
  *  - **Each address has a Kind list** (Home, Mailing, Business, Billing, Registered office) in its heading, shown while
  *    folded too; it is saved on the address's link (`address_type_lookup_id`).
+ *
+ * Web patch 694 (API patch 128; the requester, Dec 9, 2026: "lets fix this to add up to 10 separate phone number"):
+ *  - **Up to ten phones and a fax.** After the two phone slots, + Phone adds rows held in the draft's `otherPhones`
+ *    (`CONTACT_MAX_OTHER_PHONES` of them), any kind, the same kind more than once (two offices). Their rows come after the
+ *    slot rows, built from the draft, so a revert or a reload redraws them. Fax is still one number: choosing Fax on an
+ *    extra row moves its number to the fax slot while that is free; leaving Fax with both phone slots full makes it an
+ *    extra row. Removing a phone slot's row while extra rows exist moves the first extra number into that slot, as the
+ *    API would read it after the save.
  */
 
 import { useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { CONTACT_MAX_OTHER_PHONES, CONTACT_MAX_PHONES } from '@krhomebase/contracts'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
@@ -130,6 +139,9 @@ const COMPLIANCE_FIELDS = ['ein', 'stateOfFormation', 'entityStatus', 'formation
 
 /** The address fields; a paste or a refusal on any of them opens the address. */
 const ADDRESS_FIELDS = ['addressLine1', 'addressLine2', 'city', 'state', 'postalCode'] as const
+
+/** The draft field and kind field of each phone slot (the fax has no kind). */
+const SLOT_KIND_FIELD = { phone: 'phoneKind', phoneSecondary: 'phoneSecondaryKind' } as const
 
 /** At most this many addresses after the first (the API's limit). */
 const MAX_OTHER_ADDRESSES = 5
@@ -552,6 +564,12 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     const row = phoneRows[at]
     if (!row) return
     const toSlot: PhoneSlot | null = kind === 'fax' ? (row.slot === FAX_SLOT ? FAX_SLOT : freeSlot([FAX_SLOT])) : row.slot !== FAX_SLOT ? row.slot : freeSlot([0, 1])
+    // Web patch 694: leaving Fax with both phone slots full makes the number an extra phone.
+    if (toSlot === null && row.slot === FAX_SLOT && kind !== 'fax' && extraPhones.length < CONTACT_MAX_OTHER_PHONES) {
+      setExtraPhones([...extraPhones, { phone: draft.fax ?? '', phoneKind: kind }], { fax: '' })
+      setPhoneRows(phoneRows.filter((_, index) => index !== at))
+      return
+    }
     if (toSlot === null) return
     if (toSlot !== row.slot) {
       const from = PHONE_SLOTS[row.slot][0]
@@ -560,26 +578,84 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
     }
     setPhoneRows(phoneRows.map((each, index) => (index === at ? { slot: toSlot, kind } : each)))
   }
-  /** + Phone: a new row in the first free slot (a phone first, then the fax). */
+  // Web patch 694: the phones after the two slots, one row each after the slot rows.
+  const extraPhones = draft.otherPhones ?? []
+  const totalPhoneRows = phoneRows.length + extraPhones.length
+  const faxRowShown = phoneRows.some((row) => row.slot === FAX_SLOT)
+  /** The extra phone a combined row index points at, or -1 for a slot row. */
+  const extraAt = (at: number): number => (at >= phoneRows.length ? at - phoneRows.length : -1)
+  const setExtraPhones = (list: NonNullable<KRContactDraft['otherPhones']>, more: Partial<KRContactDraft> = {}): void => onDraftChange({ ...draft, ...more, otherPhones: list })
+  /** + Phone: a new row in the first free phone slot, else an extra phone (web patch 694); the fax is chosen by its kind. */
   const addPhone = (): void => {
-    const slot = freeSlot([0, 1, FAX_SLOT])
-    if (slot === null) return
-    setPhoneRows([...phoneRows, { slot, kind: slot === FAX_SLOT ? 'fax' : 'cell' }])
+    const slot = freeSlot([0, 1])
+    if (slot !== null) {
+      setPhoneRows([...phoneRows, { slot, kind: 'cell' }])
+      return
+    }
+    if (extraPhones.length >= CONTACT_MAX_OTHER_PHONES) return
+    setExtraPhones([...extraPhones, { phone: '', phoneKind: 'cell' }])
   }
-  /** Takes a row off: its number is emptied (taken off the contact when saved). */
+  /**
+   * Takes a row off: its number is emptied (taken off the contact when saved). A phone slot's row with extra phones after
+   * it takes the first extra number instead (web patch 694), so the slots stay filled as the API reads them.
+   */
   const removePhone = (at: number): void => {
+    const extra = extraAt(at)
+    if (extra >= 0) {
+      setExtraPhones(extraPhones.filter((_, index) => index !== extra))
+      return
+    }
     const row = phoneRows[at]
-    if (!row || phoneRows.length < 2) return
-    onDraftChange({ ...draft, [PHONE_SLOTS[row.slot][0]]: '' })
+    if (!row || totalPhoneRows < 2) return
+    const field = PHONE_SLOTS[row.slot][0]
+    const next = extraPhones[0]
+    if (row.slot !== FAX_SLOT && next && field !== 'fax') {
+      const kindField = SLOT_KIND_FIELD[field]
+      const kind = next.phoneKind || PHONE_SLOTS[row.slot][1]
+      setExtraPhones(extraPhones.slice(1), { [field]: next.phone, [kindField]: kind })
+      setPhoneRows(phoneRows.map((each, index) => (index === at ? { slot: row.slot, kind } : each)))
+      return
+    }
+    onDraftChange({ ...draft, [field]: '' })
     setPhoneRows(phoneRows.filter((_, index) => index !== at))
+  }
+  /** An extra phone's kind changed (web patch 694): Fax moves its number to the free fax slot. */
+  const changeExtraKind = (extra: number, kind: string): void => {
+    const entry = extraPhones[extra]
+    if (!entry) return
+    if (kind === 'fax') {
+      if (faxRowShown) return
+      setExtraPhones(extraPhones.filter((_, index) => index !== extra), { fax: entry.phone })
+      setPhoneRows([...phoneRows, { slot: FAX_SLOT, kind: 'fax' }])
+      return
+    }
+    setExtraPhones(extraPhones.map((each, index) => (index === extra ? { ...each, phoneKind: kind } : each)))
   }
 
   /** The kind list of one phone row (in place of its label). */
   const phoneKind = (at: number, width: string): ReactNode => {
+    const extra = extraAt(at)
+    if (extra >= 0) {
+      const entry = extraPhones[extra]
+      return (
+        <select
+          aria-label={`Phone ${at + 1} kind`}
+          className={`${STYLES.input} ${width}`}
+          data-kr-element={`contact-edit-phone-kind-${at}`}
+          disabled={busy}
+          title="What this number is, saved with it. Two numbers may be the same kind. Fax is saved as the fax number."
+          value={entry?.phoneKind || 'other'}
+          onChange={(event) => changeExtraKind(extra, event.target.value)}
+        >
+          {PHONE_KIND_OPTIONS.map(([value, words]) => <option disabled={value === 'fax' && faxRowShown} key={value} value={value}>{words}</option>)}
+        </select>
+      )
+    }
     const row = phoneRows[at]
     if (!row) return <span />
     const faxTaken = row.slot !== FAX_SLOT && phoneRows.some((each) => each.slot === FAX_SLOT)
-    const phonesTaken = row.slot === FAX_SLOT && freeSlot([0, 1]) === null
+    // Web patch 694: a fax may become a phone while there is room for an extra one.
+    const phonesTaken = row.slot === FAX_SLOT && freeSlot([0, 1]) === null && extraPhones.length >= CONTACT_MAX_OTHER_PHONES
     return (
       <select
         aria-label={`Phone ${at + 1} kind`}
@@ -596,12 +672,37 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   }
   /** The number of one phone row, its revert and its bin. */
   const phoneNumber = (at: number): ReactNode => {
+    const extra = extraAt(at)
+    if (extra >= 0) {
+      const entry = extraPhones[extra]
+      const words = optionWords(PHONE_KIND_OPTIONS, entry?.phoneKind || 'other') || 'Phone'
+      return (
+        <>
+          <span className={`${LAYOUT_STYLES.field} ${LAYOUT_STYLES.width.phone}`}>
+            <input
+              aria-label={`${words} (phone ${at + 1})`}
+              autoComplete="off"
+              className={`${STYLES.input} ${LAYOUT_STYLES.width.full}`}
+              data-kr-element={`contact-edit-other-phone-${extra}`}
+              disabled={busy}
+              maxLength={40}
+              placeholder={words}
+              value={entry?.phone ?? ''}
+              onChange={(event) => setExtraPhones(extraPhones.map((each, index) => (index === extra ? { ...each, phone: event.target.value } : each)))}
+            />
+          </span>
+          <button aria-label={`Remove phone ${at + 1}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-phone" disabled={busy} title="Remove this number (it is taken off the contact when you save)" type="button" onClick={() => removePhone(at)}>
+            <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
+          </button>
+        </>
+      )
+    }
     const row = phoneRows[at]
     if (!row) return null
     return (
       <>
         {input(PHONE_SLOTS[row.slot][0], optionWords(PHONE_KIND_OPTIONS, row.kind) || 'Phone', { limit: 40, width: LAYOUT_STYLES.width.phone })}
-        {phoneRows.length > 1 ? (
+        {totalPhoneRows > 1 ? (
           <button aria-label={`Remove phone ${at + 1}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-phone" disabled={busy} title="Remove this number (it is taken off the contact when you save)" type="button" onClick={() => removePhone(at)}>
             <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
           </button>
@@ -609,15 +710,16 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
       </>
     )
   }
-  const phoneFull = phoneRows.length >= PHONE_SLOTS.length
+  // Web patch 694: ten phones in all (the two slots and the extra ones); the fax is its own number.
+  const phoneFull = freeSlot([0, 1]) === null && extraPhones.length >= CONTACT_MAX_OTHER_PHONES
   const addPhoneButton: ReactNode = (
-    <button aria-label="Add phone" className={`${LAYOUT_STYLES.iconButton} ${LAYOUT_STYLES.pushRight} ${STYLES.iconButton}`} data-kr-action="contact-edit-add-phone" disabled={busy || phoneFull} title={phoneFull ? 'At most two phones and a fax' : 'Add phone'} type="button" onClick={addPhone}>
+    <button aria-label="Add phone" className={`${LAYOUT_STYLES.iconButton} ${LAYOUT_STYLES.pushRight} ${STYLES.iconButton}`} data-kr-action="contact-edit-add-phone" disabled={busy || phoneFull} title={phoneFull ? `At most ${CONTACT_MAX_PHONES} phones and a fax` : 'Add phone (choose Fax in its list for the fax number)'} type="button" onClick={addPhone}>
       <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="addPhone" />
     </button>
   )
   // Two phone rows to a line of the grid: kind and number, then kind and number.
   const phonePairs: number[][] = []
-  for (let at = 0; at < phoneRows.length; at += 2) phonePairs.push(phoneRows.length > at + 1 ? [at, at + 1] : [at])
+  for (let at = 0; at < totalPhoneRows; at += 2) phonePairs.push(totalPhoneRows > at + 1 ? [at, at + 1] : [at])
 
   /** Changes one field of a further address. */
   const changeOther = (at: number, field: keyof KRContactAddress, value: string): void => {

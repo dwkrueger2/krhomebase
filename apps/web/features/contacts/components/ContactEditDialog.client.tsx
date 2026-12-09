@@ -160,6 +160,8 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     state: stateForEditor(contact.state),
     postalCode: contact.postalCode,
     otherAddresses: (contact.otherAddresses ?? []).map((address) => ({ ...address, state: stateForEditor(address.state), addressType: address.addressType ?? '' })),
+    // Web patch 694 (API patch 128): the phones after the first two.
+    otherPhones: (contact.otherPhones ?? []).map((phone) => ({ ...phone, phoneKind: phone.phoneKind ?? '' })),
     addressType: contact.addressType ?? '',
     notes: contact.notes ?? '',
     isClient: contact.isClient,
@@ -181,6 +183,12 @@ export function otherAddressesMatch(left: KRContactDraft['otherAddresses'], righ
   return key(left) === key(right)
 }
 
+/** True when two lists of extra phones hold the same numbers and kinds in the same order (web patch 694). */
+export function otherPhonesMatch(left: KRContactDraft['otherPhones'], right: KRContactDraft['otherPhones']): boolean {
+  const key = (list: KRContactDraft['otherPhones']) => JSON.stringify((list ?? []).map((phone) => [phone.id ?? '', phone.phone.trim(), phone.phoneKind ?? '']))
+  return key(left) === key(right)
+}
+
 /** True when two drafts hold the same values (the Save button stays off until they differ). */
 export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolean {
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]) as Set<keyof KRContactDraft>
@@ -192,6 +200,11 @@ export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolea
     // Web patch 661: the addresses after the primary one, by their values in order.
     if (key === 'otherAddresses') {
       if (!otherAddressesMatch(left.otherAddresses, right.otherAddresses)) return false
+      continue
+    }
+    // Web patch 694: the phones after the first two, by their values in order.
+    if (key === 'otherPhones') {
+      if (!otherPhonesMatch(left.otherPhones, right.otherPhones)) return false
       continue
     }
     // How a removal applies (FB-0023) matters only with a removal, which relatedContactIds already shows.
@@ -460,6 +473,10 @@ export default function ContactEditDialog({ contact: listContact, inline = false
     if (!phoneSecondary.ok) return setError(`Additional phone: ${phoneSecondary.message ?? 'Phone is invalid.'}`)
     const fax = normalizePhoneNumber(draft.fax ?? '')
     if (!fax.ok) return setError(`Fax: ${fax.message ?? 'Phone is invalid.'}`)
+    // Web patch 694: each further phone is checked the same way, and sent as the API writes it.
+    const morePhones = (draft.otherPhones ?? []).map((entry) => ({ entry, checked: normalizePhoneNumber(entry.phone) }))
+    const badPhone = morePhones.findIndex(({ checked }) => !checked.ok)
+    if (badPhone >= 0) return setError(`Phone ${badPhone + 3}: ${morePhones[badPhone]!.checked.message ?? 'Phone is invalid.'}`)
     const website = websiteAddress(draft.website)
     if (website === null) {
       setFieldProblems({ website: 'Use a web address, for example example.com.' })
@@ -526,6 +543,10 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       ...(otherAddressesMatch(draft.otherAddresses, draftFromContact(contact).otherAddresses)
         ? {}
         : { otherAddresses: (draft.otherAddresses ?? []).map((address) => ({ ...(address.id ? { id: address.id } : {}), addressLine1: text(address.addressLine1), addressLine2: text(address.addressLine2), city: text(address.city), state: text(stateForEditor(address.state))?.toUpperCase() ?? null, postalCode: text(address.postalCode), addressType: addressTypeOf(address.addressType) })) }),
+      // Web patch 694 (API patch 128): sent only when they changed.
+      ...(otherPhonesMatch(draft.otherPhones, draftFromContact(contact).otherPhones)
+        ? {}
+        : { otherPhones: morePhones.map(({ entry, checked }) => ({ ...(entry.id ? { id: entry.id } : {}), phone: checked.value || null, phoneKind: phoneKindOf(entry.phoneKind ?? '') ?? null })) }),
       notes: text(draft.notes),
     }
     // FB-0015: the fields the API would refuse are named before anything is sent.

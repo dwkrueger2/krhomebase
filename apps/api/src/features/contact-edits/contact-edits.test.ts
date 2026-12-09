@@ -170,6 +170,17 @@ describe('website and second phone (API patch 86)', () => {
     expect(await read(second.contactId)).toMatchObject({ phoneKind: null, phoneSecondaryKind: null, addressType: null })
   })
 
+  // API patch 128: more phones with a new contact, in the order sent.
+  it('saves more phones with a new contact, in order, and refuses an id', async () => {
+    const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Many Lines LLC', phone: '5550100011', phoneSecondary: '5550100012', otherPhones: [{ phone: '5550100013', phoneKind: 'office' }, { phone: '5550100014' }] })
+    const { contactId, contactMethodCount } = ContactCreateData.parse(((await res.json()) as { data: unknown }).data)
+    expect(contactMethodCount).toBe(4)
+    const saved = (await read(contactId)) as Saved & { otherPhones?: Array<{ phone: string; phoneKind: string | null }> }
+    expect(saved.otherPhones).toEqual([expect.objectContaining({ phone: '(555) 010-0013', phoneKind: 'office' }), expect.objectContaining({ phone: '(555) 010-0014', phoneKind: null })])
+    const refused = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'entity', legalName: 'Other Lines LLC', otherPhones: [{ id: 'icm-x', phone: '5550100015' }] })
+    expect(refused.status).toBe(422)
+  })
+
   it('refuses what is not a web address, saving nothing', async () => {
     const before = rows('SELECT id FROM individual').length
     const res = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Dee', lastName: 'New', website: 'javascript:alert(1)' })
@@ -464,6 +475,40 @@ describe('PATCH /v1/contacts/{contactId}', () => {
     const saved = ContactUpdateData.parse(((await res.json()) as { data: unknown }).data)
     expect(saved.contact).toMatchObject({ phoneKind: 'cell', phoneSecondaryKind: null, addressType: null })
     expect(row<{ label: string }>("SELECT label FROM individual_contact_method WHERE id = 'm-ph'").label).toBe('Mobile')
+  })
+
+  // API patch 128 (the requester, Dec 9, 2026: "add up to 10 separate phone number"): no migration.
+  it('adds, changes, keeps the order of and takes off the phones after the first two, two of the same kind too', async () => {
+    const first = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', {
+      ...annEdit,
+      phoneKind: 'office',
+      phoneSecondary: '5550100002',
+      phoneSecondaryKind: 'cell',
+      otherPhones: [{ phone: '5550100003', phoneKind: 'office' }, { phone: '5550100004' }, { phone: ' ' }, { phone: '5550100005', phoneKind: 'home' }],
+    })
+    expect(first.status).toBe(200)
+    const saved = ContactUpdateData.parse(((await first.json()) as { data: unknown }).data).contact!
+    expect(saved).toMatchObject({ phone: '(555) 010-0001', phoneSecondary: '(555) 010-0002' })
+    expect(saved.otherPhones!.map((phone) => [phone.phone, phone.phoneKind])).toEqual([['(555) 010-0003', 'office'], ['(555) 010-0004', null], ['(555) 010-0005', 'home']])
+    const [office2, plain, home] = saved.otherPhones!.map((phone) => phone.id)
+    // Left out: unchanged.
+    const kept = ContactUpdateData.parse(((await (await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, phoneSecondary: '5550100002' })).json()) as { data: unknown }).data).contact!
+    expect(kept.otherPhones).toHaveLength(3)
+    // Sent: one changed with its kind, one emptied (ended), one left out (ended), one added at the end.
+    const second = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, phoneSecondary: '5550100002', otherPhones: [{ id: office2, phone: '5550100009', phoneKind: 'other' }, { id: plain, phone: '' }, { phone: '5550100006', phoneKind: 'cell' }] })
+    const again = ContactUpdateData.parse(((await second.json()) as { data: unknown }).data).contact!
+    expect(again.otherPhones!.map((phone) => [phone.id === office2, phone.phone, phone.phoneKind])).toEqual([[true, '(555) 010-0009', 'other'], [false, '(555) 010-0006', 'cell']])
+    expect(rows<{ id: string }>("SELECT id FROM individual_contact_method WHERE contact_type = 'phone' AND valid_to IS NOT NULL AND id IN (?1, ?2)", plain!, home!)).toHaveLength(2)
+    expect(again).toMatchObject({ phone: '(555) 010-0001', phoneSecondary: '(555) 010-0002' })
+  })
+
+  it("refuses a phone id that is not one of the contact's extra phones, and a list longer than eight, saving nothing", async () => {
+    const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, firstName: 'Anne', otherPhones: [{ id: 'icm-someone-else', phone: '5550100003' }] })
+    expect(res.status).toBe(422)
+    expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('VALIDATION_PHONE_NOT_FOUND')
+    const tooMany = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, firstName: 'Anne', otherPhones: Array.from({ length: 9 }, (_, at) => ({ phone: `555010010${at}` })) })
+    expect(tooMany.status).toBe(422)
+    expect(row<{ first_name: string }>("SELECT first_name FROM individual WHERE id = 'ind-ann'").first_name).toBe('Ann')
   })
 
   it('refuses an address id the contact does not hold, saving nothing', async () => {

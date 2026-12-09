@@ -161,6 +161,8 @@ export interface ClientContactElement extends ClientDataElement {
   readonly postalCode: string | null
   /** Changed (web patch 661): the addresses after the primary one. Absent in caches written before. */
   readonly otherAddresses?: ReadonlyArray<{ readonly id?: string; readonly addressLine1: string; readonly addressLine2: string; readonly city: string; readonly state: string; readonly postalCode: string }>
+  /** The phones after the first two (web patch 694); absent in older caches. */
+  readonly otherPhones?: ReadonlyArray<{ readonly id?: string; readonly phone: string; readonly phoneKind?: string }>
   readonly status: string
   readonly isMinor: boolean
   readonly isAttorney: boolean

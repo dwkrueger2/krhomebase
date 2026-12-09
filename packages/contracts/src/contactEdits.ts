@@ -20,7 +20,7 @@
 
 import { z } from 'zod'
 import { ContactDuplicateCheck } from './contactDuplicates.ts'
-import { ContactAddressType, ContactDetail, ContactPhoneKind } from './contacts.ts'
+import { CONTACT_MAX_OTHER_PHONES, ContactAddressType, ContactDetail, ContactPhoneKind } from './contacts.ts'
 import { ContactCreateLead } from './leads.ts'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -44,6 +44,19 @@ export const ContactOtherAddressInput = z
   })
   .strict()
 export type ContactOtherAddressInput = z.infer<typeof ContactOtherAddressInput>
+
+/**
+ * One more phone in an edit (API patch 128). With `id` (a phone the contact holds after its first two): that phone is
+ * changed. Without: a new phone. An empty number: the phone is taken off the contact (its row ended).
+ */
+export const ContactOtherPhoneInput = z
+  .object({
+    id: optionalText(80),
+    phone: optionalText(40),
+    phoneKind: ContactPhoneKind.nullable().optional().describe('What this number is, saved in its label. Left out or null: unchanged on a phone the contact holds, "Additional phone" on a new one.'),
+  })
+  .strict()
+export type ContactOtherPhoneInput = z.infer<typeof ContactOtherPhoneInput>
 
 // ----------------------------------------------------------------------------------------------------------
 // Create
@@ -116,6 +129,11 @@ export const ContactCreateBody = z
       .max(5)
       .optional()
       .describe('More addresses after the first (API patch 111). New addresses only: an entry with an id is refused. With no first address, the first of these becomes the primary one.'),
+    otherPhones: z
+      .array(ContactOtherPhoneInput)
+      .max(CONTACT_MAX_OTHER_PHONES)
+      .optional()
+      .describe('More phones after `phone` and `phoneSecondary`, ten in all (API patch 128). New phones only: an entry with an id is refused.'),
     officeId: optionalText(80).describe('With createClient: the client\'s Default office, an office of the firm profile (API patch 111). Left out: the office follows the address state.'),
     lead: ContactCreateLead.optional().describe('A person only: makes them a lead in the same save (API patch 111). The notes of the new person end with "See Lead <LCID>", pointing to the lead, which holds the inquiry (API patch 113).'),
   })
@@ -200,6 +218,11 @@ export const ContactUpdateBody = z
       .max(5)
       .optional()
       .describe('API patch 108: every address after the primary one. Left out: unchanged. Sent: the whole list; an address the contact holds that is not in it is taken off (its link ended).'),
+    otherPhones: z
+      .array(ContactOtherPhoneInput)
+      .max(CONTACT_MAX_OTHER_PHONES)
+      .optional()
+      .describe('API patch 128: every phone after `phone` and `phoneSecondary` (ten in all). Left out: unchanged. Sent: the whole list; a phone the contact holds after its first two that is not in it is taken off (its row ended).'),
     notes: optionalText(4000),
   })
   .strict()

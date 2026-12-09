@@ -32,7 +32,7 @@ import { recordClientDataMetric } from '@/lib/client-data-store/metrics.client'
 import type { ClientContactElement, ClientDataCollection } from '@/lib/client-data-store/types'
 import { ContactAccountMembership } from '@krhomebase/contracts'
 import { fetchContactList } from './api.client'
-import type { KRContactAddress, KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
+import type { KRContactAddress, KRContactPhone, KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
 
 const CONTACT_COLLECTION_SCHEMA_VERSION = 1
 
@@ -117,6 +117,14 @@ function otherAddressesFromApi(value: unknown): KRContactAddress[] {
     .map((item) => ({ id: String(item.id), addressLine1: String(item.addressLine1 ?? ''), addressLine2: String(item.addressLine2 ?? ''), city: String(item.city ?? ''), state: String(item.state ?? ''), postalCode: String(item.postalCode ?? ''), addressType: typeof item.addressType === 'string' ? item.addressType : '' }))
 }
 
+/** The phones after the first two (web patch 694, API patch 128); none from an older API. */
+function otherPhonesFromApi(value: unknown): KRContactPhone[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && typeof (item as Record<string, unknown>).id === 'string')
+    .map((item) => ({ id: String(item.id), phone: String(item.phone ?? ''), phoneKind: typeof item.phoneKind === 'string' ? item.phoneKind : '' }))
+}
+
 export function contactPhotoFromApi(value: unknown): KRContactPhoto | null {
   if (!value || typeof value !== 'object') return null
   const row = value as Record<string, unknown>
@@ -182,6 +190,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     state: String(row.state ?? ''),
     postalCode: String(row.postalCode ?? row.postal_code ?? ''),
     otherAddresses: otherAddressesFromApi(row.otherAddresses), // Changed: web patch 661.
+    otherPhones: otherPhonesFromApi(row.otherPhones), // Changed: web patch 694.
     addressType: typeof row.addressType === 'string' ? row.addressType : null, // Changed: web patch 666.
     leadLcid: typeof row.leadLcid === 'string' ? row.leadLcid : null, // Changed: web patch 667 (one contact's read only).
     dateOfDeath: typeof row.dateOfDeath === 'string' ? row.dateOfDeath : null, // Changed: web patch 673 (API patch 116).
@@ -271,6 +280,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     state: contact.state || null,
     postalCode: contact.postalCode || null,
     otherAddresses: contact.otherAddresses ?? [], // Changed: web patch 661.
+    otherPhones: contact.otherPhones ?? [], // Changed: web patch 694.
     status: contact.status,
     isMinor: contact.isMinor,
     isAttorney: contact.isAttorney,
@@ -325,6 +335,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     state: element.state ?? '',
     postalCode: element.postalCode ?? '',
     otherAddresses: element.otherAddresses ? element.otherAddresses.map((address) => ({ ...address })) : [], // Changed: web patch 661.
+    otherPhones: element.otherPhones ? element.otherPhones.map((phone) => ({ ...phone })) : [], // Changed: web patch 694.
     status: element.status,
     notes: null,
     isClient: element.isClient,
@@ -430,7 +441,7 @@ export function cacheLacksTaxIdDigits(cached: ClientDataCollection<ClientContact
  * no photo and no matters; it is reloaded in full once.
  */
 export function cacheLacksNewFields(cached: ClientDataCollection<ClientContactElement>): boolean {
-  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element))
+  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element) || !('otherPhones' in element))
 }
 
 /** Reconciles changed contacts from the server while retaining unchanged encrypted elements locally. */

@@ -35,7 +35,7 @@ export function newContactKind(type: NewContactType, clientKind: KRContactKind):
 
 /** An empty draft: the editor's create mode starts from it. */
 export function emptyNewContactDraft(): KRContactDraft {
-  return { displayName: '', entitySubtype: 'unknown', firstName: '', middleName: '', lastName: '', suffix: '', preferredName: '', titlePrefix: '', email: '', phone: '', phoneSecondary: '', fax: '', website: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', otherAddresses: [], notes: '', isClient: false, clientNumber: '', relatedContactIds: [] }
+  return { displayName: '', entitySubtype: 'unknown', firstName: '', middleName: '', lastName: '', suffix: '', preferredName: '', titlePrefix: '', email: '', phone: '', phoneSecondary: '', fax: '', website: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', otherAddresses: [], otherPhones: [], notes: '', isClient: false, clientNumber: '', relatedContactIds: [] }
 }
 
 /** What must be put right before the save, or null (see the file comment). */
@@ -54,6 +54,9 @@ export function newContactDraftProblem(draft: KRContactDraft, kind: KRContactKin
   if (!second.ok) return `Phone 2: ${second.message ?? 'Phone is invalid.'}`
   const fax = normalizePhoneNumber(draft.fax ?? '')
   if (!fax.ok) return `Fax: ${fax.message ?? 'Phone is invalid.'}`
+  // Web patch 694: the phones after the first two.
+  const badPhone = (draft.otherPhones ?? []).findIndex((entry) => !normalizePhoneNumber(entry.phone).ok)
+  if (badPhone >= 0) return `Phone ${badPhone + 3}: ${normalizePhoneNumber(draft.otherPhones![badPhone]!.phone).message ?? 'Phone is invalid.'}`
   if (websiteAddress(draft.website) === null) return 'Website must be a web address, for example example.com.'
   if (usStateCode(draft.state) === null) return 'State must be a U.S. state, for example TX.'
   if ((draft.otherAddresses ?? []).some((address) => usStateCode(address.state) === null)) return 'The state of each address must be a U.S. state, for example TX.'
@@ -98,6 +101,10 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     .map((address) => ({ addressLine1: kept(address.addressLine1), addressLine2: kept(address.addressLine2), city: kept(address.city), state: usStateCode(address.state) || undefined, postalCode: kept(address.postalCode), addressType: savedAddressType(kind, address.addressType) }))
     .filter((address) => address.addressLine1 || address.addressLine2 || address.city || address.state || address.postalCode)
   const related = [...new Set(draft.relatedContactIds ?? [])]
+  const morePhones = (draft.otherPhones ?? []).flatMap((entry) => {
+    const value = normalizePhoneNumber(entry.phone).value
+    return value ? [{ phone: value, phoneKind: phoneKindOf(entry.phoneKind) }] : []
+  })
   const shared = {
     email: validateEmailAddress(draft.email).value || undefined,
     phone: normalizePhoneNumber(draft.phone).value || undefined,
@@ -114,6 +121,8 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     // Only with a first address: the kind belongs to it.
     addressType: [draft.addressLine1, draft.addressLine2, draft.city, draft.state, draft.postalCode].some((value) => kept(value)) ? savedAddressType(kind, draft.addressType) : undefined,
     ...(otherAddresses.length ? { otherAddresses } : {}),
+    // Web patch 694 (API patch 128): the phones after the first two, empty ones left out.
+    ...(morePhones.length ? { otherPhones: morePhones } : {}),
     ...(related.length ? { relatedContactIds: related } : {}),
     // Web patch 693 (API patch 127): a new person's businesses (Related entities); a business has none.
     ...(kind === 'individual' && draft.relatedEntityIds?.length ? { relatedEntityIds: [...new Set(draft.relatedEntityIds)] } : {}),

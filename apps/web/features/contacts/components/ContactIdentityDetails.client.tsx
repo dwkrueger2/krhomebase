@@ -31,6 +31,11 @@
  *   Contacts also lists its point of contact and registered agent, each with that role (`relatedPeopleOf`).
  *
  * Read-only: nothing here writes.
+ * Dec 9, 2026 (web patch 694, API patch 128; the requester: "add up to 10 separate phone number but only list the 1st 4 on
+ * the contact card"): the phone rows are the contact's saved phones in order (Office, then the second phone, then the
+ * others), each labeled by its kind, the first four only (`CARD_PHONE_LIMIT`), with "+n more" when there are more; the
+ * Fax row stays. A contact with no phone shows one "No phone recorded" row.
+ *
  * Dec 7, 2026 (web patch 673; repository patch 137): the pills show the accounts the person belongs to under another
  *   number ("Executor 091", "Spouse 291"; a joint account's people and an estate's Executor), so both numbers show,
  *   and "Deceased <date>" once a date of death is saved. **People** beside the client pill and the pencil on a
@@ -69,6 +74,7 @@ const LAYOUT_STYLES = {
   phoneRow: 'gap-[1px] flex min-w-0 flex-col',
   phoneLine: 'gap-[6px] grid min-h-[18px] min-w-0 grid-cols-[15px_44px_minmax(0,1fr)] items-center',
   contactValue: 'gap-[4px] inline-flex min-w-0 items-center',
+  morePhones: 'pl-[65px]',
   editButton: 'size-[24px] p-0 inline-flex items-center justify-center',
   associationBlock: 'pl-[10px] min-w-0 max-[1023px]:pl-0 max-[1023px]:pt-[8px]',
   associationTitle: 'm-0 mb-[4px]',
@@ -87,6 +93,7 @@ const STYLES = {
   contactBodyLink:
     'text-(color:--kr-theme-text) no-underline hover:text-(color:--kr-theme-accent-dark) hover:underline hover:underline-offset-2 focus-visible:text-(color:--kr-theme-accent-dark) focus-visible:underline focus-visible:underline-offset-2',
   contactValue: '[overflow-wrap:anywhere]',
+  morePhones: 'text-[11px] text-(color:--kr-theme-text-muted)',
   mapLink: 'text-[11px] font-bold text-(color:--kr-theme-accent)',
   name: 'overflow-hidden text-ellipsis whitespace-nowrap font-(family-name:--kr-theme-font-display) text-[25px] font-extrabold leading-[1.1] tracking-[0.005em] text-(color:--kr-theme-text) max-[767px]:text-[21px]',
   pill: 'inline-flex rounded-full border border-(--kr-theme-line) bg-(--kr-theme-shell-surface) px-[8px] py-[3px] text-[11px] font-bold uppercase tracking-[0.04em] text-(color:--kr-theme-text)',
@@ -171,6 +178,24 @@ function ContactLine({ copyLabel, icon, label, value }: { icon: ReactNode; label
 }
 
 /** One labeled phone row with its icon and copy button. */
+/** At most this many phones on the card (web patch 694); the editor holds up to ten. */
+const CARD_PHONE_LIMIT = 4
+
+const PHONE_KIND_WORDS: Record<string, string> = { office: 'Office', cell: 'Cell', home: 'Home', other: 'Other' }
+
+/**
+ * The card's phone rows (web patch 694): the saved phones in the editor's order, each labeled by its kind (the first
+ * phone is Office and the second Cell when the label does not say, as the editor shows them).
+ */
+export function cardPhones(contact: Pick<KRContactRecord, 'phone' | 'phoneSecondary' | 'phoneKind' | 'phoneSecondaryKind' | 'otherPhones'>): Array<{ label: string; value: string }> {
+  const all = [
+    { kind: contact.phoneKind || 'office', value: contact.phone ?? '' },
+    { kind: contact.phoneSecondaryKind || 'cell', value: contact.phoneSecondary ?? '' },
+    ...(contact.otherPhones ?? []).map((phone) => ({ kind: phone.phoneKind || 'other', value: phone.phone })),
+  ]
+  return all.filter((phone) => phone.value.trim()).map((phone) => ({ label: PHONE_KIND_WORDS[phone.kind] ?? 'Phone', value: phone.value }))
+}
+
 function ContactPhoneLine({ label, value }: { label: string; value: string }) {
   return (
     <div className={`${LAYOUT_STYLES.phoneLine} ${STYLES.contactLine}`}>
@@ -262,6 +287,7 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
   const copyTexts = contactCopyTexts(contact)
   // Checked again before it becomes a link: only http and https.
   const website = websiteAddress(contact.website)
+  const phones = cardPhones(contact)
   const relatedHover = useRelatedContactHover()
   const relatedPeople = relatedPeopleOf(contact)
   // The client account whose people are open in the Account people dialog (web patch 673).
@@ -344,11 +370,14 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
                 <KRCopyButton value={website} label="website" />
               </div>
             ) : null}
-            {/* Phones: same rows and order as the old card (Cell is the second phone; Home has no column yet) */}
-            <div className={LAYOUT_STYLES.phoneRow}>
-              <ContactPhoneLine label="Cell" value={contact.phoneSecondary ?? ''} />
-              <ContactPhoneLine label="Office" value={contact.phone ?? ''} />
-              <ContactPhoneLine label="Home" value="" />
+            {/* Phones (web patch 694): the first four saved phones by kind, "+n more" past them, then the Fax */}
+            <div className={LAYOUT_STYLES.phoneRow} data-kr-element="contact-phone-rows">
+              {phones.length ? phones.slice(0, CARD_PHONE_LIMIT).map((phone, at) => <ContactPhoneLine key={`${at}-${phone.value}`} label={phone.label} value={phone.value} />) : <ContactPhoneLine label="Phone" value="" />}
+              {phones.length > CARD_PHONE_LIMIT ? (
+                <span className={`${LAYOUT_STYLES.morePhones} ${STYLES.morePhones}`} data-kr-element="contact-more-phones" title={phones.slice(CARD_PHONE_LIMIT).map((phone) => `${phone.label}: ${phone.value}`).join(', ')}>
+                  +{phones.length - CARD_PHONE_LIMIT} more (open Edit to see every phone)
+                </span>
+              ) : null}
               <ContactPhoneLine label="Fax" value={contact.fax ?? ''} />
               {/* SSN or EIN: masked, the eye shows it, then a copy button (FB-0003) */}
               <ContactTaxIdLine contact={contact} />
