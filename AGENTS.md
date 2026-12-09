@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.72</small><br>
-<small>Updated Dec 8, 2026 6:09pm</small>
+<small>Version 2.73</small><br>
+<small>Updated Dec 9, 2026 10:13am</small>
 
 ## Agent Guide Index
 
@@ -236,6 +236,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/19_Practice_Accounts_Plan.md` is the plan (nothing built) for practice accounts such as client 304 "Santa Clause": a super admin's mark on a client account, money always in the Stripe sandbox, emails only to staff with a notice in the Email dialog, a "not a real bill" line, and left out of reports; six stages and the requester's open decisions (its section 7).
 - `docs/20_Voice_Notes_Plan.md` is the plan for dictation in the note editor (`RichNoteEditor`, so every composer): the browser's speech recognition on the computer only, never a server (the requester, Dec 7, 2026), chips from spoken codes, and one Tidy with AI call per note. Stages V1 to V5; stage V1 (the microphone, web patches 683 and 684) and stage V3 (Tidy with AI, the wand: API patch 122, web patch 685, repository patch 144) are built. Stage V3b (probable chips matched in the browser, Approve auto chips, the tag rematch, the firm's own instructions) is built (API patch 123, web patch 687, repository patch 146). Stage V3d (suggested tasks; their defaults become a user setting, with the User Settings section nav mocked up at `/test/user-settings`) is planned with the requester's answers of Dec 8, 2026; its Task defaults are built as a user setting, with the User Settings section nav (API patch 124, web patch 688); open questions in its section 8.
 - `docs/21_WorkStream_WIP_Plan.md` is the proposal (nothing built) for Work in Progress in the WorkStream: the note stays a note and its linked time entry is the WIP; stages W1 to W5 and the requester's open questions (Dec 8, 2026; repository patch 147).
+- `docs/22_Top_Bar_Timer_Plan.md` is the top bar timer (one control, saved on the server with its notes, auto-pause, turned into a time entry or a WorkStream entry; migration 149) and fresh data (the change feed's `workstream`, `tasks` and `users` areas), with the requester's decisions of Dec 9, 2026 (repository patch 149, API patch 126, web patch 692).
 - `docs/15_Trainer_Help_Tours_Plan.md` is the plan for help tours (a guided overlay, tested first on the Feedback window); stages 1 to 4 are built; the decisions are in its section 9.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.

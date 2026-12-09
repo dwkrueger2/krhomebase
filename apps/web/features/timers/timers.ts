@@ -1,33 +1,27 @@
 // file: apps/web/features/timers/timers.ts
 /**
- * Timer rules for the top bar (FB-0018, web patch 613; the requester, Dec 2, 2026: timers are kept in this browser
- * only). Pure functions: each takes the list of timers and gives back a new one. `useTimers.client.ts` keeps the list
- * in the browser's storage.
+ * Timer rules for the top bar (FB-0018, web patch 613; saved with their notes for each person since web patch 692,
+ * API patch 126, plan `docs/22_Top_Bar_Timer_Plan.md`). Pure functions: each takes the list of timers and gives back a
+ * new one. `timerStore.client.ts` keeps the list, saves it through the API and keeps a copy without notes in the
+ * browser for the first draw.
  *
- * A timer holds ids and the matter's number, never a name: client names are read from the contact list when shown, so
- * none is left in the browser's storage.
+ * A timer holds ids and the matter's number, never a name: client names are read from the contact list when shown.
+ * Its note is the person's own scratch text (rich text), saved on the server only.
  *
  *  - `stop-others` (the default): when this timer runs, every other running timer pauses.
  *  - `together`: this timer runs beside the others.
+ *  - **Auto-pause** (the requester, Dec 9, 2026): a running timer pauses by itself at the person's limit
+ *    (`applyAutoPause`, with contracts `autoPauseOf`); it records why, and the top bar says so until it runs again.
  */
 
+import { autoPauseOf, pausedAt, TIMER_MAX_MS, type TimerAutoPaused, type TimerAutoPausePreference, type TimerInput, type UserTimer } from '@krhomebase/contracts'
 import { roundMinutesToTenths } from '@/features/billing/timeRounding'
 
 export type TimerMode = 'stop-others' | 'together'
 
-export interface Timer {
-  id: string
-  clientId: string | null
-  matterId: string | null
-  /** The matter's number (`107.1`), kept so the list can name it without a read. */
-  matterNumber: string | null
-  mode: TimerMode
-  /** Time counted before the current run, in milliseconds. */
-  savedMs: number
-  /** When the current run began (milliseconds), or null while paused. */
-  startedAt: number | null
-  /** When it last started or paused, for the order of the list. */
-  touchedAt: number
+/** One timer: the saved shape, and when it was first made (milliseconds; a time entry is dated that day). */
+export interface Timer extends TimerInput {
+  createdAt: number
 }
 
 /** What a person chooses when a timer is started or given a client. */
@@ -70,7 +64,7 @@ function pauseOthers(timers: readonly Timer[], keepId: string, now: number): Tim
 
 /** Adds a timer and starts it. */
 export function startTimer(timers: readonly Timer[], id: string, choice: TimerChoice, now: number): Timer[] {
-  const added: Timer = { id, ...choice, savedMs: 0, startedAt: now, touchedAt: now }
+  const added: Timer = { id, ...choice, savedMs: 0, startedAt: now, touchedAt: now, noteHtml: '', autoPaused: null, workstreamWsid: null, timeEntryId: null, createdAt: now }
   return [added, ...(choice.mode === 'stop-others' ? pauseOthers(timers, id, now) : timers)]
 }
 
@@ -83,7 +77,7 @@ export function resumeTimer(timers: readonly Timer[], id: string, now: number): 
   const wanted = timers.find((timer) => timer.id === id)
   if (!wanted || isRunning(wanted)) return [...timers]
   const rest = wanted.mode === 'stop-others' ? pauseOthers(timers, id, now) : timers
-  return rest.map((timer) => (timer.id === id ? { ...timer, startedAt: now, touchedAt: now } : timer))
+  return rest.map((timer) => (timer.id === id ? { ...timer, startedAt: now, touchedAt: now, autoPaused: null } : timer))
 }
 
 /** Gives a timer its client, matter and mode. Its time is kept. */
@@ -94,6 +88,91 @@ export function assignTimer(timers: readonly Timer[], id: string, choice: TimerC
 export function removeTimer(timers: readonly Timer[], id: string): Timer[] {
   return timers.filter((timer) => timer.id !== id)
 }
+
+/** Changes one timer's note. */
+export function setTimerNote(timers: readonly Timer[], id: string, noteHtml: string): Timer[] {
+  return timers.map((timer) => (timer.id === id ? { ...timer, noteHtml } : timer))
+}
+
+/**
+ * Sets the time on a timer (Adjust, or a typed time), never below 0 or above 1,000 hours. A running timer keeps
+ * running from the new value: its current run starts again now.
+ */
+export function setTimerElapsed(timers: readonly Timer[], id: string, ms: number, now: number): Timer[] {
+  const value = Math.min(TIMER_MAX_MS, Math.max(0, Math.round(ms)))
+  return timers.map((timer) => (timer.id !== id ? timer : { ...timer, savedMs: value, startedAt: isRunning(timer) ? now : null, touchedAt: now }))
+}
+
+/** Adds (or with a negative number takes away) time. */
+export function adjustTimer(timers: readonly Timer[], id: string, deltaMs: number, now: number): Timer[] {
+  const timer = timers.find((row) => row.id === id)
+  return timer ? setTimerElapsed(timers, id, elapsedMs(timer, now) + deltaMs, now) : [...timers]
+}
+
+/** Back to 00:00:00; the note, client and matter stay. A running timer keeps running from 0. */
+export function resetTimer(timers: readonly Timer[], id: string, now: number): Timer[] {
+  return setTimerElapsed(timers, id, 0, now)
+}
+
+/** Records the WorkStream entry or time entry made from a timer (kept when the person keeps the timer). */
+export function linkTimer(timers: readonly Timer[], id: string, link: Partial<Pick<Timer, 'workstreamWsid' | 'timeEntryId'>>): Timer[] {
+  return timers.map((timer) => (timer.id === id ? { ...timer, ...link } : timer))
+}
+
+/**
+ * Pauses each running timer that reached the person's limit, at the moment it reached it.
+ *
+ * @returns The new list and the timers paused now (empty: nothing changed, and `timers` is the same list).
+ */
+export function applyAutoPause(timers: Timer[], preference: TimerAutoPausePreference, now: number): { timers: Timer[]; paused: Timer[] } {
+  const paused: Timer[] = []
+  const next = timers.map((timer) => {
+    const limit = autoPauseOf(timer, preference, now)
+    if (!limit) return timer
+    const stopped = pausedAt(timer, limit)
+    paused.push(stopped)
+    return stopped
+  })
+  return paused.length ? { timers: next, paused } : { timers, paused }
+}
+
+/** Pauses every running timer now, marking it paused for a sign-out. */
+export function pauseForSignOut(timers: readonly Timer[], now: number): Timer[] {
+  return timers.map((timer) => (isRunning(timer) ? pausedAt(timer, { reason: 'sign-out', at: now } satisfies TimerAutoPaused) : timer))
+}
+
+/** The timer a saved one is, in the browser's shape. */
+export function timerFromSaved(saved: UserTimer): Timer {
+  const { createdAt, updatedAt: _updatedAt, ...rest } = saved
+  return { ...rest, createdAt: Date.parse(createdAt) || saved.touchedAt }
+}
+
+/** What the API is sent for a timer (no `createdAt`: the server keeps its own). */
+export function timerInput(timer: Timer): TimerInput {
+  const { createdAt: _createdAt, ...input } = timer
+  return input
+}
+
+/** The words of a note, for a time entry's description: one line per paragraph, chips as their words. */
+export function noteWords(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** True when the note holds words, a chip or a link. */
+export const hasNote = (timer: Pick<Timer, 'noteHtml'>): boolean => Boolean(noteWords(timer.noteHtml) || /<(a|img)\b/i.test(timer.noteHtml))
 
 /** The timer the top bar shows: the running one started last, else the one touched last. */
 export function currentTimer(timers: readonly Timer[]): Timer | null {
@@ -109,7 +188,14 @@ export function hasPausedTime(timers: readonly Timer[]): boolean {
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
 const whole = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
 
-/** The timers in a stored text. Anything unreadable is left out. */
+/** A stored auto-pause, or null. */
+function readAutoPaused(value: unknown): TimerAutoPaused | null {
+  if (!value || typeof value !== 'object') return null
+  const { reason, at } = value as { reason?: unknown; at?: unknown }
+  return (reason === 'hours' || reason === 'clock' || reason === 'sign-out') && whole(at) !== null ? { reason, at: at as number } : null
+}
+
+/** The timers in a stored text (the browser's copy, and the list kept before web patch 692). Anything unreadable is left out. */
 export function readTimers(stored: string | null): Timer[] {
   if (!stored) return []
   try {
@@ -127,6 +213,11 @@ export function readTimers(stored: string | null): Timer[] {
           savedMs: whole(raw.savedMs) ?? 0,
           startedAt: whole(raw.startedAt),
           touchedAt: whole(raw.touchedAt) ?? 0,
+          noteHtml: typeof raw.noteHtml === 'string' ? raw.noteHtml : '',
+          autoPaused: readAutoPaused(raw.autoPaused),
+          workstreamWsid: textOrNull(raw.workstreamWsid),
+          timeEntryId: textOrNull(raw.timeEntryId),
+          createdAt: whole(raw.createdAt) ?? whole(raw.touchedAt) ?? 0,
         },
       ]
     })

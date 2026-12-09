@@ -25,9 +25,11 @@ export type PreferenceCardId =
   | 'task-defaults'
   | 'ai-model'
   | 'help-tours'
+  | 'timer-notes'
+  | 'timer-auto-pause'
 
 /** One item of the nav. */
-export type PreferenceNavItemId = 'theme' | 'my-colors' | 'start-and-sign-out' | 'workstream' | 'tasks' | 'ai-model' | 'help-tours'
+export type PreferenceNavItemId = 'theme' | 'my-colors' | 'start-and-sign-out' | 'workstream' | 'tasks' | 'timers' | 'ai-model' | 'help-tours'
 
 /** One item of the nav: its words and the cards it shows. */
 export interface PreferenceNavItem {
@@ -65,6 +67,8 @@ export const PREFERENCE_NAV_GROUPS: readonly PreferenceNavGroup[] = [
       { id: 'start-and-sign-out', label: 'Starting page and logout', cards: ['start-and-sign-out'], hint: 'The page KR Homebase opens on, and the time without activity before you are signed out.' },
       { id: 'workstream', label: 'WorkStream', cards: ['workstream-view', 'workstream-tags'], hint: 'The activity types WorkStream opens on, and your tag symbols.' },
       { id: 'tasks', label: 'Tasks', cards: ['task-settings', 'task-defaults'], hint: 'Who a new task goes to, and the defaults for tasks the AI suggests from your notes.' },
+      // Web patch 692 (the requester, Dec 9, 2026): "under the user settings, it could just be open timer notes".
+      { id: 'timers', label: 'Timers', cards: ['timer-notes', 'timer-auto-pause'], hint: 'Your open timers with their notes, and when a running timer pauses by itself.' },
       { id: 'ai-model', label: 'AI model', cards: ['ai-model'], hint: 'Your own AI model, or the firm default.' },
       { id: 'help-tours', label: 'Help tours', cards: ['help-tours'], hint: 'Help tours on or off, and each tour.' },
     ],
@@ -122,4 +126,27 @@ export function movePreferenceItem(id: PreferenceNavItemId, step: 1 | -1 | 'firs
   const at = ids.indexOf(id)
   const index = step === 'first' || at < 0 ? 0 : step === 'last' ? ids.length - 1 : Math.min(ids.length - 1, Math.max(0, at + step))
   return ids[index] ?? id
+}
+
+/** An item asked for from elsewhere (the top bar's timer: "see User Settings"), shown when Preferences next draws. */
+let requested: PreferenceNavItemId | null = null
+const requestListeners = new Set<(id: PreferenceNavItemId) => void>()
+
+/** Asks Preferences to show this item (now, if it is open; else when it opens). */
+export function choosePreferenceItem(id: PreferenceNavItemId): void {
+  requested = id
+  for (const listener of requestListeners) listener(id)
+}
+
+/** The item asked for, taken away; null when none. */
+export function takeRequestedPreferenceItem(): PreferenceNavItemId | null {
+  const id = requested
+  requested = null
+  return id
+}
+
+/** Preferences listens while it is drawn. */
+export function subscribePreferenceRequests(listener: (id: PreferenceNavItemId) => void): () => void {
+  requestListeners.add(listener)
+  return () => requestListeners.delete(listener)
 }

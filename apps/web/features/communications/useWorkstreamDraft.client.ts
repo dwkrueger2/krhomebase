@@ -219,5 +219,16 @@ export function useWorkstreamDraft({ choices, placeId, restore, scope }: UseWork
     },
     /** Call after the entry was saved: the draft is removed. */
     onSent: forget,
+    /**
+     * Starts the composer's editor with this note (web patch 692: a timer's Start WorkStream entry), replacing what was
+     * there; it is kept as the draft like anything typed.
+     */
+    startWith: (text: { body: string; html: string }): void => {
+      typedRef.current = { body: text.body, html: text.html, assigneeUserIds: [] }
+      restoredBodyRef.current = null
+      setRestoredFrom(null)
+      setEditorStart((previous) => ({ key: previous.key + 1, body: text.body, html: text.html }))
+      schedule()
+    },
   }
 }

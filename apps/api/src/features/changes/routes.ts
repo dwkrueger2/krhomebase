@@ -44,7 +44,7 @@ export function registerChanges(app: OpenAPIHono<AppEnv>) {
     const queries = changeQueriesFor(c.env)
     if (!queries) return failure(c, 503, 'CHANGES_UNAVAILABLE', UNAVAILABLE_TEXT)
     try {
-      const data = await readChanges(queries, c.req.valid('query').since)
+      const data = await readChanges(queries, c.req.valid('query').since, new Date(), c.get('session')?.userId ?? null)
       return c.json({ ok: true as const, data, requestId: c.get('requestId') }, 200)
     } catch (error) {
       logLine('CHANGES:45 read_failed', c.get('requestId'), { reason: (error instanceof Error ? error.message : String(error)).slice(0, 80) })

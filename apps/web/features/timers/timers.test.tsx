@@ -1,7 +1,8 @@
 // file: apps/web/features/timers/timers.test.tsx
 // The top bar's timers and Create new menu (FB-0018, web patch 613): the timer rules (starting, pausing, running beside
 // the others or not, the clock, the hours of an entry, reading the stored list), what a press does, the matter a time
-// entry goes on, the menu's choices, the entry body, and the top bar's two rows. Made-up values only.
+// entry goes on, the menu's choices, the entry body, and the top bar's two rows. Since web patch 692: the note, Adjust,
+// Reset, the links, auto-pause, the time entry's date and description, and the saved shape. Made-up values only.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import TopTitleBar from '@/components/shell/TopTitleBar.client'
@@ -10,7 +11,8 @@ import type { BillingTimeEntry } from '@/features/billing/types'
 import { chosenMatter } from './components/ClientMatterDialog.client'
 import CreateNewMenu, { createChoices } from './components/CreateNewMenu.client'
 import TopBarTimers, { entryDate, timerPress } from './components/TopBarTimers.client'
-import { assignTimer, BLANK_CHOICE, clockText, currentTimer, elapsedMs, entryHours, hasPausedTime, isRunning, pauseTimer, readTimers, removeTimer, resumeTimer, startTimer, type Timer } from './timers'
+import { adjustTimer, applyAutoPause, assignTimer, BLANK_CHOICE, clockText, currentTimer, elapsedMs, entryHours, hasNote, hasPausedTime, isRunning, linkTimer, noteWords, pauseForSignOut, pauseTimer, readTimers, removeTimer, resetTimer, resumeTimer, setTimerNote, startTimer, timerFromSaved, timerInput, type Timer } from './timers'
+import { entryDescription, timerLabel } from './useTimerActions.client'
 
 const MINUTE = 60_000
 const running = (timers: readonly Timer[]) => timers.filter(isRunning).map((timer) => timer.id)
@@ -68,9 +70,45 @@ describe('timers', () => {
   it('reads the stored list, leaving out what it cannot read, and stores no names', () => {
     const timers = startTimer([], 'a', { ...BLANK_CHOICE, clientId: 'cl-1' }, 5)
     expect(readTimers(JSON.stringify(timers))).toEqual(timers)
-    expect(Object.keys(timers[0]!).sort()).toEqual(['clientId', 'id', 'matterId', 'matterNumber', 'mode', 'savedMs', 'startedAt', 'touchedAt'])
+    expect(Object.keys(timers[0]!).sort()).toEqual(['autoPaused', 'clientId', 'createdAt', 'id', 'matterId', 'matterNumber', 'mode', 'noteHtml', 'savedMs', 'startedAt', 'timeEntryId', 'touchedAt', 'workstreamWsid'])
     expect([readTimers(null), readTimers('not json'), readTimers('{}'), readTimers('[null, {"id": 5}]')]).toEqual([[], [], [], []])
-    expect(readTimers('[{"id":"x","savedMs":-4,"mode":"odd"}]')).toEqual([{ id: 'x', clientId: null, matterId: null, matterNumber: null, mode: 'stop-others', savedMs: 0, startedAt: null, touchedAt: 0 }])
+    expect(readTimers('[{"id":"x","savedMs":-4,"mode":"odd"}]')).toMatchObject([{ id: 'x', clientId: null, matterId: null, matterNumber: null, mode: 'stop-others', savedMs: 0, startedAt: null, touchedAt: 0, noteHtml: '', autoPaused: null }])
+  })
+
+  it('keeps a note, adjusts and resets the time, and records the entry made from it', () => {
+    let timers = startTimer([], 'a', BLANK_CHOICE, 0)
+    timers = setTimerNote(timers, 'a', '<p>Called the <b>bank</b> &amp; the trust officer.</p>')
+    expect(noteWords(timers[0]!.noteHtml)).toBe('Called the bank & the trust officer.')
+    expect([hasNote(timers[0]!), hasNote({ noteHtml: '<p><br></p>' })]).toEqual([true, false])
+    timers = pauseTimer(timers, 'a', 10 * MINUTE)
+    expect(elapsedMs(adjustTimer(timers, 'a', 6 * MINUTE, 10 * MINUTE)[0]!, 20 * MINUTE)).toBe(16 * MINUTE)
+    expect(elapsedMs(adjustTimer(timers, 'a', -60 * MINUTE, 10 * MINUTE)[0]!, 20 * MINUTE)).toBe(0)
+    const reset = resetTimer(timers, 'a', 10 * MINUTE)
+    expect([elapsedMs(reset[0]!, 20 * MINUTE), reset[0]!.noteHtml]).toEqual([0, timers[0]!.noteHtml])
+    expect(linkTimer(timers, 'a', { timeEntryId: 'te-1' })[0]).toMatchObject({ timeEntryId: 'te-1', workstreamWsid: null })
+    expect(entryDescription(timers[0]!)).toBe('Called the bank & the trust officer.')
+    expect(timerLabel({ clientId: null, matterNumber: null }, [])).toBe('No client yet')
+  })
+
+  it('pauses by itself at the hours limit and at the clock, says why, and runs again without the notice', () => {
+    const HOUR = 60 * MINUTE
+    const started = Date.UTC(2026, 11, 9, 15, 0) // 9:00 a.m. Central
+    const timers = startTimer([], 'a', BLANK_CHOICE, started)
+    const choice = { afterHours: 8, atClock: '02:30', onSignOut: false }
+    expect(applyAutoPause(timers, choice, started + 7 * HOUR).paused).toEqual([])
+    const hours = applyAutoPause(timers, choice, started + 9 * HOUR)
+    expect([hours.paused.length, hours.timers[0]!.autoPaused?.reason, elapsedMs(hours.timers[0]!, started + 20 * HOUR)]).toEqual([1, 'hours', 8 * HOUR])
+    const clock = applyAutoPause(timers, { ...choice, afterHours: 0 }, started + 20 * HOUR)
+    expect([clock.timers[0]!.autoPaused?.reason, elapsedMs(clock.timers[0]!, started + 20 * HOUR)]).toEqual(['clock', 17.5 * HOUR])
+    expect(resumeTimer(hours.timers, 'a', started + 21 * HOUR)[0]!.autoPaused).toBeNull()
+    expect(pauseForSignOut(timers, started + HOUR)[0]).toMatchObject({ startedAt: null, savedMs: HOUR, autoPaused: { reason: 'sign-out' } })
+  })
+
+  it('dates a time entry by the day the timer started, and round-trips the saved shape', () => {
+    const timers = startTimer([], 'a', { ...BLANK_CHOICE, clientId: 'cl-1' }, new Date(2026, 11, 2, 23, 0).getTime())
+    expect(entryDate(new Date(timers[0]!.createdAt))).toBe('12/02/2026')
+    const saved = { ...timerInput(timers[0]!), createdAt: new Date(timers[0]!.createdAt).toISOString(), updatedAt: new Date(timers[0]!.createdAt).toISOString() }
+    expect(timerFromSaved(saved)).toEqual(timers[0])
   })
 })
 
@@ -95,6 +133,7 @@ describe('the top bar', () => {
     )
     expect(html).toContain('aria-label="Start a timer, 00:00:00"')
     expect(html).toContain('data-kr-action="timer-list"')
+    expect(html).not.toContain('top-bar-time-entry')
     expect(html).toContain('data-kr-action="create-new"')
     expect(html).not.toContain('TBD')
     const order = ['application-title-cluster', 'application-search', 'application-actions', 'application-breadcrumb'].map((marker) => html.indexOf(marker))

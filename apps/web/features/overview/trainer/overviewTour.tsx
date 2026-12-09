@@ -40,9 +40,9 @@ export const mainOverviewTour: TrainerTour = {
     },
     {
       id: 'tools',
-      target: ['top-bar-timer', 'top-bar-time-entry', 'top-bar-create-new'],
+      target: ['top-bar-timer', 'top-bar-create-new'],
       title: 'Timers and Create new',
-      body: 'Start a timer while you work, then turn it into a time entry. **Create new** adds a client or contact, a matter, a lead or a Workstream note from any screen.',
+      body: 'Press ▶ to time your work and ▾ to write its note, then make it a time entry or a Workstream entry. **Create new** adds a client or contact, a matter, a lead or a Workstream note from any screen.',
       summary: { text: 'Timers, time entries, Create new.', place: 'below' },
     },
     {

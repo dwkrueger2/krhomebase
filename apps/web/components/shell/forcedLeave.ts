@@ -15,6 +15,10 @@
  *  3. `forceLeave(url, reason)` replaces the page with the login page (no Back to the closed page) and tries again
  *     every few seconds while the page is still here.
  *
+ * **Before the sign-out** (web patch 692): a feature may ask to finish something first with `addBeforeSignOut` (the
+ * timers save, and pause when the person asked for that). Every such step runs together, for at most
+ * `BEFORE_SIGN_OUT_LIMIT_MS`, before the sign-out call; a step that fails or is slow never stops the leave.
+ *
  * The person's own Log out button is not forced: it asks "Leave without saving?" first (`useConfirmedLogout`).
  * Closing or reloading the tab by hand still warns as before.
  *
@@ -86,6 +90,7 @@ export function createForcedLeave(): ForcedLeave {
 
   async function signOutAndLeave(signOut: () => Promise<unknown>, url: string, reason: string, target?: ForcedLeaveTarget): Promise<void> {
     begin(reason)
+    await runBeforeSignOut()
     try {
       await signOut()
     } catch {
@@ -95,6 +100,26 @@ export function createForcedLeave(): ForcedLeave {
   }
 
   return { begin, active: () => leaveReason !== null, reason: () => leaveReason, leave, signOutAndLeave }
+}
+
+/** The longest the steps before a sign-out may hold it up. */
+export const BEFORE_SIGN_OUT_LIMIT_MS = 2500
+
+const beforeSignOutSteps = new Set<() => Promise<void>>()
+
+/** Adds a step to run before every sign-out of this page; returns its removal. */
+export function addBeforeSignOut(step: () => Promise<void>): () => void {
+  beforeSignOutSteps.add(step)
+  return () => beforeSignOutSteps.delete(step)
+}
+
+/** Runs every step together, waiting at most `BEFORE_SIGN_OUT_LIMIT_MS`; never throws. */
+export async function runBeforeSignOut(limitMs = BEFORE_SIGN_OUT_LIMIT_MS): Promise<void> {
+  if (!beforeSignOutSteps.size) return
+  const steps = [...beforeSignOutSteps].map((step) =>
+    step().catch((error: unknown) => L(`[FORCED_LEAVE:118] a step before sign-out failed error=${error instanceof Error ? error.message.slice(0, 80) : 'unknown'}`)),
+  )
+  await Promise.race([Promise.all(steps), new Promise((done) => setTimeout(done, limitMs))])
 }
 
 /** The page's forced-leave state. */

@@ -21,6 +21,7 @@
  *   workstream-contact-tags   {"workstreamContactTags": {"contact": "++", "newContact": "+++"}}   (web patch 637)
  *   tasks        {"assignCreatorByDefault": true}   (plan 10, stage 5, decision D20 of Nov 13, 2026)
  *   task-defaults {"suggestedTaskDefaults": {"assignWhenNoStaff": "me", "assignUserIds": [], "dueInBusinessDays": 2}}   (suggested tasks, voice notes V3d; Dec 8, 2026)
+ *   timers       {"timerAutoPause": {"afterHours": 8, "atClock": "02:30", "onSignOut": false}}   (top bar timers, docs/22_Top_Bar_Timer_Plan.md; Dec 9, 2026)
  *   ai           {"aiModelCode": "ABC1234" | null}   (the billing note, Dec 1, 2026; null means the firm default model)
  *   billing-note {"billingNoteContext": {"pastBilling": true, "workstreamMonths": "none"}}   (the billing note's last context choice)
  *   trainer      {"trainer": {"enabled": null, "skipHintSeen": false, "tours": {...}}}   (help tours, docs/15_Trainer_Help_Tours_Plan.md)
@@ -33,6 +34,7 @@
 
 import { z } from 'zod'
 import { DEFAULT_PERSONAL_THEME, PersonalTheme } from './themes.ts'
+import { DEFAULT_TIMER_AUTO_PAUSE, TimerAutoPausePreference } from './timers.ts'
 import { WorkstreamSubgroup } from './workstream.ts'
 
 /** The two themes (decision 2). */
@@ -305,6 +307,7 @@ export const UserPreferences = z.object({
   workstreamContactTags: WorkstreamContactTagsPreference,
   assignCreatorByDefault: AssignCreatorByDefaultPreference,
   suggestedTaskDefaults: SuggestedTaskDefaultsPreference,
+  timerAutoPause: TimerAutoPausePreference,
   aiModelCode: AiModelCodePreference,
   billingNoteContext: BillingNoteContextChoice,
   trainer: TrainerPreference,
@@ -324,6 +327,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   workstreamContactTags: DEFAULT_WORKSTREAM_CONTACT_TAGS,
   assignCreatorByDefault: true,
   suggestedTaskDefaults: DEFAULT_SUGGESTED_TASK_DEFAULTS,
+  timerAutoPause: DEFAULT_TIMER_AUTO_PAUSE,
   aiModelCode: null,
   billingNoteContext: DEFAULT_BILLING_NOTE_CONTEXT,
   trainer: DEFAULT_TRAINER_PREFERENCE,

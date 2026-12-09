@@ -28,15 +28,17 @@
  * @returns The Preferences page (`data-kr-id="PreferencesPage"`).
  */
 
-import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { UnsavedChangesContext, type UnsavedChangesReporter } from '@/components/ui/unsavedChanges.client'
-import { findPreferenceItem, preferenceItemsInOrder, preferenceTrail, type PreferenceCardId, type PreferenceNavItemId } from '@/features/preferences/preferencesNav'
+import { findPreferenceItem, preferenceItemsInOrder, preferenceTrail, subscribePreferenceRequests, takeRequestedPreferenceItem, type PreferenceCardId, type PreferenceNavItemId } from '@/features/preferences/preferencesNav'
+import TimerNotesCard from '@/features/timers/components/TimerNotesCard.client'
 import AiModelPreferencesCard from './AiModelPreferencesCard.client'
 import PreferenceFieldsCard from './PreferenceFieldsCard.client'
 import PreferencesSectionNav from './PreferencesSectionNav.client'
 import TaskDefaultsCard from './TaskDefaultsCard.client'
 import TaskPreferencesCard from './TaskPreferencesCard.client'
+import TimerAutoPauseCard from './TimerAutoPauseCard.client'
 import ThemePreferencesCard from './ThemePreferencesCard.client'
 import TrainerPreferencesCard from './TrainerPreferencesCard.client'
 import WorkstreamPreferencesCard from './WorkstreamPreferencesCard.client'
@@ -92,13 +94,22 @@ function preferenceCard(id: PreferenceCardId): ReactNode {
       return <AiModelPreferencesCard />
     case 'help-tours':
       return <TrainerPreferencesCard />
+    case 'timer-notes':
+      return <TimerNotesCard />
+    case 'timer-auto-pause':
+      return <TimerAutoPauseCard />
   }
 }
 
 /** See the file comment. */
 export default function PreferencesPage() {
   const first = preferenceItemsInOrder()[0]?.id ?? 'theme'
-  const [chosenId, setChosenId] = useState<PreferenceNavItemId>(() => (lastChosen && findPreferenceItem(lastChosen) ? lastChosen : first))
+  const [chosenId, setChosenId] = useState<PreferenceNavItemId>(() => {
+    // An item asked for from elsewhere (web patch 692: the top bar timer's "see User Settings") comes first.
+    const asked = takeRequestedPreferenceItem()
+    if (asked && findPreferenceItem(asked)) lastChosen = asked
+    return lastChosen && findPreferenceItem(lastChosen) ? lastChosen : first
+  })
   // The move waiting for "Leave without saving?".
   const [pending, setPending] = useState<PreferenceNavItemId | null>(null)
 
@@ -126,6 +137,18 @@ export default function PreferencesPage() {
     lastChosen = id
     setChosenId(id)
   }
+
+  // Asked for while the page is open: shown as a click on the nav would (asking first about unsaved changes).
+  const chooseRef = useRef(choose)
+  chooseRef.current = choose
+  useEffect(
+    () =>
+      subscribePreferenceRequests((id) => {
+        takeRequestedPreferenceItem()
+        chooseRef.current(id)
+      }),
+    [],
+  )
 
   const found = findPreferenceItem(chosenId)
   const trail = preferenceTrail(chosenId)

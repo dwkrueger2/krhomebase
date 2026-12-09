@@ -32,7 +32,7 @@
  * @returns The card (`data-kr-element="selected-user-card"`).
  */
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { billingRateClassLabel, type UserInvite, type UsersData, type UserSavedData } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import PermissionMatrix, { permissionMatrixRows } from '@/components/tables/PermissionMatrix.client'
@@ -138,6 +138,15 @@ export default function UserDetailCard({ row, data, onSaved, onClose, onDirtyCha
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const dirty = Boolean(saved && draft && !sameUserDraft(saved, draft))
+  // Web patch 692: a newer saved person (another person's save, read again quietly) replaces a form with no changes;
+  // a form holding changes keeps them.
+  const lastSaved = useRef(saved)
+  useEffect(() => {
+    const before = lastSaved.current
+    lastSaved.current = saved
+    if (!saved || before === saved) return
+    setDraft((current) => (!current || !before || sameUserDraft(before, current) ? saved : current))
+  }, [saved])
   const isSelf = user?.id === data.viewerUserId
   const isSuperAdmin = Boolean(user && (user.role === 'super_admin' || user.roleSetIds.includes('role_super_admin')))
   const statusLocked = isSelf || isSuperAdmin

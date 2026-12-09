@@ -69,6 +69,8 @@ export const BILLING_PLAN_MIGRATION = join(MIGRATIONS, 'Migration_Patch116_12_04
 export const PLAN_INVOICES_OFFICE_MIGRATION = join(MIGRATIONS, 'Migration_Patch118_12_04_plan_invoices_office.sql')
 /** Migration 137: a person's date of death, the account roles (executor, trustee...), grandparent and executor lookup rows. Built with fullSchema. */
 export const ACCOUNT_PEOPLE_MIGRATION = join(MIGRATIONS, 'Migration_Patch137_12_07_account_people_date_of_death.sql')
+/** Migration 149: `user_timer`, the top bar timers with their notes (API patch 126). Built with fullSchema until Schema 9.0 is regenerated with it. */
+export const USER_TIMER_MIGRATION = join(MIGRATIONS, 'Migration_Patch149_12_09_user_timer.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -269,6 +271,9 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     if (!options.withoutFeedbackMigration) sqlite.exec(seedRows(readFileSync(HOMEBASE_FEEDBACK_MIGRATION, 'utf8'), ['role_set', 'role_set_permission']))
     sqlite.exec(seedRows(readFileSync(RELATIONSHIP_SIDE_MIGRATION, 'utf8'), ['lookup']))
     sqlite.exec(seedRows(readFileSync(ACCOUNT_PEOPLE_MIGRATION, 'utf8'), ['lookup']))
+    // Migration 149 is not in schema_d1_v9_0.sql until the pages are regenerated from the live database; then it is skipped.
+    const hasTimers = sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE name = 'user_timer'").get() as { n: number }
+    if (!hasTimers.n) sqlite.exec(withoutOpeningLogRow(readFileSync(USER_TIMER_MIGRATION, 'utf8')))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))

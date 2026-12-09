@@ -19,6 +19,8 @@ import type { UsersData } from '@krhomebase/contracts'
 import { useEditTarget } from '@/components/ui/editTarget.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
+import { hasUnsavedWork } from '@/components/ui/unsavedChanges.client'
+import { subscribeChanges, newsTouches } from '@/features/changes/changeFeed.client'
 import { fetchUsers } from '@/features/users/api.client'
 import UserDetailCard from '@/features/users/components/UserDetailCard.client'
 import { userListRows } from '@/features/users/userRows'
@@ -64,6 +66,23 @@ export default function UserEditPage({ userKey: userKeyProp, onClose: onClosePro
       live = false
     }
   }, [initialData, userKey])
+
+  // Web patch 692 (the requester, Dec 9, 2026: "update a user that we have open"): another person's save of a user or
+  // a role set reads the users again quietly, unless something on the page holds unsaved work.
+  useEffect(() => {
+    if (initialData) return undefined
+    let live = true
+    const off = subscribeChanges((news) => {
+      if (!newsTouches(news, 'users') || hasUnsavedWork()) return
+      fetchUsers()
+        .then((next) => live && setData(next))
+        .catch(() => undefined)
+    })
+    return () => {
+      live = false
+      off()
+    }
+  }, [initialData])
 
   const row = data ? (userListRows(data).find((candidate) => candidate.key === userKey) ?? null) : null
 

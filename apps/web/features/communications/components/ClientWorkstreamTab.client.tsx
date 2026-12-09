@@ -60,10 +60,12 @@ import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingN
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { subscribeChanges } from '@/features/changes/changeFeed.client'
 import { withTaskChange } from '@/features/tasks/entryTasks'
 import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { deleteWorkstreamEntry, fetchWorkstream, fetchWorkstreamAssignees, fetchWorkstreamEntry, updateWorkstreamEntry } from '../api.client'
+import { mergeFreshEntries } from '../freshEntries'
 import { communicationUserFromViewer, type CommunicationsViewer } from '../communicationTypes'
 import { useWorkstreamComposer } from '../useWorkstreamComposer.client'
 import { useWorkstreamEditorTour } from '../useWorkstreamTours.client'
@@ -224,6 +226,28 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
       }
     })()
   }, [clientId, reloadKey])
+
+  // Web patch 692 (the requester, Dec 9, 2026: "the workstream was not getting updated without a refresh"): another
+  // person's entry or task for this client is read again quietly: the first page (100 entries, newest first) merged
+  // into the list, rows with an unsaved change in place left as they are. No spinner; nothing while a load runs.
+  const quietRef = useRef({ loading: true, keep: new Set<string>() as ReadonlySet<string> })
+  quietRef.current = { loading, keep: dirtyIds }
+  useEffect(
+    () =>
+      subscribeChanges((news) => {
+        const touches = news.everything || news.changes.some((change) => change.area === 'workstream' && change.clientId === clientId)
+        if (!touches || quietRef.current.loading) return
+        const request = requestRef.current
+        fetchWorkstream({ clientId, limit: CLIENT_WORKSTREAM_PAGE_SIZE })
+          .then((data) => {
+            if (request !== requestRef.current) return
+            setActivities((current) => mergeFreshEntries(current, data.activities, quietRef.current.keep, !data.nextCursor))
+            L(`[CLIENT_WORKSTREAM:quiet] reloaded clientId=${clientId} entries=${data.activities.length}`)
+          })
+          .catch(() => L(`[CLIENT_WORKSTREAM:quiet] quiet reload failed clientId=${clientId}`))
+      }),
+    [clientId],
+  )
 
   // A task saved anywhere in this window shows under its entry; an entry moved to another client leaves (web patch 630).
   useEffect(

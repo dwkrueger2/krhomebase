@@ -18,13 +18,14 @@ import { SHELL_NAV_ITEMS, type ShellSectionId } from '@/components/shell/navigat
 import PreferenceFieldsCard from '@/features/preferences/components/PreferenceFieldsCard.client'
 import PreferencesPage from '@/features/preferences/components/PreferencesPage.client'
 import TaskDefaultsCard from '@/features/preferences/components/TaskDefaultsCard.client'
-import { findPreferenceItem, movePreferenceItem, PREFERENCE_NAV_GROUPS, preferenceItemsInOrder, preferenceTrail } from '@/features/preferences/preferencesNav'
+import { clockWords, readClockText } from '@/features/preferences/components/TimerAutoPauseCard.client'
+import { choosePreferenceItem, findPreferenceItem, movePreferenceItem, PREFERENCE_NAV_GROUPS, preferenceItemsInOrder, preferenceTrail, takeRequestedPreferenceItem } from '@/features/preferences/preferencesNav'
 import { addBusinessDays, assignedWords, parseDueBusinessDays, staffName, taskDefaultsChanged, taskDefaultsDraft, taskDefaultsPeopleProblem } from '@/features/preferences/taskDefaults'
 import type { SuggestedTaskDefaultsPreference } from '@krhomebase/contracts'
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider.client'
 import { AUTH_ERROR_MESSAGES, AUTH_NOTICE_CODES } from '@/features/auth/authErrors'
 
-const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignWhenNoStaff: 'me', assignUserIds: [], dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
+const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignWhenNoStaff: 'me', assignUserIds: [], dueInBusinessDays: 2 }, timerAutoPause: { afterHours: 8, atClock: '02:30', onSignOut: false }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
 const USER = { displayName: 'Test Person', firmName: 'Test Firm', avatarInitials: 'TP' }
 const PANELS = Object.fromEntries(SHELL_NAV_ITEMS.map((item) => [item.id, <p key={item.id}>panel-{item.id}</p>])) as Record<ShellSectionId, ReactNode>
 
@@ -73,7 +74,20 @@ describe('Preferences nav (web patch 688)', () => {
     expect(new Set(ids).size).toBe(ids.length)
     const cards = preferenceItemsInOrder().flatMap((item) => item.cards)
     expect(new Set(cards).size).toBe(cards.length)
-    expect(cards).toHaveLength(10)
+    expect(cards).toHaveLength(12)
+  })
+
+  it('has Timers with the open timers and Auto-pause (web patch 692), and shows an item asked for from elsewhere once', () => {
+    expect(findPreferenceItem('timers')?.item.cards).toEqual(['timer-notes', 'timer-auto-pause'])
+    expect(preferenceTrail('timers')).toEqual(['Timers'])
+    choosePreferenceItem('timers')
+    expect([takeRequestedPreferenceItem(), takeRequestedPreferenceItem()]).toEqual(['timers', null])
+  })
+
+  it('reads the auto-pause time of day as typed', () => {
+    expect(['2:30 am', '2:30a', '0230', '14:30', '2 pm', '12:05 a.m.'].map(readClockText)).toEqual(['02:30', '02:30', '02:30', '14:30', '14:00', '00:05'])
+    expect(['25:00', '13 pm', '2:75', 'soon', ''].map(readClockText)).toEqual([null, null, null, null, null])
+    expect(['02:30', '14:00', '00:05'].map(clockWords)).toEqual(['2:30 AM', '2:00 PM', '12:05 AM'])
   })
 
   it('has Appearance as its only heading, and WorkStream and Tasks as one item each with their two cards', () => {

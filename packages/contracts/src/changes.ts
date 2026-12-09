@@ -12,8 +12,16 @@
 
 import { z } from 'zod'
 
-/** The parts of KR Homebase a change can make stale. */
-export const CHANGE_AREAS = ['contacts', 'leads', 'billing'] as const
+/**
+ * The parts of KR Homebase a change can make stale. `timers` (API patch 126) is the asking person's own timers, saved
+ * on another device or tab; nobody is told of another person's. `workstream` (with the entry's client when it has one),
+ * `tasks` and `users` (API patch 126; the requester, Dec 9, 2026: "I noticed the workstream was not getting updated
+ * without a refresh") let an open WorkStream, Tasks list or Users page read itself again quietly.
+ *
+ * A browser drops an area it does not know before reading the answer (`knownChanges`), so a new area never breaks an
+ * older page from here on.
+ */
+export const CHANGE_AREAS = ['contacts', 'leads', 'billing', 'timers', 'workstream', 'tasks', 'users'] as const
 export type ChangeArea = (typeof CHANGE_AREAS)[number]
 
 /** How far back one question may reach; older, the answer says `more` and the browser reloads everything open. */
@@ -31,8 +39,8 @@ export const ChangesQuery = z.object({
 export type ChangesQuery = z.infer<typeof ChangesQuery>
 
 export const ChangeItem = z.object({
-  area: z.enum(CHANGE_AREAS).describe('What is stale: the contact list, the leads, or one client\'s billing.'),
-  clientId: z.string().nullable().describe('The client account the change was about, when the write named one (billing always does).'),
+  area: z.enum(CHANGE_AREAS).describe('What is stale: the contact list, the leads, one client\'s billing, the asking person\'s own timers, the WorkStream (one client\'s, or entries without a client), the tasks, or the users.'),
+  clientId: z.string().nullable().describe('The client account the change was about, when the write named one (billing always does; WorkStream when the entry has a client).'),
   at: z.string().describe('The time of the latest such change (ISO). The browser ignores one it has already acted on.'),
 })
 export type ChangeItem = z.infer<typeof ChangeItem>
@@ -43,3 +51,16 @@ export const ChangesData = z.object({
   more: z.boolean().describe('Too many changes, or `since` too old: reload everything that is open.'),
 })
 export type ChangesData = z.infer<typeof ChangesData>
+
+/**
+ * An answer's changes with every area this browser does not know taken out, so an API that adds an area never makes an
+ * older page refuse the whole answer. Anything that is not a change list is returned as it is (the schema then refuses).
+ */
+export function knownChanges(answer: unknown): unknown {
+  if (!answer || typeof answer !== 'object') return answer
+  const data = (answer as { data?: unknown }).data
+  if (!data || typeof data !== 'object' || !Array.isArray((data as { changes?: unknown }).changes)) return answer
+  const known = new Set<string>(CHANGE_AREAS)
+  const changes = ((data as { changes: unknown[] }).changes).filter((change) => known.has(String((change as { area?: unknown } | null)?.area)))
+  return { ...answer, data: { ...data, changes } }
+}

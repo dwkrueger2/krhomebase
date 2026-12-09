@@ -15956,16 +15956,20 @@
                                 "enum": [
                                   "contacts",
                                   "leads",
-                                  "billing"
+                                  "billing",
+                                  "timers",
+                                  "workstream",
+                                  "tasks",
+                                  "users"
                                 ],
-                                "description": "What is stale: the contact list, the leads, or one client's billing."
+                                "description": "What is stale: the contact list, the leads, one client's billing, the asking person's own timers, the WorkStream (one client's, or entries without a client), the tasks, or the users."
                               },
                               "clientId": {
                                 "type": [
                                   "string",
                                   "null"
                                 ],
-                                "description": "The client account the change was about, when the write named one (billing always does)."
+                                "description": "The client account the change was about, when the write named one (billing always does; WorkStream when the entry has a client)."
                               },
                               "at": {
                                 "type": "string",
@@ -47831,6 +47835,34 @@
                               "additionalProperties": false,
                               "description": "Defaults for tasks the AI suggests from the person's notes."
                             },
+                            "timerAutoPause": {
+                              "type": "object",
+                              "properties": {
+                                "afterHours": {
+                                  "type": "integer",
+                                  "description": "A run longer than this many hours pauses at the limit; 0 is off."
+                                },
+                                "atClock": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                  "description": "A running timer pauses at this time of day (24-hour HH:MM, Central Time); null is off."
+                                },
+                                "onSignOut": {
+                                  "type": "boolean",
+                                  "description": "Running timers pause before the person signs out (also the idle sign-out and maintenance)."
+                                }
+                              },
+                              "required": [
+                                "afterHours",
+                                "atClock",
+                                "onSignOut"
+                              ],
+                              "additionalProperties": false,
+                              "description": "When a running timer pauses by itself."
+                            },
                             "aiModelCode": {
                               "type": [
                                 "string",
@@ -47928,6 +47960,7 @@
                             "workstreamContactTags",
                             "assignCreatorByDefault",
                             "suggestedTaskDefaults",
+                            "timerAutoPause",
                             "aiModelCode",
                             "billingNoteContext",
                             "trainer"
@@ -48387,6 +48420,34 @@
                     "additionalProperties": false,
                     "description": "Defaults for tasks the AI suggests from the person's notes."
                   },
+                  "timerAutoPause": {
+                    "type": "object",
+                    "properties": {
+                      "afterHours": {
+                        "type": "integer",
+                        "description": "A run longer than this many hours pauses at the limit; 0 is off."
+                      },
+                      "atClock": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "A running timer pauses at this time of day (24-hour HH:MM, Central Time); null is off."
+                      },
+                      "onSignOut": {
+                        "type": "boolean",
+                        "description": "Running timers pause before the person signs out (also the idle sign-out and maintenance)."
+                      }
+                    },
+                    "required": [
+                      "afterHours",
+                      "atClock",
+                      "onSignOut"
+                    ],
+                    "additionalProperties": false,
+                    "description": "When a running timer pauses by itself."
+                  },
                   "aiModelCode": {
                     "type": [
                       "string",
@@ -48742,6 +48803,34 @@
                               "additionalProperties": false,
                               "description": "Defaults for tasks the AI suggests from the person's notes."
                             },
+                            "timerAutoPause": {
+                              "type": "object",
+                              "properties": {
+                                "afterHours": {
+                                  "type": "integer",
+                                  "description": "A run longer than this many hours pauses at the limit; 0 is off."
+                                },
+                                "atClock": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                  "description": "A running timer pauses at this time of day (24-hour HH:MM, Central Time); null is off."
+                                },
+                                "onSignOut": {
+                                  "type": "boolean",
+                                  "description": "Running timers pause before the person signs out (also the idle sign-out and maintenance)."
+                                }
+                              },
+                              "required": [
+                                "afterHours",
+                                "atClock",
+                                "onSignOut"
+                              ],
+                              "additionalProperties": false,
+                              "description": "When a running timer pauses by itself."
+                            },
                             "aiModelCode": {
                               "type": [
                                 "string",
@@ -48839,6 +48928,7 @@
                             "workstreamContactTags",
                             "assignCreatorByDefault",
                             "suggestedTaskDefaults",
+                            "timerAutoPause",
                             "aiModelCode",
                             "billingNoteContext",
                             "trainer"
@@ -49041,6 +49131,975 @@
           },
           "503": {
             "description": "The preferences cannot be read or saved right now (PREFERENCES_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/timers": {
+      "get": {
+        "summary": "The signed-in person's own open timers, each with its note, the one touched last first.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, TIMERS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "timers"
+        ],
+        "responses": {
+          "200": {
+            "description": "The open timers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "timers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9-]{8,64}$",
+                                "description": "Made by the browser (a UUID), so a timer started before the save keeps its id."
+                              },
+                              "clientId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "description": "The client the time is for, or null until one is chosen."
+                              },
+                              "matterId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "description": "The matter, or null (a time entry then uses the client's General Matter)."
+                              },
+                              "matterNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 24,
+                                "description": "The matter number (`107.1`), kept so the top bar can show it without a read."
+                              },
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "stop-others",
+                                  "together"
+                                ],
+                                "description": "stop-others: running this timer pauses the others; together: it runs beside them."
+                              },
+                              "savedMs": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3600000000,
+                                "description": "Time counted before the current run, in milliseconds."
+                              },
+                              "startedAt": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 8640000000000000,
+                                "description": "When the current run began, or null while paused."
+                              },
+                              "touchedAt": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 8640000000000000,
+                                "description": "When it last started or paused, for the order of the list."
+                              },
+                              "noteHtml": {
+                                "type": "string",
+                                "maxLength": 20000,
+                                "description": "What the person jotted down while working (rich text; cleaned by the API)."
+                              },
+                              "autoPaused": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                      "hours",
+                                      "clock",
+                                      "sign-out"
+                                    ],
+                                    "description": "Why KR Homebase paused it: the hours limit, the time of day, or a sign-out."
+                                  },
+                                  "at": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 8640000000000000,
+                                    "description": "When the timer was paused (milliseconds since 1970)."
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "at"
+                                ],
+                                "additionalProperties": false,
+                                "description": "Set when KR Homebase paused the timer by itself; cleared when the person runs it again."
+                              },
+                              "workstreamWsid": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 16,
+                                "description": "The WorkStream entry this note was last turned into, or null."
+                              },
+                              "timeEntryId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "description": "The time entry this timer was last turned into, or null."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When the server first saved it (ISO); a time entry made from it is dated that day."
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "description": "When the server last saved it (ISO)."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "clientId",
+                              "matterId",
+                              "matterNumber",
+                              "mode",
+                              "savedMs",
+                              "startedAt",
+                              "touchedAt",
+                              "noteHtml",
+                              "autoPaused",
+                              "workstreamWsid",
+                              "timeEntryId",
+                              "createdAt",
+                              "updatedAt"
+                            ],
+                            "additionalProperties": false,
+                            "description": "One of the signed-in person's open timers."
+                          },
+                          "description": "The open timers, the one touched last first."
+                        }
+                      },
+                      "required": [
+                        "timers"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The timers cannot be read or saved right now (TIMERS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Saves the signed-in person's changed timers (each whole, its note cleaned) and deletes the ones discarded, in one batch; answers the open timers.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes user_timer (insert, update, delete of the person's own rows); Writes audit_log (one row per save, counts only).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, TIMERS_UNAVAILABLE, TIMERS_LIMIT, TIMERS_ID_TAKEN, INTERNAL_ERROR.",
+        "tags": [
+          "timers"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "timers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9-]{8,64}$",
+                          "description": "Made by the browser (a UUID), so a timer started before the save keeps its id."
+                        },
+                        "clientId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "description": "The client the time is for, or null until one is chosen."
+                        },
+                        "matterId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "description": "The matter, or null (a time entry then uses the client's General Matter)."
+                        },
+                        "matterNumber": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 24,
+                          "description": "The matter number (`107.1`), kept so the top bar can show it without a read."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "stop-others",
+                            "together"
+                          ],
+                          "description": "stop-others: running this timer pauses the others; together: it runs beside them."
+                        },
+                        "savedMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 3600000000,
+                          "description": "Time counted before the current run, in milliseconds."
+                        },
+                        "startedAt": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 8640000000000000,
+                          "description": "When the current run began, or null while paused."
+                        },
+                        "touchedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 8640000000000000,
+                          "description": "When it last started or paused, for the order of the list."
+                        },
+                        "noteHtml": {
+                          "type": "string",
+                          "maxLength": 20000,
+                          "description": "What the person jotted down while working (rich text; cleaned by the API)."
+                        },
+                        "autoPaused": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "hours",
+                                "clock",
+                                "sign-out"
+                              ],
+                              "description": "Why KR Homebase paused it: the hours limit, the time of day, or a sign-out."
+                            },
+                            "at": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 8640000000000000,
+                              "description": "When the timer was paused (milliseconds since 1970)."
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "at"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Set when KR Homebase paused the timer by itself; cleared when the person runs it again."
+                        },
+                        "workstreamWsid": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 16,
+                          "description": "The WorkStream entry this note was last turned into, or null."
+                        },
+                        "timeEntryId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "description": "The time entry this timer was last turned into, or null."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "clientId",
+                        "matterId",
+                        "matterNumber",
+                        "mode",
+                        "savedMs",
+                        "startedAt",
+                        "touchedAt",
+                        "noteHtml",
+                        "autoPaused",
+                        "workstreamWsid",
+                        "timeEntryId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 20,
+                    "description": "The timers that are new or changed; each is saved whole."
+                  },
+                  "removedIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9-]{8,64}$"
+                    },
+                    "maxItems": 40,
+                    "description": "Timers discarded or finished: deleted with their notes."
+                  }
+                },
+                "required": [
+                  "timers",
+                  "removedIds"
+                ],
+                "additionalProperties": false,
+                "description": "Timers to save and timers to remove, in one save."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The open timers after the save.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "timers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9-]{8,64}$",
+                                "description": "Made by the browser (a UUID), so a timer started before the save keeps its id."
+                              },
+                              "clientId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "description": "The client the time is for, or null until one is chosen."
+                              },
+                              "matterId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "description": "The matter, or null (a time entry then uses the client's General Matter)."
+                              },
+                              "matterNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 24,
+                                "description": "The matter number (`107.1`), kept so the top bar can show it without a read."
+                              },
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "stop-others",
+                                  "together"
+                                ],
+                                "description": "stop-others: running this timer pauses the others; together: it runs beside them."
+                              },
+                              "savedMs": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 3600000000,
+                                "description": "Time counted before the current run, in milliseconds."
+                              },
+                              "startedAt": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0,
+                                "maximum": 8640000000000000,
+                                "description": "When the current run began, or null while paused."
+                              },
+                              "touchedAt": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 8640000000000000,
+                                "description": "When it last started or paused, for the order of the list."
+                              },
+                              "noteHtml": {
+                                "type": "string",
+                                "maxLength": 20000,
+                                "description": "What the person jotted down while working (rich text; cleaned by the API)."
+                              },
+                              "autoPaused": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                      "hours",
+                                      "clock",
+                                      "sign-out"
+                                    ],
+                                    "description": "Why KR Homebase paused it: the hours limit, the time of day, or a sign-out."
+                                  },
+                                  "at": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 8640000000000000,
+                                    "description": "When the timer was paused (milliseconds since 1970)."
+                                  }
+                                },
+                                "required": [
+                                  "reason",
+                                  "at"
+                                ],
+                                "additionalProperties": false,
+                                "description": "Set when KR Homebase paused the timer by itself; cleared when the person runs it again."
+                              },
+                              "workstreamWsid": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 16,
+                                "description": "The WorkStream entry this note was last turned into, or null."
+                              },
+                              "timeEntryId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "description": "The time entry this timer was last turned into, or null."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When the server first saved it (ISO); a time entry made from it is dated that day."
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "description": "When the server last saved it (ISO)."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "clientId",
+                              "matterId",
+                              "matterNumber",
+                              "mode",
+                              "savedMs",
+                              "startedAt",
+                              "touchedAt",
+                              "noteHtml",
+                              "autoPaused",
+                              "workstreamWsid",
+                              "timeEntryId",
+                              "createdAt",
+                              "updatedAt"
+                            ],
+                            "additionalProperties": false,
+                            "description": "One of the signed-in person's open timers."
+                          },
+                          "description": "The open timers, the one touched last first."
+                        }
+                      },
+                      "required": [
+                        "timers"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "More than 20 open timers (TIMERS_LIMIT), or a timer id that is another person's (TIMERS_ID_TAKEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The timers cannot be read or saved right now (TIMERS_UNAVAILABLE).",
             "content": {
               "application/json": {
                 "schema": {

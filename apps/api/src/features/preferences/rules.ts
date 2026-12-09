@@ -36,6 +36,7 @@ import {
   WorkstreamTypesPreference,
   AssignCreatorByDefaultPreference,
   SuggestedTaskDefaultsPreference,
+  TimerAutoPausePreference,
   AiModelCodePreference,
   BillingNoteContextChoice,
   TeamStatusRoster,
@@ -113,6 +114,8 @@ export const PREFERENCE_FIELDS: { readonly [F in Field]: { key: string; schema: 
   assignCreatorByDefault: { key: 'tasks', schema: AssignCreatorByDefaultPreference },
   // Task defaults for suggested tasks (API patch 124, the requester, Dec 8, 2026): a key of its own.
   suggestedTaskDefaults: { key: 'task-defaults', schema: SuggestedTaskDefaultsPreference },
+  // When a running timer pauses by itself (API patch 126, the requester, Dec 9, 2026): a key of its own.
+  timerAutoPause: { key: 'timers', schema: TimerAutoPausePreference },
   // The billing note (API patch 72, the requester, Dec 1, 2026): the person's own AI model and their last context choice.
   aiModelCode: { key: 'ai', schema: AiModelCodePreference },
   billingNoteContext: { key: 'billing-note', schema: BillingNoteContextChoice },

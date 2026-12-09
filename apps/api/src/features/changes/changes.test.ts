@@ -97,6 +97,38 @@ describe('changes', () => {
     ])
   })
 
+  it('maps WorkStream and tasks to the WorkStream with their client, and users and role sets to the users (API patch 126)', () => {
+    const items = changesFromRows([
+      { resource: 'workstream', client_id: 'cl-1', at: '2026-12-09T10:00:04.000Z' },
+      { resource: 'workstream', client_id: null, at: '2026-12-09T10:00:03.000Z' },
+      { resource: 'tasks', client_id: 'cl-2', at: '2026-12-09T10:00:02.000Z' },
+      { resource: 'role-sets', client_id: null, at: '2026-12-09T10:00:01.000Z' },
+      { resource: 'users', client_id: null, at: '2026-12-09T10:00:00.000Z' },
+    ])
+    expect(items).toEqual([
+      { area: 'workstream', clientId: 'cl-1', at: '2026-12-09T10:00:04.000Z' },
+      { area: 'workstream', clientId: null, at: '2026-12-09T10:00:03.000Z' },
+      { area: 'tasks', clientId: null, at: '2026-12-09T10:00:02.000Z' },
+      { area: 'workstream', clientId: 'cl-2', at: '2026-12-09T10:00:02.000Z' },
+      { area: 'users', clientId: null, at: '2026-12-09T10:00:01.000Z' },
+      { area: 'contacts', clientId: null, at: '2026-12-09T10:00:00.000Z' },
+    ])
+  })
+
+  it("tells a person of their own timer saves only, never another person's", async () => {
+    const since = new Date(Date.now() - 60_000).toISOString()
+    const at = new Date(Date.now() - 5_000).toISOString()
+    const own = (userId: string) =>
+      env.sqlite
+        .prepare(`INSERT INTO audit_log (id, action, target_table, target_id, actor_user_id, resource, success, created_at) VALUES (?, 'SAVE', 'user_timer', ?, ?, 'timers', 1, ?)`)
+        .run(crypto.randomUUID(), userId, userId, at)
+    env.sqlite.exec(`INSERT INTO user (id, email, password_hash, role) VALUES ('someone-else', 'else@example.com', 'x', 'staff'), ('user-test-1', 'test.person@example.com', 'x', 'staff')`)
+    own('someone-else')
+    expect((await dataOf(await ask(since))).changes).toEqual([])
+    own('user-test-1')
+    expect((await dataOf(await ask(since))).changes).toEqual([{ area: 'timers', clientId: null, at }])
+  })
+
   it('says more when the changes are over the limit', async () => {
     const queries = { latestSince: async (_since: string, _resources: readonly string[], limit: number) => Array.from({ length: limit }, (_, index) => ({ resource: 'billing', client_id: `cl-${index}`, at: '2026-12-07T10:00:00.000Z' })) }
     const answer = await readChanges(queries, '2026-12-07T09:59:00.000Z', new Date('2026-12-07T10:00:10.000Z'))

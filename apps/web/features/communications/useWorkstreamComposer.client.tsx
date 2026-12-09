@@ -19,6 +19,9 @@
  *   kept only when no slash command had to be taken out of it; Task rows become tasks (web patch 630); a chosen date
  *   of the work is sent as `activityAt` (web patch 594).
  * - Choosing another client or lead runs through `guard`, so a screen can ask "Leave without saving?" first.
+ * - A composer with no fixed context (the Workstream section) takes a seed from elsewhere (`composerSeed.client.ts`,
+ *   web patch 692: a timer's note): the note, the client and matter and the types; once that entry is saved, the
+ *   seed's origin is told its WSID (`seedSaved`).
  */
 
 import type { WorkstreamActivity } from '@krhomebase/contracts'
@@ -33,6 +36,7 @@ import { composerLeadLabel, resolveCommunicationSaveTarget, saveTargetBlockReaso
 import { WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, parseWorkstreamSlashCommands, subjectFromBody, type CommunicationClientState, type CommunicationUser, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from './communicationTypes'
 import type CommunicationComposer from './components/CommunicationComposer.client'
 import type { WorkStreamRTEMatterOption } from './components/WorkStreamRTE.client'
+import { type ComposerSeed, seedSaved, subscribeComposerSeed, takeComposerSeed } from './composerSeed.client'
 import { useWorkstreamDraft } from './useWorkstreamDraft.client'
 import { draftPlaceId, type WorkstreamDraft } from './workstreamDrafts.client'
 import { workstreamNoteChipKey } from './workstreamEntryContext'
@@ -134,6 +138,35 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
     restore,
   })
 
+  // Web patch 692: a seed from elsewhere (a timer's note) starts the firm feed's composer, now or when it is drawn.
+  const seedOriginRef = useRef<ComposerSeed['origin']>(null)
+  const startWithRef = useRef(draft.startWith)
+  startWithRef.current = draft.startWith
+  useEffect(() => {
+    if (fixedContext) return undefined
+    function apply(): void {
+      const seed = takeComposerSeed()
+      if (!seed) return
+      seedOriginRef.current = seed.origin
+      hadTextRef.current = Boolean(seed.body.trim())
+      setActivityTypes(seed.activityTypes?.length ? seed.activityTypes : ['Notes'])
+      setLead(null)
+      if (seed.client) {
+        setClientState('Client')
+        setOwner({ clientId: seed.client.clientId, clientNumber: seed.client.clientNumber, displayName: seed.client.displayName })
+        setMatter(seed.matter)
+      } else {
+        setClientState('Internal')
+        setOwner(null)
+        setMatter(null)
+      }
+      startWithRef.current({ body: seed.body, html: seed.html })
+      L(`[WORKSTREAM_COMPOSER:150] seeded origin=${seed.origin?.kind ?? '-'} client=${Boolean(seed.client)}`)
+    }
+    apply()
+    return subscribeComposerSeed(() => apply())
+  }, [fixedContext])
+
   // Task chosen: one blank row for the person writing.
   const writesTasks = activityTypes.includes('Tasks')
   useEffect(() => {
@@ -206,6 +239,7 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
    * fixed context (a client's own tab, a lead) keeps its client; only the matter clears there.
    */
   function releaseChoices(): void {
+    seedOriginRef.current = null
     setMatter(null)
     if (fixedContext) return
     setOwner(null)
@@ -244,6 +278,10 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
       })
       draft.onSent()
       setTasks([])
+      if (seedOriginRef.current) {
+        seedSaved(seedOriginRef.current, activity.wsid)
+        seedOriginRef.current = null
+      }
       onSaved({ activity, taskError: taskError ?? null, target })
       onStatus(
         taskError

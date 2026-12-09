@@ -227,6 +227,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     subgroups: threadFilterTypes,
     more: { ...moreFilterQuery(moreFilters, viewer?.userId ?? null, new Date()), ...(leadsOnly && !listClientId && !listLeadId ? { owner: 'lead' as const } : {}) },
     currentUser,
+    // Web patch 692: a quiet reload never touches the entry being edited in place, or one holding a change.
+    keepWsid: inPlace && (inPlace.edit || inPlaceDirty) ? inPlace.wsid : null,
   })
 
   // Labels: the context's own, else the client's number from the contact list.

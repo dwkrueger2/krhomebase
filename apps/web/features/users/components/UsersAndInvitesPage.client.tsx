@@ -28,6 +28,7 @@ import { useEditTarget } from '@/components/ui/editTarget.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import { newsTouches, subscribeChanges } from '@/features/changes/changeFeed.client'
 import { fetchUsers } from '@/features/users/api.client'
 import CreateUserCard from '@/features/users/components/CreateUserCard.client'
 import { DEFAULT_USER_FILTER, filterUserRows, userListRows, type UserListFilter, type UserListRow } from '@/features/users/userRows'
@@ -118,6 +119,23 @@ export default function UsersAndInvitesPage({ initialData, onEditUser: onEditUse
       })
     return () => {
       live = false
+    }
+  }, [initialData])
+
+  // Web patch 692: another person's save of a user or a role set reads the list again quietly (the Add user form keeps
+  // its own fields).
+  useEffect(() => {
+    if (initialData) return undefined
+    let live = true
+    const off = subscribeChanges((news) => {
+      if (!newsTouches(news, 'users')) return
+      fetchUsers()
+        .then((next) => live && setData(next))
+        .catch(() => undefined)
+    })
+    return () => {
+      live = false
+      off()
     }
   }, [initialData])
 

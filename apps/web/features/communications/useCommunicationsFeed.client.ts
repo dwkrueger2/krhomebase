@@ -9,13 +9,21 @@
  * returns every type in one reply, newest first, in pages (the requester's decision D10), so this hook keeps the
  * `nextCursor` and appends older pages. A chosen activity type is sent to the API (`subgroup`), so the filter is
  * correct beyond the first page. A reply that arrives after the person changed the owner or the filter is ignored.
+ *
+ * Fresh data (web patch 692; the requester, Dec 9, 2026: "I noticed the workstream was not getting updated without a
+ * refresh"): when the change feed says a WorkStream entry or a task was saved (`workstream` news for this list's client,
+ * or for any client in the firm feed), the first page is read again quietly and merged in (`mergeFreshEntries`): no
+ * spinner, the entry open in place with a change (`keepWsid`) untouched, older pages kept. One request per piece of
+ * news, at most every 30 seconds, and none while the tab is hidden (the feed does not ask then).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { subscribeChanges } from '@/features/changes/changeFeed.client'
 import { withTaskChange } from '@/features/tasks/entryTasks'
 import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { fetchWorkstream, WorkstreamApiError } from './api.client'
+import { mergeFreshEntries } from './freshEntries'
 import type { WorkstreamFilterQuery } from './workstreamFilters'
 import { communicationEntryFromActivity, type CommunicationEntry, type CommunicationUser, type WorkstreamCommunicationActivityType } from './communicationTypes'
 
@@ -32,6 +40,8 @@ export interface CommunicationsFeedRequest {
   /** More filters, as the API takes them (web patch 633). */
   more?: WorkstreamFilterQuery
   currentUser: CommunicationUser
+  /** The entry open in place with an unsaved change: a quiet reload leaves it as it is (web patch 692). */
+  keepWsid?: string | null
 }
 
 export interface CommunicationsFeedState {
@@ -77,6 +87,9 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
   const activeKeyRef = useRef(requestKey)
   const userRef = useRef(currentUser)
   userRef.current = currentUser
+  const keepRef = useRef(request.keepWsid ?? null)
+  keepRef.current = request.keepWsid ?? null
+  const quietRef = useRef({ loading: true, hasOlder: false })
 
   useEffect(() => {
     activeKeyRef.current = requestKey
@@ -129,6 +142,28 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
         if (activeKeyRef.current === keyAtStart) setLoadingOlder(false)
       })
   }, [clientId, leadId, loadingOlder, matterId, nextCursor, subgroups])
+
+  quietRef.current = { loading: loading || loadingOlder, hasOlder: Boolean(nextCursor) }
+
+  // Web patch 692: another person's WorkStream entry or task, read again quietly (see the file comment).
+  useEffect(
+    () =>
+      subscribeChanges((news) => {
+        const touches = news.everything || news.changes.some((change) => change.area === 'workstream' && (!clientId || !change.clientId || change.clientId === clientId))
+        if (!touches || quietRef.current.loading) return
+        const keyAtStart = activeKeyRef.current
+        fetchWorkstream({ clientId, leadId, matterId, subgroups, ...moreRef.current, limit: COMMUNICATIONS_PAGE_SIZE })
+          .then((data) => {
+            if (activeKeyRef.current !== keyAtStart) return
+            const fresh = data.activities.map((activity) => communicationEntryFromActivity(activity, userRef.current))
+            const keep = new Set(keepRef.current ? [keepRef.current] : [])
+            setEntries((current) => mergeFreshEntries(current, fresh, keep, !data.nextCursor && !quietRef.current.hasOlder, (left, right) => JSON.stringify(left.activity) === JSON.stringify(right.activity)))
+            L(`[COMMUNICATIONS_FEED:quiet] reloaded count=${data.activities.length}`)
+          })
+          .catch((caught: unknown) => L(`[COMMUNICATIONS_FEED:quiet] quiet reload failed code=${caught instanceof WorkstreamApiError ? caught.code : 'unknown'}`))
+      }),
+    [clientId, leadId, matterId, subgroups],
+  )
 
   const prepend = useCallback((added: readonly CommunicationEntry[]) => {
     setEntries((current) => {

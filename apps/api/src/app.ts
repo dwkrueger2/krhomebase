@@ -19,6 +19,7 @@ import { registerPayLinks } from './features/pay-links/routes.ts'
 import { registerCardPayments } from './features/card-payments/routes.ts'
 import { registerTimekeeping } from './features/timekeeping/routes.ts'
 import { registerPreferences } from './features/preferences/routes.ts'
+import { registerTimers } from './features/timers/routes.ts'
 import { registerThemes } from './features/themes/routes.ts'
 import { registerPublishing } from './features/publishing/routes.ts'
 import { registerTeams } from './features/teams/routes.ts'
@@ -93,6 +94,7 @@ export function createApp() {
   registerCardPayments(app)
   registerTimekeeping(app)
   registerPreferences(app)
+  registerTimers(app)
   registerThemes(app)
   registerPublishing(app)
   registerTeams(app)

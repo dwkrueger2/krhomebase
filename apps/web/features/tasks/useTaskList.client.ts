@@ -11,6 +11,7 @@
 
 import { TASK_OPEN_STATUSES, type Task, type TasksData, type TaskStatus, type TaskUpdateBody } from '@krhomebase/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { newsTouches, subscribeChanges } from '@/features/changes/changeFeed.client'
 import { L } from '@/lib/KRUtilities'
 import { fetchTasks, replaceTaskAssignees, updateTask, type TasksRequest } from './api.client'
 import { withSiblingChange } from './entryTasks'
@@ -171,6 +172,22 @@ export function useTaskList({ assigneeUserId, clientId, initialData, view }: Use
     setUndo(null)
     read(null)
   }, [read, reloadKey])
+
+  // Web patch 692 (the requester, Dec 9, 2026: "make sure users are getting up to date data"): another person's task
+  // change reads the list again quietly, behind the list on show (as a kept list is), so it never empties or flickers.
+  // Not while this list is loading, has a change of its own on the way, or holds a finished task with Undo.
+  const quietRef = useRef({ loading, busy: false })
+  quietRef.current = { loading, busy: staying.size > 0 || [...pending.current.values()].some((count) => count > 0) }
+  useEffect(
+    () =>
+      subscribeChanges((news) => {
+        if (!newsTouches(news, 'tasks') || quietRef.current.loading || quietRef.current.busy) return
+        L(`[TASK_LIST:quiet] reading again view=${view}`)
+        showingKept.current = true
+        read(null)
+      }),
+    [read, view],
+  )
 
   // A reply that arrives after the screen is left is dropped.
   useEffect(
