@@ -10,8 +10,9 @@
  *   data-ws-probable-hint="caller about the funding" data-ws-probable-variants="Robert Smith" title="...">Bob Smith</span>
  * ```
  *
- * - **Drawn** yellow with a jagged left edge (`PROBABLE_CHIP_STYLES`, a Tailwind `clip-path`; the colors are the personal
- *   settings `--kr-theme-workstream-tag-probable-line|fill|text`, under WorkStream Colors), with room on the left for the jag.
+ * - **Drawn** as a yellow flag with its tails on the left and a 1px yellow outline all round (`PROBABLE_CHIP_STYLES`,
+ *   web patch 691; a saw-tooth left edge before), the colors the personal settings
+ *   `--kr-theme-workstream-tag-probable-line|fill|text`, under WorkStream Colors.
  * - **Never saved** (answer A, "save as plain words"): the editor reports its note through `withoutProbableChips`, so a
  *   save and the browser draft get the plain words; contracts `cleanNoteHtml` drops such a span to its words as well.
  * - **Typing inside one** makes it plain words (answer D): the editor unwraps it when its words no longer match
@@ -164,13 +165,34 @@ export function probableChipToUnwrap<T extends ProbableNode>(caretNode: T | null
 }
 
 /**
- * A probable chip on the dark Communication Colors: yellow, with a jagged left edge cut by `clip-path` and 7px on the
- * left so the words clear the jag. The border is on the three straight sides only (the jag is the fourth).
+ * A probable chip on the dark Communication Colors (web patch 691; the requester, Dec 9, 2026: "I really like those flags
+ * better"; designed in `apps/test/note-chips`): the tour flag's pennant with its tails on the left. A V is cut 5px into
+ * the left end and the right end is square. One `clip-path` cannot draw a border along the cut, so the chip draws two
+ * layers behind its words: the whole shape in the yellow line color (`before:`), then the same shape 1px smaller in the
+ * fill (`after:`), which leaves a 1px yellow outline all round, along both tails too. The span itself has no background
+ * or border, and the note's HTML is the same `data-ws-probable` span as before.
+ *
+ * The shape, `polygon(0 0, 100% 0, 100% 100%, 0 100%, 5px 50%)`, is written out in each class, because Tailwind finds
+ * only class names written in full.
  */
-export const PROBABLE_CHIP_STYLES = `[&_[data-ws-probable]]:pl-[7px] [&_[data-ws-probable]]:pr-[3px] [&_[data-ws-probable]]:rounded-r-[3px] [&_[data-ws-probable]]:border-y [&_[data-ws-probable]]:border-r [&_[data-ws-probable]]:border-(--kr-theme-workstream-tag-probable-line) [&_[data-ws-probable]]:bg-(--kr-theme-workstream-tag-probable-fill) [&_[data-ws-probable]]:font-semibold [&_[data-ws-probable]]:text-(color:--kr-theme-workstream-tag-probable-text) [&_[data-ws-probable]]:whitespace-nowrap [&_[data-ws-probable]]:cursor-pointer [&_[data-ws-probable]]:[clip-path:polygon(4px_0,100%_0,100%_100%,4px_100%,0_87.5%,4px_75%,0_62.5%,4px_50%,0_37.5%,4px_25%,0_12.5%)]`
+export const PROBABLE_CHIP_STYLES = [
+  '[&_[data-ws-probable]]:relative [&_[data-ws-probable]]:isolate [&_[data-ws-probable]]:pl-[8px] [&_[data-ws-probable]]:pr-[4px] [&_[data-ws-probable]]:py-[1px]',
+  '[&_[data-ws-probable]]:font-semibold [&_[data-ws-probable]]:text-(color:--kr-theme-workstream-tag-probable-text) [&_[data-ws-probable]]:whitespace-nowrap [&_[data-ws-probable]]:cursor-pointer',
+  "[&_[data-ws-probable]]:before:absolute [&_[data-ws-probable]]:before:inset-0 [&_[data-ws-probable]]:before:-z-10 [&_[data-ws-probable]]:before:content-['']",
+  '[&_[data-ws-probable]]:before:bg-(--kr-theme-workstream-tag-probable-line) [&_[data-ws-probable]]:before:[clip-path:polygon(0_0,100%_0,100%_100%,0_100%,5px_50%)]',
+  "[&_[data-ws-probable]]:after:absolute [&_[data-ws-probable]]:after:inset-[1px] [&_[data-ws-probable]]:after:-z-10 [&_[data-ws-probable]]:after:content-['']",
+  '[&_[data-ws-probable]]:after:bg-(--kr-theme-workstream-tag-probable-fill) [&_[data-ws-probable]]:after:[clip-path:polygon(0_0,100%_0,100%_100%,0_100%,5px_50%)]',
+].join(' ')
 
-/** The same chip on a page or a card in the theme's own colors: a pale yellow tint, the text darkened toward the page's. */
-export const PROBABLE_CHIP_PAGE_STYLES = `[&_[data-ws-probable]]:pl-[7px] [&_[data-ws-probable]]:pr-[3px] [&_[data-ws-probable]]:rounded-r-[3px] [&_[data-ws-probable]]:border-y [&_[data-ws-probable]]:border-r [&_[data-ws-probable]]:border-(--kr-theme-workstream-tag-probable-line) [&_[data-ws-probable]]:bg-[color-mix(in_srgb,var(--kr-theme-workstream-tag-probable-line)_28%,transparent)] [&_[data-ws-probable]]:font-semibold [&_[data-ws-probable]]:text-[color-mix(in_srgb,var(--kr-theme-workstream-tag-probable-line)_35%,var(--kr-theme-text))] [&_[data-ws-probable]]:whitespace-nowrap [&_[data-ws-probable]]:cursor-pointer [&_[data-ws-probable]]:[clip-path:polygon(4px_0,100%_0,100%_100%,4px_100%,0_87.5%,4px_75%,0_62.5%,4px_50%,0_37.5%,4px_25%,0_12.5%)]`
+/** The same flag on a page or a card in the theme's own colors: the fill and words mixed from the line color. */
+export const PROBABLE_CHIP_PAGE_STYLES = [
+  '[&_[data-ws-probable]]:relative [&_[data-ws-probable]]:isolate [&_[data-ws-probable]]:pl-[8px] [&_[data-ws-probable]]:pr-[4px] [&_[data-ws-probable]]:py-[1px]',
+  '[&_[data-ws-probable]]:font-semibold [&_[data-ws-probable]]:text-[color-mix(in_srgb,var(--kr-theme-workstream-tag-probable-line)_35%,var(--kr-theme-text))] [&_[data-ws-probable]]:whitespace-nowrap [&_[data-ws-probable]]:cursor-pointer',
+  "[&_[data-ws-probable]]:before:absolute [&_[data-ws-probable]]:before:inset-0 [&_[data-ws-probable]]:before:-z-10 [&_[data-ws-probable]]:before:content-['']",
+  '[&_[data-ws-probable]]:before:bg-(--kr-theme-workstream-tag-probable-line) [&_[data-ws-probable]]:before:[clip-path:polygon(0_0,100%_0,100%_100%,0_100%,5px_50%)]',
+  "[&_[data-ws-probable]]:after:absolute [&_[data-ws-probable]]:after:inset-[1px] [&_[data-ws-probable]]:after:-z-10 [&_[data-ws-probable]]:after:content-['']",
+  '[&_[data-ws-probable]]:after:bg-[color-mix(in_srgb,var(--kr-theme-workstream-tag-probable-line)_28%,var(--kr-theme-card-surface))] [&_[data-ws-probable]]:after:[clip-path:polygon(0_0,100%_0,100%_100%,0_100%,5px_50%)]',
+].join(' ')
 
 /**
  * Not a name, as one undoable edit (web patch 687): the yellow name and one plain character beside it are replaced by the

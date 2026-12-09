@@ -5,8 +5,8 @@
  * into the note editor.
  *
  * 1. **The probable chip as a flag.** "Lets just make it like the flag part of our tour flag but put the flag tails on
- *    the left instead of right. Make the outline yellow including the left tags." Today's jagged chip and the proposed
- *    flag chip (`flagChipStyles.ts`) are drawn side by side in the same sample note, on the dark Communication Colors
+ *    the left instead of right. Make the outline yellow including the left tags." Built in web patch 691: the old
+ *    jagged chip (`flagChipStyles.ts`) and the flag chip (`probableChips.ts`) are drawn side by side in the same sample note, on the dark Communication Colors
  *    and on a light page, at note size and enlarged, with the tour flag beside them for comparison.
  * 2. **The wand's hover.** "Add a hover over the Tidy up wand to include the model currently in use and indicate if it
  *    is the firm default." The wand here has the same tip as the real one (already in `NoteTidyButton`, web patch 688):
@@ -26,7 +26,7 @@ import { TIDY_TIP_ON } from '@/features/communications/components/NoteTidyButton
 import { PROBABLE_CHIP_PAGE_STYLES, PROBABLE_CHIP_STYLES } from '@/features/communications/probableChips'
 import { modelInUseLine, withModelLine } from '@/features/gpt/modelInUse'
 import { useModelInUse } from '@/features/gpt/useModelInUse.client'
-import { FLAG_CHIP_PAGE_STYLES, FLAG_CHIP_STYLES } from '@test/note-chips/flagChipStyles'
+import { SAW_CHIP_PAGE_STYLES, SAW_CHIP_STYLES } from '@test/note-chips/flagChipStyles'
 import { useTestFavicon } from '@test/route/useTestFavicon.client'
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -150,8 +150,8 @@ export default function NoteChipsMockupPage() {
             <span className={STYLES.hint}>The flag&apos;s tails turned to the left, outlined in yellow all round.</span>
           </div>
           <div className={LAYOUT_STYLES.pair}>
-            <ChipColumn dark={PROBABLE_CHIP_STYLES} hint="Saw-tooth left edge; no outline along it." light={PROBABLE_CHIP_PAGE_STYLES} title="Today (web patch 687)" />
-            <ChipColumn dark={FLAG_CHIP_STYLES} hint="A V cut 5px into the left end; a 1px yellow outline, along both tails too." light={FLAG_CHIP_PAGE_STYLES} title="Proposed: the flag" />
+            <ChipColumn dark={SAW_CHIP_STYLES} hint="Saw-tooth left edge; no outline along it." light={SAW_CHIP_PAGE_STYLES} title="Before (web patch 687)" />
+            <ChipColumn dark={PROBABLE_CHIP_STYLES} hint="A V cut 5px into the left end; a 1px yellow outline, along both tails too." light={PROBABLE_CHIP_PAGE_STYLES} title="Built: the flag (web patch 691)" />
           </div>
         </Card>
 
