@@ -20,6 +20,7 @@
  *   workstream-tags   {"workstreamTagPrefixes": {"client": "@@", "entity": "$$", "person": "!!", "matter": "##"}}   (FB-0027, Nov 24, 2026; ## and $$ swapped in web patch 591)
  *   workstream-contact-tags   {"workstreamContactTags": {"contact": "++", "newContact": "+++"}}   (web patch 637)
  *   tasks        {"assignCreatorByDefault": true}   (plan 10, stage 5, decision D20 of Nov 13, 2026)
+ *   task-defaults {"suggestedTaskDefaults": {"assignToMeWhenNoStaff": true, "dueInBusinessDays": 2}}   (suggested tasks, voice notes V3d; Dec 8, 2026)
  *   ai           {"aiModelCode": "ABC1234" | null}   (the billing note, Dec 1, 2026; null means the firm default model)
  *   billing-note {"billingNoteContext": {"pastBilling": true, "workstreamMonths": "none"}}   (the billing note's last context choice)
  *   trainer      {"trainer": {"enabled": null, "skipHintSeen": false, "tours": {...}}}   (help tours, docs/15_Trainer_Help_Tours_Plan.md)
@@ -188,6 +189,31 @@ export const AssignCreatorByDefaultPreference = z
   .describe('A new task with no assignees given is assigned to the person creating it (true) or to nobody (false).')
 export type AssignCreatorByDefaultPreference = z.infer<typeof AssignCreatorByDefaultPreference>
 
+/** The fewest and most business days the Task defaults box takes (the requester, Dec 8, 2026). */
+export const SUGGESTED_TASK_DUE_DAYS_MIN = 1
+export const SUGGESTED_TASK_DUE_DAYS_MAX = 30
+
+/**
+ * Task defaults (User Settings → Preferences → Tasks; the requester, Dec 8, 2026, voice notes plan V3d,
+ * `docs/20_Voice_Notes_Plan.md`): what a task the AI suggests from the person's note gets when the note does not say.
+ * A name or a date in the note always wins. Saved now; read by the suggested tasks when stage V3d is built.
+ */
+export const SuggestedTaskDefaultsPreference = z
+  .object({
+    assignToMeWhenNoStaff: z.boolean().describe("Assign a suggested task to the note's writer when the note names no staff member."),
+    dueInBusinessDays: z
+      .number()
+      .int()
+      .min(SUGGESTED_TASK_DUE_DAYS_MIN)
+      .max(SUGGESTED_TASK_DUE_DAYS_MAX)
+      .describe("Business days (Saturdays and Sundays skipped) from the note's date to the due date when the note gives no date."),
+  })
+  .strict()
+  .describe("Defaults for tasks the AI suggests from the person's notes.")
+export type SuggestedTaskDefaultsPreference = z.infer<typeof SuggestedTaskDefaultsPreference>
+/** The starting values (the requester, Dec 8, 2026: on, and 2 business days). */
+export const DEFAULT_SUGGESTED_TASK_DEFAULTS: SuggestedTaskDefaultsPreference = { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }
+
 /**
  * The person's own AI model (the requester, Dec 1, 2026: "The user choice can override the default model in the user
  * settings"): a GPT code from the GPT Model Gateway (`GptModelConnection.gptCode`), or null for the firm default.
@@ -252,6 +278,7 @@ export const UserPreferences = z.object({
   workstreamTagPrefixes: WorkstreamTagPrefixesPreference,
   workstreamContactTags: WorkstreamContactTagsPreference,
   assignCreatorByDefault: AssignCreatorByDefaultPreference,
+  suggestedTaskDefaults: SuggestedTaskDefaultsPreference,
   aiModelCode: AiModelCodePreference,
   billingNoteContext: BillingNoteContextChoice,
   trainer: TrainerPreference,
@@ -270,6 +297,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   workstreamTagPrefixes: DEFAULT_WORKSTREAM_TAG_PREFIXES,
   workstreamContactTags: DEFAULT_WORKSTREAM_CONTACT_TAGS,
   assignCreatorByDefault: true,
+  suggestedTaskDefaults: DEFAULT_SUGGESTED_TASK_DEFAULTS,
   aiModelCode: null,
   billingNoteContext: DEFAULT_BILLING_NOTE_CONTEXT,
   trainer: DEFAULT_TRAINER_PREFERENCE,

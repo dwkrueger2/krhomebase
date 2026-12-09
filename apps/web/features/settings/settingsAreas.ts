@@ -20,7 +20,7 @@
  */
 
 /** Pages of User Settings (`?userSettingsSection=`). */
-export type UserSettingsPageId = 'user-settings' | 'dashboard-settings' | 'time-card' | 'employee-file'
+export type UserSettingsPageId = 'user-settings' | 'dashboard-settings' | 'employee-file'
 
 /** Pages of Application Settings (`?applicationSettingsTab=`). */
 export type ApplicationSettingsPageId =
@@ -59,11 +59,15 @@ export interface SettingsPageDefinition<T extends string = string> {
 
 /** User Settings pages, in tab order (plan section 3). */
 export const USER_SETTINGS_PAGES: readonly SettingsPageDefinition<UserSettingsPageId>[] = [
-  { id: 'user-settings', label: 'Preferences', description: 'Theme (light or dark), starting page and auto logout.', stage: null },
+  { id: 'user-settings', label: 'Preferences', description: 'Appearance, starting page and logout, WorkStream, Tasks, AI model and Help tours.', stage: null },
   { id: 'dashboard-settings', label: 'Dashboard', description: 'Which widgets show on your Dashboard, and in what order.', stage: null },
-  { id: 'time-card', label: 'Time Card', description: 'Opens Attendance on your own time card for the current pay period.', stage: null },
-  { id: 'employee-file', label: 'Employee File', description: 'Your own employee documents.', stage: null },
+  { id: 'employee-file', label: 'Employee File', description: 'Your contact card with your time card, and your own employee documents.', stage: null },
 ]
+
+/** Old User Settings address values that now mean another page: the Time Card tab moved onto Employee File (web patch 688). */
+export const USER_SETTINGS_ALIASES: Readonly<Record<string, UserSettingsPageId>> = {
+  'time-card': 'employee-file',
+}
 
 /**
  * Application Settings pages, in tab order. The whole area is for super admins. Users and Invites moved to Firm

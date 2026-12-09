@@ -42,6 +42,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import { withModelLine } from '@/features/gpt/modelInUse'
+import { useModelInUse } from '@/features/gpt/useModelInUse.client'
 import { BUSINESS_KINDS, duplicateMatchWords, isBusinessForm, NEW_CONTACT_TYPES, type NewContactField, type NewContactForm, type NewContactType, type PossibleDuplicate } from '../newContactForm'
 import type { KRContactRecord } from '../types'
 
@@ -194,6 +196,8 @@ const LAYOUT_STYLES = {
 
 /** The box (see the file comment). */
 export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, busy, createLabel = 'Create', dirty, doneText, error, exact, form, onCancel, onChecked, onClientKind, onCreate, onField, onPasteText, onReadWithAi, onStopAi, onType, onUse, pasteFound, pasteText, showClose = true, showPaste = true, similar, stepper, title = 'New contact', tone = 'communication' }: NewContactBoxProps) {
+  // Web patch 688: Read with AI's tip names the model it sends to.
+  const aiModel = useModelInUse()
   const STYLES = tone === 'page' ? PAGE_STYLES : COMMUNICATION_STYLES
   const pasteRef = useRef<HTMLTextAreaElement>(null)
   // Typing in the paste box keeps it a text box; the pop-up with the pasted text is open (web patch 664).
@@ -324,7 +328,7 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
             )}
             {aiOn ? (
               <span className={LAYOUT_STYLES.pasteSide}>
-                {!aiReading ? <button className={STYLES.use} data-kr-action="new-contact-read-ai" disabled={busy || !pasteText.trim()} title="Sends this text to the firm's AI model" type="button" onClick={onReadWithAi}>Read with AI</button> : null}
+                {!aiReading ? <button className={STYLES.use} data-kr-action="new-contact-read-ai" disabled={busy || !pasteText.trim()} title={withModelLine('Sends this text to your AI model (your own choice in Preferences, else the firm default).', aiModel.line)} type="button" onClick={onReadWithAi}>Read with AI</button> : null}
                 {aiReading ? <button className={STYLES.use} data-kr-action="new-contact-stop-ai" type="button" onClick={onStopAi}>Stop</button> : null}
               </span>
             ) : null}
@@ -354,7 +358,7 @@ export default function NewContactBox({ tourButton, aiOn, aiReading, aiStatus, b
             // Read with AI: what it does, the wait, or what it did
             <div className={LAYOUT_STYLES.aiLine} data-kr-element="new-contact-ai-row">
               {aiReading ? <RainbowBusySpinner ariaLabel="The AI is reading" busy size={12} /> : null}
-              <p className={STYLES.status} role="status">{aiReading ? 'The AI is reading...' : aiStatus || "Read with AI sends this text to the firm's AI model."}</p>
+              <p className={STYLES.status} role="status">{aiReading ? 'The AI is reading...' : aiStatus || 'Read with AI sends this text to your AI model.'}</p>
             </div>
           ) : null}
         </>

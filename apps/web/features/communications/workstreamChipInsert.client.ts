@@ -7,6 +7,13 @@
  * **Several contacts from one paste** (web patch 657; the requester, Dec 5, 2026: "inject all 3 contacts created"): the
  * New contact box may hand back more than one chip; `replaceWithChips` puts the first in the typed `++name`'s place and
  * each later one after it, in order.
+ *
+ * **One undoable edit** (web patch 687; voice notes stage V3b, the requester, Dec 8, 2026: Undo after a pick brings the
+ * prefix and the words back): while the person is in the note, the chip goes in through the browser's own
+ * `execCommand('insertHTML')`, which Ctrl+Z takes back (checked in Chrome: the chip keeps its attributes and gains no
+ * style). A space is added only when the next character is not one already (the tag rematch leaves the words' own space),
+ * and the caret goes past it. When the note does not have the focus (the New contact box's Create) or the browser
+ * refuses, the chip goes in as before, as nodes, which Undo does not take back.
  */
 
 import { workstreamTagChipAttributes, type WorkstreamTagCandidate } from './workstreamTags'
@@ -18,6 +25,41 @@ export interface NewContactRequest {
   range: Range
 }
 
+/** The character right after `range` in its text, or '' (a chip, a line or the note's end). */
+function characterAfter(range: Range): string {
+  const node = range.endContainer
+  if (node.nodeType === Node.TEXT_NODE) return (node as Text).data[range.endOffset] ?? ''
+  // A range that ends between elements (a whole yellow name chosen with selectNode): the next node's first character.
+  const next = node.childNodes[range.endOffset]
+  return next?.nodeType === Node.TEXT_NODE ? ((next as Text).data[0] ?? '') : ''
+}
+
+/**
+ * Puts the chip in through the browser's own editing, so Ctrl+Z takes it back (web patch 687).
+ *
+ * @returns The caret after the chip and its space, or null when the browser did not do it (nothing was changed).
+ */
+function insertChipUndoably(editor: HTMLElement, range: Range, chip: HTMLElement): Range | null {
+  const page = editor.ownerDocument
+  const focused = page.activeElement
+  if (!focused || !(focused === editor || editor.contains(focused))) return null
+  const selection = page.getSelection()
+  if (!selection) return null
+  const spaceFollows = /^\s$/.test(characterAfter(range))
+  selection.removeAllRanges()
+  selection.addRange(range)
+  if (!page.execCommand('insertHTML', false, chip.outerHTML + (spaceFollows ? '' : '\xa0'))) return null
+  const caret = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : page.createRange()
+  // The words' own space stays; the caret goes past it, so a second chip or the next word is not stuck to this one.
+  if (spaceFollows && caret.startContainer.nodeType === Node.TEXT_NODE && /^\s$/.test((caret.startContainer as Text).data[caret.startOffset] ?? '')) {
+    caret.setStart(caret.startContainer, caret.startOffset + 1)
+    caret.collapse(true)
+    selection.removeAllRanges()
+    selection.addRange(caret)
+  }
+  return caret
+}
+
 /** Replaces `range` with the chip and a space, and leaves the caret after them. A chip cannot be typed into. */
 export function replaceWithChip(editor: HTMLElement, range: Range, candidate: WorkstreamTagCandidate): Range {
   const page = editor.ownerDocument
@@ -25,6 +67,8 @@ export function replaceWithChip(editor: HTMLElement, range: Range, candidate: Wo
   for (const [name, value] of Object.entries(workstreamTagChipAttributes(candidate))) chip.setAttribute(name, value)
   chip.setAttribute('contenteditable', 'false')
   chip.textContent = candidate.label
+  const undoable = insertChipUndoably(editor, range, chip)
+  if (undoable) return undoable
   range.deleteContents()
   const space = page.createTextNode(' ')
   range.insertNode(space)

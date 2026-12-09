@@ -9,11 +9,16 @@
  *
  * The model is reached only through `platform/gptGenerate.ts`. Outside tools: closed. The note and the answer are never
  * logged, audited or stored.
+ *
+ * API patch 123 (stage V3b): the GET and PUT also carry the firm's own instructions file (part 2, Markdown in R2 through
+ * `platform/aiInstructions.ts`, name `workstream-note`), as the AI billing note's settings do; the tidy adds it after
+ * the built-in instructions.
  */
 
 import { ErrorEnvelope, NoteCleanupBody, NoteCleanupData, NoteCleanupSettingsData, NoteCleanupUpdateBody, successEnvelope } from '@krhomebase/contracts'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
+import { aiInstructionKey, aiInstructionStorageFor, AiInstructionStorageError } from '../../platform/aiInstructions.ts'
 import { defineRoute } from '../../platform/defineRoute.ts'
 import { failure } from '../../platform/envelope.ts'
 import { generateGptText } from '../../platform/gptGenerate.ts'
@@ -38,36 +43,36 @@ export const noteCleanupSettingsRoute = defineRoute({
   method: 'get',
   path: '/v1/firm/note-cleanup',
   feature: 'note-cleanup',
-  summary: "Tidy with AI's firm settings.",
+  summary: "Tidy with AI's firm settings and the firm's own instructions file (Markdown).",
   access: STAFF,
   errors: ['NOTE_CLEANUP_UNAVAILABLE'],
   sideEffects: ['None'],
-  responses: { 200: { description: 'The settings (defaults until saved).', content: json(successEnvelope(NoteCleanupSettingsData)) }, 503: unavailable503 },
+  responses: { 200: { description: 'The settings (defaults until saved) and the instructions.', content: json(successEnvelope(NoteCleanupSettingsData)) }, 503: unavailable503 },
 })
 
 export const saveNoteCleanupSettingsRoute = defineRoute({
   method: 'put',
   path: '/v1/firm/note-cleanup',
   feature: 'note-cleanup',
-  summary: "Changes Tidy with AI's firm settings.",
+  summary: "Changes Tidy with AI's firm settings and/or uploads the firm's own instructions file (the earlier file is kept in the history folder).",
   access: SUPER_ADMIN,
   errors: ['NOTE_CLEANUP_UNAVAILABLE'],
-  sideEffects: ['Writes lookup (row lk_kr_note_cleanup)', 'Writes audit_log'],
+  sideEffects: ['Writes lookup (row lk_kr_note_cleanup)', 'Writes R2 DOCUMENTS (firm-settings/ai-instructions/workstream-note.md and its history)', 'Writes audit_log'],
   request: { body: { content: json(NoteCleanupUpdateBody), required: true } },
-  responses: { 200: { description: 'The settings after the change.', content: json(successEnvelope(NoteCleanupSettingsData)) }, 503: unavailable503 },
+  responses: { 200: { description: 'The settings and instructions after the change.', content: json(successEnvelope(NoteCleanupSettingsData)) }, 503: unavailable503 },
 })
 
 export const tidyNoteRoute = defineRoute({
   method: 'post',
   path: '/v1/workstream/note-cleanup',
   feature: 'note-cleanup',
-  summary: "Asks the person's AI model (else the firm default) to tidy one note whose chips and links are tokens; the answer is checked against the note and changes nothing. The note is not kept.",
+  summary: "Asks the person's AI model (else the firm default) to tidy one note whose chips and links are tokens, and to name what could be tagged and the tasks it implies; the answer is checked against the note and changes nothing. The note is not kept.",
   access: STAFF,
   errors: ['NOTE_CLEANUP_OFF', 'NOTE_CLEANUP_LIMIT', 'NOTE_CLEANUP_NUMBER_NOT_COVERED', 'NOTE_CLEANUP_NO_MODEL', 'NOTE_CLEANUP_REPLY_UNREADABLE', 'NOTE_CLEANUP_REPLY_REFUSED', 'NOTE_CLEANUP_MODEL_FAILED', 'NOTE_CLEANUP_MODEL_UNAVAILABLE', 'NOTE_CLEANUP_UNAVAILABLE'],
-  sideEffects: ['Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row)', 'Writes audit_log'],
+  sideEffects: ['Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row)', "Reads R2 DOCUMENTS (the firm's instructions file)", 'Writes audit_log'],
   request: { body: { content: json(NoteCleanupBody), required: true } },
   responses: {
-    200: { description: 'The tidied note, the names that could be tagged, the model used and its cost.', content: json(successEnvelope(NoteCleanupData)) },
+    200: { description: 'The tidied note, the names that could be tagged, the tasks it implies, the model used and its cost.', content: json(successEnvelope(NoteCleanupData)) },
     409: errorBody('It is switched off, or no AI model is set up (NOTE_CLEANUP_OFF, NOTE_CLEANUP_NO_MODEL).'),
     422: errorBody('The note holds a number written like a Social Security number that is not a token (NOTE_CLEANUP_NUMBER_NOT_COVERED).'),
     429: errorBody("The person reached the firm's hourly limit (NOTE_CLEANUP_LIMIT)."),
@@ -98,7 +103,7 @@ function noteCleanupFailure(c: Context<AppEnv>, error: unknown) {
       : `The AI model did not answer (${error.code}). Try again, or choose another model.`
     return failure(c, 502, 'NOTE_CLEANUP_MODEL_FAILED', message, { workerError: error.code })
   }
-  if (error instanceof NoteCleanupUnavailableError) {
+  if (error instanceof NoteCleanupUnavailableError || error instanceof AiInstructionStorageError) {
     logLine('NOTE_CLEANUP:unavailable', requestId, { error: error.message })
     return failure(c, 503, 'NOTE_CLEANUP_UNAVAILABLE', 'Tidy with AI is not available right now.')
   }
@@ -116,8 +121,18 @@ function queriesOf(c: Context<AppEnv>) {
   return queries
 }
 
+/** The firm's instructions file storage, or null without the `DOCUMENTS` binding. */
+const instructionStorageOf = (c: Context<AppEnv>) => aiInstructionStorageFor(c.env as { DOCUMENTS?: R2Bucket })
+
+/** The settings and the instructions file, as the GET and PUT answer them. */
 async function currentSettings(c: Context<AppEnv>): Promise<NoteCleanupSettingsData> {
-  return { settings: readNoteCleanupSettings(await queriesOf(c).settingsRow()), canEdit: c.get('session')?.role === 'super_admin' }
+  const storage = instructionStorageOf(c)
+  const [row, file] = await Promise.all([queriesOf(c).settingsRow(), storage ? storage.read('workstream-note') : Promise.resolve(null)])
+  return {
+    settings: readNoteCleanupSettings(row),
+    instructions: file ? { exists: true, markdown: file.markdown, updatedAt: file.updatedAt, updatedByName: file.updatedByName } : { exists: false, markdown: '', updatedAt: null, updatedByName: null },
+    canEdit: c.get('session')?.role === 'super_admin',
+  }
 }
 
 export function registerNoteCleanup(app: OpenAPIHono<AppEnv>) {
@@ -132,19 +147,22 @@ export function registerNoteCleanup(app: OpenAPIHono<AppEnv>) {
   app.openapi(saveNoteCleanupSettingsRoute, (async (c: Context<AppEnv>) => {
     const actor = actorOf(c)
     try {
-      const { settings } = (c.req as any).valid('json') as NoteCleanupUpdateBody
-      await queriesOf(c).saveSettings(noteCleanupSettingsJson(settings), new Date().toISOString(), {
-        requestId: actor.requestId,
-        actorUserId: actor.userId || null,
-        actorEmail: actor.email,
-        actorRole: actor.role,
-        resource: 'firm_details',
-        action: 'UPDATE',
-        targetTable: 'lookup',
-        targetId: NOTE_CLEANUP_LOOKUP_ID,
-        newJson: settings,
-      })
-      logLine('NOTE_CLEANUP:settings_saved', actor.requestId, { enabled: settings.enabled })
+      const { settings, instructionsMarkdown } = (c.req as any).valid('json') as NoteCleanupUpdateBody
+      const queries = queriesOf(c)
+      const now = new Date().toISOString()
+      const who = { requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'firm_details' }
+      if (settings) {
+        await queries.saveSettings(noteCleanupSettingsJson(settings), now, { ...who, action: 'UPDATE', targetTable: 'lookup', targetId: NOTE_CLEANUP_LOOKUP_ID, newJson: settings })
+        logLine('NOTE_CLEANUP:settings_saved', actor.requestId, { enabled: settings.enabled })
+      }
+      if (instructionsMarkdown !== undefined) {
+        const storage = instructionStorageOf(c)
+        if (!storage) throw new NoteCleanupUnavailableError('DOCUMENTS binding missing')
+        const session = c.get('session')
+        const { historyKey } = await storage.write('workstream-note', instructionsMarkdown, { userId: actor.userId, name: session?.displayName ?? session?.email ?? '' }, now)
+        await queries.audit({ ...who, action: 'AI_INSTRUCTIONS', targetTable: 'r2', targetId: aiInstructionKey('workstream-note'), newJson: { characters: instructionsMarkdown.length, historyKey } })
+        logLine('NOTE_CLEANUP:instructions_saved', actor.requestId, { characters: instructionsMarkdown.length })
+      }
       return c.json({ ok: true as const, data: await currentSettings(c), requestId: actor.requestId }, 200)
     } catch (error) {
       return noteCleanupFailure(c, error)
@@ -178,11 +196,13 @@ export function registerNoteCleanup(app: OpenAPIHono<AppEnv>) {
           generate: (request) => generateGptText({ ...config, timeoutMs: NOTE_CLEANUP_TIMEOUT_MS }, request),
           personalModelCode,
           now: new Date(),
+          readInstructions: () => instructionStorageOf(c)?.read('workstream-note') ?? Promise.resolve(null),
+          onInstructionsUnreadable: (error) => logLine('NOTE_CLEANUP:instructions_unreadable', actor.requestId, { error: error instanceof Error ? error.message : String(error) }),
         },
         actor,
         text,
       )
-      logLine('NOTE_CLEANUP:tidy:done', actor.requestId, { gptCode: data.model.gptCode, totalTokens: data.totalTokens, mentions: data.mentions.length })
+      logLine('NOTE_CLEANUP:tidy:done', actor.requestId, { gptCode: data.model.gptCode, totalTokens: data.totalTokens, mentions: data.mentions.length, tasks: data.tasks.length, firmInstructions: data.firmInstructions })
       return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
     } catch (error) {
       return noteCleanupFailure(c, error)

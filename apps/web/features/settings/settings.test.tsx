@@ -62,7 +62,7 @@ describe('Settings areas', () => {
       // Web patch 633: whose entries (the person card's Show more).
       communications: 'workstream',
     })
-    expect(USER_SETTINGS_PAGES.map((page) => page.id)).toEqual(['user-settings', 'dashboard-settings', 'time-card', 'employee-file'])
+    expect(USER_SETTINGS_PAGES.map((page) => page.id)).toEqual(['user-settings', 'dashboard-settings', 'employee-file'])
     for (const old of ['role-specifications', 'team-management', 'other-configuration', 'site-feedback']) {
       expect(APPLICATION_SETTINGS_PAGES.some((page) => page.id === old)).toBe(true)
     }
@@ -127,18 +127,18 @@ describe('Settings landing page', () => {
 describe('Settings areas in the workspace', () => {
   it('opens the first page when the address names none, drawing the Preferences page it was given', () => {
     const html = renderInWorkspace(<UserSettingsPanel preferencesPage={<p data-kr-id="preferences-stand-in">prefs</p>} />, 'user-settings')
-    expect(tabIds(html)).toEqual(['user-settings', 'dashboard-settings', 'time-card', 'employee-file'])
+    expect(tabIds(html)).toEqual(['user-settings', 'dashboard-settings', 'employee-file'])
     expect(selectedTab(html)).toBe('user-settings')
     expect(html).toContain('data-kr-id="preferences-stand-in"')
   })
 
-  it('shows the Employee File page it was given (a placeholder without one), and the Time Card button', () => {
+  it('shows the Employee File page it was given (a placeholder without one); the old Time Card address opens it (web patch 688)', () => {
     const employeeFile = renderInWorkspace(<UserSettingsPanel employeeFilePage={<p data-kr-id="employee-file-stand-in">file</p>} />, 'user-settings', '?userSettingsSection=employee-file')
     expect(employeeFile).toContain('data-kr-id="employee-file-stand-in"')
     expect(renderInWorkspace(<UserSettingsPanel />, 'user-settings', '?userSettingsSection=employee-file')).toContain('Not built yet: Settings port')
-    const timeCard = renderInWorkspace(<UserSettingsPanel />, 'user-settings', '?userSettingsSection=time-card')
-    expect(timeCard).toContain('data-kr-action="open-my-time-card"')
-    expect(timeCard).toContain('Open my time card')
+    const timeCard = renderInWorkspace(<UserSettingsPanel employeeFilePage={<p data-kr-id="employee-file-stand-in">file</p>} />, 'user-settings', '?userSettingsSection=time-card')
+    expect(selectedTab(timeCard)).toBe('employee-file')
+    expect(timeCard).toContain('data-kr-id="employee-file-stand-in"')
   })
 
   it('opens the page named in the address, reading the old Stripe alias', () => {

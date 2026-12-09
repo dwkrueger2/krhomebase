@@ -15,7 +15,7 @@ import { BUILT_IN_THEME, type FirmThemesData, type UserPreferencesData } from '@
 import ApplicationShell from '@/components/shell/ApplicationShell.client'
 import { SHELL_NAV_ITEMS, type ShellSectionId } from '@/components/shell/navigation'
 import { buildThemeStyleCss } from '@/components/shell/themeStyle'
-import PreferencesPage from '@/features/preferences/components/PreferencesPage.client'
+import ThemePreferencesCard from '@/features/preferences/components/ThemePreferencesCard.client'
 import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider.client'
 
@@ -24,7 +24,7 @@ const FIRM: FirmThemesData = {
   themes: [{ id: 'firm-blue', name: 'Firm Blue', description: '', light: { '--kr-theme-brand-primary': '#0000aa' }, dark: {}, storedShape: 'current' }],
 }
 const SAVED: UserPreferencesData = {
-  preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'comfortable', light: { '--kr-theme-text': '#101010' }, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } },
+  preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'comfortable', light: { '--kr-theme-text': '#101010' }, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } },
   updatedAt: null,
 }
 const USER = { displayName: 'Test Person', firmName: 'Test Firm', avatarInitials: 'TP' }
@@ -59,12 +59,12 @@ describe('Theme card', () => {
   it('draws the selector, Theme in action and the token ledger, names the firm default and marks the own color', () => {
     const html = renderToStaticMarkup(
       <PreferencesProvider initial={SAVED} firmThemes={FIRM}>
-        <PreferencesPage />
+        <ThemePreferencesCard />
       </PreferencesProvider>,
     )
     expect(html).toContain('Firm default (Firm Blue)')
-    // Every section carries the left bar (web patch 617).
-    expect(html.split(PREFERENCE_SECTION_BAR).length - 1).toBe(9)
+    // Each of its three parts carries the left bar (web patch 617).
+    expect(html.split(PREFERENCE_SECTION_BAR).length - 1).toBe(3)
     expect(html).toContain('data-kr-record-id="--kr-theme-nav-highlight"')
     expect(html).toContain('data-kr-id="ThemeSelector"')
     expect(html).toContain('data-kr-id="ThemeInAction"')
@@ -85,5 +85,25 @@ describe('built-in values', () => {
     const read = (part: string, name: string) => part.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim()
     for (const [name, value] of Object.entries(BUILT_IN_THEME.light)) expect([name, read(css.slice(0, darkStart), name)]).toEqual([name, value])
     for (const [name, value] of Object.entries(BUILT_IN_THEME.dark)) expect([name, read(css.slice(darkStart), name)]).toEqual([name, value])
+  })
+})
+
+describe('Theme card in the Preferences nav (web patch 688)', () => {
+  it('draws only the selector for Theme and text size, and only the preview and ledger with Save Theme for My colors', () => {
+    const theme = renderToStaticMarkup(
+      <PreferencesProvider initial={SAVED} firmThemes={FIRM}>
+        <ThemePreferencesCard view="theme" />
+      </PreferencesProvider>,
+    )
+    expect(theme).toContain('data-kr-id="ThemeSelector"')
+    expect(theme).not.toContain('data-kr-id="ThemeTokenLedger"')
+    const colors = renderToStaticMarkup(
+      <PreferencesProvider initial={SAVED} firmThemes={FIRM}>
+        <ThemePreferencesCard view="colors" />
+      </PreferencesProvider>,
+    )
+    expect(colors).not.toContain('data-kr-id="ThemeSelector"')
+    expect(colors).toContain('data-kr-id="ThemeInAction"')
+    expect(colors).toContain('data-kr-action="save-user-colors"')
   })
 })

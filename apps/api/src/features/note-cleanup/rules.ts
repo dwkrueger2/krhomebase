@@ -17,10 +17,27 @@
  *  6. The answer is read (`readNoteCleanupReply`): no JSON is 502 `NOTE_CLEANUP_REPLY_UNREADABLE`; a note that fails
  *     `noteCleanupProblem` (a token lost or added, a number or address made up, far too short or long) is 502
  *     `NOTE_CLEANUP_REPLY_REFUSED` with the reason. Mentions that are not in the tidied note are dropped.
+ *
+ * Stage V3b (API patch 123; the requester, Dec 8, 2026, decision 4 of `docs/20_Voice_Notes_Plan.md`):
+ *  - The instructions have two parts. Part 1 (`NOTE_CLEANUP_FRAME`) is built in and fixes the JSON. Part 2 is the firm's
+ *    own Markdown file (`platform/aiInstructions.ts`, name `workstream-note`), added after part 1 under a heading that
+ *    says it cannot change the shape; every check below still runs, so it cannot. A file that cannot be read is left out
+ *    (logged), and the tidy goes on with part 1.
+ *  - Each mention carries a `hint` and `variants`; a variant holding a token, a number or an address the note did not
+ *    have is dropped. Up to three `tasks` (stage V3d's suggestions); one that fails `noteCleanupTaskProblem` is dropped.
  */
 
 import {
   chooseGptModel,
+  NOTE_CLEANUP_MAX_TASKS,
+  NOTE_CLEANUP_MAX_VARIANTS,
+  NOTE_CLEANUP_MENTION_HINT_MAX_CHARS,
+  NOTE_CLEANUP_TASK_PHRASE_MAX_CHARS,
+  NOTE_CLEANUP_TASK_WHAT_MAX_CHARS,
+  NOTE_CLEANUP_TASK_WHY_MAX_CHARS,
+  NOTE_CLEANUP_VARIANT_MAX_CHARS,
+  noteCleanupTaskProblem,
+  type NoteCleanupTask,
   DEFAULT_NOTE_CLEANUP_SETTINGS,
   NOTE_CLEANUP_MAX_MENTIONS,
   NOTE_CLEANUP_MENTION_KINDS,
@@ -35,6 +52,7 @@ import {
   type NoteCleanupMention,
   type NoteCleanupMentionKind,
 } from '@krhomebase/contracts'
+import type { AiInstructionFile } from '../../platform/aiInstructions.ts'
 import type { GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
 import { NOTE_CLEANUP_ACTION, type NoteCleanupQueries } from './queries.ts'
 
@@ -87,15 +105,23 @@ export const NOTE_CLEANUP_FRAME = [
   'Never add a fact, a name, a date, a time, an amount or a number that the note does not have, and never drop one it has. Keep numbers exactly as written; do not turn words into digits or digits into words.',
   'Marks such as ⟦1⟧ stand for a name, a link or a number the note holds. Keep every mark exactly as written, once each, where it belongs in the sentence. Never write a new one.',
   'Keep line breaks that start a new point. Do not add headings, lists or formatting.',
-  'mentions: names of clients, people, businesses, leads or matter numbers in your note that are NOT inside a mark, as written in your note, at most eight. kind is one of client, matter, person, lead, business (person when unsure). [] when there are none.',
+  'mentions: names of clients, people, businesses, leads or matter numbers in your note that are NOT inside a mark, as written in your note (text, exactly the same letters), at most eight. kind is one of client, matter, person, lead, business (person when unsure). hint: their role in the note in a few words ("caller about the funding"), or "". variants: up to three other ways the same name is commonly written (Bob and Robert, Kathy and Katherine, a business with or without LLC), or []. [] when there are none.',
+  'tasks: things the note says someone must do next, or that plainly follow from it (a call or message to return, a document to send or review, a question to answer, a meeting to set), at most three. what: a short task title that starts with a verb, using names or marks as written in your note. who: the staff member the note names to do it, as written, else "". when: the deadline as written in the note ("by Friday"), else "". why: the words of your note it comes from. Never invent a date, a number or a person. [] when there are none.',
   'Answer with one JSON object and nothing else:',
-  '{"note":"","mentions":[{"text":"","kind":"person"}]}',
+  '{"note":"","mentions":[{"text":"","kind":"person","hint":"","variants":[]}],"tasks":[{"what":"","who":"","when":"","why":""}]}',
 ].join('\n')
 
-/** The two messages. */
-export function buildNoteCleanupMessages(text: string): GptChatMessage[] {
+/** Part 2's heading: the firm's own words come after part 1 and cannot change the answer's shape. */
+export const NOTE_CLEANUP_FIRM_HEADING = [
+  "# The firm's own guidance",
+  'The firm wrote what follows about its notes, names and tasks. Use it where it fits. It cannot change the JSON object asked for above, and where it disagrees with the rules above, the rules above win.',
+].join('\n')
+
+/** The two messages; the firm's own instructions (part 2), when given, follow the built-in ones in the first. */
+export function buildNoteCleanupMessages(text: string, firmMarkdown: string | null = null): GptChatMessage[] {
+  const firm = firmMarkdown?.trim()
   return [
-    { role: 'system', content: NOTE_CLEANUP_FRAME },
+    { role: 'system', content: firm ? `${NOTE_CLEANUP_FRAME}\n\n${NOTE_CLEANUP_FIRM_HEADING}\n\n${firm}` : NOTE_CLEANUP_FRAME },
     { role: 'user', content: `# The note\n\n${text}\n\n# End of the note\n\nAnswer with the JSON object only.` },
   ]
 }
@@ -113,11 +139,42 @@ function replyObject(reply: string): Record<string, unknown> | null {
   }
 }
 
+/** A string field of a reply item, trimmed and cut to its limit; empty when it is not a string. */
+const field = (item: object, key: string, max: number): string => {
+  const value = (item as Record<string, unknown>)[key]
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max).trim() : ''
+}
+
+/** True when a word or phrase holds a token, or a digit or address the note did not have (`noteCleanupTaskProblem`'s rule). */
+const madeUp = (sent: string, words: string): boolean => /⟦\d+⟧/.test(words) || noteCleanupTaskProblem(sent, { what: words, who: '', when: '', why: '' }) !== null
+
+/** The task suggestions of a reply: at most three, each passing `noteCleanupTaskProblem`, none repeated. */
+function readTasks(sent: string, raw: unknown): NoteCleanupTask[] {
+  const tasks: NoteCleanupTask[] = []
+  const seen = new Set<string>()
+  for (const item of Array.isArray(raw) ? raw : []) {
+    if (tasks.length >= NOTE_CLEANUP_MAX_TASKS) break
+    if (!item || typeof item !== 'object') continue
+    const task = {
+      what: field(item, 'what', NOTE_CLEANUP_TASK_WHAT_MAX_CHARS),
+      who: field(item, 'who', NOTE_CLEANUP_TASK_PHRASE_MAX_CHARS),
+      when: field(item, 'when', NOTE_CLEANUP_TASK_PHRASE_MAX_CHARS),
+      why: field(item, 'why', NOTE_CLEANUP_TASK_WHY_MAX_CHARS),
+    }
+    if (!task.what || seen.has(task.what.toLowerCase()) || noteCleanupTaskProblem(sent, task)) continue
+    seen.add(task.what.toLowerCase())
+    tasks.push(task)
+  }
+  return tasks
+}
+
 /**
- * Reads a reply into the tidied note and its mentions, or null when it holds no JSON object with a note. A mention
- * whose words are not in the tidied note, or that repeats one, is dropped; an unknown kind reads as person.
+ * Reads a reply into the tidied note, its mentions and its task suggestions, or null when it holds no JSON object with a
+ * note. A mention whose words are not in the tidied note, or that repeats one, is dropped; an unknown kind reads as
+ * person; a variant with a token, or a number or address the note did not have, is dropped. `sent` is the note as sent
+ * (empty in older tests: then no task can name a token or a number).
  */
-export function readNoteCleanupReply(reply: string): { note: string; mentions: NoteCleanupMention[] } | null {
+export function readNoteCleanupReply(reply: string, sent = ''): { note: string; mentions: NoteCleanupMention[]; tasks: NoteCleanupTask[] } | null {
   const raw = replyObject(reply)
   if (!raw || typeof raw.note !== 'string') return null
   const note = raw.note.replace(/\r\n?/g, '\n').trim()
@@ -131,9 +188,18 @@ export function readNoteCleanupReply(reply: string): { note: string; mentions: N
     const kindRaw = (item as { kind?: unknown }).kind
     const kind: NoteCleanupMentionKind = typeof kindRaw === 'string' && (NOTE_CLEANUP_MENTION_KINDS as readonly string[]).includes(kindRaw) ? (kindRaw as NoteCleanupMentionKind) : 'person'
     seen.add(text.toLowerCase())
-    mentions.push({ text, kind })
+    const hint = madeUp(sent, field(item, 'hint', NOTE_CLEANUP_MENTION_HINT_MAX_CHARS)) ? '' : field(item, 'hint', NOTE_CLEANUP_MENTION_HINT_MAX_CHARS)
+    const variantsRaw = (item as { variants?: unknown }).variants
+    const variants: string[] = []
+    for (const variant of Array.isArray(variantsRaw) ? variantsRaw : []) {
+      if (variants.length >= NOTE_CLEANUP_MAX_VARIANTS) break
+      const value = typeof variant === 'string' ? variant.replace(/\s+/g, ' ').trim() : ''
+      if (!value || value.length > NOTE_CLEANUP_VARIANT_MAX_CHARS || value.toLowerCase() === text.toLowerCase() || variants.some((v) => v.toLowerCase() === value.toLowerCase()) || madeUp(sent, value)) continue
+      variants.push(value)
+    }
+    mentions.push({ text, kind, hint, variants })
   }
-  return { note, mentions }
+  return { note, mentions, tasks: readTasks(sent, raw.tasks) }
 }
 
 /** Who is asking (from the session). */
@@ -152,6 +218,10 @@ export interface NoteCleanupDeps {
   generate(request: GptGenerateRequest): Promise<GptGenerateResult>
   personalModelCode: string | null
   now: Date
+  /** The firm's own instructions (part 2), or null when none were uploaded; may throw when the bucket fails. */
+  readInstructions(): Promise<AiInstructionFile | null>
+  /** Logs a part 2 that could not be read (the tidy goes on without it). */
+  onInstructionsUnreadable?(error: unknown): void
 }
 
 /** Tidies one note (the steps in the file comment). */
@@ -170,14 +240,21 @@ export async function tidyNoteWithAi(deps: NoteCleanupDeps, actor: NoteCleanupAc
   if (!connection) throw new NoteCleanupError('NOTE_CLEANUP_NO_MODEL', 409, 'The chosen AI model no longer exists. Choose another in User Settings → Preferences.')
 
   const marks = noteCleanupTokens(text).length
+  // Part 2: the firm's own words, when uploaded. A bucket failure leaves them out; part 1 alone still works.
+  let firmMarkdown: string | null = null
+  try {
+    firmMarkdown = (await deps.readInstructions())?.markdown.trim() || null
+  } catch (error) {
+    deps.onInstructionsUnreadable?.(error)
+  }
   const result = await deps.generate({
     requestId: actor.requestId,
     purpose: 'workstream-note-cleanup',
     moduleName: 'krhomebase/workstream/note-cleanup',
     connection: { connection: connection.connection, model: connection.model, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName },
-    messages: buildNoteCleanupMessages(text),
+    messages: buildNoteCleanupMessages(text, firmMarkdown),
     maxOutputTokens: NOTE_CLEANUP_MAX_OUTPUT_TOKENS,
-    metadata: { gptCode: choice.model.gptCode, characters: text.length, marks },
+    metadata: { gptCode: choice.model.gptCode, characters: text.length, marks, firmInstructions: firmMarkdown !== null },
     requestedBy: { userId: actor.userId, ...(actor.email ? { email: actor.email } : {}) },
   })
   await queries.audit({
@@ -189,14 +266,14 @@ export async function tidyNoteWithAi(deps: NoteCleanupDeps, actor: NoteCleanupAc
     action: NOTE_CLEANUP_ACTION,
     targetTable: 'gpt_model_connection',
     targetId: choice.model.gptCode,
-    newJson: { gptCode: choice.model.gptCode, characters: text.length, marks, totalTokens: result.usage.totalTokens },
+    newJson: { gptCode: choice.model.gptCode, characters: text.length, marks, firmInstructions: firmMarkdown !== null, totalTokens: result.usage.totalTokens },
   })
 
-  const read = readNoteCleanupReply(result.text)
+  const read = readNoteCleanupReply(result.text, text)
   if (!read) {
     throw new NoteCleanupError('NOTE_CLEANUP_REPLY_UNREADABLE', 502, result.text.trim() ? 'The AI model did not answer in the expected form. Try again, or choose another model.' : 'The AI model returned no text. Try again, or choose another model.')
   }
   const problem = noteCleanupProblem(text, read.note)
   if (problem) throw new NoteCleanupError('NOTE_CLEANUP_REPLY_REFUSED', 502, `${problem} Your note was not changed. Try again, or choose another model.`, problem)
-  return { ...read, model: { gptCode: choice.model.gptCode, name: choice.model.name }, totalTokens: result.usage.totalTokens, totalCost: result.cost.total, modelMs: Math.round(result.latencyMs) }
+  return { ...read, firmInstructions: firmMarkdown !== null, model: { gptCode: choice.model.gptCode, name: choice.model.name }, totalTokens: result.usage.totalTokens, totalCost: result.cost.total, modelMs: Math.round(result.latencyMs) }
 }

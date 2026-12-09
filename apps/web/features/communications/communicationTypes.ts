@@ -99,7 +99,13 @@ export interface CommunicationEntry {
   createdAt?: string
   createdLabel: string
   edited?: boolean
-  direction: 'inbound' | 'outbound' | 'internal'
+  /**
+   * "internal" only for an entry saved on the firm's own account (client 050, `INTERNAL_CLIENT_NUMBER`); null for a
+   * client's or a lead's entry. Before web patch 688 every entry said "Internal", also one saved on a client's matter
+   * (the requester, Dec 8, 2026: "the workstream note continues to say internal when it should be attached to the
+   * matter").
+   */
+  direction: 'inbound' | 'outbound' | 'internal' | null
   /** The main type. */
   activityType: WorkstreamCommunicationActivityType
   /** Every type of the entry, the main one first (FB-0016). */
@@ -217,7 +223,7 @@ export function communicationEntryFromActivity(activity: WorkstreamActivity, cur
     createdAt: activity.activityAt,
     createdLabel: communicationDateLabel(activity.activityAt),
     edited: Boolean(activity.updatedAt),
-    direction: 'internal',
+    direction: activity.clientNumber === INTERNAL_CLIENT_NUMBER ? 'internal' : null,
     activityType: activity.subgroup,
     activityTypes,
     subject: activity.title,

@@ -48,7 +48,7 @@ const auditRows = () => count(`SELECT COUNT(*) AS n FROM audit_log WHERE resourc
 describe('GET /v1/me/preferences', () => {
   it('gives a person who never saved anything the defaults (light, 60 minutes, Dashboard) and no time', async () => {
     expect(await preferencesOf(await send('GET'))).toEqual({
-      preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } },
+      preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } },
       updatedAt: null,
     })
   })
@@ -59,7 +59,7 @@ describe('GET /v1/me/preferences', () => {
           ('u-ann', 'session', '{"autoLogoutMinutes":45}', 't1', 't2'),
           ('u-ann', 'navigation', '[]', 't1', 't1')`)
     const data = await preferencesOf(await send('GET'))
-    expect(data.preferences).toEqual({ theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
+    expect(data.preferences).toEqual({ theme: 'light', autoLogoutMinutes: 60, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
     expect(data.updatedAt).toBe('t2')
     expect(auditRows()).toBe(0)
   })
@@ -68,7 +68,7 @@ describe('GET /v1/me/preferences', () => {
 describe('PUT /v1/me/preferences', () => {
   it('saves a change with its audit row and returns the whole set', async () => {
     const data = await preferencesOf(await send('PUT', { theme: 'dark', autoLogoutMinutes: 15 }))
-    expect(data.preferences).toEqual({ theme: 'dark', autoLogoutMinutes: 15, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
+    expect(data.preferences).toEqual({ theme: 'dark', autoLogoutMinutes: 15, startingSection: 'dashboard', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } })
     expect(data.updatedAt).not.toBeNull()
     expect(count(`SELECT COUNT(*) AS n FROM user_preference WHERE user_id = 'u-ann'`)).toBe(2)
     expect(auditRows()).toBe(2)
@@ -125,6 +125,16 @@ describe('Task Settings (plan 10, stage 5, D20)', () => {
     expect(data.preferences.assignCreatorByDefault).toBe(false)
     expect(env.sqlite.prepare(`SELECT value_json FROM user_preference WHERE user_id = 'u-ann' AND preference_key = 'tasks'`).get()).toEqual({ value_json: '{"assignCreatorByDefault":false}' })
     expect((await send('PUT', { assignCreatorByDefault: 'no' })).status).toBe(422)
+  })
+
+  it('saves the Task defaults under their own key and refuses a day count outside 1 to 30 (API patch 124)', async () => {
+    const data = await preferencesOf(await send('PUT', { suggestedTaskDefaults: { assignToMeWhenNoStaff: false, dueInBusinessDays: 5 } }))
+    expect(data.preferences.suggestedTaskDefaults).toEqual({ assignToMeWhenNoStaff: false, dueInBusinessDays: 5 })
+    expect(env.sqlite.prepare(`SELECT value_json FROM user_preference WHERE user_id = 'u-ann' AND preference_key = 'task-defaults'`).get()).toEqual({
+      value_json: '{"suggestedTaskDefaults":{"assignToMeWhenNoStaff":false,"dueInBusinessDays":5}}',
+    })
+    expect((await send('PUT', { suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 31 } })).status).toBe(422)
+    expect((await send('PUT', { suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 0 } })).status).toBe(422)
   })
 
   it('keeps the AI model and the billing note context under their own keys (API patch 72)', async () => {
@@ -188,6 +198,6 @@ describe('preferencesFromRows', () => {
       { key: 'navigation', valueJson: '{"startingSection":"billing"}', updatedAt: '2026-11-10T10:00:00.000Z' },
       { key: 'appearance', valueJson: 'not json', updatedAt: '2026-11-11T10:00:00.000Z' },
     ])
-    expect(data).toEqual({ preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'billing', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T10:00:00.000Z' })
+    expect(data).toEqual({ preferences: { theme: 'light', autoLogoutMinutes: 60, startingSection: 'billing', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T10:00:00.000Z' })
   })
 })

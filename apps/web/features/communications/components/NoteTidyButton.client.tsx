@@ -15,6 +15,9 @@
  * - **Closed** by Keep mine, by typing in the note, by Clear or a save (`control.dismiss`, which `RichNoteEditor` calls),
  *   and a call still waiting is let go.
  * - **Off:** greyed while the note is empty, or while Tidy is switched off (Firm Settings → Billing Rates).
+ * - **Probable chips** (web patch 687; voice notes stage V3b): the names the model noticed are yellow in the preview and
+ *   go into the note that way on Accept (`withProbableChips`); the line under the preview says they are saved as plain
+ *   words until tagged. Each one is resolved in Entry Context or tagged by hand.
  */
 
 import { cleanNoteHtml, NOTE_CLEANUP_MIN_WORDS, NOTE_CLEANUP_TEXT_MAX_CHARS, type NoteCleanupMention } from '@krhomebase/contracts'
@@ -22,8 +25,11 @@ import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from
 import { createPortal } from 'react-dom'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import { withModelLine } from '@/features/gpt/modelInUse'
+import { useModelInUse } from '@/features/gpt/useModelInUse.client'
 import { NoteCleanupApiError, tidyNote, useNoteCleanupOn } from '@/features/note-cleanup/api.client'
 import { noteForCleanup, tidiedNoteHtml, type NoteNode } from '@/features/note-cleanup/noteCleanupText'
+import { withProbableChips } from '../probableChips'
 import { L } from '@/lib/KRUtilities'
 
 /** What the editor around it may do. */
@@ -104,12 +110,14 @@ const LAYOUT_STYLES = {
 const DICTATION_SETTLE_MS = 700
 
 /** The button's tip. */
-const TIP_ON = 'Tidy with AI: your AI model cleans up this note (ums, repeats, spelling, punctuation). Tags and links stay as they are, and you see it before it changes.'
+export const TIDY_TIP_ON = 'Tidy with AI: your AI model cleans up this note (ums, repeats, spelling, punctuation). Tags and links stay as they are, and you see it before it changes.'
+// Web patch 688: the tip adds the model in use and whether it is the firm default (`useModelInUse`).
 const TIP_OFF = 'Tidy with AI is switched off (Firm Settings → Billing Rates).'
 
 /** See the file comment. */
 export default function NoteTidyButton({ buttonClassName, control, disabled = false, editorRef, filled, line, noteClassName, onApplied, onBeforeTidy, tone }: NoteTidyButtonProps) {
   const on = useNoteCleanupOn()
+  const model = useModelInUse()
   const [state, setState] = useState<TidyState>({ kind: 'idle' })
   const waiting = useRef<AbortController | null>(null)
 
@@ -149,7 +157,7 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
         setState({ kind: 'message', text: 'The note is already tidy.', problem: false })
         return
       }
-      setState({ kind: 'preview', html: cleanNoteHtml(tidiedNoteHtml(data.note, read.pieces)), mentions: data.mentions, hadFormatting: read.hadFormatting, model: data.model.name, tokens: data.totalTokens })
+      setState({ kind: 'preview', html: withProbableChips(cleanNoteHtml(tidiedNoteHtml(data.note, read.pieces)), data.mentions), mentions: data.mentions, hadFormatting: read.hadFormatting, model: data.model.name, tokens: data.totalTokens })
     } catch (caught) {
       if (controller.signal.aborted) return
       waiting.current = null
@@ -182,7 +190,7 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
         disabled={disabled || !filled || !on || busy}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => void tidy()}
-        title={on ? TIP_ON : TIP_OFF}
+        title={on ? withModelLine(TIDY_TIP_ON, model.line) : TIP_OFF}
         type="button"
       >
         <KRHomebaseIcon className={STYLES.icon} name="wand" />
@@ -216,7 +224,7 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
                 <div className={`${LAYOUT_STYLES.preview} ${noteClassName}`} dangerouslySetInnerHTML={{ __html: state.html }} data-kr-element="rich-note-tidy-text" />
                 {state.mentions.length ? (
                   <p className={`${LAYOUT_STYLES.text} ${look.small}`} data-kr-element="rich-note-tidy-mentions">
-                    Not tagged yet: {state.mentions.map((mention) => `${mention.text} (${mention.kind})`).join(', ')}
+                    Yellow names are not tagged yet ({state.mentions.map((mention) => mention.text).join(', ')}): they are saved as plain words unless you tag them.
                   </p>
                 ) : null}
                 {state.hadFormatting ? <p className={`${LAYOUT_STYLES.text} ${look.small}`}>Bold, italic and underline are not kept.</p> : null}

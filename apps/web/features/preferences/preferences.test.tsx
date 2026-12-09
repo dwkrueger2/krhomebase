@@ -15,11 +15,14 @@ import type { UserPreferencesData } from '@krhomebase/contracts'
 import ApplicationShell from '@/components/shell/ApplicationShell.client'
 import { idleStatus } from '@/components/shell/IdleLogoutMonitor.client'
 import { SHELL_NAV_ITEMS, type ShellSectionId } from '@/components/shell/navigation'
+import PreferenceFieldsCard from '@/features/preferences/components/PreferenceFieldsCard.client'
 import PreferencesPage from '@/features/preferences/components/PreferencesPage.client'
+import { findPreferenceItem, movePreferenceItem, PREFERENCE_NAV_GROUPS, preferenceItemsInOrder, preferenceTrail } from '@/features/preferences/preferencesNav'
+import { addBusinessDays, parseDueBusinessDays, taskDefaultsChanged } from '@/features/preferences/taskDefaults'
 import { PreferencesProvider } from '@/features/preferences/PreferencesProvider.client'
 import { AUTH_ERROR_MESSAGES, AUTH_NOTICE_CODES } from '@/features/auth/authErrors'
 
-const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
+const SAVED: UserPreferencesData = { preferences: { theme: 'dark', autoLogoutMinutes: 15, startingSection: 'timekeeping', dashboardWidgets: {}, teamStatusRoster: [], personalTheme: { themeId: 'firm-default', density: 'compact', light: {}, dark: {} }, workstreamTypes: [], workstreamTagPrefixes: { client: '@@', entity: '$$', person: '!!', matter: '##' }, workstreamContactTags: { contact: '++', newContact: '+++' }, assignCreatorByDefault: true, suggestedTaskDefaults: { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }, aiModelCode: null, billingNoteContext: { pastBilling: true, workstreamMonths: 'none' }, trainer: { enabled: null, skipHintSeen: false, tours: {} } }, updatedAt: '2026-11-11T20:00:00.000Z' }
 const USER = { displayName: 'Test Person', firmName: 'Test Firm', avatarInitials: 'TP' }
 const PANELS = Object.fromEntries(SHELL_NAV_ITEMS.map((item) => [item.id, <p key={item.id}>panel-{item.id}</p>])) as Record<ShellSectionId, ReactNode>
 
@@ -30,10 +33,11 @@ function selected(html: string, id: string): string | undefined {
 }
 
 describe('Preferences page', () => {
-  it("draws the person's saved theme, starting page and auto logout time, with no actions until something changes", () => {
+  it("draws the person's saved Light or Dark, starting page and auto logout time, with no actions until something changes", () => {
     const html = renderToStaticMarkup(
       <PreferencesProvider initial={SAVED}>
-        <PreferencesPage />
+        <PreferenceFieldsCard part="light-or-dark" />
+        <PreferenceFieldsCard part="start-and-sign-out" />
       </PreferencesProvider>,
     )
     expect(selected(html, 'user-preferences-theme')).toBe('Dark')
@@ -41,6 +45,71 @@ describe('Preferences page', () => {
     expect(selected(html, 'user-preferences-auto-logout')).toBe('15 minutes')
     expect(html).not.toContain('Save changes')
     expect(html).toContain('data-kr-element="user-preferences-auto-logout-row"')
+    expect(html).toContain('data-kr-id="user-light-or-dark-KRModuleCard"')
+  })
+
+  it('opens on Theme and text size: the nav with Appearance as its one heading, then the item\'s two cards (web patch 688)', () => {
+    const html = renderToStaticMarkup(
+      <PreferencesProvider initial={SAVED}>
+        <PreferencesPage />
+      </PreferencesProvider>,
+    )
+    expect(html).toContain('data-kr-element="preferences-section-nav"')
+    expect(html.match(/<h3[^>]*>[^<]*<\/h3>/g)?.join('')).toContain('Appearance')
+    expect(html).toContain('data-kr-element="preferences-item-theme"')
+    expect(html).toContain('data-kr-id="user-light-or-dark-KRModuleCard"')
+    expect(html).toContain('data-kr-id="ThemeSelector"')
+    // My colors' ledger is another item.
+    expect(html).not.toContain('data-kr-id="ThemeTokenLedger"')
+    expect(html).toContain('aria-current="page"')
+  })
+})
+
+describe('Preferences nav (web patch 688)', () => {
+  it('lists every item once and every card once', () => {
+    const ids = preferenceItemsInOrder().map((item) => item.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    const cards = preferenceItemsInOrder().flatMap((item) => item.cards)
+    expect(new Set(cards).size).toBe(cards.length)
+    expect(cards).toHaveLength(10)
+  })
+
+  it('has Appearance as its only heading, and WorkStream and Tasks as one item each with their two cards', () => {
+    expect(PREFERENCE_NAV_GROUPS.filter((group) => group.label).map((group) => group.label)).toEqual(['Appearance'])
+    expect(findPreferenceItem('workstream')?.item.cards).toEqual(['workstream-view', 'workstream-tags'])
+    expect(findPreferenceItem('tasks')?.item.cards).toEqual(['task-settings', 'task-defaults'])
+    expect(preferenceTrail('my-colors')).toEqual(['Appearance', 'My colors'])
+    expect(preferenceTrail('tasks')).toEqual(['Tasks'])
+  })
+
+  it('moves with the arrow keys across the heading without wrapping', () => {
+    expect(movePreferenceItem('my-colors', 1)).toBe('start-and-sign-out')
+    expect(movePreferenceItem('start-and-sign-out', -1)).toBe('my-colors')
+    expect(movePreferenceItem('theme', -1)).toBe('theme')
+    expect(movePreferenceItem('help-tours', 1)).toBe('help-tours')
+    expect(movePreferenceItem('ai-model', 'first')).toBe('theme')
+    expect(movePreferenceItem('theme', 'last')).toBe('help-tours')
+  })
+})
+
+describe('Task defaults (web patch 688)', () => {
+  it('reads 1 to 30 whole days only', () => {
+    expect(parseDueBusinessDays(' 2 ')).toBe(2)
+    expect(parseDueBusinessDays('30')).toBe(30)
+    expect(parseDueBusinessDays('0')).toBeNull()
+    expect(parseDueBusinessDays('31')).toBeNull()
+    expect(parseDueBusinessDays('2.5')).toBeNull()
+  })
+
+  it('skips Saturday and Sunday', () => {
+    expect(addBusinessDays(new Date(2026, 11, 10, 9), 2).getDate()).toBe(14)
+    expect(addBusinessDays(new Date(2026, 11, 12, 9), 1).getDate()).toBe(14)
+  })
+
+  it('is dirty only while a value differs from the saved one', () => {
+    const saved = { assignToMeWhenNoStaff: true, dueInBusinessDays: 2 }
+    expect(taskDefaultsChanged(saved, { ...saved })).toBe(false)
+    expect(taskDefaultsChanged(saved, { ...saved, dueInBusinessDays: 3 })).toBe(true)
   })
 })
 

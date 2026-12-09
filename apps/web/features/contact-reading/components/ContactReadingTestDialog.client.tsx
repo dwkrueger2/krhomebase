@@ -16,6 +16,7 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { secondsText } from '@/features/billing-note/billingNoteText'
 import { costText } from '@/features/billing-note/components/BillingNoteTestDialog.client'
 import { fetchGptModels } from '@/features/gpt/api.client'
+import { pickedModelLine, withModelLine } from '@/features/gpt/modelInUse'
 import { diagnosisLabel, diagnosisLines, type GptProblem } from '@/features/gpt/gptDiagnosis'
 import { L } from '@/lib/KRUtilities'
 import { ContactReadingApiError, testContactReading } from '../api.client'
@@ -192,7 +193,7 @@ export default function ContactReadingTestDialog({ onClose, open }: ContactReadi
         {/* Send and the wait */}
         <div className={LAYOUT_STYLES.actions}>
           {busy ? <RainbowBusySpinner busy hideWhenIdle={false} label={`Waiting for ${chosenName ?? 'the model'}... ${seconds}s`} size={14} /> : null}
-          <button className={STYLES.primaryButton} data-kr-action="contact-reading-test-send" disabled={busy || !text.trim() || !models} onClick={() => void send()} type="button">
+          <button className={STYLES.primaryButton} data-kr-action="contact-reading-test-send" disabled={busy || !text.trim() || !models} onClick={() => void send()} title={withModelLine('Sends the text to the model chosen above.', pickedModelLine(models?.models ?? null, gptCode))} type="button">
             {busy ? 'Sending...' : 'Send'}
           </button>
         </div>

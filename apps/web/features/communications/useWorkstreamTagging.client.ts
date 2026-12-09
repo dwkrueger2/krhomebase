@@ -17,6 +17,10 @@
  *   it hands the name and its place in the note to `onNewContact`. `forgetLeads` reads the leads again after one is added.
  * - A third `+` (`newContactShortcut`, web patch 636) opens New contact at once; after a name that `+` is taken out of the note again.
  * - A chip cannot be typed into (`contenteditable="false"`); Backspace removes it whole.
+ * - **The tag rematch** (web patch 687; voice notes stage V3b): a prefix typed straight before words already written lists
+ *   the records for the next two words after the caret, else the next one (`workstreamTagAhead`), else the usual list.
+ *   A pick, or New contact, takes the prefix and those words; Escape leaves them as they were. Moving the caret off the
+ *   tag (a click, the arrow keys) closes the list (`followCaret`).
  * - Web patch 680: the same leads feed the `Lead:` cue and the Lead button's search (`useTagLeads`), so a lead can own
  *   the entry; `forgetLeads` also drops them there.
  */
@@ -30,7 +34,7 @@ import { L } from '@/lib/KRUtilities'
 import { fetchWorkstreamAssignees } from './api.client'
 import { replaceWithChip, type NewContactRequest } from './workstreamChipInsert.client'
 import { contactTagCandidates } from './workstreamContactTag'
-import { findWorkstreamTagTrigger, newContactShortcut, workstreamTagCandidates, type WorkstreamTagCandidate, type WorkstreamTagLead, type WorkstreamTagMatter, type WorkstreamTagTrigger, type WorkstreamTagUser } from './workstreamTags'
+import { findWorkstreamTagTrigger, newContactShortcut, workstreamTagAhead, workstreamTagCandidates, type WorkstreamTagAhead, type WorkstreamTagCandidate, type WorkstreamTagLead, type WorkstreamTagMatter, type WorkstreamTagTrigger, type WorkstreamTagUser } from './workstreamTags'
 
 /** The leads for the person tag, read once per page and shared by every editor. */
 let leadsRequest: Promise<WorkstreamTagLead[]> | null = null
@@ -68,7 +72,7 @@ export function useTagLeads(wanted: boolean): readonly WorkstreamTagLead[] {
 /** The staff users for the client tag (web patch 609), read once per page and shared by every editor. */
 let usersRequest: Promise<WorkstreamTagUser[]> | null = null
 
-function loadTagUsers(): Promise<WorkstreamTagUser[]> {
+export function loadTagUsers(): Promise<WorkstreamTagUser[]> {
   usersRequest ??= fetchWorkstreamAssignees()
     .then((data) => data.users.map((user) => ({ id: user.id, displayName: user.displayName, staffCode: user.staffCode })))
     .catch((error: unknown) => {
@@ -95,22 +99,33 @@ interface UseWorkstreamTaggingOptions {
   onNewContact?: (request: NewContactRequest) => void
 }
 
-/** The text of the caret's text node up to the caret, with the node and offset, or null when the caret is elsewhere. */
-function caretText(editor: HTMLElement): { node: Text; offset: number; before: string } | null {
+/**
+ * The text of the caret's text node up to the caret and from it on, with the node and offset, or null when the caret is
+ * elsewhere.
+ */
+function caretText(editor: HTMLElement): { node: Text; offset: number; before: string; after: string } | null {
   // The editor's own page (it may be in a pop-out window), whose Node is not the main window's.
   const selection = editor.ownerDocument.getSelection()
   if (!selection?.rangeCount || !selection.isCollapsed) return null
   const range = selection.getRangeAt(0)
   const node = range.startContainer
   if (node.nodeType !== Node.TEXT_NODE || !editor.contains(node)) return null
-  return { node: node as Text, offset: range.startOffset, before: (node as Text).data.slice(0, range.startOffset) }
+  return { node: node as Text, offset: range.startOffset, before: (node as Text).data.slice(0, range.startOffset), after: (node as Text).data.slice(range.startOffset) }
 }
+
+const NO_AHEAD: readonly WorkstreamTagAhead[] = []
+
+/** Two lists of readings are the same when their queries and lengths are. */
+const sameAhead = (left: readonly WorkstreamTagAhead[], right: readonly WorkstreamTagAhead[]) =>
+  left.length === right.length && left.every((reading, index) => reading.query === right[index]!.query && reading.length === right[index]!.length)
 
 /** See the file comment. */
 export function useWorkstreamTagging({ canCreate = false, clientId, contacts, editorRef, matters, onNewContact, onTagged }: UseWorkstreamTaggingOptions) {
   const { preferences } = usePreferences().data
   const prefixes = useMemo(() => workstreamTagsOf(preferences), [preferences])
   const [trigger, setTrigger] = useState<WorkstreamTagTrigger | null>(null)
+  // The tag rematch's readings of the words after the caret, longest first (web patch 687).
+  const [ahead, setAhead] = useState<readonly WorkstreamTagAhead[]>(NO_AHEAD)
   const [highlighted, setHighlighted] = useState(0)
   const [leads, setLeads] = useState<readonly WorkstreamTagLead[]>(NO_LEADS)
   const [users, setUsers] = useState<readonly WorkstreamTagUser[]>(NO_USERS)
@@ -138,10 +153,26 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
     return () => { cancelled = true }
   }, [users, wantsUsers])
 
-  const candidates = useMemo(
-    () => (!trigger || trigger.kind === 'newContact' ? [] : trigger.kind === 'contact' ? contactTagCandidates(trigger.query, { contacts, leads }) : workstreamTagCandidates({ kind: trigger.kind, query: trigger.query }, { contacts, matters, leads, users, clientId })),
-    [clientId, contacts, leads, matters, trigger, users],
-  )
+  // The list, and the reading of the words after the caret it was found for (the first that finds anything), if any.
+  const { candidates, reading } = useMemo(() => {
+    if (!trigger || trigger.kind === 'newContact') return { candidates: [] as WorkstreamTagCandidate[], reading: null }
+    const kind = trigger.kind
+    const find = (query: string) => (kind === 'contact' ? contactTagCandidates(query, { contacts, leads }) : workstreamTagCandidates({ kind, query }, { contacts, matters, leads, users, clientId }))
+    for (const words of ahead) {
+      const found = find(words.query)
+      if (found.length) return { candidates: found, reading: words }
+    }
+    return { candidates: find(trigger.query), reading: null }
+  }, [ahead, clientId, contacts, leads, matters, trigger, users])
+
+  /**
+   * How many characters after the caret a pick takes: the reading's, when the note still holds those words there (the
+   * note may have changed since the list was drawn).
+   */
+  const takenAfter = useCallback((current: WorkstreamTagTrigger, after: string): number => {
+    if (!reading) return 0
+    return workstreamTagAhead(current, after).find((words) => words.query === reading.query)?.length ?? 0
+  }, [reading])
 
   /** Looks for a tag before the caret; call after every input. */
   const detect = useCallback((): void => {
@@ -168,10 +199,21 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
       return
     }
     setTrigger((current) => (current?.kind === next?.kind && current?.query === next?.query && current?.start === next?.start ? current : next))
+    const words = caret ? workstreamTagAhead(next, caret.after) : NO_AHEAD
+    setAhead((current) => (sameAhead(current, words) ? current : words.length ? words : NO_AHEAD))
     setHighlighted(0)
   }, [canCreate, editorRef, prefixes])
 
   const close = useCallback((): void => setTrigger(null), [])
+
+  /** The caret moved without typing (a click, an arrow key): the list closes when the caret is no longer on its tag. */
+  const followCaret = useCallback((): void => {
+    if (!trigger) return
+    const editor = editorRef.current
+    const caret = editor ? caretText(editor) : null
+    const next = caret ? findWorkstreamTagTrigger(caret.before, prefixes) : null
+    if (next?.kind !== trigger.kind || next.query !== trigger.query || next.start !== trigger.start) setTrigger(null)
+  }, [editorRef, prefixes, trigger])
 
   /** Replaces the typed prefix and query with the chip and a space, and leaves the caret after them. */
   const accept = useCallback((candidate: WorkstreamTagCandidate): void => {
@@ -182,10 +224,11 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
     if (!editor || !caret || !current) return
     const range = editor.ownerDocument.createRange()
     range.setStart(caret.node, current.start)
-    range.setEnd(caret.node, caret.offset)
+    // The tag rematch: the words after the caret the list was found for go too.
+    range.setEnd(caret.node, caret.offset + takenAfter(current, caret.after))
     replaceWithChip(editor, range, candidate)
     onTaggedRef.current(candidate)
-  }, [editorRef, prefixes])
+  }, [editorRef, prefixes, takenAfter])
 
   // New contact is the line after the matches.
   const offersNew = canCreate && trigger?.kind === 'contact'
@@ -198,11 +241,14 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
     const current = caret ? findWorkstreamTagTrigger(caret.before, prefixes) : null
     setTrigger(null)
     if (!editor || !caret || current?.kind !== 'contact') return
+    // The tag rematch: `++` before "Ann Example" offers New contact for Ann Example.
+    const taken = takenAfter(current, caret.after)
     const range = editor.ownerDocument.createRange()
     range.setStart(caret.node, current.start)
-    range.setEnd(caret.node, caret.offset)
-    onNewContactRef.current?.({ query: current.query.trim(), typed: current.prefix + current.query, range })
-  }, [editorRef, prefixes])
+    range.setEnd(caret.node, caret.offset + taken)
+    const words = caret.after.slice(0, taken)
+    onNewContactRef.current?.({ query: (current.query + words).trim(), typed: current.prefix + current.query + words, range })
+  }, [editorRef, prefixes, takenAfter])
 
   /** A lead was added: the leads are read again the next time they are wanted. */
   const forgetLeads = useCallback((): void => {
@@ -233,5 +279,8 @@ export function useWorkstreamTagging({ canCreate = false, clientId, contacts, ed
     return false
   }, [accept, candidates, highlighted, lineCount, offersNew, startNewContact, trigger])
 
-  return { accept, candidates, close, detect, forgetLeads, handleKeyDown, highlighted, leads, offersNew, prefixes, setHighlighted, startNewContact, trigger }
+  // What the list searched for: the words after the caret when it was found for them, else what was typed.
+  const query = reading?.query ?? trigger?.query ?? ''
+
+  return { accept, candidates, close, detect, followCaret, forgetLeads, handleKeyDown, highlighted, leads, offersNew, prefixes, query, setHighlighted, startNewContact, trigger }
 }

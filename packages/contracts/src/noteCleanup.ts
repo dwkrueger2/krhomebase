@@ -16,6 +16,16 @@
  *    (`mentions`). It is checked against the note in the API (`noteCleanupProblem`) and shown to the person first;
  *    nothing changes until they press Accept.
  *  - The note and the answer are never saved or logged. The usage and audit rows hold the model, characters and tokens.
+ *
+ * Stage V3b (API patch 123; the requester, Dec 8, 2026, decision 4 of the plan):
+ *  - A mention also carries a short `hint` (its role in the note) and up to three `variants` (other spellings), so the
+ *    browser can match it against the contact list, leads and staff it already holds. The list is never sent.
+ *  - The answer may hold up to three `tasks` the note implies (what, who as said, when as said, why); KR Homebase, not the
+ *    model, chooses the person and the date (stage V3d). A task may name a token; a number or address it holds must be
+ *    the note's.
+ *  - The instructions have two parts: part 1 is built in and fixes the JSON; part 2 is the firm's own Markdown file
+ *    (`instructions`, uploaded by a super admin), added after part 1 and unable to change the shape, because every
+ *    check still runs.
  */
 
 import { z } from 'zod'
@@ -28,6 +38,23 @@ export const NOTE_CLEANUP_MIN_WORDS = 4
 export const NOTE_CLEANUP_MAX_MENTIONS = 8
 /** Longest text of one mention (characters). */
 export const NOTE_CLEANUP_MENTION_MAX_CHARS = 80
+
+/** Longest role hint of a mention (characters). */
+export const NOTE_CLEANUP_MENTION_HINT_MAX_CHARS = 60
+/** Most other spellings of a mention. */
+export const NOTE_CLEANUP_MAX_VARIANTS = 3
+/** Longest other spelling (characters). */
+export const NOTE_CLEANUP_VARIANT_MAX_CHARS = 40
+/** Most task suggestions in one answer. */
+export const NOTE_CLEANUP_MAX_TASKS = 3
+/** Longest task title (characters). */
+export const NOTE_CLEANUP_TASK_WHAT_MAX_CHARS = 120
+/** Longest staff name or deadline phrase in a task (characters). */
+export const NOTE_CLEANUP_TASK_PHRASE_MAX_CHARS = 60
+/** Longest "why" of a task (characters). */
+export const NOTE_CLEANUP_TASK_WHY_MAX_CHARS = 200
+/** Largest firm instructions file (characters): it is sent with every tidy, so it stays short. */
+export const NOTE_CLEANUP_INSTRUCTIONS_MAX_CHARS = 12_000
 
 /** What a mention may be, in the tag words people know. */
 export const NOTE_CLEANUP_MENTION_KINDS = ['client', 'matter', 'person', 'lead', 'business'] as const
@@ -56,13 +83,29 @@ export const NoteCleanupSettings = z.object({
 export type NoteCleanupSettings = z.infer<typeof NoteCleanupSettings>
 export const DEFAULT_NOTE_CLEANUP_SETTINGS: NoteCleanupSettings = { enabled: true, hourlyLimit: 60 }
 
+/** The firm's instructions file (part 2) as stored; never anything else from the bucket. */
+export const NoteCleanupInstructions = z.object({
+  exists: z.boolean().describe('False until a super admin uploads the file; the built-in instructions alone are sent then.'),
+  markdown: z.string().describe("The firm's instructions, Markdown."),
+  updatedAt: z.string().nullable().describe('When the file was last uploaded (ISO time).'),
+  updatedByName: z.string().nullable().describe('Who uploaded it last.'),
+})
+export type NoteCleanupInstructions = z.infer<typeof NoteCleanupInstructions>
+
 export const NoteCleanupSettingsData = z.object({
   settings: NoteCleanupSettings,
-  canEdit: z.boolean().describe('True for a super admin, who may change the settings.'),
+  instructions: NoteCleanupInstructions,
+  canEdit: z.boolean().describe('True for a super admin, who may change the settings and upload the instructions.'),
 })
 export type NoteCleanupSettingsData = z.infer<typeof NoteCleanupSettingsData>
 
-export const NoteCleanupUpdateBody = z.object({ settings: NoteCleanupSettings }).strict()
+export const NoteCleanupUpdateBody = z
+  .object({
+    settings: NoteCleanupSettings.optional().describe('The new settings; left out, they stay.'),
+    instructionsMarkdown: z.string().min(1).max(NOTE_CLEANUP_INSTRUCTIONS_MAX_CHARS).optional().describe("The firm's new instructions file (Markdown); left out, it stays. The earlier copy is kept in the history folder."),
+  })
+  .strict()
+  .refine((body) => body.settings !== undefined || body.instructionsMarkdown !== undefined, { message: 'Send the settings, the instructions, or both.' })
 export type NoteCleanupUpdateBody = z.infer<typeof NoteCleanupUpdateBody>
 
 export const NoteCleanupBody = z
@@ -80,13 +123,26 @@ export type NoteCleanupBody = z.infer<typeof NoteCleanupBody>
 /** A name or number in the note that is not a chip yet. */
 export const NoteCleanupMention = z.object({
   text: z.string().min(1).max(NOTE_CLEANUP_MENTION_MAX_CHARS).describe('The words as they are in the tidied note.'),
-  kind: z.enum(NOTE_CLEANUP_MENTION_KINDS).describe('What the model takes it to be.'),
+  kind: z.enum(NOTE_CLEANUP_MENTION_KINDS).describe('What the model takes it to be (a hint for ordering matches only).'),
+  hint: z.string().max(NOTE_CLEANUP_MENTION_HINT_MAX_CHARS).describe('Its role in the note in a few words ("caller about the funding"), or empty.'),
+  variants: z.array(z.string().min(1).max(NOTE_CLEANUP_VARIANT_MAX_CHARS)).max(NOTE_CLEANUP_MAX_VARIANTS).describe('Other spellings to try ("Robert Smith" for "Bob Smith").'),
 })
 export type NoteCleanupMention = z.infer<typeof NoteCleanupMention>
+
+/** A task the note implies (stage V3d). KR Homebase chooses the person and the date from `who` and `when`. */
+export const NoteCleanupTask = z.object({
+  what: z.string().min(1).max(NOTE_CLEANUP_TASK_WHAT_MAX_CHARS).describe('A short task title; it may hold a token of the note.'),
+  who: z.string().max(NOTE_CLEANUP_TASK_PHRASE_MAX_CHARS).describe('The staff member named to do it, as written, or empty.'),
+  when: z.string().max(NOTE_CLEANUP_TASK_PHRASE_MAX_CHARS).describe('The deadline as written ("by Friday"), or empty.'),
+  why: z.string().max(NOTE_CLEANUP_TASK_WHY_MAX_CHARS).describe('The words of the tidied note it comes from.'),
+})
+export type NoteCleanupTask = z.infer<typeof NoteCleanupTask>
 
 export const NoteCleanupData = z.object({
   note: z.string().describe('The tidied note, plain text with the same tokens, each once.'),
   mentions: z.array(NoteCleanupMention).max(NOTE_CLEANUP_MAX_MENTIONS).describe('Names or numbers that could be tagged; the person decides.'),
+  tasks: z.array(NoteCleanupTask).max(NOTE_CLEANUP_MAX_TASKS).describe('Tasks the note implies; shown as suggestions, never added by themselves.'),
+  firmInstructions: z.boolean().describe("Whether the firm's instructions file (part 2) was sent."),
   model: z.object({ gptCode: z.string().nullable().describe('The GPT code of the model used.'), name: z.string().describe('Its name.') }).describe('The model that answered.'),
   totalTokens: z.number().int().min(0).describe('Tokens used.'),
   totalCost: z.number().min(0).describe("Cost in dollars, from the model's saved rates."),
@@ -98,6 +154,21 @@ export type NoteCleanupData = z.infer<typeof NoteCleanupData>
 const digitRuns = (text: string): string[] => text.replace(new RegExp(NOTE_CLEANUP_TOKEN_PATTERN, 'g'), ' ').match(/\d+/g) ?? []
 /** Email addresses and web addresses, lower-case. */
 const addresses = (text: string): string[] => (text.match(/[^\s@]+@[^\s@]+\.[a-z]{2,}|(?:https?:\/\/|www\.)[^\s]+/gi) ?? []).map((found) => found.toLowerCase().replace(/[.,;:!?)]+$/, ''))
+
+/**
+ * Why a task suggestion may not be shown, or null when it may: a token the note does not have, or a number or address
+ * the note did not have, in its title, person, deadline or reason.
+ */
+export function noteCleanupTaskProblem(sent: string, task: Pick<NoteCleanupTask, 'what' | 'who' | 'when' | 'why'>): string | null {
+  const words = `${task.what} ${task.who} ${task.when} ${task.why}`
+  const tokens = new Set(noteCleanupTokens(sent))
+  if (noteCleanupTokens(words).some((n) => !tokens.has(n))) return 'The task named a tag the note does not have.'
+  const digits = new Set(digitRuns(sent))
+  if (digitRuns(words).some((run) => !digits.has(run))) return 'The task had a number the note did not have.'
+  const known = new Set(addresses(sent))
+  if (addresses(words).some((address) => !known.has(address))) return 'The task had an email or web address the note did not have.'
+  return null
+}
 
 /**
  * Why a tidied note may not be shown, or null when it may (the API's check, shared so the rule has one home):

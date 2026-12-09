@@ -29,6 +29,7 @@ import { BILLING_NOTE_TEST_SAMPLE_NOTE, BILLING_NOTE_TEXT_MAX_CHARS, type Billin
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
 import { fetchGptModels } from '@/features/gpt/api.client'
+import { pickedModelLine, withModelLine } from '@/features/gpt/modelInUse'
 import { L } from '@/lib/KRUtilities'
 import { diagnosisLabel, diagnosisLines, type GptProblem } from '@/features/gpt/gptDiagnosis'
 import { BillingNoteApiError, testBillingNote } from '../api.client'
@@ -219,7 +220,7 @@ export default function BillingNoteTestDialog({ open, onClose }: BillingNoteTest
         {/* Send and the wait */}
         <div className={LAYOUT_STYLES.actions}>
           {busy ? <RainbowBusySpinner busy hideWhenIdle={false} label={`Waiting for ${chosenName ?? 'the model'}... ${seconds}s`} size={14} /> : null}
-          <button className={STYLES.primaryButton} data-kr-action="billing-note-test-send" disabled={busy || !noteText.trim() || !models} onClick={() => void send()} type="button">
+          <button className={STYLES.primaryButton} data-kr-action="billing-note-test-send" disabled={busy || !noteText.trim() || !models} onClick={() => void send()} title={withModelLine('Sends the sample note to the model chosen above.', pickedModelLine(models?.models ?? null, gptCode))} type="button">
             {busy ? 'Sending...' : 'Send'}
           </button>
         </div>

@@ -10,12 +10,13 @@
  *   firm-settings/ai-instructions/history/<name>/<time>-<id>.md       each earlier copy, kept when a new one is uploaded
  * Who uploaded it and when are the object's own custom metadata (`updatedAt`, `updatedByName`, `updatedByUserId`).
  *
- * The names are listed in `AI_INSTRUCTION_NAMES`; the first is `billing-note`. A file holds firm instructions only,
+ * The names are listed in `AI_INSTRUCTION_NAMES`: `billing-note`, and `workstream-note` (Tidy with AI's part 2, API patch
+ * 123). A file holds firm instructions only,
  * never client text, so it may be shown to every staff member.
  */
 
 /** The instruction files there may be (one per kind of request). */
-export const AI_INSTRUCTION_NAMES = ['billing-note'] as const
+export const AI_INSTRUCTION_NAMES = ['billing-note', 'workstream-note'] as const
 export type AiInstructionName = (typeof AI_INSTRUCTION_NAMES)[number]
 
 const FOLDER = 'firm-settings/ai-instructions'

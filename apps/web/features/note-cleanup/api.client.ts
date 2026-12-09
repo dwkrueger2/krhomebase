@@ -60,9 +60,12 @@ const SETTINGS_PATH = '/api/v1/firm/note-cleanup'
 
 /** The firm's settings. */
 export const fetchNoteCleanupSettings = () => send(NoteCleanupSettingsData, 'GET', SETTINGS_PATH)
-/** Changes the settings (super admin). */
-export const saveNoteCleanupSettings = async (settings: NoteCleanupSettings) => {
-  const saved = await send(NoteCleanupSettingsData, 'PUT', SETTINGS_PATH, { settings })
+/**
+ * Changes the settings, the firm's own instructions (part 2, stage V3b, web patch 687), or both (super admin). What is
+ * left out stays as it is.
+ */
+export const saveNoteCleanupSettings = async (change: { settings?: NoteCleanupSettings; instructionsMarkdown?: string }) => {
+  const saved = await send(NoteCleanupSettingsData, 'PUT', SETTINGS_PATH, change)
   switchedOn = saved.settings.enabled
   switchAsk = { at: Date.now(), answer: Promise.resolve(saved.settings.enabled) }
   return saved

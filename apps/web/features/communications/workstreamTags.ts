@@ -30,6 +30,11 @@
  * `openKRCode` (apps/web/AGENTS.md, "Following a code"). The attributes are `data-ws-*`, not `data-kr-*`, because
  * they are part of the stored note and are styled (AGENTS_05 keeps `data-kr-*` for inspection only).
  *
+ * **The tag rematch** (web patch 687; voice notes stage V3b, the requester, Dec 8, 2026: "add a marker (@@) before a word
+ * and that should attempt a rematch with the next two words"): a prefix typed straight before words already written
+ * (`@@` before "Bob Smith called") searches the next two words after the caret, then the next one
+ * (`workstreamTagAhead`); a pick takes the prefix and those words.
+ *
  * Pure functions only: the editor's half is `useWorkstreamTagging.client.ts`.
  */
 
@@ -153,6 +158,49 @@ export function findWorkstreamTagTrigger(textBeforeCaret: string, prefixes: Work
   return null
 }
 
+/** One reading of the words after the caret: what to search for, and how many characters of the note it takes. */
+export interface WorkstreamTagAhead {
+  query: string
+  length: number
+}
+
+/** A word: letters and digits, with an apostrophe or hyphen inside it ("O'Brien", "Mary-Jane"); punctuation ends it. */
+const AHEAD_WORD = /^[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/u
+
+/** The space between two words on one line (a note's spaces are often no-break spaces). */
+const AHEAD_GAP = /^[ \t\u00a0]+/
+
+/**
+ * The tag rematch (web patch 687): the words after the caret that a tag typed straight before them searches for, longest
+ * first ("Bob Smith", then "Bob"). Only while nothing is typed after the prefix and the next character is a letter or
+ * digit; the words stop at punctuation, the end of the line, or the end of the caret's text (a chip or a link is a node
+ * of its own, so nothing after one is taken). The matter tag takes one number (`077.1`). New contact has no list, so
+ * none.
+ *
+ * @param trigger - The tag before the caret (`findWorkstreamTagTrigger`).
+ * @param textAfterCaret - The caret's text node from the caret on.
+ * @returns The readings to try in order; empty when the tag reads only what is typed after it.
+ */
+export function workstreamTagAhead(trigger: Pick<WorkstreamTagTrigger, 'kind' | 'query'> | null, textAfterCaret: string): WorkstreamTagAhead[] {
+  if (!trigger || trigger.query || trigger.kind === 'newContact') return []
+  if (!/^[\p{L}\p{N}]/u.test(textAfterCaret)) return []
+  if (trigger.kind === 'matter') {
+    const number = /^\d+(?:\.\d+)*/.exec(textAfterCaret)?.[0]
+    // A word that only starts with digits ("3pm", "2nd") is not a matter number.
+    if (!number || /^[\p{L}\p{N}]/u.test(textAfterCaret.slice(number.length))) return []
+    return [{ query: number, length: number.length }]
+  }
+  const first = AHEAD_WORD.exec(textAfterCaret)?.[0]
+  if (!first || first.length > MAX_QUERY) return []
+  const one = { query: first, length: first.length }
+  const rest = textAfterCaret.slice(first.length)
+  const gap = AHEAD_GAP.exec(rest)?.[0]
+  const second = gap ? AHEAD_WORD.exec(rest.slice(gap.length))?.[0] : undefined
+  if (!gap || !second) return [one]
+  const length = first.length + gap.length + second.length
+  return length > MAX_QUERY ? [one] : [{ query: `${first} ${second}`, length }, one]
+}
+
 /**
  * New contact's shortcut: its tag alone (`+++`), or its extra symbols after a name (`++Ann Example+`; the whole tag when it
  * does not start with Any contact's). A symbol after a space does not count ("Ann & Bob").
@@ -167,7 +215,11 @@ export function newContactShortcut(trigger: Pick<WorkstreamTagTrigger, 'kind' | 
   return name && !/\s$/.test(name) ? { name, extra: end.length } : null
 }
 
-/** Scores a name against the query: the code exactly, the name exactly, the name's start, a word's start, anywhere. */
+/**
+ * Scores a name against the query: the code exactly, the name exactly, the name's start, a word's start, anywhere; then,
+ * for a query of several words (web patch 687, the tag rematch reads two), every word starting a word of the name in any
+ * order ("goldie yates" finds "Yates, Goldie" and "Goldie Fay Yates"), else every word somewhere in the search text.
+ */
 export function scoreTagMatch(query: string, label: string, code: string | null, searchText: string): number {
   if (!query) return 1
   if (code && code.toLowerCase() === query) return 1200
@@ -175,7 +227,12 @@ export function scoreTagMatch(query: string, label: string, code: string | null,
   if (name === query) return 1000
   if (name.startsWith(query) || (code && code.toLowerCase().startsWith(query))) return 900
   if (name.split(/\s+/).some((word) => word.startsWith(query))) return 800
-  return searchText.includes(query) ? 600 : 0
+  if (searchText.includes(query)) return 600
+  const words = query.split(/\s+/).filter(Boolean)
+  if (words.length < 2) return 0
+  const nameWords = name.split(/[^\p{L}\p{N}'’-]+/u).filter(Boolean)
+  if (words.every((word) => nameWords.some((nameWord) => nameWord.startsWith(word)))) return 550
+  return words.every((word) => searchText.includes(word)) ? 400 : 0
 }
 
 /**

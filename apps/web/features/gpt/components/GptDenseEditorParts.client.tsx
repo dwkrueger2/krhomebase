@@ -246,7 +246,8 @@ export function DenseEditorActions(props: GptEditorProps & { variant: 'gemini' |
   const canDiscard = Boolean(props.discardChanges) && (props.hasUnsavedWork ?? !settingsSaved)
   return (
     <div className={DENSE_LAYOUT_STYLES.actions} data-kr-element={words.element}>
-      <button className={`${DENSE_STYLES.button} ${DENSE_STYLES.primary}`} disabled={busy !== null} onClick={props.checkReadiness} type="button">{busy === 'readiness' ? 'Checking...' : 'Check GPT Readiness'}</button>
+      <button className={`${DENSE_STYLES.button} ${DENSE_STYLES.primary}`} disabled={busy !== null} onClick={props.checkReadiness} title={`Sends the fixed readiness prompt to this connection.
+Model: ${props.model.displayName} (${props.model.model}${props.model.gptCode ? `, ${props.model.gptCode}` : ''})${props.model.isDefault ? ', the firm default' : ''}.`} type="button">{busy === 'readiness' ? 'Checking...' : 'Check GPT Readiness'}</button>
       <button
         className={`${DENSE_STYLES.button} ${settingsSaved ? DENSE_STYLES.saved : DENSE_STYLES.primary}`}
         data-kr-action="gpt-save-settings"

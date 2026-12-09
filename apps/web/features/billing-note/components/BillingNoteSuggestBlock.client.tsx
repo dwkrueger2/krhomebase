@@ -39,6 +39,7 @@ import type { BillingTimeEntry as DialogTimeEntry } from '@/features/billing/typ
 import EditTimeAndFeeDialog from '@/features/billing/components/EditTimeAndFeeDialog.client'
 import { newTimeEntryBody } from '@/features/billing/newTimeEntryBody'
 import { fetchGptModels } from '@/features/gpt/api.client'
+import { modelInUseLine, withModelLine } from '@/features/gpt/modelInUse'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
 import { BillingNoteApiError, suggestBillingNote } from '../api.client'
@@ -245,7 +246,7 @@ export default function BillingNoteSuggestBlock({ clientId, matterId, readNote, 
 
       <div className={LAYOUT_STYLES.line}>
         {/* Keeps the note's caret: the press does not take focus from the editor */}
-        <button className={STYLES.button} data-kr-action="billing-note-suggest" disabled={busy || (models !== null && !model?.model)} onClick={() => void suggest()} onMouseDown={(event) => event.preventDefault()} type="button">
+        <button className={STYLES.button} data-kr-action="billing-note-suggest" disabled={busy || (models !== null && !model?.model)} onClick={() => void suggest()} onMouseDown={(event) => event.preventDefault()} title={withModelLine('Sends the note (and the context chosen above) to the AI model for a billing description.', modelInUseLine(model))} type="button">
           {suggestion ? 'Suggest again' : 'Suggest billing note'}
         </button>
         {busy ? <RainbowBusySpinner busy hideWhenIdle={false} label={`Asking... ${seconds}s`} size={12} /> : responseTime ? <span className={STYLES.facts} data-kr-element="billing-note-response-time" title="Response time: the whole wait, and the AI model's part of it">{responseTimeText(responseTime)}</span> : null}

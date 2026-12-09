@@ -8,6 +8,10 @@
  * Changed Dec 6, 2026 (web patch 661, the requester): the date and time pickers have their own page,
  * `/test/components/date-time-pickers` (the new family and the pickers in use today); this page links to it in a card
  * instead of drawing the old gallery. The tab shows the orange T (`useTestFavicon`), as on every `/test` page.
+ *
+ * Changed Dec 8, 2026 (the requester): a card for the User Settings mockup, `/test/user-settings` (the Preferences
+ * section nav, Task defaults and Time Card on the Employee File contact card), and one for `/test/note-chips` (the
+ * probable chip as a flag, and the wand's hover with the model).
  */
 
 import { useTestFavicon } from '@test/route/useTestFavicon.client'
@@ -52,6 +56,12 @@ export default function TestIndex() {
               <strong>Date and time pickers</strong> (<span className={STYLES.code}>components/date-time-pickers</span>): the card below. The plan is <span className={STYLES.code}>docs/16_Date_Time_Picker_Plan.md</span>.
             </li>
             <li className={STYLES.item}>
+              <strong>User Settings mockup</strong> (<span className={STYLES.code}>user-settings</span>): the Preferences section nav and Time Card on the Employee File card, sample data only.
+            </li>
+            <li className={STYLES.item}>
+              <strong>Note chips mockup</strong> (<span className={STYLES.code}>note-chips</span>): the probable chip drawn as the tour flag with its tails on the left, beside today&apos;s, and the wand&apos;s hover with the model.
+            </li>
+            <li className={STYLES.item}>
               <strong>Field width check</strong> (<span className={STYLES.code}>checks/fieldWidthCheck.client.ts</span>): flags a box far wider than what it holds. Not used by any screen now: the contact editor it checked moved into apps/web (web patch 665).
             </li>
           </ul>
@@ -62,6 +72,16 @@ export default function TestIndex() {
             <h2 className={STYLES.linkTitle}>Date and time pickers →</h2>
             <span className={STYLES.item}>The new family (KRDatePicker, KRDateTimePicker, KRTaskDuePicker; web patch 661) with its keys, and the pickers in use today for comparison.</span>
             <span className={STYLES.code}>/test/components/date-time-pickers</span>
+          </a>
+          <a className={`${LAYOUT_STYLES.card} ${STYLES.linkCard}`} data-kr-element="test-link-user-settings" href="/test/user-settings">
+            <h2 className={STYLES.linkTitle}>User Settings with a section nav →</h2>
+            <span className={STYLES.item}>Mockup: a left nav for Preferences (with the new Task defaults), and Time Card moved onto the Employee File contact card. Nothing saves.</span>
+            <span className={STYLES.code}>/test/user-settings</span>
+          </a>
+          <a className={`${LAYOUT_STYLES.card} ${STYLES.linkCard}`} data-kr-element="test-link-note-chips" href="/test/note-chips">
+            <h2 className={STYLES.linkTitle}>Probable chip as a flag, and the wand&apos;s hover →</h2>
+            <span className={STYLES.item}>Today&apos;s yellow chip beside the proposed flag chip (tails on the left, yellow outline), dark and light; the wand&apos;s tip naming the model. Nothing saves.</span>
+            <span className={STYLES.code}>/test/note-chips</span>
           </a>
         </nav>
       </main>

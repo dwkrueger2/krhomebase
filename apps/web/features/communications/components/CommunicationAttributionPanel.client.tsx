@@ -45,6 +45,10 @@
  * Density Contract: 8px padding at the edges, 18px buttons, 11px rows. Communication Colors (the dark chat surface).
  *
  * Web patch 650: `tourButton`, the Entry Context tour's flag, at the right of the header (`entry-context-header`).
+ *
+ * Dec 8, 2026 (web patch 687; voice notes stage V3b, answers A and C): **Probable names (n)** under the header while the
+ * note being written holds yellow names (`ProbableNamesSection`, read from `useProbableNames`): Use, New contact, Not a
+ * name, and the notice that names left yellow are saved as plain words. Not shown while a saved entry is selected.
  */
 
 import { workstreamTagsOf } from '@krhomebase/contracts'
@@ -57,7 +61,9 @@ import { usePreferences } from '@/features/preferences/PreferencesProvider.clien
 import { L } from '@/lib/KRUtilities'
 import { entryContextPlace, workstreamEntryContext, type EntryContextGroup, type WorkstreamInsertion } from '../workstreamEntryContext'
 import { insertIntoWorkstreamEditor } from '../workstreamInsert.client'
+import { useProbableNames } from '../probableNames.client'
 import EntryContextPerson, { RowActions } from './EntryContextPerson.client'
+import ProbableNamesSection from './ProbableNamesSection.client'
 
 interface CommunicationAttributionPanelProps {
   /** The tour flag of the Entry Context help tour, at the top right (web patch 650). */
@@ -130,6 +136,8 @@ export default function CommunicationAttributionPanel({ tourButton, billingNote 
   const prefixes = workstreamTagsOf(usePreferences().data.preferences)
   const groups: EntryContextGroup[] = useMemo(() => workstreamEntryContext({ contacts, clientId, matterId, html: noteHtml }), [clientId, contacts, matterId, noteHtml])
   const [status, setStatus] = useState('')
+  // The yellow names in the note being written (web patch 687).
+  const probable = useProbableNames()
   // The lines opened by resting on them, open until the pointer leaves the list, and the one kept open.
   const [opened, setOpened] = useState<readonly string[]>(NONE)
   const [kept, setKept] = useState<string | null>(null)
@@ -191,6 +199,8 @@ export default function CommunicationAttributionPanel({ tourButton, billingNote 
           {tourButton}
         </span>
       </div>
+      {/* Probable names: the yellow names in the note being written (web patch 687) */}
+      {entryLabel ? null : <ProbableNamesSection source={probable} tone="dark" />}
       {/* New contact: the composer's editor draws its box here (web patch 635) */}
       <div data-kr-element="entry-context-new-contact" ref={newContactRef} />
       {/* Billing note: the AI suggestion from the note (web patch 609) */}

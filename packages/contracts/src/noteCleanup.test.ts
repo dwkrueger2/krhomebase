@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { noteCleanupProblem, noteCleanupToken, noteCleanupTokens, noteCleanupWordCount } from './noteCleanup.ts'
+import { noteCleanupProblem, noteCleanupTaskProblem, noteCleanupToken, noteCleanupTokens, noteCleanupWordCount } from './noteCleanup.ts'
 
 const NOTE = `um so I called ${noteCleanupToken(1)} about the the trust and uh she said she'd send the draft by 12 on Friday see ${noteCleanupToken(2)}`
 const TIDY = `Called ${noteCleanupToken(1)} about the trust. She will send the draft by 12 on Friday; see ${noteCleanupToken(2)}.`
@@ -52,5 +52,23 @@ describe('noteCleanupProblem', () => {
   it('refuses an answer far shorter or longer than the note', () => {
     expect(noteCleanupProblem(NOTE, `${noteCleanupToken(1)} ${noteCleanupToken(2)}`)).toMatch(/shorter or longer/)
     expect(noteCleanupProblem(NOTE, `${TIDY} ${'more words '.repeat(20)}`)).toMatch(/shorter or longer/)
+  })
+})
+
+describe('noteCleanupTaskProblem (V3b, API patch 123)', () => {
+  const task = (what: string, when = '', who = '', why = '') => ({ what, when, who, why })
+
+  it("takes a task that uses the note's own tokens and numbers", () => {
+    expect(noteCleanupTaskProblem(NOTE, task(`Get the draft from ${noteCleanupToken(1)}`, 'by 12 on Friday'))).toBeNull()
+    expect(noteCleanupTaskProblem(NOTE, task('Call back about the trust'))).toBeNull()
+  })
+
+  it('refuses a token the note does not have', () => {
+    expect(noteCleanupTaskProblem(NOTE, task(`Call ${noteCleanupToken(3)}`))).toMatch(/tag/)
+  })
+
+  it('refuses a made-up number or address, in any field', () => {
+    expect(noteCleanupTaskProblem(NOTE, task('Send the draft', 'by 12/15'))).toMatch(/number/)
+    expect(noteCleanupTaskProblem(NOTE, task('Email the draft', '', '', 'write to ann@example.com'))).toMatch(/address/)
   })
 })

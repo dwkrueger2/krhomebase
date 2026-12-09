@@ -59,7 +59,7 @@ describe('the box', () => {
 
   it('offers Read with AI and says what is sent, only when it is on', () => {
     expect(box()).toContain('new-contact-read-ai')
-    expect(box()).toContain('sends this text to the firm&#x27;s AI model.')
+    expect(box()).toContain('sends this text to your AI model.')
     expect(box({ aiOn: false })).not.toContain('AI')
   })
 

@@ -21,7 +21,8 @@
  * Users moved to Firm Settings (Nov 12, 2026, D7): for a super admin, the users feature's `UsersAndInvitesPage` is the
  * Users page and `UserEditPage` the Edit Employee / Edit User tab, given the contacts feature's `PersonSummaryCard`
  * and an `EmployeeDocumentsCard` in employee mode as elements (they read whose records from the page's context).
- * User Settings → Employee File is the person's own `PersonSummaryCard` (by the session's sign-in email) above `EmployeeDocumentsCard` in mine mode.
+ * User Settings → Employee File is the person's own `PersonSummaryCard` (by the session's sign-in email), with the Time Card strip
+ * (`TimeCardStrip`) at its foot since web patch 688, above `EmployeeDocumentsCard` in mine mode.
  * It reads the person's preferences (`features/preferences/preferences.server.ts`) and places `PreferencesProvider`
  * around the frame, so the first draw already has their theme, auto logout time and starting section, and passes the
  * Preferences page to User Settings.
@@ -82,6 +83,7 @@ import RoleSetsCard from '@/features/role-sets/components/RoleSetsCard.client'
 import UsersAndInvitesPage from '@/features/users/components/UsersAndInvitesPage.client'
 import UserEditPage from '@/features/users/components/UserEditPage.client'
 import PersonSummaryCard from '@/features/contacts/components/PersonSummaryCard.client'
+import TimeCardStrip from '@/features/timekeeping/components/TimeCardStrip.client'
 import SiteFeedbackPage from '@/features/feedback/components/SiteFeedbackPage.client'
 import FrontEndPublishingPanel from '@/features/publishing/components/FrontEndPublishingPanel.client'
 import HomebaseFeedbackButton from '@/features/homebase-feedback/components/HomebaseFeedbackButton.client'
@@ -218,7 +220,7 @@ export default async function HomePage() {
         dashboardPage={<DashboardPreferencesPage widgets={DASHBOARD_WIDGETS.map((widget) => widget.definition)} />}
         employeeFilePage={
           <div className={LAYOUT_STYLES.employeeFile} data-kr-element="employee-file-page">
-            <PersonSummaryCard loginEmail={session.email} />
+            <PersonSummaryCard footer={<TimeCardStrip />} loginEmail={session.email} />
             <EmployeeDocumentsCard mode="mine" />
           </div>
         }

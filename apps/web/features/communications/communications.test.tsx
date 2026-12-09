@@ -262,6 +262,10 @@ describe('entries and paging', () => {
     // Web patch 571: the source label opens the client's detail, its hover naming the client (not the matter).
     expect(mine.sourceTarget).toEqual({ kind: 'client', code: 'cl-306', title: 'Open Client 306 Ann Example' })
     expect(communicationEntryFromActivity(activity({ clientId: null, clientNumber: null, clientDisplayName: null, matterId: null, matterNumber: null, leadId: 'ld-1', lcid: 'L421' }), me).sourceTarget).toEqual({ kind: 'lead', code: 'L421', title: 'Open Lead L421' })
+    // Web patch 688: "Internal" only on the firm's own account (client 050), never on a client's or a lead's entry.
+    expect(communicationEntryFromActivity(activity({ clientNumber: '050' }), me).direction).toBe('internal')
+    expect(communicationEntryFromActivity(activity({ clientNumber: '091', matterNumber: '091.0' }), me).direction).toBeNull()
+    expect(communicationEntryFromActivity(activity({ clientId: null, clientNumber: null, clientDisplayName: null, matterId: null, matterNumber: null, leadId: 'ld-1', lcid: 'L421' }), me).direction).toBeNull()
   })
 
   it('says when older entries exist (D10)', () => {

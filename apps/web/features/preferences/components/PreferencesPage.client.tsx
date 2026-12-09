@@ -1,76 +1,51 @@
 'use client'
 // file: apps/web/features/preferences/components/PreferencesPage.client.tsx
 /**
- * Settings → User Settings → Preferences (Settings plan, stage 2): the person's theme, starting page and auto logout
- * time. It replaces the old "Personal Preferences" card (`modules/settings/user-settings/UserSettingsSection.client.tsx`;
- * reference `docs/API/Settings_AsIs_Reference.md` section 3.2, "Preference form"). Below it: the WorkStream view card
- * and, since plan 10 stage 5 (D20, Nov 13, 2026), the Task Settings card (`TaskPreferencesCard`), each saved at once.
+ * Settings → User Settings → Preferences (Settings plan, stage 2; the nav since web patch 688). The requester (Dec 8,
+ * 2026): "User Settings Preferences is getting to be a pretty long list. I think we need a Nav Panel for the section",
+ * and, after the design in `apps/test/user-settings`, "Mockup looks good. Lets implement this in user settings."
  *
- * Kept from the old card: the three choices, the auto logout list (15 minutes, 30 minutes, 60 minutes, 2 hours,
- * 8 hours) and its default of 60, the Starting page default of Dashboard, and the "Undo changes" and "Save changes"
- * actions. Changed:
- * - Saved to the person's account through the API (decision 1), so the choices follow them to any computer; the old
- *   card saved to this browser only.
- * - Theme is Light or Dark (decision 2). The old list of administrator themes stays with Application Settings →
- *   Other Configuration (stage 4).
- * - The starting page is used now: it opens when KR Homebase opens without a section in the address. Its list is the
- *   menu's sections.
- * - The actions show only while something is changed, as on Firm Profile in the old app; "Undo changes" puts back
- *   the saved values (the old one put back the defaults).
- * - The feedback button choices are not ported until the feedback feature is (decision 8).
+ * The page: the section nav on the left (`PreferencesSectionNav`, 184px; a select above the cards under 768px) and the
+ * chosen item's cards on the right, under a short trail ("Preferences › Appearance › My colors"). The items and their
+ * cards are `preferencesNav.ts`:
  *
- * A saved theme or auto logout time applies at once: the frame reads them from `PreferencesProvider`.
+ * | Item | Cards |
+ * |---|---|
+ * | Appearance → Theme and text size | Light or Dark (`PreferenceFieldsCard`), the theme selector (`ThemePreferencesCard view="theme"`) |
+ * | Appearance → My colors | Theme in action and the colors ledger (`ThemePreferencesCard view="colors"`) |
+ * | Starting page and logout | `PreferenceFieldsCard part="start-and-sign-out"` |
+ * | WorkStream | `WorkstreamPreferencesCard`, `WorkstreamTagPreferencesCard` |
+ * | Tasks | `TaskPreferencesCard`, `TaskDefaultsCard` (new) |
+ * | AI model | `AiModelPreferencesCard` |
+ * | Help tours | `TrainerPreferencesCard` |
  *
- * Under this card sits `ThemePreferencesCard` (stage 2b): the firm theme, the text size and the person's own colors.
+ * One item at a time. The cards report their drafts (`useReportUnsavedChanges`) to this page's own reporter, which
+ * passes each report on to the User Settings frame (so its tabs and Log out still ask); choosing another item while a
+ * card on screen holds changes asks "Leave without saving?" (Leave, Stay) in `U6ConfirmationDialog` first.
  *
- * @returns The Preferences card (`data-kr-id="user-preferences-KRModuleCard"`).
+ * The item chosen last is shown again when Preferences opens again before the page reloads; else Theme and text size.
+ *
+ * @returns The Preferences page (`data-kr-id="PreferencesPage"`).
  */
 
-import { useEffect, useState } from 'react'
-import { AUTO_LOGOUT_MINUTE_CHOICES, STARTING_SECTION_IDS, type UpdateUserPreferencesBody, type UserPreferences } from '@krhomebase/contracts'
-import { findNavItem } from '@/components/shell/navigation'
-import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
-import SaveButton from '@/components/ui/SaveButton.client'
-import { PreferencesApiError } from '@/features/preferences/api.client'
-import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
-import ThemePreferencesCard from '@/features/preferences/components/ThemePreferencesCard.client'
+import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
+import { UnsavedChangesContext, type UnsavedChangesReporter } from '@/components/ui/unsavedChanges.client'
+import { findPreferenceItem, preferenceItemsInOrder, preferenceTrail, type PreferenceCardId, type PreferenceNavItemId } from '@/features/preferences/preferencesNav'
 import AiModelPreferencesCard from './AiModelPreferencesCard.client'
+import PreferenceFieldsCard from './PreferenceFieldsCard.client'
+import PreferencesSectionNav from './PreferencesSectionNav.client'
+import TaskDefaultsCard from './TaskDefaultsCard.client'
 import TaskPreferencesCard from './TaskPreferencesCard.client'
+import ThemePreferencesCard from './ThemePreferencesCard.client'
 import TrainerPreferencesCard from './TrainerPreferencesCard.client'
 import WorkstreamPreferencesCard from './WorkstreamPreferencesCard.client'
 import WorkstreamTagPreferencesCard from './WorkstreamTagPreferencesCard.client'
-import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 
-/** Words for each auto logout choice (the old card's labels). */
-const AUTO_LOGOUT_LABELS: Record<(typeof AUTO_LOGOUT_MINUTE_CHOICES)[number], string> = {
-  15: '15 minutes',
-  30: '30 minutes',
-  60: '60 minutes',
-  120: '2 hours',
-  480: '8 hours',
-}
-
-const LAYOUT_STYLES = {
-  // The Preferences card, then the Theme card.
-  page: 'gap-[8px] grid',
-  // Label column and field column; each row is one label beside its field (apps/web/AGENTS.md, "Save height").
-  form: 'gap-[3px] grid',
-  // gap-x 3px: the requester's default between a label, its field and its help (Nov 12, 2026; was 8px).
-  row: 'gap-x-[3px] gap-y-[2px] grid grid-cols-1 md:grid-cols-[120px_minmax(0,260px)_minmax(0,1fr)] items-center',
-  actions: 'gap-[6px] flex items-center',
-} as const
-
+/** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
-  label: 'text-[12px] font-[780] text-(color:--kr-theme-text-muted)',
-  // Padding 2px 3px with no minimum height (the requester, Nov 11, 2026): the earlier min-h-[30px], copied from the
-  // Attendance pickers, held the box at 30px whatever the padding, so the rows could not get tighter.
-  select:
-    'px-[3px] py-[2px] min-w-0 w-full rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text) text-[13px] outline-none focus:border-(--kr-theme-brand-primary-active) disabled:cursor-not-allowed disabled:opacity-60',
-  help: 'text-[11px] text-(color:--kr-theme-text-muted)',
-  ghostButton:
-    'gap-1 inline-flex min-h-[28px] cursor-pointer items-center justify-center rounded-[2px] border border-(--kr-theme-line) bg-transparent px-[9px] py-[5px] text-[12px] font-extrabold text-(color:--kr-theme-text) disabled:cursor-not-allowed disabled:opacity-[0.56] hover:border-(--kr-theme-brand-primary) hover:bg-(--kr-theme-brand-primary) hover:text-(color:--kr-theme-text-inverse) focus-visible:border-(--kr-theme-brand-primary) focus-visible:bg-(--kr-theme-brand-primary) focus-visible:text-(color:--kr-theme-text-inverse)',
-  status: 'm-0 text-[12px] text-(color:--kr-theme-text-muted)',
-  error: 'm-0 text-[12px] font-semibold text-(color:--kr-theme-danger)',
+  trail: 'm-0 text-[11px] text-(color:--kr-theme-text-muted)',
+  trailLast: 'font-[800] text-(color:--kr-theme-text)',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -82,163 +57,124 @@ const STYLES = {
 // const b3 = STYLES.b3
 // const b4 = STYLES.b4
 
-/** The fields of `next` that differ from `saved`. */
-function changesFrom(saved: UserPreferences, next: UserPreferences): UpdateUserPreferencesBody {
-  const change: Partial<UserPreferences> = {}
-  if (next.theme !== saved.theme) change.theme = next.theme
-  if (next.autoLogoutMinutes !== saved.autoLogoutMinutes) change.autoLogoutMinutes = next.autoLogoutMinutes
-  if (next.startingSection !== saved.startingSection) change.startingSection = next.startingSection
-  return change as UpdateUserPreferencesBody
+/** Padding, spacing, display, and layout utilities. */
+const LAYOUT_STYLES = {
+  // Nav column and card column from 768px; one column (select above) on a phone.
+  page: 'gap-[8px] grid grid-cols-1 md:grid-cols-[184px_minmax(0,1fr)] items-start',
+  navColumn: 'gap-[6px] grid min-w-0',
+  content: 'gap-[6px] grid min-w-0',
+  cards: 'gap-[8px] grid',
+} as const
+
+/** The item shown last, kept until the page reloads, so Preferences opens where the person left it. */
+let lastChosen: PreferenceNavItemId | null = null
+
+/** One card, by its id. */
+function preferenceCard(id: PreferenceCardId): ReactNode {
+  switch (id) {
+    case 'light-or-dark':
+      return <PreferenceFieldsCard part="light-or-dark" />
+    case 'theme-selector':
+      return <ThemePreferencesCard view="theme" />
+    case 'my-colors':
+      return <ThemePreferencesCard view="colors" />
+    case 'start-and-sign-out':
+      return <PreferenceFieldsCard part="start-and-sign-out" />
+    case 'workstream-view':
+      return <WorkstreamPreferencesCard />
+    case 'workstream-tags':
+      return <WorkstreamTagPreferencesCard />
+    case 'task-settings':
+      return <TaskPreferencesCard />
+    case 'task-defaults':
+      return <TaskDefaultsCard />
+    case 'ai-model':
+      return <AiModelPreferencesCard />
+    case 'help-tours':
+      return <TrainerPreferencesCard />
+  }
 }
 
+/** See the file comment. */
 export default function PreferencesPage() {
-  const { data, save } = usePreferences()
-  const saved = data.preferences
-  const [form, setForm] = useState<UserPreferences>(saved)
-  const [saving, setSaving] = useState(false)
-  const [status, setStatus] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const first = preferenceItemsInOrder()[0]?.id ?? 'theme'
+  const [chosenId, setChosenId] = useState<PreferenceNavItemId>(() => (lastChosen && findPreferenceItem(lastChosen) ? lastChosen : first))
+  // The move waiting for "Leave without saving?".
+  const [pending, setPending] = useState<PreferenceNavItemId | null>(null)
 
-  // A newer saved set (this page's save, or another copy of it in a pop-out) replaces the form.
-  useEffect(() => {
-    setForm(saved)
-  }, [saved])
+  // The cards on screen that hold changes; each report also goes to the frame above (its tabs and Log out ask too).
+  const outer = useContext(UnsavedChangesContext)
+  const unsaved = useRef(new Set<string>())
+  const reporter = useMemo<UnsavedChangesReporter>(
+    () => ({
+      report: (key, dirty) => {
+        if (dirty) unsaved.current.add(key)
+        else unsaved.current.delete(key)
+        outer?.report(key, dirty)
+      },
+    }),
+    [outer],
+  )
 
-  const change = changesFrom(saved, form)
-  const dirty = Object.keys(change).length > 0
-
-  /** Changes one field in the form (nothing is saved until Save changes). */
-  function update<K extends keyof UserPreferences>(key: K, value: UserPreferences[K]): void {
-    setForm((current) => ({ ...current, [key]: value }))
-    setStatus(null)
-    setError(null)
-  }
-
-  /** Puts back the saved values. */
-  function undoChanges(): void {
-    setForm(saved)
-    setStatus(null)
-    setError(null)
-  }
-
-  /** Sends the changed fields; on success the provider's new state refills the form. */
-  async function handleSave(): Promise<void> {
-    if (!dirty || saving) return
-    setSaving(true)
-    setError(null)
-    try {
-      await save(change)
-      setStatus('Preferences saved to your account.')
-    } catch (caught) {
-      setError(caught instanceof PreferencesApiError ? caught.message : 'Your preferences were not saved.')
-    } finally {
-      setSaving(false)
+  /** Shows an item, asking first while a card on screen holds changes. */
+  function choose(id: PreferenceNavItemId): void {
+    if (id === chosenId) return
+    if (unsaved.current.size) {
+      setPending(id)
+      return
     }
+    lastChosen = id
+    setChosenId(id)
   }
 
-  const actions = dirty ? (
-    <div className={LAYOUT_STYLES.actions}>
-      <button className={STYLES.ghostButton} data-kr-action="undo-user-preferences" disabled={saving} onClick={undoChanges} type="button">
-        Undo changes
-      </button>
-      <SaveButton dataKrElement="save-user-preferences" onClick={() => void handleSave()} state={saving ? 'Saving' : 'Can Save'} text="Save changes" updatingText="Saving…" />
-    </div>
-  ) : null
+  const found = findPreferenceItem(chosenId)
+  const trail = preferenceTrail(chosenId)
 
   return (
-    <div className={LAYOUT_STYLES.page}>
-    <KRModuleCard actions={actions} className={PREFERENCE_SECTION_BAR} component="PreferencesPage" krId="user-preferences" note="Saved to your account, so they follow you to any computer." title="Preferences">
-      <div className={LAYOUT_STYLES.form} data-kr-element="user-preferences-form">
-        {/* Theme row: light or dark, applied as soon as it is saved */}
-        <div className={LAYOUT_STYLES.row} data-kr-element="user-preferences-theme-row">
-          <label className={STYLES.label} htmlFor="user-preferences-theme">
-            Theme
-          </label>
-          <select className={STYLES.select} disabled={saving} id="user-preferences-theme" onChange={(event) => update('theme', event.target.value === 'dark' ? 'dark' : 'light')} value={form.theme}>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-          <span className={STYLES.help}>Printing always uses the light theme.</span>
-        </div>
-
-        {/* Starting page row: the section opened when KR Homebase opens without one in the address */}
-        <div className={LAYOUT_STYLES.row} data-kr-element="user-preferences-starting-page-row">
-          <label className={STYLES.label} htmlFor="user-preferences-starting-page">
-            Starting page
-          </label>
-          <select
-            className={STYLES.select}
-            disabled={saving}
-            id="user-preferences-starting-page"
-            onChange={(event) => {
-              const next = STARTING_SECTION_IDS.find((id) => id === event.target.value)
-              if (next) update('startingSection', next)
-            }}
-            value={form.startingSection}
-          >
-            {STARTING_SECTION_IDS.map((id) => (
-              <option key={id} value={id}>
-                {findNavItem(id).label}
-              </option>
-            ))}
-          </select>
-          <span className={STYLES.help}>Opens when KR Homebase opens.</span>
-        </div>
-
-        {/* Auto logout row: minutes without activity before signing out; the warning comes 5 minutes earlier */}
-        <div className={LAYOUT_STYLES.row} data-kr-element="user-preferences-auto-logout-row">
-          <label className={STYLES.label} htmlFor="user-preferences-auto-logout">
-            Auto logout time
-          </label>
-          <select
-            className={STYLES.select}
-            disabled={saving}
-            id="user-preferences-auto-logout"
-            onChange={(event) => {
-              const next = AUTO_LOGOUT_MINUTE_CHOICES.find((minutes) => String(minutes) === event.target.value)
-              if (next) update('autoLogoutMinutes', next)
-            }}
-            value={String(form.autoLogoutMinutes)}
-          >
-            {AUTO_LOGOUT_MINUTE_CHOICES.map((minutes) => (
-              <option key={minutes} value={String(minutes)}>
-                {AUTO_LOGOUT_LABELS[minutes]}
-              </option>
-            ))}
-          </select>
-          <span className={STYLES.help}>Without activity. A warning shows 5 minutes before.</span>
-        </div>
-
-        {/* Save result: confirmation or the reason it failed */}
-        {error ? (
-          <p className={STYLES.error} role="alert">
-            {error}
-          </p>
-        ) : status ? (
-          <p className={STYLES.status} role="status">
-            {status}
-          </p>
-        ) : null}
+    <div className={LAYOUT_STYLES.page} data-kr-id="PreferencesPage">
+      {/* Section nav: the column (tablet and desktop) or the select (phone) */}
+      <div className={LAYOUT_STYLES.navColumn}>
+        <PreferencesSectionNav chosenId={chosenId} onChoose={choose} />
       </div>
-    </KRModuleCard>
 
-    {/* WorkStream view: the activity types WorkStream opens on (Nov 13, 2026) */}
-    <WorkstreamPreferencesCard />
+      {/* The chosen item's cards, each with its own save */}
+      <div className={LAYOUT_STYLES.content}>
+        <p className={STYLES.trail} data-kr-element="preferences-trail">
+          Preferences
+          {trail.map((step, index) => (
+            <span className={index === trail.length - 1 ? STYLES.trailLast : undefined} key={step}>
+              {' › '}
+              {step}
+            </span>
+          ))}
+        </p>
+        <UnsavedChangesContext.Provider value={reporter}>
+          {found ? (
+            <div className={LAYOUT_STYLES.cards} data-kr-element={`preferences-item-${found.item.id}`} key={found.item.id}>
+              {found.item.cards.map((card) => (
+                <div key={card}>{preferenceCard(card)}</div>
+              ))}
+            </div>
+          ) : null}
+        </UnsavedChangesContext.Provider>
+      </div>
 
-    {/* WorkStream tags: the symbols that start a tag in the editor (FB-0027, web patch 590) */}
-    <WorkstreamTagPreferencesCard />
-
-    {/* Task Settings: assign new tasks to the creator by default (plan 10, stage 5, D20) */}
-    <TaskPreferencesCard />
-
-    {/* AI model: the person's own model or the firm default (web patch 609) */}
-    <AiModelPreferencesCard />
-
-    {/* Help tours: on or off, and each known tour (web patch 622) */}
-    <TrainerPreferencesCard />
-
-    {/* Theme: firm theme, text size and own colors (stage 2b) */}
-    <ThemePreferencesCard />
+      <U6ConfirmationDialog
+        cancelLabel="Stay"
+        confirmLabel="Leave"
+        description="A card here has changes that are not saved. Leave it and discard them?"
+        onCancel={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) {
+            unsaved.current.clear()
+            lastChosen = pending
+            setChosenId(pending)
+          }
+          setPending(null)
+        }}
+        open={pending !== null}
+        title="Leave without saving?"
+      />
     </div>
   )
 }

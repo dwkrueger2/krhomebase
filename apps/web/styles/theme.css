@@ -126,6 +126,11 @@
   --kr-theme-workstream-tag-lead-text: #ffd1e3;
   --kr-theme-workstream-tag-contact-line: #c9b98f;
   --kr-theme-workstream-tag-contact-text: #efe5cb;
+  /* A probable chip (web patch 687, voice notes stage V3b): a name Tidy with AI noticed that is not tagged yet, yellow
+     with a jagged left edge; saved as plain words. */
+  --kr-theme-workstream-tag-probable-line: #f2c94c;
+  --kr-theme-workstream-tag-probable-fill: #4a3f12;
+  --kr-theme-workstream-tag-probable-text: #ffe9a3;
 
   /* Shared padding sets (top right bottom left). */
   --kr-theme-table-head-padding: 6px 8px 6px 8px;

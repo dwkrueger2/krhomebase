@@ -47794,6 +47794,27 @@
                               "type": "boolean",
                               "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
                             },
+                            "suggestedTaskDefaults": {
+                              "type": "object",
+                              "properties": {
+                                "assignToMeWhenNoStaff": {
+                                  "type": "boolean",
+                                  "description": "Assign a suggested task to the note's writer when the note names no staff member."
+                                },
+                                "dueInBusinessDays": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 30,
+                                  "description": "Business days (Saturdays and Sundays skipped) from the note's date to the due date when the note gives no date."
+                                }
+                              },
+                              "required": [
+                                "assignToMeWhenNoStaff",
+                                "dueInBusinessDays"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Defaults for tasks the AI suggests from the person's notes."
+                            },
                             "aiModelCode": {
                               "type": [
                                 "string",
@@ -47890,6 +47911,7 @@
                             "workstreamTagPrefixes",
                             "workstreamContactTags",
                             "assignCreatorByDefault",
+                            "suggestedTaskDefaults",
                             "aiModelCode",
                             "billingNoteContext",
                             "trainer"
@@ -48312,6 +48334,27 @@
                     "type": "boolean",
                     "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
                   },
+                  "suggestedTaskDefaults": {
+                    "type": "object",
+                    "properties": {
+                      "assignToMeWhenNoStaff": {
+                        "type": "boolean",
+                        "description": "Assign a suggested task to the note's writer when the note names no staff member."
+                      },
+                      "dueInBusinessDays": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 30,
+                        "description": "Business days (Saturdays and Sundays skipped) from the note's date to the due date when the note gives no date."
+                      }
+                    },
+                    "required": [
+                      "assignToMeWhenNoStaff",
+                      "dueInBusinessDays"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Defaults for tasks the AI suggests from the person's notes."
+                  },
                   "aiModelCode": {
                     "type": [
                       "string",
@@ -48630,6 +48673,27 @@
                               "type": "boolean",
                               "description": "A new task with no assignees given is assigned to the person creating it (true) or to nobody (false)."
                             },
+                            "suggestedTaskDefaults": {
+                              "type": "object",
+                              "properties": {
+                                "assignToMeWhenNoStaff": {
+                                  "type": "boolean",
+                                  "description": "Assign a suggested task to the note's writer when the note names no staff member."
+                                },
+                                "dueInBusinessDays": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 30,
+                                  "description": "Business days (Saturdays and Sundays skipped) from the note's date to the due date when the note gives no date."
+                                }
+                              },
+                              "required": [
+                                "assignToMeWhenNoStaff",
+                                "dueInBusinessDays"
+                              ],
+                              "additionalProperties": false,
+                              "description": "Defaults for tasks the AI suggests from the person's notes."
+                            },
                             "aiModelCode": {
                               "type": [
                                 "string",
@@ -48726,6 +48790,7 @@
                             "workstreamTagPrefixes",
                             "workstreamContactTags",
                             "assignCreatorByDefault",
+                            "suggestedTaskDefaults",
                             "aiModelCode",
                             "billingNoteContext",
                             "trainer"
@@ -99335,14 +99400,14 @@
     },
     "/v1/firm/note-cleanup": {
       "get": {
-        "summary": "Tidy with AI's firm settings.",
+        "summary": "Tidy with AI's firm settings and the firm's own instructions file (Markdown).",
         "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, NOTE_CLEANUP_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "note-cleanup"
         ],
         "responses": {
           "200": {
-            "description": "The settings (defaults until saved).",
+            "description": "The settings (defaults until saved) and the instructions.",
             "content": {
               "application/json": {
                 "schema": {
@@ -99376,13 +99441,47 @@
                             "hourlyLimit"
                           ]
                         },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "exists": {
+                              "type": "boolean",
+                              "description": "False until a super admin uploads the file; the built-in instructions alone are sent then."
+                            },
+                            "markdown": {
+                              "type": "string",
+                              "description": "The firm's instructions, Markdown."
+                            },
+                            "updatedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the file was last uploaded (ISO time)."
+                            },
+                            "updatedByName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Who uploaded it last."
+                            }
+                          },
+                          "required": [
+                            "exists",
+                            "markdown",
+                            "updatedAt",
+                            "updatedByName"
+                          ]
+                        },
                         "canEdit": {
                           "type": "boolean",
-                          "description": "True for a super admin, who may change the settings."
+                          "description": "True for a super admin, who may change the settings and upload the instructions."
                         }
                       },
                       "required": [
                         "settings",
+                        "instructions",
                         "canEdit"
                       ]
                     },
@@ -99570,8 +99669,8 @@
         }
       },
       "put": {
-        "summary": "Changes Tidy with AI's firm settings.",
-        "description": "Roles: super_admin.\n\nSide effects: Writes lookup (row lk_kr_note_cleanup); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, NOTE_CLEANUP_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Changes Tidy with AI's firm settings and/or uploads the firm's own instructions file (the earlier file is kept in the history folder).",
+        "description": "Roles: super_admin.\n\nSide effects: Writes lookup (row lk_kr_note_cleanup); Writes R2 DOCUMENTS (firm-settings/ai-instructions/workstream-note.md and its history); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, NOTE_CLEANUP_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "note-cleanup"
         ],
@@ -99599,12 +99698,16 @@
                     "required": [
                       "enabled",
                       "hourlyLimit"
-                    ]
+                    ],
+                    "description": "The new settings; left out, they stay."
+                  },
+                  "instructionsMarkdown": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12000,
+                    "description": "The firm's new instructions file (Markdown); left out, it stays. The earlier copy is kept in the history folder."
                   }
                 },
-                "required": [
-                  "settings"
-                ],
                 "additionalProperties": false
               }
             }
@@ -99612,7 +99715,7 @@
         },
         "responses": {
           "200": {
-            "description": "The settings after the change.",
+            "description": "The settings and instructions after the change.",
             "content": {
               "application/json": {
                 "schema": {
@@ -99646,13 +99749,47 @@
                             "hourlyLimit"
                           ]
                         },
+                        "instructions": {
+                          "type": "object",
+                          "properties": {
+                            "exists": {
+                              "type": "boolean",
+                              "description": "False until a super admin uploads the file; the built-in instructions alone are sent then."
+                            },
+                            "markdown": {
+                              "type": "string",
+                              "description": "The firm's instructions, Markdown."
+                            },
+                            "updatedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the file was last uploaded (ISO time)."
+                            },
+                            "updatedByName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Who uploaded it last."
+                            }
+                          },
+                          "required": [
+                            "exists",
+                            "markdown",
+                            "updatedAt",
+                            "updatedByName"
+                          ]
+                        },
                         "canEdit": {
                           "type": "boolean",
-                          "description": "True for a super admin, who may change the settings."
+                          "description": "True for a super admin, who may change the settings and upload the instructions."
                         }
                       },
                       "required": [
                         "settings",
+                        "instructions",
                         "canEdit"
                       ]
                     },
@@ -99884,8 +100021,8 @@
     },
     "/v1/workstream/note-cleanup": {
       "post": {
-        "summary": "Asks the person's AI model (else the firm default) to tidy one note whose chips and links are tokens; the answer is checked against the note and changes nothing. The note is not kept.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, NOTE_CLEANUP_OFF, NOTE_CLEANUP_LIMIT, NOTE_CLEANUP_NUMBER_NOT_COVERED, NOTE_CLEANUP_NO_MODEL, NOTE_CLEANUP_REPLY_UNREADABLE, NOTE_CLEANUP_REPLY_REFUSED, NOTE_CLEANUP_MODEL_FAILED, NOTE_CLEANUP_MODEL_UNAVAILABLE, NOTE_CLEANUP_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Asks the person's AI model (else the firm default) to tidy one note whose chips and links are tokens, and to name what could be tagged and the tasks it implies; the answer is checked against the note and changes nothing. The note is not kept.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row); Reads R2 DOCUMENTS (the firm's instructions file); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, NOTE_CLEANUP_OFF, NOTE_CLEANUP_LIMIT, NOTE_CLEANUP_NUMBER_NOT_COVERED, NOTE_CLEANUP_NO_MODEL, NOTE_CLEANUP_REPLY_UNREADABLE, NOTE_CLEANUP_REPLY_REFUSED, NOTE_CLEANUP_MODEL_FAILED, NOTE_CLEANUP_MODEL_UNAVAILABLE, NOTE_CLEANUP_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "note-cleanup"
         ],
@@ -99913,7 +100050,7 @@
         },
         "responses": {
           "200": {
-            "description": "The tidied note, the names that could be tagged, the model used and its cost.",
+            "description": "The tidied note, the names that could be tagged, the tasks it implies, the model used and its cost.",
             "content": {
               "application/json": {
                 "schema": {
@@ -99952,16 +100089,74 @@
                                   "lead",
                                   "business"
                                 ],
-                                "description": "What the model takes it to be."
+                                "description": "What the model takes it to be (a hint for ordering matches only)."
+                              },
+                              "hint": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "description": "Its role in the note in a few words (\"caller about the funding\"), or empty."
+                              },
+                              "variants": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40
+                                },
+                                "maxItems": 3,
+                                "description": "Other spellings to try (\"Robert Smith\" for \"Bob Smith\")."
                               }
                             },
                             "required": [
                               "text",
-                              "kind"
+                              "kind",
+                              "hint",
+                              "variants"
                             ]
                           },
                           "maxItems": 8,
                           "description": "Names or numbers that could be tagged; the person decides."
+                        },
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120,
+                                "description": "A short task title; it may hold a token of the note."
+                              },
+                              "who": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "description": "The staff member named to do it, as written, or empty."
+                              },
+                              "when": {
+                                "type": "string",
+                                "maxLength": 60,
+                                "description": "The deadline as written (\"by Friday\"), or empty."
+                              },
+                              "why": {
+                                "type": "string",
+                                "maxLength": 200,
+                                "description": "The words of the tidied note it comes from."
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "who",
+                              "when",
+                              "why"
+                            ]
+                          },
+                          "maxItems": 3,
+                          "description": "Tasks the note implies; shown as suggestions, never added by themselves."
+                        },
+                        "firmInstructions": {
+                          "type": "boolean",
+                          "description": "Whether the firm's instructions file (part 2) was sent."
                         },
                         "model": {
                           "type": "object",
@@ -100003,6 +100198,8 @@
                       "required": [
                         "note",
                         "mentions",
+                        "tasks",
+                        "firmInstructions",
                         "model",
                         "totalTokens",
                         "totalCost",

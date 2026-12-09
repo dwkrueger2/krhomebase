@@ -16,11 +16,14 @@
  * Other features do not import this file: `app/page.tsx` hands it to the users screens as an element, and it reads
  * whose card to draw from `PersonSlotContext` (`components/ui/editTarget.client.ts`) when no id is given.
  *
+ * `footer` (web patch 688; the requester, Dec 8, 2026) is drawn inside the card under the header: User Settings →
+ * Employee File passes the Time Card strip (`TimeCardStrip`, from `app/page.tsx`), so the card stays one card.
+ *
  * @returns The header (`data-kr-id="IndividualSummaryDetails"`), or a note while the list loads or when the person is
  *   not in it.
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { usePersonSlot } from '@/components/ui/editTarget.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
@@ -46,9 +49,11 @@ export interface PersonSummaryCardProps {
   individualId?: string
   /** Draw the card of the person with this sign-in email instead (Employee File: the signed-in person). */
   loginEmail?: string
+  /** Drawn inside the card, under the header (Employee File: the Time Card strip). */
+  footer?: ReactNode
 }
 
-export default function PersonSummaryCard({ individualId: individualIdProp, loginEmail }: PersonSummaryCardProps) {
+export default function PersonSummaryCard({ individualId: individualIdProp, loginEmail, footer }: PersonSummaryCardProps) {
   const slot = usePersonSlot()
   const individualId = individualIdProp ?? slot?.individualId ?? null
   const dataStore = useOptionalDataStore()
@@ -90,6 +95,7 @@ export default function PersonSummaryCard({ individualId: individualIdProp, logi
           if (related) openContact(navigation, related)
         }}
       />
+      {footer}
       <ContactEditDialog contact={contact} onClose={() => setEditOpen(false)} onSaved={keepSaved} open={editOpen} />
     </div>
   )

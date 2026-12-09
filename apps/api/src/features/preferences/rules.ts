@@ -35,6 +35,7 @@ import {
   workstreamTagsProblem,
   WorkstreamTypesPreference,
   AssignCreatorByDefaultPreference,
+  SuggestedTaskDefaultsPreference,
   AiModelCodePreference,
   BillingNoteContextChoice,
   TeamStatusRoster,
@@ -110,6 +111,8 @@ export const PREFERENCE_FIELDS: { readonly [F in Field]: { key: string; schema: 
   // A key of its own (API patch 88), so the four tags saved before it are not touched.
   workstreamContactTags: { key: 'workstream-contact-tags', schema: WorkstreamContactTagsPreference },
   assignCreatorByDefault: { key: 'tasks', schema: AssignCreatorByDefaultPreference },
+  // Task defaults for suggested tasks (API patch 124, the requester, Dec 8, 2026): a key of its own.
+  suggestedTaskDefaults: { key: 'task-defaults', schema: SuggestedTaskDefaultsPreference },
   // The billing note (API patch 72, the requester, Dec 1, 2026): the person's own AI model and their last context choice.
   aiModelCode: { key: 'ai', schema: AiModelCodePreference },
   billingNoteContext: { key: 'billing-note', schema: BillingNoteContextChoice },

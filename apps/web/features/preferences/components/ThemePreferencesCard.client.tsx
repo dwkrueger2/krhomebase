@@ -26,6 +26,14 @@
  * person's colors, grouped, with Copy the theme's colors and Clear my colors in its banner). The readability list sits
  * between the preview and the ledger.
  *
+ * The Preferences nav (web patch 688; the requester, Dec 8, 2026) shows the card in two items: `view="theme"` under
+ * Appearance → Theme and text size (the selector: firm theme, text size, Undo, Reset, Download, Upload, Save Theme) and
+ * `view="colors"` under Appearance → My colors (Theme in action, readability and the colors ledger, whose banner adds
+ * Undo changes and Save Theme). Only one is on screen at a time, so each has its own draft; the card reports it
+ * (`useReportUnsavedChanges`), so leaving it unsaved asks first. `view="all"` (the default) draws the three parts
+ * together, as before.
+ *
+ * @param props - Which parts to draw.
  * @returns The theme workspace (`data-kr-element="user-theme-workspace"`).
  */
 
@@ -46,6 +54,7 @@ import { downloadThemeFile, themeFileText } from '@/components/themes/themeEditi
 import ThemeInAction from '@/components/themes/ThemeInAction.client'
 import ThemeSelector, { type ThemeUpload } from '@/components/themes/ThemeSelector.client'
 import ThemeTokenLedger from '@/components/themes/ThemeTokenLedger.client'
+import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { PreferencesApiError } from '@/features/preferences/api.client'
 import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
@@ -69,6 +78,11 @@ const STYLES = {
   topBarButton:
     'inline-flex min-h-[26px] cursor-pointer items-center justify-center rounded-[2px] border border-white/28 bg-white/12 px-[8px] py-[6px] text-[12px] font-[850] leading-none text-(color:--kr-theme-text-inverse) hover:enabled:bg-white/20 disabled:cursor-not-allowed disabled:opacity-[.52]',
   problem: 'text-[12px] font-semibold text-(color:--kr-theme-danger)',
+  // Save Theme in the colors ledger's banner (view "colors"): Signal Orange while there is something to save.
+  topBarSave:
+    'inline-flex min-h-[26px] cursor-pointer items-center justify-center rounded-[2px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) px-[8px] py-[6px] text-[12px] font-[850] leading-none text-white disabled:cursor-not-allowed disabled:border-white/28 disabled:bg-white/12 disabled:opacity-[.52]',
+  status: 'm-0 text-[12px] text-(color:--kr-theme-text-muted)',
+  error: 'm-0 text-[12px] font-semibold text-(color:--kr-theme-danger)',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -83,7 +97,12 @@ const STYLES = {
 /** A setting's label for readability messages. */
 const labelOf = (name: string): string => themeTokenDefinition(name)?.label ?? name
 
-export default function ThemePreferencesCard() {
+export interface ThemePreferencesCardProps {
+  /** Which parts: the selector, the colors (preview, readability, ledger), or all three. */
+  view?: 'all' | 'theme' | 'colors'
+}
+
+export default function ThemePreferencesCard({ view = 'all' }: ThemePreferencesCardProps) {
   const { data, save, firmThemes, setPreviewTheme } = usePreferences()
   const saved = data.preferences.personalTheme
   const mode = data.preferences.theme
@@ -98,6 +117,7 @@ export default function ThemePreferencesCard() {
   }, [saved])
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
+  useReportUnsavedChanges(`user-theme-${view}`, dirty)
 
   // Preview every change on the whole page; put the saved theme back when leaving the page.
   useEffect(() => {
@@ -186,6 +206,7 @@ export default function ThemePreferencesCard() {
   return (
     <div className={LAYOUT_STYLES.workspace} data-kr-element="user-theme-workspace">
       {/* Selector: firm theme, text size, and the commands */}
+      {view !== 'colors' ? (
       <ThemeSelector
         className={PREFERENCE_SECTION_BAR}
         canSave={dirty && !problems.length}
@@ -224,7 +245,10 @@ export default function ThemePreferencesCard() {
         selectedId={draft.themeId}
         status={status}
       />
+      ) : null}
 
+      {view !== 'theme' ? (
+      <>
       {/* Theme in action: the chosen theme with the person's colors */}
       <ThemeInAction className={PREFERENCE_SECTION_BAR} name={chosenLabel} values={{ ...beneath, ...own }} />
 
@@ -254,12 +278,34 @@ export default function ThemePreferencesCard() {
             <button className={STYLES.topBarButton} data-kr-action="clear-my-colors" disabled={saving || !Object.keys(own).length} onClick={() => change({ ...draft, [mode]: {} })} type="button">
               Clear my colors
             </button>
+            {/* My colors on its own (view "colors"): the selector's Undo and Save Theme are not on screen, so they are here */}
+            {view === 'colors' ? (
+              <>
+                {dirty ? (
+                  <button className={STYLES.topBarButton} data-kr-action="undo-user-colors" disabled={saving} onClick={() => change(saved)} type="button">
+                    Undo changes
+                  </button>
+                ) : null}
+                <button className={STYLES.topBarSave} data-kr-action="save-user-colors" disabled={saving || !dirty || Boolean(problems.length)} onClick={() => void handleSave()} type="button">
+                  {saving ? 'Saving...' : 'Save Theme'}
+                </button>
+              </>
+            ) : null}
           </>
         }
         onChange={setColor}
         title={`My colors (${mode} theme)`}
         values={own}
       />
+
+      {/* Save result, when the selector (which shows it otherwise) is not on screen */}
+      {view === 'colors' && (error || status) ? (
+        <p className={error ? STYLES.error : STYLES.status} role={error ? 'alert' : 'status'}>
+          {error ?? status}
+        </p>
+      ) : null}
+      </>
+      ) : null}
     </div>
   )
 }

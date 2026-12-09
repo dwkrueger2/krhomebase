@@ -96,9 +96,17 @@ function Block({ block }: { block: HelpBlock }) {
   }
 }
 
+/**
+ * A Markdown instructions file drawn as React elements, never as HTML (shared with Tidy with AI's card, web patch 687,
+ * whose firm instructions are the same kind of file).
+ */
+export function InstructionsDocument({ blocks }: { blocks: HelpBlock[] }) {
+  return <>{blocks.map((block, index) => <Block block={block} key={index} />)}</>
+}
+
 /** "Uploaded by Pat Sample, Dec 1, 2026 9:12 AM", or the sentence for no file. */
-export function instructionsStatus(instructions: BillingNoteAiData['instructions']): string {
-  if (!instructions.exists) return 'No GPT instructions uploaded yet. Until then the AI model gets only the built-in frame (no hours are suggested).'
+export function instructionsStatus(instructions: BillingNoteAiData['instructions'], missing = 'No GPT instructions uploaded yet. Until then the AI model gets only the built-in frame (no hours are suggested).'): string {
+  if (!instructions.exists) return missing
   const when = instructions.updatedAt ? new Date(instructions.updatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : null
   return `Uploaded${instructions.updatedByName ? ` by ${instructions.updatedByName}` : ''}${when ? `, ${when}` : ''}.`
 }
@@ -265,7 +273,7 @@ export default function BillingNoteAiCard() {
             </div>
             {showInstructions && data.instructions.exists ? (
               <div className={`${LAYOUT_STYLES.viewer} ${STYLES.viewer}`} data-kr-element="billing-note-ai-instructions">
-                {blocks.map((block, index) => <Block block={block} key={index} />)}
+                <InstructionsDocument blocks={blocks} />
               </div>
             ) : null}
             {status ? <p className={status.kind === 'saved' ? STYLES.saved : STYLES.error} role={status.kind === 'error' ? 'alert' : 'status'}>{status.text}</p> : null}

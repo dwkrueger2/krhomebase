@@ -1,9 +1,9 @@
 # Voice Notes (Dictation in the Note Editor): Plan
 
-<small>Version 1.3</small><br>
-<small>Updated Dec 8, 2026 1:11pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 8, 2026 6:09pm</small>
 
-**Status:** stage V1 built (web patch 683) and tried by the requester ("The microphone behavior works well", Dec 8, 2026; the voice bar in web patch 684). Stage V3, Tidy with AI, built as designed in section 5 (API patch 122, web patch 685, repository patch 144). Stage V3b (probable chips, the tag rematch and the firm's instructions) and stage V3d (suggested tasks) are planned with the requester's answers (decision 4, Dec 8, 2026; repository patch 145) and not started. Stages V2, V4 and V5 not started. The questions in section 8 are open.
+**Status:** stage V1 built (web patch 683) and tried by the requester ("The microphone behavior works well", Dec 8, 2026; the voice bar in web patch 684). Stage V3, Tidy with AI, built as designed in section 5 (API patch 122, web patch 685, repository patch 144). Stage V3b (probable chips, the tag rematch and the firm's instructions) is built (API patch 123, web patch 687, repository patch 146; "As built" below). Stage V3d (suggested tasks) is planned with the requester's answers (decision 4, Dec 8, 2026; repository patch 145; questions 5 and 6 answered the same day); its Task defaults setting is built (API patch 124, web patch 688), the suggestions themselves are not. Stages V2, V4 and V5 not started. The questions in section 8 are open.
 
 ## 1. What the requester asked (Dec 7, 2026)
 
@@ -80,7 +80,7 @@ A text-message composer will come later. This plan starts with the WorkStream co
 - **Later (V3c):** a Test for a super admin (as Read with AI has); the firm's own style words for tidying; one call that answers both the tidied note and the billing note.
 - **Cost (estimate, Dec 7, 2026):** about 450 tokens of instructions, the note (about 200 tokens a dictated minute) and about 250 tokens back: 800 to 1,000 tokens a press. The GPT Model Gateway's usage report shows the real numbers (`request_kind` `workstream-note-cleanup`).
 
-### V3b: probable chips, the tag rematch and the firm's instructions (planned; decision 4)
+### V3b: probable chips, the tag rematch and the firm's instructions (built; decision 4)
 
 **What the AI sends back (part 1, built in).** The same one call and the same JSON, with more in each mention:
 
@@ -145,10 +145,19 @@ A text-message composer will come later. This plan starts with the WorkStream co
 
 **Cost:** the extra instructions and fields add about 150 tokens to a press, and the firm's file its own length.
 
+**As built (API patch 123, web patch 687, repository patch 146; Dec 8, 2026).** Built as above, with these differences:
+- **Approve auto chips** uses the matcher New contact already uses (question 6, the requester: "What ever we have been using works well"): `lib/fuzzy-match` with `autoThreshold` 0.9 and `reviewThreshold` 0.55, and a name is offered only when exactly one record is a sure (AUTO) match. Leads and staff match on the plain name (exact, or every word starting one of theirs); matters by exact number. A client chip approved this way sets the entry's client, as `@@` does.
+- Approve selected makes each ticked name a chip as **one undo step each** (Ctrl+Z takes them back one at a time), not one step for all.
+- Where Entry Context is not in view, a yellow name's row opens **under the note** (the Tidy line's place), not in a pop-up under the chip.
+- The jagged edge has 7px of space on its left (question 6: "there will need to be a bit of space on the left for the jagged edge").
+- **The rematch** also finds "Yates, Goldie" from "Goldie Yates": a search of several words matches a name whose words start with them, in any order, below a match of the whole text (`scoreTagMatch`); without it the two-word reading found too little and one word was left behind.
+- **Not a name** replaces the yellow name and one plain character beside it, because Chrome keeps the look (color, background, bold) of a styled element it replaces.
+- Checked in Chrome under `pnpm dev`, typing only: the rematch with Undo and Redo, the yellow look, Use, Not a name and typing inside, both places of the row, and Approve auto chips with a made-up reply in place of the AI call (nothing saved). Not yet tried with a real model.
+
 ### V3d: suggested tasks (planned; decision 4, answer E)
 
 - **The AI finds the task** (`tasks`, at most three): `what` (a short task title), `who` (a name as said, or empty), `when` (a phrase as said, such as "by Friday", or empty) and `why` (the words of the note it came from). Part 1 asks for tasks the note implies; part 2 may say more, for the firm's habits.
-- **KR Homebase chooses the person and the date:** `who` is matched in the browser against the staff list; with no match, the person writing the entry. `when` is read in the browser (today, tomorrow, a weekday, next week, "in 3 days", a date) with the work-date rules; with none, a default number of business days from the Tidy with AI card.
+- **KR Homebase chooses the person and the date:** `who` is matched in the browser against the staff list; with no match, the person writing the entry when their setting says so. `when` is read in the browser (today, tomorrow, a weekday, next week, "in 3 days", a date) with the work-date rules; with none, the person's own number of business days. Both defaults are the person's **Task defaults** under User Settings → Preferences (question 5, answered Dec 8, 2026; mockup `/test/user-settings`).
 - **Shown, never added by itself:** each suggestion is a row in the entry's task strip (`WorkstreamTaskStrip`) marked Suggested, with its person and date, and **Add** and **Dismiss**. Adding one gives the entry the Task type.
 - **Example:** "Bob called about the funding." gives "Call Bob Smith back about the funding", the writer, due in the default business days.
 
@@ -181,8 +190,8 @@ Only if the on-device recognizer is not good enough or not available on the firm
 2. **Auto AI (stage V4):** the Tidy button is the pressed form (decision 3). Should the switch, when on, tidy on Send when the note was dictated and is over a word count, still showing the preview first?
 3. **Spoken words:** which words will people say for tags and types ("client", "matter", "lead", "log as ...")?
 4. **Firm terms for biasing:** a short list of the firm's words (practice terms, product names) to add to `phrases`, kept where? (A `lookup` settings row is the obvious place.)
-5. **Suggested tasks' defaults (V3d):** with no staff name in the note, is the task the writer's (proposed), or the client's responsible person when one is named? How many business days when the note gives no date (2 proposed)?
-6. **Auto chips (V3b):** 85 points or more and no second match within 10 points (proposed). Should a client chip approved this way also set the entry's client, as `@@` does (proposed yes)?
+5. **Suggested tasks' defaults (V3d): answered Dec 8, 2026.** The requester: "Make this a user setting." Each person sets them (assign to me when the note names no staff member; due in N business days). User Settings → Preferences has grown too long, so it gets a left section nav, and Time Card moves onto the Employee File contact card. The design was mocked up at `/test/user-settings` (`apps/test/user-settings/`); the requester approved it ("Mockup looks good. Lets implement this in user settings") and it is built: User Settings → Preferences → Tasks → Task defaults (`TaskDefaultsCard`, preference `suggestedTaskDefaults`, key `task-defaults`; API patch 124, web patch 688).
+6. **Auto chips (V3b): answered Dec 8, 2026.** The requester: "What ever we have been using works well but there will need to be a bit of space on the left for the 'jagged edge'." Built so ("As built" under V3b). The requester then asked (Dec 8, 2026) for the chip to look like the tour flag's pennant with its tails on the left and a yellow outline all round; drawn for review at `/test/note-chips` beside today's chip (web patch 688), not yet in the editor.
 
 ## 9. Sources
 
