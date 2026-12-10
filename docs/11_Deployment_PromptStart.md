@@ -1,7 +1,7 @@
 # 11_Deployment_PromptStart
 
-<small>Version 2.2</small><br>
-<small>Updated Dec 7, 2026 2:11am</small>
+<small>Version 2.3</small><br>
+<small>Updated Dec 10, 2026 7:39am</small>
 
 **Purpose:** Drop this file into a new chat to start a **deployment session** for the `krhomebase` repository. It holds the project summary, the rules, what is live now, what is waiting to go live, and the deploy process in order. Read it first, then follow section 9.
 
@@ -118,6 +118,24 @@ The API and the web app go live with `scripts\Deploy-Krhomebase.ps1` (root scrip
 - **Needs:** `pnpm deploy:warn` needs migration 034 (`Migration_Patch034_11_14_deploy_window.sql`); `pnpm deploy:hot` does not. The web upload needs the `cf` sign-in (`pnpm --dir apps/web exec cf auth login`) or `CLOUDFLARE_API_TOKEN`; the rest uses `wrangler login`.
 - **Not done by the script:** migrations, secrets (`wrangler secret put` before the upload, or `wrangler versions secret put`), and the other Workers (`pnpm deploy:public-article`, `deploy:pay`, `deploy:external` stay as they are).
 - `pnpm deploy:api` is now the same as `pnpm deploy:hot -Only api` (repository patch 113). The old one-step `pnpm deploy:web` still works (upload and make live at once).
+
+### 6.2a Signing everyone out without a deploy (repository patch 156, Dec 10, 2026)
+
+The requester: "give me a pnpm command that is like the deploy hot, but it'll be the sign out all". `scripts\SignOut-All.ps1` (root scripts `signoutAll:*`) uses the same deploy window and banner as 6.2 and deploys nothing.
+
+| Command | What it does |
+|---|---|
+| `pnpm signoutAll:hot` | No warning: the API closes now, each open page signs itself out on its next reading (within about 30 seconds), and after 45 seconds every open session is ended and the API opens again. |
+| `pnpm signoutAll:hotDelay3`, `pnpm signoutAll:hotDelay5` | The banner counts down 3 or 5 minutes ("Server Maintenance ... Estimated shutdown time < 1 minutes ... you will be logged out in m:ss"), everyone is signed out at 0:00, then the same 45 seconds, the sessions and green. `pnpm signoutAll:warn 10` for any number of minutes. |
+| `pnpm signoutAll:status` | A sign-out waiting, the window, and who is signed in. |
+| `pnpm list:signins` | Only who is signed in (read-only; the same list, nobody left out). |
+| `pnpm signoutAll:finish` | Continues a sign-out whose terminal was closed (or clears its window). |
+| `pnpm signoutAll:cancel` | Ends the warning; no session is ended by the script. |
+
+- Your own sign-in is ended too. Nobody signed in (`-Me` and `KR_DEPLOY_ME` as in 6.2; `-AlwaysWarn` overrides): only the leftover open sessions are ended, with no window.
+- It refuses while a warn deploy is pending or a deploy window is open, and its own `cancel` and `finish` leave a deploy's window alone (`deploy_set_by`). The deploy's `deploy:cancel` and `deploy:finish` would clear a sign-out's window too, so run the two one at a time.
+- Each step writes an audit row (`SIGN_OUT_ALL_WARN`, `SIGN_OUT_ALL` with the number of sessions ended, `SIGN_OUT_ALL_CLEAR`). A closed terminal: the window ends on its own 16 minutes after the sign-out time, but no session is ended until `pnpm signoutAll:finish`.
+- The banner's words are the deploy's ("Server Maintenance"); the screens were not changed.
 
 ### 6.3 The Nov 14, 2026 release, in order (done; kept as a worked example of a release with a secret, migrations and a new Worker)
 
