@@ -32,7 +32,7 @@ import { recordClientDataMetric } from '@/lib/client-data-store/metrics.client'
 import type { ClientContactElement, ClientDataCollection } from '@/lib/client-data-store/types'
 import { ContactAccountMembership } from '@krhomebase/contracts'
 import { fetchContactList } from './api.client'
-import type { KRContactAddress, KRContactPhone, KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
+import type { KRContactAddress, KRContactEmail, KRContactPhone, KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
 
 const CONTACT_COLLECTION_SCHEMA_VERSION = 1
 
@@ -125,6 +125,14 @@ function otherPhonesFromApi(value: unknown): KRContactPhone[] {
     .map((item) => ({ id: String(item.id), phone: String(item.phone ?? ''), phoneKind: typeof item.phoneKind === 'string' ? item.phoneKind : '' }))
 }
 
+/** The emails after the first two (web patch 695, API patch 129); none from an older API. */
+function otherEmailsFromApi(value: unknown): KRContactEmail[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && typeof (item as Record<string, unknown>).id === 'string')
+    .map((item) => ({ id: String(item.id), email: String(item.email ?? '') }))
+}
+
 export function contactPhotoFromApi(value: unknown): KRContactPhoto | null {
   if (!value || typeof value !== 'object') return null
   const row = value as Record<string, unknown>
@@ -175,6 +183,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     isMinor: contactBoolean(row.isMinor ?? row.is_minor),
     isAttorney: contactBoolean(row.isAttorney ?? row.is_attorney),
     email: typeof row.email === 'string' ? row.email : null,
+    emailSecondary: typeof row.emailSecondary === 'string' ? row.emailSecondary : null, // Changed: web patch 695 (API patch 129).
     linkedUserId: typeof row.linkedUserId === 'string' ? row.linkedUserId : null,
     isCurrentUser: row.isCurrentUser === true,
     canEditLoginEmail: row.canEditLoginEmail === true,
@@ -191,6 +200,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     postalCode: String(row.postalCode ?? row.postal_code ?? ''),
     otherAddresses: otherAddressesFromApi(row.otherAddresses), // Changed: web patch 661.
     otherPhones: otherPhonesFromApi(row.otherPhones), // Changed: web patch 694.
+    otherEmails: otherEmailsFromApi(row.otherEmails), // Changed: web patch 695 (API patch 129).
     addressType: typeof row.addressType === 'string' ? row.addressType : null, // Changed: web patch 666.
     leadLcid: typeof row.leadLcid === 'string' ? row.leadLcid : null, // Changed: web patch 667 (one contact's read only).
     dateOfDeath: typeof row.dateOfDeath === 'string' ? row.dateOfDeath : null, // Changed: web patch 673 (API patch 116).
@@ -270,6 +280,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     suffix: contact.suffix,
     preferredName: contact.preferredName,
     email: contact.email,
+    emailSecondary: contact.emailSecondary ?? null, // Changed: web patch 695.
     phone: contact.phone,
     phoneSecondary: contact.phoneSecondary ?? null,
     fax: contact.fax ?? null,
@@ -281,6 +292,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     postalCode: contact.postalCode || null,
     otherAddresses: contact.otherAddresses ?? [], // Changed: web patch 661.
     otherPhones: contact.otherPhones ?? [], // Changed: web patch 694.
+    otherEmails: contact.otherEmails ?? [], // Changed: web patch 695.
     status: contact.status,
     isMinor: contact.isMinor,
     isAttorney: contact.isAttorney,
@@ -325,6 +337,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     isMinor: element.isMinor,
     isAttorney: element.isAttorney,
     email: element.email,
+    emailSecondary: element.emailSecondary ?? null, // Changed: web patch 695 (absent in older caches).
     phone: element.phone,
     phoneSecondary: element.phoneSecondary ?? null,
     fax: element.fax ?? null,
@@ -336,6 +349,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     postalCode: element.postalCode ?? '',
     otherAddresses: element.otherAddresses ? element.otherAddresses.map((address) => ({ ...address })) : [], // Changed: web patch 661.
     otherPhones: element.otherPhones ? element.otherPhones.map((phone) => ({ ...phone })) : [], // Changed: web patch 694.
+    otherEmails: element.otherEmails ? element.otherEmails.map((email) => ({ ...email })) : [], // Changed: web patch 695.
     status: element.status,
     notes: null,
     isClient: element.isClient,
@@ -441,7 +455,7 @@ export function cacheLacksTaxIdDigits(cached: ClientDataCollection<ClientContact
  * no photo and no matters; it is reloaded in full once.
  */
 export function cacheLacksNewFields(cached: ClientDataCollection<ClientContactElement>): boolean {
-  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element) || !('otherPhones' in element))
+  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element) || !('otherPhones' in element) || !('emailSecondary' in element) || !('otherEmails' in element))
 }
 
 /** Reconciles changed contacts from the server while retaining unchanged encrypted elements locally. */

@@ -50,6 +50,12 @@ export interface KRContactPhoto {
 
 /** One more address of a contact (web patch 661). `id` is the address's id; a new one in a draft has none. */
 /** A phone after `phone` and `phoneSecondary` (web patch 694, API patch 128); `id` is absent on one not saved yet. */
+/** One email after the first two (web patch 695, API patch 129). */
+export interface KRContactEmail {
+  id?: string
+  email: string
+}
+
 export interface KRContactPhone {
   id?: string
   phone: string
@@ -111,6 +117,8 @@ export interface KRContactRecord {
   /** The accounts this contact belongs to as a member: a joint account, an estate it acts for (web patch 673, API patch 116). */
   accountMemberships?: ContactAccountMembership[]
   email: string | null
+  /** The second email (web patch 695, API patch 129): the secondary email row; null when there is none. The others are `otherEmails`; the card shows these two. */
+  emailSecondary?: string | null
   /** Linked login account, resolved by individual_id on the server. */
   linkedUserId?: string | null
   isCurrentUser?: boolean
@@ -135,6 +143,8 @@ export interface KRContactRecord {
   otherAddresses?: KRContactAddress[]
   /** The phones after `phone` and `phoneSecondary`, ten in all (web patch 694, API patch 128); absent from an older API or cache. */
   otherPhones?: KRContactPhone[]
+  /** The emails after `email` and `emailSecondary`, ten in all (web patch 695, API patch 129); absent from an older API or cache. */
+  otherEmails?: KRContactEmail[]
   /** What the primary address is (web patch 666, API patch 110); null when never said. */
   addressType?: string | null
   status: string
@@ -187,6 +197,8 @@ export interface KRContactDraft {
   ssn?: string
   isAttorney?: boolean
   email: string
+  /** The second email (web patch 695); empty for none. */
+  emailSecondary?: string
   phone: string
   phoneSecondary?: string
   /** The phone kinds (web patch 666): empty means the saved label does not say; the editor shows its default by place. */
@@ -203,6 +215,8 @@ export interface KRContactDraft {
   otherAddresses?: KRContactAddress[]
   /** The phones after the first two (web patch 694): sent only when they differ from the saved ones. */
   otherPhones?: KRContactPhone[]
+  /** The emails after the first two (web patch 695): sent only when they differ from the saved ones. */
+  otherEmails?: KRContactEmail[]
   /** What the primary address is (web patch 666); empty when never said. */
   addressType?: string
   notes: string

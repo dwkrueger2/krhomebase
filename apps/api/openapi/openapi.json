@@ -9203,6 +9203,13 @@
                                   "null"
                                 ]
                               },
+                              "emailSecondary": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A second email (the secondary email row, API patch 129): the oldest other open email that is not marked primary; null when there is none. The others are `otherEmails`; the contact card shows these two. Optional so a browser can read an older API."
+                              },
                               "phone": {
                                 "type": [
                                   "string",
@@ -9378,6 +9385,27 @@
                                   ]
                                 },
                                 "description": "The contact's current phones after `phone` and `phoneSecondary`, oldest first, at most 8. API patch 128; optional so a browser can read an older API."
+                              },
+                              "otherEmails": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The contact method row id."
+                                    },
+                                    "email": {
+                                      "type": "string",
+                                      "description": "The address as saved."
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "email"
+                                  ]
+                                },
+                                "description": "The contact's current emails after `email` and `emailSecondary`, oldest first, at most 8 (ten in all). API patch 129; optional so a browser can read an older API."
                               },
                               "status": {
                                 "type": "string"
@@ -9726,7 +9754,7 @@
       },
       "post": {
         "summary": "Create a person or entity with every field the edit card saves (methods, addresses, related contacts, the compliance fields of a business); with createClient, also its client account, General Matter and Default office; with lead, also the lead of the person (an outside tool also needs leads:write); with duplicateCheck, refuse one that looks like an existing contact. One batch.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With addresses: writes address and individual_address or entity_address; With related contacts: writes individual_relationship or entity_contact; With createClient: writes client, matter, matter_party; With lead: writes lead; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_INVALID_WEBSITE, VALIDATION_INVALID_DATE_OF_DEATH, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_RELATED_ENTITY_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_PHONE_NOT_FOUND, VALIDATION_OFFICE_NEEDS_CLIENT, VALIDATION_OFFICE_UNKNOWN, VALIDATION_LEAD_NEEDS_PERSON, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, TOOL_FORBIDDEN, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee.\n\nPermission: contacts.create.\n\nSide effects: Writes individual or entity; Writes individual_contact_method or entity_contact_method; With addresses: writes address and individual_address or entity_address; With related contacts: writes individual_relationship or entity_contact; With createClient: writes client, matter, matter_party; With lead: writes lead; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, PERMISSIONS_UNAVAILABLE, VALIDATION_MISSING_FIRST_NAME, VALIDATION_MISSING_LAST_NAME, VALIDATION_MISSING_LEGAL_NAME, VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED, VALIDATION_INVALID_WEBSITE, VALIDATION_INVALID_DATE_OF_DEATH, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_RELATED_ENTITY_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_PHONE_NOT_FOUND, VALIDATION_EMAIL_NOT_FOUND, VALIDATION_OFFICE_NEEDS_CLIENT, VALIDATION_OFFICE_UNKNOWN, VALIDATION_LEAD_NEEDS_PERSON, LEAD_LCID_EXHAUSTED, CONTACT_POSSIBLE_DUPLICATE, TOOL_FORBIDDEN, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -9802,6 +9830,14 @@
                       "null"
                     ],
                     "maxLength": 254
+                  },
+                  "emailSecondary": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 254,
+                    "description": "A second email (API patch 129), saved as a contact method that is not primary. Left out: unchanged on an edit; empty: the second email is taken off."
                   },
                   "phone": {
                     "type": [
@@ -10224,6 +10260,31 @@
                     },
                     "maxItems": 8,
                     "description": "More phones after `phone` and `phoneSecondary`, ten in all (API patch 128). New phones only: an entry with an id is refused."
+                  },
+                  "otherEmails": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 80
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 254
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 8,
+                    "description": "More emails after `email` and `emailSecondary`, ten in all (API patch 129). New emails only: an entry with an id is refused."
                   },
                   "officeId": {
                     "type": [
@@ -11227,6 +11288,13 @@
                                   "null"
                                 ]
                               },
+                              "emailSecondary": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "A second email (the secondary email row, API patch 129): the oldest other open email that is not marked primary; null when there is none. The others are `otherEmails`; the contact card shows these two. Optional so a browser can read an older API."
+                              },
                               "phone": {
                                 "type": [
                                   "string",
@@ -11402,6 +11470,27 @@
                                   ]
                                 },
                                 "description": "The contact's current phones after `phone` and `phoneSecondary`, oldest first, at most 8. API patch 128; optional so a browser can read an older API."
+                              },
+                              "otherEmails": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The contact method row id."
+                                    },
+                                    "email": {
+                                      "type": "string",
+                                      "description": "The address as saved."
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "email"
+                                  ]
+                                },
+                                "description": "The contact's current emails after `email` and `emailSecondary`, oldest first, at most 8 (ten in all). API patch 129; optional so a browser can read an older API."
                               },
                               "status": {
                                 "type": "string"
@@ -11803,7 +11892,7 @@
       },
       "patch": {
         "summary": "Save the contact edit card in one batch. Needs contacts.update, or the contact must be your own. Refuses a stale expectedUpdatedAt.",
-        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact (a person’s Related Entities too, API patch 127); When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_RELATED_ENTITY_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_PHONE_NOT_FOUND, VALIDATION_INVALID_DATE_OF_DEATH, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Any signed-in user.\n\nSide effects: Writes individual or entity; Writes contact methods, address, individual_relationship or entity_contact (a person’s Related Entities too, API patch 127); When a login email changes: writes user, ends that account's kr_session rows, closes its open user_invite rows; Writes audit_log.\n\nOutside tools: tools granted contacts:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACT_HAS_MULTIPLE_USER_ACCOUNTS, LOGIN_EMAIL_CHANGE_FORBIDDEN, LOGIN_EMAIL_CHANGE_CONFIRMATION_REQUIRED, VALIDATION_LOGIN_EMAIL_REQUIRED, VALIDATION_LOGIN_EMAIL_ALREADY_ASSIGNED, VALIDATION_MISSING_INDIVIDUAL_NAME, VALIDATION_MISSING_ENTITY_NAME, VALIDATION_RELATIONSHIP_INDIVIDUAL_NOT_FOUND, VALIDATION_RELATED_ENTITY_NOT_FOUND, VALIDATION_ADDRESS_NOT_FOUND, VALIDATION_PHONE_NOT_FOUND, VALIDATION_EMAIL_NOT_FOUND, VALIDATION_INVALID_DATE_OF_DEATH, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "contacts"
         ],
@@ -12057,6 +12146,14 @@
                     ],
                     "maxLength": 254
                   },
+                  "emailSecondary": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 254,
+                    "description": "A second email (API patch 129), saved as a contact method that is not primary. Left out: unchanged on an edit; empty: the second email is taken off."
+                  },
                   "phone": {
                     "type": [
                       "string",
@@ -12270,6 +12367,31 @@
                     },
                     "maxItems": 8,
                     "description": "API patch 128: every phone after `phone` and `phoneSecondary` (ten in all). Left out: unchanged. Sent: the whole list; a phone the contact holds after its first two that is not in it is taken off (its row ended)."
+                  },
+                  "otherEmails": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 80
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 254
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 8,
+                    "description": "API patch 129: every email after `email` and `emailSecondary` (ten in all). Left out: unchanged. Sent: the whole list; an email the contact holds after its first two that is not in it is taken off (its row ended)."
                   },
                   "notes": {
                     "type": [
@@ -12781,6 +12903,13 @@
                                 "null"
                               ]
                             },
+                            "emailSecondary": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "A second email (the secondary email row, API patch 129): the oldest other open email that is not marked primary; null when there is none. The others are `otherEmails`; the contact card shows these two. Optional so a browser can read an older API."
+                            },
                             "phone": {
                               "type": [
                                 "string",
@@ -12956,6 +13085,27 @@
                                 ]
                               },
                               "description": "The contact's current phones after `phone` and `phoneSecondary`, oldest first, at most 8. API patch 128; optional so a browser can read an older API."
+                            },
+                            "otherEmails": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The contact method row id."
+                                  },
+                                  "email": {
+                                    "type": "string",
+                                    "description": "The address as saved."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "email"
+                                ]
+                              },
+                              "description": "The contact's current emails after `email` and `emailSecondary`, oldest first, at most 8 (ten in all). API patch 129; optional so a browser can read an older API."
                             },
                             "status": {
                               "type": "string"

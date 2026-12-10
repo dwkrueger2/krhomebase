@@ -57,6 +57,7 @@ export const CONTACT_FIELD_LABELS: Record<keyof ContactUpdateBody, string> = {
   relatedEntityIds: 'Related entities',
   relatedContactsRemovedHereOnly: 'Related contacts',
   email: 'Email',
+  emailSecondary: 'Second email',
   phone: 'Office phone',
   phoneSecondary: 'Cell phone',
   phoneKind: 'Phone kind',
@@ -70,6 +71,7 @@ export const CONTACT_FIELD_LABELS: Record<keyof ContactUpdateBody, string> = {
   postalCode: 'ZIP',
   otherAddresses: 'Other addresses',
   otherPhones: 'Other phones',
+  otherEmails: 'Other emails',
   addressType: 'Address kind',
   notes: 'Notes',
 }

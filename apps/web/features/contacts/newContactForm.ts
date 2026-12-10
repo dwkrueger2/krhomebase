@@ -195,6 +195,10 @@ export interface DuplicateSearch {
   preferredName?: string
   legalName: string
   email: string
+  /** The second email (web patch 695); checked as the first is. */
+  emailSecondary?: string
+  /** The emails after the first two (web patch 695). */
+  otherEmails?: readonly string[]
   phone: string
   phoneSecondary?: string
   /** True: similar names show as soon as one name is typed (Add contact and the lead dialog, as before). */
@@ -214,11 +218,11 @@ export function findPossibleDuplicates(form: Pick<NewContactForm, 'type' | 'clie
 /** The same check for any dialog's fields. */
 export function findDuplicatesOf(search: DuplicateSearch, contacts: readonly KRContactRecord[], indexes: ContactFuzzyIndexes): DuplicatesFound {
   const { kind } = search
-  const subject = { kind, firstName: search.firstName, lastName: search.lastName, preferredName: search.preferredName, legalName: search.legalName, emails: [search.email], phones: [search.phone, search.phoneSecondary] }
+  const subject = { kind, firstName: search.firstName, lastName: search.lastName, preferredName: search.preferredName, legalName: search.legalName, emails: [search.email, search.emailSecondary, ...(search.otherEmails ?? [])], phones: [search.phone, search.phoneSecondary] }
   const exact = contacts
     .map((contact) => ({
       contact,
-      reasons: contactDuplicateReasons(subject, { kind: contact.kind, firstName: contact.firstName, lastName: contact.lastName, preferredName: contact.preferredName, legalName: contact.displayName, emails: [contact.email], phones: [contact.phone, contact.phoneSecondary] }),
+      reasons: contactDuplicateReasons(subject, { kind: contact.kind, firstName: contact.firstName, lastName: contact.lastName, preferredName: contact.preferredName, legalName: contact.displayName, emails: [contact.email, contact.emailSecondary, ...(contact.otherEmails ?? []).map((entry) => entry.email)], phones: [contact.phone, contact.phoneSecondary] }),
     }))
     .filter((match) => match.reasons.length)
     .sort((left, right) => right.reasons.length - left.reasons.length)

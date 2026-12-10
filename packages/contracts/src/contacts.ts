@@ -108,6 +108,21 @@ export const ContactOtherPhone = z.object({
 export type ContactOtherPhone = z.infer<typeof ContactOtherPhone>
 
 /**
+ * More emails (API patch 129; B001, the requester, Dec 9, 2026: "only two will display on the contact card, but we can
+ * add multiple emails"): a contact holds `email` and `emailSecondary` and up to `CONTACT_MAX_OTHER_EMAILS` more, so ten
+ * emails in all. The contact card shows the first two.
+ */
+export const CONTACT_MAX_EMAILS = 10
+export const CONTACT_MAX_OTHER_EMAILS = CONTACT_MAX_EMAILS - 2
+
+/** One email after `email` and `emailSecondary` (API patch 129). */
+export const ContactOtherEmail = z.object({
+  id: z.string().describe('The contact method row id.'),
+  email: z.string().describe('The address as saved.'),
+})
+export type ContactOtherEmail = z.infer<typeof ContactOtherEmail>
+
+/**
  * What an address is (API patch 110): the `value` of an `address_type` row of the `lookup` table, saved as the address
  * link's `address_type_lookup_id` (`lk_address_type_<value>`). No migration: the rows and the column already exist.
  */
@@ -174,6 +189,7 @@ const contactFields = {
   accountMemberships: z.array(ContactAccountMembership).optional().describe('The accounts this contact belongs to as a member (a joint account, an estate it acts for), open ones only. API patch 116; optional so a browser can read an older API.'),
   isAttorney: z.boolean(),
   email: z.string().nullable(),
+  emailSecondary: z.string().nullable().optional().describe('A second email (the secondary email row, API patch 129): the oldest other open email that is not marked primary; null when there is none. The others are `otherEmails`; the contact card shows these two. Optional so a browser can read an older API.'),
   phone: z.string().nullable(),
   phoneSecondary: z.string().nullable(),
   phoneKind: ContactPhoneKind.nullable().optional().describe("What `phone` is, read from its label; null when the label does not say. API patch 110; optional so a browser can read an older API."),
@@ -193,6 +209,7 @@ const contactFields = {
   addressType: ContactAddressType.nullable().optional().describe('What the primary address is, or null when it was never said. API patch 110; optional so a browser can read an older API.'),
   otherAddresses: z.array(ContactOtherAddress).optional().describe("The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."),
   otherPhones: z.array(ContactOtherPhone).optional().describe("The contact's current phones after `phone` and `phoneSecondary`, oldest first, at most 8. API patch 128; optional so a browser can read an older API."),
+  otherEmails: z.array(ContactOtherEmail).optional().describe("The contact's current emails after `email` and `emailSecondary`, oldest first, at most 8 (ten in all). API patch 129; optional so a browser can read an older API."),
   status: z.string(),
   notes: z.string().nullable(),
   isClient: z.boolean().describe('True when the contact has an active client account, directly or as a group member.'),

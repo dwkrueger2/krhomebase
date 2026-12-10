@@ -254,6 +254,35 @@ describe('POST /v1/contacts: a whole new contact in one save (API patch 111)', (
     expect(read.data.contacts[0]!.otherAddresses).toHaveLength(1)
   })
 
+  // API patch 129 (B001, the requester, Dec 9, 2026): a primary and a secondary email; no migration.
+  it('saves a second email as not primary on create, and not when it repeats the first', async () => {
+    const data = await created(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Eve', lastName: 'Two', email: 'Eve@Example.com', emailSecondary: ' eve.home@example.com ' }))
+    expect(rows("SELECT value, label, is_primary FROM individual_contact_method WHERE individual_id = ? AND contact_type = 'email' ORDER BY is_primary DESC", data.contactId)).toEqual([
+      { value: 'eve@example.com', label: 'Primary email', is_primary: 1 },
+      { value: 'eve.home@example.com', label: 'Secondary email', is_primary: 0 },
+    ])
+    expect(data.contactMethodCount).toBe(2)
+    const read = (await (await send('GET', `/v1/contacts/${data.contactId}`, 'user-editor', 'staff')).json()) as { data: { contacts: Array<{ email: string | null; emailSecondary?: string | null }> } }
+    expect(read.data.contacts[0]).toMatchObject({ email: 'eve@example.com', emailSecondary: 'eve.home@example.com' })
+    const same = await created(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Fay', lastName: 'One', email: 'fay@example.com', emailSecondary: 'FAY@example.com' }))
+    expect(rows("SELECT value FROM individual_contact_method WHERE individual_id = ? AND contact_type = 'email'", same.contactId)).toHaveLength(1)
+  })
+
+  // API patch 129 (B001: "we can add multiple emails"): ten emails in all, the first two in their slots.
+  it('saves more emails with a new contact, in order, without repeats, counts them for duplicates and refuses an id', async () => {
+    const data = await created(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Gil', lastName: 'Many', email: 'gil@example.com', emailSecondary: 'gil.2@example.com', otherEmails: [{ email: 'Gil.3@example.com' }, { email: 'GIL@example.com' }, { email: ' ' }, { email: 'gil.4@example.com' }] }))
+    expect(data.contactMethodCount).toBe(4)
+    const read = (await (await send('GET', `/v1/contacts/${data.contactId}`, 'user-editor', 'staff')).json()) as { data: { contacts: Array<{ email: string | null; emailSecondary?: string | null; otherEmails?: Array<{ email: string }> }> } }
+    expect(read.data.contacts[0]).toMatchObject({ email: 'gil@example.com', emailSecondary: 'gil.2@example.com' })
+    expect(read.data.contacts[0]!.otherEmails!.map((each) => each.email)).toEqual(['gil.3@example.com', 'gil.4@example.com'])
+    expect(rows("SELECT label FROM individual_contact_method WHERE individual_id = ? AND value = 'gil.4@example.com'", data.contactId)).toEqual([{ label: 'Additional email' }])
+    const duplicate = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Hal', lastName: 'Other', otherEmails: [{ email: 'gil.4@example.com' }], duplicateCheck: { approvedContactIds: [] } })
+    expect(duplicate.status).toBe(409)
+    const refused = await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ivy', lastName: 'Id', otherEmails: [{ id: 'icm-x', email: 'ivy@example.com' }] })
+    expect(refused.status).toBe(422)
+    expect(ErrorEnvelope.parse(await refused.json()).error.code).toBe('VALIDATION_EMAIL_NOT_FOUND')
+  })
+
   it('makes the first of the more addresses the primary one when no first address is given', async () => {
     const data = await created(await send('POST', '/v1/contacts', 'user-editor', 'staff', { kind: 'individual', firstName: 'Ed', lastName: 'Only', otherAddresses: [{ addressLine1: '5 Fifth St' }, { addressLine1: '6 Sixth St' }] }))
     expect(rows('SELECT a.street1, l.is_primary FROM individual_address l JOIN address a ON a.id = l.address_id WHERE l.individual_id = ? ORDER BY l.is_primary DESC', data.contactId)).toEqual([
@@ -551,6 +580,53 @@ describe('PATCH /v1/contacts/{contactId}', () => {
   it('removes a related contact from both lists when no "this list only" choice is sent', async () => {
     await send('PATCH', '/v1/contacts/ind-bob', 'user-admin', 'super_admin', { kind: 'individual', firstName: 'Bob', lastName: 'Example', email: 'bob.login@example.com', relatedContactIds: [] })
     expect(row<{ valid_to: string | null }>("SELECT valid_to FROM individual_relationship WHERE id = 'rel-1'").valid_to).not.toBeNull()
+  })
+
+  // API patch 129 (B001): the second email is its own row, changed in place, left alone when left out, ended when emptied.
+  it('adds, changes, keeps and takes off the second email, and reads an older second row in that slot', async () => {
+    const email = () => rows<{ value: string; label: string; is_primary: number; valid_to: string | null }>("SELECT value, label, is_primary, valid_to FROM individual_contact_method WHERE individual_id = 'ind-ann' AND contact_type = 'email' ORDER BY is_primary DESC, created_at")
+    const first = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, emailSecondary: 'Ann.Home@example.com' })
+    expect(first.status).toBe(200)
+    expect(ContactUpdateData.parse(((await first.json()) as { data: unknown }).data).contact).toMatchObject({ email: 'ann.new@example.com', emailSecondary: 'ann.home@example.com' })
+    expect(email().filter((method) => !method.valid_to).map((method) => [method.value, method.label, method.is_primary])).toEqual([
+      ['ann.new@example.com', null, 1],
+      ['ann.home@example.com', 'Secondary email', 0],
+    ])
+    // Left out: unchanged. The first email sent again as the second: the second is taken off.
+    const kept = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', annEdit)
+    expect(ContactUpdateData.parse(((await kept.json()) as { data: unknown }).data).contact).toMatchObject({ emailSecondary: 'ann.home@example.com' })
+    const changed = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, emailSecondary: 'ann.work@example.com' })
+    expect(ContactUpdateData.parse(((await changed.json()) as { data: unknown }).data).contact).toMatchObject({ emailSecondary: 'ann.work@example.com' })
+    expect(email().filter((method) => !method.valid_to)).toHaveLength(2)
+    const emptied = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, emailSecondary: 'ANN.NEW@example.com' })
+    expect(ContactUpdateData.parse(((await emptied.json()) as { data: unknown }).data).contact).toMatchObject({ email: 'ann.new@example.com', emailSecondary: null })
+    expect(email().filter((method) => !method.valid_to)).toHaveLength(1)
+    // An older second row (imported as "Primary email", not marked primary) is read as the second email.
+    env.sqlite.prepare("INSERT INTO individual_contact_method (id, individual_id, contact_type, value, label, is_primary, created_at, updated_at) VALUES ('m-em2', 'ind-ann', 'email', 'old@example.com', 'Primary email', 0, ?1, ?1)").run(OLD)
+    const again = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', annEdit)
+    expect(ContactUpdateData.parse(((await again.json()) as { data: unknown }).data).contact).toMatchObject({ emailSecondary: 'old@example.com' })
+  })
+
+  // API patch 129 (B001: "we can add multiple emails"): the emails after the first two, as the phones after theirs.
+  it('adds, changes, keeps the order of and takes off the emails after the first two, and refuses a foreign id', async () => {
+    const first = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, emailSecondary: 'ann.2@example.com', otherEmails: [{ email: 'ann.3@example.com' }, { email: 'ANN.2@example.com' }, { email: 'ann.4@example.com' }, { email: 'ann.5@example.com' }] })
+    expect(first.status).toBe(200)
+    const saved = ContactUpdateData.parse(((await first.json()) as { data: unknown }).data).contact!
+    expect(saved.otherEmails!.map((each) => each.email)).toEqual(['ann.3@example.com', 'ann.4@example.com', 'ann.5@example.com'])
+    const [third, fourth, fifth] = saved.otherEmails!.map((each) => each.id)
+    // Left out: unchanged.
+    const kept = ContactUpdateData.parse(((await (await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', annEdit)).json()) as { data: unknown }).data).contact!
+    expect(kept.otherEmails).toHaveLength(3)
+    // Sent: one changed, one emptied (ended), one left out (ended), one added at the end.
+    const second = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, otherEmails: [{ id: third, email: 'Ann.Three@example.com' }, { id: fourth, email: '' }, { email: 'ann.6@example.com' }] })
+    const again = ContactUpdateData.parse(((await second.json()) as { data: unknown }).data).contact!
+    expect(again.otherEmails!.map((each) => [each.id === third, each.email])).toEqual([[true, 'ann.three@example.com'], [false, 'ann.6@example.com']])
+    expect(again).toMatchObject({ email: 'ann.new@example.com', emailSecondary: 'ann.2@example.com' })
+    expect(rows<{ id: string }>("SELECT id FROM individual_contact_method WHERE contact_type = 'email' AND valid_to IS NOT NULL AND id IN (?1, ?2)", fourth!, fifth!)).toHaveLength(2)
+    const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, firstName: 'Anne', otherEmails: [{ id: 'icm-someone-else', email: 'x@example.com' }] })
+    expect(res.status).toBe(422)
+    expect(ErrorEnvelope.parse(await res.json()).error.code).toBe('VALIDATION_EMAIL_NOT_FOUND')
+    expect(row<{ first_name: string }>("SELECT first_name FROM individual WHERE id = 'ind-ann'").first_name).toBe('Ann')
   })
 
   // FB-0012 (API 1.2.0 patch 0): the Cell phone (phoneSecondary) is saved as not primary and read back as the Cell phone.

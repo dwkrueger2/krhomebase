@@ -46,7 +46,7 @@ export function contactTypeLabel(contact: Pick<KRContactRecord, 'kind' | 'isClie
 }
 
 /** The draft fields a paste may change. A business name is the draft's `displayName`. */
-export type PasteDraftField = 'firstName' | 'middleName' | 'lastName' | 'suffix' | 'displayName' | 'entitySubtype' | 'email' | 'phone' | 'phoneSecondary' | 'fax' | 'website' | 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode' | 'notes'
+export type PasteDraftField = 'firstName' | 'middleName' | 'lastName' | 'suffix' | 'displayName' | 'entitySubtype' | 'email' | 'emailSecondary' | 'phone' | 'phoneSecondary' | 'fax' | 'website' | 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode' | 'notes'
 
 /** What a changed field held before the first paste, and whether the new value is only a guess. */
 export interface PasteMark {

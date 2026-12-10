@@ -76,10 +76,19 @@
  *    extra row moves its number to the fax slot while that is free; leaving Fax with both phone slots full makes it an
  *    extra row. Removing a phone slot's row while extra rows exist moves the first extra number into that slot, as the
  *    API would read it after the save.
+ *
+ * Web patch 695 (API patch 129; B001, the requester, Dec 9, 2026: a primary and a secondary email):
+ *  - **A second email.** The envelope button at the end of the Website row opens an **Email 2** row (the draft's
+ *    `emailSecondary`); the row also shows whenever the contact holds one. Its wastebasket empties it and hides the row
+ *    (the API ends the row on save). The paste fills only the first.
+ *  - **Up to ten emails** (B001, the requester, Dec 9, 2026: "only two will display on the contact card, but we can add
+ *    multiple emails"). With Email 2 shown, the same button adds Email 3 and on, held in the draft's `otherEmails`
+ *    (`CONTACT_MAX_OTHER_EMAILS` of them), each with its wastebasket. Removing Email 2 while more rows exist moves the
+ *    next one up into it, as the API would read it after the save.
  */
 
 import { useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { CONTACT_MAX_OTHER_PHONES, CONTACT_MAX_PHONES } from '@krhomebase/contracts'
+import { CONTACT_MAX_EMAILS, CONTACT_MAX_OTHER_EMAILS, CONTACT_MAX_OTHER_PHONES, CONTACT_MAX_PHONES } from '@krhomebase/contracts'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRDatePicker from '@/components/ui/date-time/KRDatePicker.client'
@@ -391,6 +400,34 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
   // The first address: folded behind its summary once it holds one; open when empty, marked or refused.
   const savedAddress = addressLine(draft)
   const [addressOpen, setAddressOpen] = useState(!savedAddress)
+  // Web patch 695 (B001): the second email's row shows while it holds an address or after Add email.
+  const [emailSecondaryOpen, setEmailSecondaryOpen] = useState(false)
+  const extraEmails = draft.otherEmails ?? []
+  const showEmailSecondary = emailSecondaryOpen || Boolean(draft.emailSecondary) || extraEmails.length > 0
+  const emailFull = showEmailSecondary && extraEmails.length >= CONTACT_MAX_OTHER_EMAILS
+  /** The envelope button: Email 2 first, then one more row (web patch 695). */
+  const addEmail = (): void => {
+    if (!showEmailSecondary) {
+      setEmailSecondaryOpen(true)
+      return
+    }
+    if (emailFull) return
+    onDraftChange({ ...draft, otherEmails: [...extraEmails, { email: '' }] })
+  }
+  /** Email 2's wastebasket: the next email moves up into it, else it is emptied and its row hidden. */
+  const removeEmailSecondary = (): void => {
+    const [next, ...rest] = extraEmails
+    if (next) {
+      onDraftChange({ ...draft, emailSecondary: next.email, otherEmails: rest })
+      return
+    }
+    setEmailSecondaryOpen(false)
+    onDraftChange({ ...draft, emailSecondary: '' })
+  }
+  /** Changes or takes off one email after the first two. */
+  const setExtraEmail = (at: number, email: string | null): void => {
+    onDraftChange({ ...draft, otherEmails: email === null ? extraEmails.filter((_, index) => index !== at) : extraEmails.map((each, index) => (index === at ? { ...each, email } : each)) })
+  }
   // Each further address: open while it is new or being typed (by its place in the list).
   const [othersOpen, setOthersOpen] = useState<readonly boolean[]>([])
   // The phone rows (+ Phone adds one; see the file comment)
@@ -968,7 +1005,52 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         {label('Email', 'email')}
         {input('email', person ? 'Email' : 'Company email', { limit: 254, type: 'email', width: LAYOUT_STYLES.width.email })}
         {shortLabel('Website', 'website')}
-        <span className={LAYOUT_STYLES.rest}>{input('website', 'Website', { width: LAYOUT_STYLES.width.web })}</span>
+        <span className={LAYOUT_STYLES.rest}>
+          {input('website', 'Website', { width: LAYOUT_STYLES.width.web })}
+          <button aria-label="Add email" className={`${LAYOUT_STYLES.iconButton} ${LAYOUT_STYLES.pushRight} ${STYLES.iconButton}`} data-kr-action="contact-edit-add-email" disabled={busy || emailFull} title={emailFull ? `At most ${CONTACT_MAX_EMAILS} emails` : 'Add an email (the contact card shows the first two)'} type="button" onClick={addEmail}>
+            <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="addEmail" />
+          </button>
+        </span>
+        {showEmailSecondary ? (
+          <>
+            {label('Email 2', 'emailSecondary')}
+            {input('emailSecondary', person ? 'Second email' : 'Second company email', { limit: 254, type: 'email', width: LAYOUT_STYLES.width.email })}
+            <span />
+            <span className={LAYOUT_STYLES.rest}>
+              <button aria-label="Remove the second email" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-email-secondary" disabled={busy} title="Remove the second email (it is taken off the contact when you save)" type="button" onClick={removeEmailSecondary}>
+                <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
+              </button>
+            </span>
+          </>
+        ) : null}
+        {/* Web patch 695: Email 3 and on (the draft's otherEmails) */}
+        {extraEmails.map((entry, at) => (
+          <div className={LAYOUT_STYLES.rows} key={`email-${at}`}>
+            {label(`Email ${at + 3}`)}
+            <span className={LAYOUT_STYLES.field}>
+              <span className={`${LAYOUT_STYLES.width.email} ${LAYOUT_STYLES.field}`}>
+                <input
+                  aria-label={`Email ${at + 3}`}
+                  autoComplete="off"
+                  className={`${STYLES.input} ${LAYOUT_STYLES.width.full}`}
+                  data-kr-element={`contact-edit-other-email-${at}`}
+                  disabled={busy}
+                  maxLength={254}
+                  placeholder={person ? 'Email' : 'Company email'}
+                  type="email"
+                  value={entry.email}
+                  onChange={(event) => setExtraEmail(at, event.target.value)}
+                />
+              </span>
+            </span>
+            <span />
+            <span className={LAYOUT_STYLES.rest}>
+              <button aria-label={`Remove email ${at + 3}`} className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="contact-edit-remove-other-email" disabled={busy} title="Remove this email (it is taken off the contact when you save)" type="button" onClick={() => setExtraEmail(at, null)}>
+                <KRHomebaseIcon className={LAYOUT_STYLES.icon} name="trash" />
+              </button>
+            </span>
+          </div>
+        ))}
         {phonePairs.map(([first = 0, second], line) => (
           <div className={LAYOUT_STYLES.rows} key={`phones-${line}`}>
             {phoneKind(first, LAYOUT_STYLES.width.phoneKindFirst)}

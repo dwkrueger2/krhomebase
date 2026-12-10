@@ -35,7 +35,7 @@ export function newContactKind(type: NewContactType, clientKind: KRContactKind):
 
 /** An empty draft: the editor's create mode starts from it. */
 export function emptyNewContactDraft(): KRContactDraft {
-  return { displayName: '', entitySubtype: 'unknown', firstName: '', middleName: '', lastName: '', suffix: '', preferredName: '', titlePrefix: '', email: '', phone: '', phoneSecondary: '', fax: '', website: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', otherAddresses: [], otherPhones: [], notes: '', isClient: false, clientNumber: '', relatedContactIds: [] }
+  return { displayName: '', entitySubtype: 'unknown', firstName: '', middleName: '', lastName: '', suffix: '', preferredName: '', titlePrefix: '', email: '', emailSecondary: '', phone: '', phoneSecondary: '', fax: '', website: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', otherAddresses: [], otherPhones: [], otherEmails: [], notes: '', isClient: false, clientNumber: '', relatedContactIds: [] }
 }
 
 /** What must be put right before the save, or null (see the file comment). */
@@ -48,6 +48,9 @@ export function newContactDraftProblem(draft: KRContactDraft, kind: KRContactKin
   }
   const email = validateEmailAddress(draft.email)
   if (!email.ok) return email.message ?? 'Email format is invalid.'
+  // Web patch 695 (B001): the emails after the first, checked the same way; none repeats an earlier one.
+  const moreEmails = emailsProblem(draft)
+  if (moreEmails) return moreEmails.message
   const phone = normalizePhoneNumber(draft.phone)
   if (!phone.ok) return phone.message ?? 'Phone is invalid.'
   const second = normalizePhoneNumber(draft.phoneSecondary ?? '')
@@ -61,6 +64,37 @@ export function newContactDraftProblem(draft: KRContactDraft, kind: KRContactKin
   if (usStateCode(draft.state) === null) return 'State must be a U.S. state, for example TX.'
   if ((draft.otherAddresses ?? []).some((address) => usStateCode(address.state) === null)) return 'The state of each address must be a U.S. state, for example TX.'
   return null
+}
+
+/**
+ * What is wrong with the emails after the first (web patch 695; B001: "we can add multiple emails"), or null: each is
+ * checked as the first is and may not repeat an email before it. `field` names the box: `emailSecondary`, or
+ * `otherEmails` with the place in that list. The contact editor and every create path use it.
+ */
+export function emailsProblem(draft: Pick<KRContactDraft, 'email' | 'emailSecondary' | 'otherEmails'>): { field: 'emailSecondary' | 'otherEmails'; at: number; message: string } | null {
+  const seen = new Set<string>()
+  const first = validateEmailAddress(draft.email)
+  if (first.ok && first.value) seen.add(first.value.toLowerCase())
+  const list = [draft.emailSecondary ?? '', ...(draft.otherEmails ?? []).map((entry) => entry.email)]
+  for (let at = 0; at < list.length; at += 1) {
+    const words = at === 0 ? 'Second email' : `Email ${at + 2}`
+    const field = at === 0 ? 'emailSecondary' : 'otherEmails'
+    const checked = validateEmailAddress(list[at]!)
+    if (!checked.ok) return { field, at: at - 1, message: `${words}: ${checked.message ?? 'Email format is invalid.'}` }
+    const value = checked.value?.toLowerCase()
+    if (!value) continue
+    if (seen.has(value)) return { field, at: at - 1, message: `${words}: the same as an email above it.` }
+    seen.add(value)
+  }
+  return null
+}
+
+/** The emails after the first two as a body sends them (web patch 695): checked, empty ones left out. */
+export function otherEmailsToSend(draft: Pick<KRContactDraft, 'otherEmails'>): Array<{ email: string }> {
+  return (draft.otherEmails ?? []).flatMap((entry) => {
+    const value = validateEmailAddress(entry.email).value
+    return value ? [{ email: value }] : []
+  })
 }
 
 /** How the body is made. */
@@ -105,8 +139,10 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     const value = normalizePhoneNumber(entry.phone).value
     return value ? [{ phone: value, phoneKind: phoneKindOf(entry.phoneKind) }] : []
   })
+  const moreEmails = otherEmailsToSend(draft)
   const shared = {
     email: validateEmailAddress(draft.email).value || undefined,
+    emailSecondary: validateEmailAddress(draft.emailSecondary ?? '').value || undefined,
     phone: normalizePhoneNumber(draft.phone).value || undefined,
     phoneSecondary: normalizePhoneNumber(draft.phoneSecondary ?? '').value || undefined,
     phoneKind: phoneKindOf(draft.phoneKind),
@@ -123,6 +159,8 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     ...(otherAddresses.length ? { otherAddresses } : {}),
     // Web patch 694 (API patch 128): the phones after the first two, empty ones left out.
     ...(morePhones.length ? { otherPhones: morePhones } : {}),
+    // Web patch 695 (API patch 129): the emails after the first two, empty ones left out.
+    ...(moreEmails.length ? { otherEmails: moreEmails } : {}),
     ...(related.length ? { relatedContactIds: related } : {}),
     // Web patch 693 (API patch 127): a new person's businesses (Related entities); a business has none.
     ...(kind === 'individual' && draft.relatedEntityIds?.length ? { relatedEntityIds: [...new Set(draft.relatedEntityIds)] } : {}),
@@ -172,7 +210,7 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
 
 /** What the duplicate check looks for in a draft. */
 export function newContactDuplicateSearch(draft: KRContactDraft, kind: KRContactKind): DuplicateSearch {
-  return { kind, firstName: draft.firstName ?? '', middleName: draft.middleName ?? '', lastName: draft.lastName ?? '', preferredName: draft.preferredName ?? '', legalName: draft.displayName, email: draft.email, phone: draft.phone, phoneSecondary: draft.phoneSecondary ?? '' }
+  return { kind, firstName: draft.firstName ?? '', middleName: draft.middleName ?? '', lastName: draft.lastName ?? '', preferredName: draft.preferredName ?? '', legalName: draft.displayName, email: draft.email, emailSecondary: draft.emailSecondary ?? '', otherEmails: (draft.otherEmails ?? []).map((entry) => entry.email), phone: draft.phone, phoneSecondary: draft.phoneSecondary ?? '' }
 }
 
 /**

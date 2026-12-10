@@ -20,7 +20,7 @@
 
 import { z } from 'zod'
 import { ContactDuplicateCheck } from './contactDuplicates.ts'
-import { CONTACT_MAX_OTHER_PHONES, ContactAddressType, ContactDetail, ContactPhoneKind } from './contacts.ts'
+import { CONTACT_MAX_OTHER_EMAILS, CONTACT_MAX_OTHER_PHONES, ContactAddressType, ContactDetail, ContactPhoneKind } from './contacts.ts'
 import { ContactCreateLead } from './leads.ts'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -58,6 +58,18 @@ export const ContactOtherPhoneInput = z
   .strict()
 export type ContactOtherPhoneInput = z.infer<typeof ContactOtherPhoneInput>
 
+/**
+ * One more email in an edit (API patch 129). With `id` (an email the contact holds after its first two): that email is
+ * changed. Without: a new email. An empty address: the email is taken off the contact (its row ended).
+ */
+export const ContactOtherEmailInput = z
+  .object({
+    id: optionalText(80),
+    email: optionalText(254),
+  })
+  .strict()
+export type ContactOtherEmailInput = z.infer<typeof ContactOtherEmailInput>
+
 // ----------------------------------------------------------------------------------------------------------
 // Create
 
@@ -75,6 +87,7 @@ export const ContactCreateBody = z
     legalName: optionalText(300),
     entitySubtype: optionalText(40),
     email: optionalText(254),
+    emailSecondary: optionalText(254).describe('A second email (API patch 129), saved as a contact method that is not primary. Left out: unchanged on an edit; empty: the second email is taken off.'),
     phone: optionalText(40),
     // API patch 86 (the requester, Dec 2, 2026): a second phone and a website.
     phoneSecondary: optionalText(40).describe('A second phone number (the Cell phone of Edit contact).'),
@@ -134,6 +147,11 @@ export const ContactCreateBody = z
       .max(CONTACT_MAX_OTHER_PHONES)
       .optional()
       .describe('More phones after `phone` and `phoneSecondary`, ten in all (API patch 128). New phones only: an entry with an id is refused.'),
+    otherEmails: z
+      .array(ContactOtherEmailInput)
+      .max(CONTACT_MAX_OTHER_EMAILS)
+      .optional()
+      .describe('More emails after `email` and `emailSecondary`, ten in all (API patch 129). New emails only: an entry with an id is refused.'),
     officeId: optionalText(80).describe('With createClient: the client\'s Default office, an office of the firm profile (API patch 111). Left out: the office follows the address state.'),
     lead: ContactCreateLead.optional().describe('A person only: makes them a lead in the same save (API patch 111). The notes of the new person end with "See Lead <LCID>", pointing to the lead, which holds the inquiry (API patch 113).'),
   })
@@ -201,6 +219,7 @@ export const ContactUpdateBody = z
     // (point of contact, registered agent, executor, trustee) is not changed from here. Ignored for a business.
     relatedEntityIds: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
     email: optionalText(254),
+    emailSecondary: optionalText(254).describe('A second email (API patch 129), saved as a contact method that is not primary. Left out: unchanged on an edit; empty: the second email is taken off.'),
     phone: optionalText(40),
     phoneSecondary: optionalText(40),
     phoneKind: ContactPhoneKind.nullable().optional().describe('What `phone` is (API patch 110): saved in its label. Left out or null: the label is unchanged.'),
@@ -223,6 +242,11 @@ export const ContactUpdateBody = z
       .max(CONTACT_MAX_OTHER_PHONES)
       .optional()
       .describe('API patch 128: every phone after `phone` and `phoneSecondary` (ten in all). Left out: unchanged. Sent: the whole list; a phone the contact holds after its first two that is not in it is taken off (its row ended).'),
+    otherEmails: z
+      .array(ContactOtherEmailInput)
+      .max(CONTACT_MAX_OTHER_EMAILS)
+      .optional()
+      .describe('API patch 129: every email after `email` and `emailSecondary` (ten in all). Left out: unchanged. Sent: the whole list; an email the contact holds after its first two that is not in it is taken off (its row ended).'),
     notes: optionalText(4000),
   })
   .strict()

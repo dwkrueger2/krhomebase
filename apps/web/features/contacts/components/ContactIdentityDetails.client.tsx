@@ -36,6 +36,10 @@
  * others), each labeled by its kind, the first four only (`CARD_PHONE_LIMIT`), with "+n more" when there are more; the
  * Fax row stays. A contact with no phone shows one "No phone recorded" row.
  *
+ * Dec 9, 2026 (web patch 695, API patch 129; B001, the requester: a primary and a secondary email): the Email row is the
+ * primary email; the second email (`emailSecondary`) shows on the row under it only when there is one. The card shows
+ * these two at most; the others (`otherEmails`, up to ten emails in all) are named by "+n more" under them.
+ *
  * Dec 7, 2026 (web patch 673; repository patch 137): the pills show the accounts the person belongs to under another
  *   number ("Executor 091", "Spouse 291"; a joint account's people and an estate's Executor), so both numbers show,
  *   and "Deceased <date>" once a date of death is saved. **People** beside the client pill and the pencil on a
@@ -75,6 +79,8 @@ const LAYOUT_STYLES = {
   phoneLine: 'gap-[6px] grid min-h-[18px] min-w-0 grid-cols-[15px_44px_minmax(0,1fr)] items-center',
   contactValue: 'gap-[4px] inline-flex min-w-0 items-center',
   morePhones: 'pl-[65px]',
+  // Web patch 695: under the emails, lined up with their text (15px icon and the 7px gap).
+  moreEmails: 'pl-[22px]',
   editButton: 'size-[24px] p-0 inline-flex items-center justify-center',
   associationBlock: 'pl-[10px] min-w-0 max-[1023px]:pl-0 max-[1023px]:pt-[8px]',
   associationTitle: 'm-0 mb-[4px]',
@@ -165,9 +171,9 @@ function googleMapsUrl(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
 }
 
-function ContactLine({ copyLabel, icon, label, value }: { icon: ReactNode; label: string; value: string; copyLabel: string }) {
+function ContactLine({ copyLabel, element, icon, label, value }: { icon: ReactNode; label: string; value: string; copyLabel: string; element?: string }) {
   return (
-    <div className={`${LAYOUT_STYLES.contactLine} ${STYLES.contactLine}`}>
+    <div className={`${LAYOUT_STYLES.contactLine} ${STYLES.contactLine}`} data-kr-element={element}>
       {icon}
       <span className={`${LAYOUT_STYLES.contactValue} ${STYLES.contactValue}`} aria-label={label}>
         {value || `No ${label.toLowerCase()} recorded`}
@@ -359,7 +365,14 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
                 </span>
               ) : null}
             </div>
-            <ContactLine copyLabel="email" icon={<MailIcon />} label="Email" value={contact.email ?? ''} />
+            <ContactLine copyLabel="email" element="contact-email-row" icon={<MailIcon />} label="Email" value={contact.email ?? ''} />
+            {/* The second email (web patch 695, B001): only when there is one. Two emails at most on the card, then "+n more" */}
+            {contact.emailSecondary ? <ContactLine copyLabel="second email" element="contact-email-secondary-row" icon={<MailIcon />} label="Second email" value={contact.emailSecondary} /> : null}
+            {contact.otherEmails?.length ? (
+              <span className={`${LAYOUT_STYLES.moreEmails} ${STYLES.morePhones}`} data-kr-element="contact-more-emails" title={contact.otherEmails.map((entry) => entry.email).join(', ')}>
+                +{contact.otherEmails.length} more (open Edit to see every email)
+              </span>
+            ) : null}
             {/* Website: only when there is one (web patch 635); opens in a new tab */}
             {website ? (
               <div className={`${LAYOUT_STYLES.contactLine} ${STYLES.contactLine}`} data-kr-element="contact-website-row">

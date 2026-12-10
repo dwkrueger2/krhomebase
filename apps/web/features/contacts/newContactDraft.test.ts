@@ -4,7 +4,7 @@
 import { ContactCreateBody, LeadCreateBody } from '@krhomebase/contracts'
 import { describe, expect, it } from 'vitest'
 import { buildContactFuzzyIndexes } from './contactSearchIndex'
-import { emptyNewContactDraft, leadPersonOf, newContactCreateBody, newContactDraftProblem, newContactKind, newContactRecord, newContactTitle, newContactTypeForClientBox, newContactWarnings } from './newContactDraft'
+import { emailsProblem, emptyNewContactDraft, leadPersonOf, newContactCreateBody, newContactDraftProblem, newContactKind, newContactRecord, newContactTitle, newContactTypeForClientBox, newContactWarnings } from './newContactDraft'
 import type { KRContactAddress, KRContactDraft, KRContactRecord } from './types'
 
 const contact = (over: Partial<KRContactRecord>) =>
@@ -38,6 +38,14 @@ describe('the check', () => {
     expect(newContactDraftProblem(dee, 'individual')).toBeNull()
     expect(newContactDraftProblem({ ...dee, email: 'not an email' }, 'individual')).toMatch(/email/i)
     expect(newContactDraftProblem({ ...dee, fax: '12' }, 'individual')).toMatch(/^Fax:/)
+    // Web patch 695 (B001): the second email is checked, and never the first again.
+    expect(newContactDraftProblem({ ...dee, emailSecondary: 'not an email' }, 'individual')).toMatch(/^Second email:/)
+    expect(newContactDraftProblem({ ...dee, email: 'dee@example.com', emailSecondary: 'DEE@example.com' }, 'individual')).toBe('Second email: the same as an email above it.')
+    // Web patch 695 (B001: "we can add multiple emails"): Email 3 and on, the same checks, named by their place.
+    expect(newContactDraftProblem({ ...dee, email: 'dee@example.com', emailSecondary: 'dee.2@example.com', otherEmails: [{ email: 'dee.3@example.com' }, { email: 'not an email' }] }, 'individual')).toMatch(/^Email 4:/)
+    expect(newContactDraftProblem({ ...dee, email: 'dee@example.com', emailSecondary: 'dee.2@example.com', otherEmails: [{ email: 'Dee.2@example.com' }] }, 'individual')).toBe('Email 3: the same as an email above it.')
+    expect(emailsProblem({ email: 'dee@example.com', emailSecondary: '', otherEmails: [{ email: '' }, { email: 'DEE@example.com' }] })).toEqual({ field: 'otherEmails', at: 1, message: 'Email 4: the same as an email above it.' })
+    expect(newContactDraftProblem({ ...dee, email: 'dee@example.com', emailSecondary: 'dee.home@example.com' }, 'individual')).toBeNull()
     expect(newContactDraftProblem({ ...dee, state: 'Atlantis' }, 'individual')).toMatch(/U\.S\. state/)
     expect(newContactDraftProblem({ ...dee, otherAddresses: [address({ addressLine1: '1 Main', state: 'Nowhere' })] }, 'individual')).toMatch(/each address/)
   })
@@ -51,6 +59,14 @@ describe('the body', () => {
     expect(body.otherAddresses).toEqual([{ addressLine1: '9 Side St', city: 'Plano', state: 'TX', addressType: 'mailing' }].map((address) => expect.objectContaining(address)))
     expect(body).not.toHaveProperty('duplicateCheck')
     expect(JSON.parse(JSON.stringify(body))).not.toHaveProperty('middleName')
+    expect(JSON.parse(JSON.stringify(body))).not.toHaveProperty('emailSecondary')
+    // Web patch 695 (B001): a second email is sent as the API saves it.
+    expect(newContactCreateBody(draft({ firstName: 'Dee', lastName: 'Newton', email: 'dee@example.com', emailSecondary: ' Dee.Home@Example.com ' }), { type: 'person', kind: 'individual' })).toMatchObject({ emailSecondary: expect.stringMatching(/^dee\.home@example\.com$/i) })
+    expect(JSON.parse(JSON.stringify(body))).not.toHaveProperty('otherEmails')
+    // Web patch 695: the emails after the first two, empty ones left out.
+    const many = newContactCreateBody(draft({ firstName: 'Dee', lastName: 'Newton', email: 'dee@example.com', emailSecondary: 'dee.2@example.com', otherEmails: [{ email: ' dee.3@example.com ' }, { email: '' }] }), { type: 'person', kind: 'individual' })
+    expect(() => ContactCreateBody.parse(many)).not.toThrow()
+    expect(many.otherEmails?.map((entry) => entry.email?.toLowerCase())).toEqual(['dee.3@example.com'])
   })
 
   it('makes a business with its compliance fields, and a client with its office', () => {
@@ -111,6 +127,22 @@ describe('the duplicate question', () => {
     expect(warnings.map((warning) => [warning.contact.id, warning.strong])).toEqual([['ann', true]])
     const named = newContactWarnings(draft({ firstName: 'Dee', lastName: 'Newton' }), 'individual', CONTACTS, INDEXES, [{ contact: CONTACTS[1]!, reasons: ['name'] }])
     expect(named.warnings.map((warning) => warning.contact.id)).toEqual(['acme'])
+  })
+
+  // Web patch 695 (B001): a second email is checked against every saved first and second email.
+  it('asks about a contact whose first or second email is the new second email', () => {
+    const withSecond = [...CONTACTS, contact({ id: 'bea', displayName: 'Bea Other', firstName: 'Bea', lastName: 'Other', email: 'bea@example.com', emailSecondary: 'bea.home@example.com' })]
+    const indexes = buildContactFuzzyIndexes(withSecond)
+    expect(newContactWarnings(draft({ firstName: 'Dee', lastName: 'Newton', emailSecondary: 'ANN@example.com' }), 'individual', withSecond, indexes).warnings.map((warning) => warning.contact.id)).toEqual(['ann'])
+    expect(newContactWarnings(draft({ firstName: 'Dee', lastName: 'Newton', email: 'bea.home@example.com' }), 'individual', withSecond, indexes).warnings.map((warning) => warning.contact.id)).toEqual(['bea'])
+  })
+
+  // Web patch 695: Email 3 and on, on either side.
+  it('asks about a contact that holds one of the new emails after its first two, or the other way round', () => {
+    const withMore = [...CONTACTS, contact({ id: 'cy', displayName: 'Cy Other', firstName: 'Cy', lastName: 'Other', email: 'cy@example.com', otherEmails: [{ id: 'm1', email: 'cy.3@example.com' }] })]
+    const indexes = buildContactFuzzyIndexes(withMore)
+    expect(newContactWarnings(draft({ firstName: 'Dee', lastName: 'Newton', email: 'CY.3@example.com' }), 'individual', withMore, indexes).warnings.map((warning) => warning.contact.id)).toEqual(['cy'])
+    expect(newContactWarnings(draft({ firstName: 'Dee', lastName: 'Newton', otherEmails: [{ email: 'ann@example.com' }] }), 'individual', withMore, indexes).warnings.map((warning) => warning.contact.id)).toEqual(['ann'])
   })
 
   it('asks nothing about someone new', () => {

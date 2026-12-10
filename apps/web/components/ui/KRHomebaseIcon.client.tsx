@@ -300,6 +300,19 @@ const ICONS = {
     },
 
     /** A handset with a plus: add a phone number (web patch 662, the contact editor's test design). */
+    // An envelope with a plus: add a second email (web patch 695).
+    addEmail: {
+        kind: 'line',
+        body: (
+            <>
+                <rect x="2" y="8" width="15" height="11" rx="1.5"/>
+                <path d="m2.5 9.5 7 5 7-5"/>
+                <path d="M19 2v7"/>
+                <path d="M15.5 5.5h7"/>
+            </>
+        ),
+    },
+
     addPhone: {
         kind: 'line',
         body: (

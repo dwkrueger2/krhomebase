@@ -43,7 +43,7 @@
 import { CONTACT_POSSIBLE_DUPLICATE, contactDuplicateReasons, websiteAddress, type ContactDuplicateMatch, type ContactDuplicateSubject } from '@krhomebase/contracts'
 import type { ClientStatusBody, ClientStatusData, ContactAddressType, ContactCreateBody, ContactCreateData, ContactPhoneKind, ContactUpdateBody } from '@krhomebase/contracts'
 import type { AddressFields, AddressLinkRow, ClientRow, ContactEditQueries, ContactKind, EntityContactRow, MethodRow, NewMethod, RelationshipRow, RelationshipSide } from './queries.ts'
-import { ADDITIONAL_PHONE_LABEL, addressTypeLookupId, contactMethodSlots, otherPhoneRows, PHONE_KIND_LABEL, phoneKindOfLabel, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
+import { ADDITIONAL_PHONE_LABEL, addressTypeLookupId, contactMethodSlots, otherEmailRows, otherPhoneRows, PHONE_KIND_LABEL, phoneKindOfLabel, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
 import { isFirmOffice } from '../billing/office.ts'
 import { builtInProfile, readFirmProfile } from '../firm/rules.ts'
 
@@ -93,6 +93,17 @@ const PUBLIC_CODE_MAX_ATTEMPTS = 8
 export function clean(value: string | null | undefined): string | null {
   const trimmed = typeof value === 'string' ? value.trim() : ''
   return trimmed ? trimmed : null
+}
+
+/** The label of a second email row (API patch 129). Older second rows keep their own label ("Primary email"). */
+const SECONDARY_EMAIL_LABEL = 'Secondary email'
+/** The label of an email after the first two (API patch 129). */
+const ADDITIONAL_EMAIL_LABEL = 'Additional email'
+
+/** True when two emails are the same address (case and spaces ignored); an empty one is never the same. */
+function sameEmail(left: string | null | undefined, right: string | null | undefined): boolean {
+  const a = normalizeEmail(left)
+  return Boolean(a) && a === normalizeEmail(right)
 }
 
 /** Lower-case email, or null. */
@@ -339,6 +350,9 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
   if ((body.otherPhones ?? []).some((entry) => clean(entry.id))) {
     throw new ContactEditError('VALIDATION_PHONE_NOT_FOUND', 422, 'A new contact holds no phones yet: send more phones without an id.')
   }
+  if ((body.otherEmails ?? []).some((entry) => clean(entry.id))) {
+    throw new ContactEditError('VALIDATION_EMAIL_NOT_FOUND', 422, 'A new contact holds no emails yet: send more emails without an id.')
+  }
 
   const preferredName = clean(body.preferredName)
   const displayName = kind === 'individual' ? individualDisplayName(firstName!, lastName!, preferredName) : legalName!
@@ -353,6 +367,11 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
   const officeId = await checkedNewClientOffice(q, clean(body.officeId), Boolean(clientNumber))
 
   const email = normalizeEmail(body.email)
+  // API patch 129: a second email; the same address as the first is not saved twice.
+  const emailSecondaryValue = normalizeEmail(body.emailSecondary)
+  const emailSecondary = emailSecondaryValue && emailSecondaryValue !== email ? emailSecondaryValue : null
+  // API patch 129: the emails after the first two, empty ones and repeats left out.
+  const moreEmails = distinctEmails((body.otherEmails ?? []).map((entry) => entry.email), [email, emailSecondary])
   const phone = normalizePhone(body.phone)
   const phoneSecondary = normalizePhone(body.phoneSecondary)
   const fax = normalizePhone(body.fax)
@@ -364,7 +383,7 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
   const website = requireWebsite(body.website)
   if (body.duplicateCheck) {
     const approved = new Set(body.duplicateCheck.approvedContactIds)
-    const matches = (await findDuplicateContacts(q, { kind, firstName, lastName, preferredName, legalName, emails: [email], phones: [phone, phoneSecondary, ...morePhones.map((entry) => entry.value)] })).filter((match) => !approved.has(match.contactId))
+    const matches = (await findDuplicateContacts(q, { kind, firstName, lastName, preferredName, legalName, emails: [email, emailSecondary, ...moreEmails], phones: [phone, phoneSecondary, ...morePhones.map((entry) => entry.value)] })).filter((match) => !approved.has(match.contactId))
     if (matches.length) throw new ContactEditError(CONTACT_POSSIBLE_DUPLICATE, 409, 'A contact with the same email, phone or name already exists.', { matches })
   }
   const relatedIds = idSet(body.relatedContactIds ?? [])
@@ -448,6 +467,11 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       statements.push(q.insertMethod(kind, { ...methodBase, id, contactType: 'email', value: email, label: 'Primary email', canText: 0 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
       contactMethodCount += 1
     }
+    if (emailSecondary) {
+      const id = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'email', value: emailSecondary, label: SECONDARY_EMAIL_LABEL, canText: 0 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      contactMethodCount += 1
+    }
     if (phone) {
       const id = newId(kind === 'individual' ? 'icm' : 'ecm')
       // API patch 110: the phone's kind, when given, is its label.
@@ -461,6 +485,12 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'phone', value: phoneSecondary, label: body.phoneSecondaryKind ? PHONE_KIND_LABEL[body.phoneSecondaryKind] : ADDITIONAL_PHONE_LABEL, canText: 1 }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
       contactMethodCount += 1
     }
+    // API patch 129: more emails, each a little later than the one before, so the read keeps their order.
+    moreEmails.forEach((value, at) => {
+      const id = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(q.insertMethod(kind, { ...methodBase, isPrimary: 0, id, contactType: 'email', value, label: ADDITIONAL_EMAIL_LABEL, canText: 0, now: laterBy(now, at + 1) }), auditFor(q, actor, 'CREATE', `${kind}_contact_method`, id))
+      contactMethodCount += 1
+    })
     // API patch 128: more phones, each a little later than the one before, so the read keeps their order.
     morePhones.forEach((entry, at) => {
       const id = newId(kind === 'individual' ? 'icm' : 'ecm')
@@ -575,7 +605,7 @@ function methodStatements(
   }
   if (!value) return []
   const id = newId(kind === 'individual' ? 'icm' : 'ecm')
-  const label = kindLabel ?? (contactType === 'email' ? 'Primary email' : contactType === 'fax' ? 'Primary fax' : contactType === 'web' ? WEBSITE_LABEL : isPrimary ? 'Primary phone' : ADDITIONAL_PHONE_LABEL)
+  const label = kindLabel ?? (contactType === 'email' ? (isPrimary ? 'Primary email' : SECONDARY_EMAIL_LABEL) : contactType === 'fax' ? 'Primary fax' : contactType === 'web' ? WEBSITE_LABEL : isPrimary ? 'Primary phone' : ADDITIONAL_PHONE_LABEL)
   const row: NewMethod = {
     id,
     contactId,
@@ -667,6 +697,61 @@ function otherPhoneStatements(q: ContactEditQueries, actor: Actor, kind: Contact
     statements.push(q.updateMethod(kind, row.id, row.value, 0, now.slice(0, 10), now), auditFor(q, actor, 'UPDATE', `${kind}_contact_method`, row.id, { contactType: 'phone', ended: true }))
   }
   return statements
+}
+
+/**
+ * The emails after `email` and `emailSecondary` (API patch 129; B001, the requester, Dec 9, 2026: "we can add multiple
+ * emails"). The rule of `otherPhoneStatements`: `list` is the whole list; an entry with the id of an email the contact
+ * holds after its first two (`otherEmailRows`) changes it, an empty address (or one the contact already lists earlier)
+ * ends it, one without an id is added, and such an email the list leaves out is ended. Any other id is refused (422
+ * `VALIDATION_EMAIL_NOT_FOUND`). New rows are not primary, labeled Additional email, each a millisecond later than the
+ * one before.
+ */
+function otherEmailStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, methods: readonly MethodRow[], list: NonNullable<ContactUpdateBody['otherEmails']>, before: readonly (string | null | undefined)[], now: string): D1PreparedStatement[] {
+  const others = otherEmailRows(methods)
+  const statements: D1PreparedStatement[] = []
+  const kept = new Set<string>()
+  const seen = new Set(before.map(normalizeEmail).filter((value): value is string => Boolean(value)))
+  let added = 0
+  for (const entry of list) {
+    const raw = normalizeEmail(entry.email)
+    const value = raw && !seen.has(raw) ? raw : null
+    if (value) seen.add(value)
+    const id = clean(entry.id)
+    if (id) {
+      const row = others.find((candidate) => candidate.id === id)
+      if (!row) throw new ContactEditError('VALIDATION_EMAIL_NOT_FOUND', 422, 'An email in the list does not belong to this contact.')
+      if (!value) continue
+      kept.add(row.id)
+      if (value === row.value && row.is_primary === 0) continue
+      statements.push(q.updateMethod(kind, row.id, value, 0, null, now), auditFor(q, actor, 'UPDATE', `${kind}_contact_method`, row.id, { contactType: 'email' }))
+    } else if (value) {
+      added += 1
+      const newRowId = newId(kind === 'individual' ? 'icm' : 'ecm')
+      statements.push(
+        q.insertMethod(kind, { id: newRowId, contactId, contactType: 'email', value, label: ADDITIONAL_EMAIL_LABEL, useContext: kind === 'individual' ? 'client_contact' : 'general', isPrimary: 0, canText: 0, now: laterBy(now, added) }),
+        auditFor(q, actor, 'CREATE', `${kind}_contact_method`, newRowId),
+      )
+    }
+  }
+  for (const row of others) {
+    if (kept.has(row.id)) continue
+    statements.push(q.updateMethod(kind, row.id, row.value, 0, now.slice(0, 10), now), auditFor(q, actor, 'UPDATE', `${kind}_contact_method`, row.id, { contactType: 'email', ended: true }))
+  }
+  return statements
+}
+
+/** The emails of a list, cleaned, without empty ones, repeats or any of `before` (API patch 129). */
+function distinctEmails(list: readonly (string | null | undefined)[], before: readonly (string | null | undefined)[]): string[] {
+  const seen = new Set(before.map(normalizeEmail).filter((value): value is string => Boolean(value)))
+  const out: string[] = []
+  for (const each of list) {
+    const value = normalizeEmail(each)
+    if (!value || seen.has(value)) continue
+    seen.add(value)
+    out.push(value)
+  }
+  return out
 }
 
 /** An ISO time `ms` milliseconds after `now` (API patch 128: the order of phones added in one save). */
@@ -1001,6 +1086,8 @@ export async function updateContact(
   const methods = await q.methodsOf(kind, contactId)
   statements.push(
     ...methodStatements(q, actor, kind, contactId, methods, 'email', loginEmail ? loginEmail.email : body.email, true, now),
+    // API patch 129: the second email; left out by an older browser, so unchanged. The first email again is no second one.
+    ...(body.emailSecondary === undefined ? [] : methodStatements(q, actor, kind, contactId, methods, 'email', sameEmail(body.emailSecondary, loginEmail ? loginEmail.email : body.email) ? null : body.emailSecondary, false, now)),
     // API patch 110: each phone's kind, when sent, is saved as its label.
     ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phone, true, now, body.phoneKind),
     ...methodStatements(q, actor, kind, contactId, methods, 'phone', body.phoneSecondary, false, now, body.phoneSecondaryKind),
@@ -1012,6 +1099,9 @@ export async function updateContact(
     ...(body.otherAddresses === undefined ? [] : await otherAddressStatements(q, actor, kind, contactId, body.otherAddresses, now)),
     // API patch 128: the phones after the first two; left out by an older browser or tool, so unchanged.
     ...(body.otherPhones === undefined ? [] : otherPhoneStatements(q, actor, kind, contactId, methods, body.otherPhones, now)),
+    // API patch 129: the emails after the first two; left out by an older browser or tool, so unchanged. An address the
+    // first two already hold is not saved again.
+    ...(body.otherEmails === undefined ? [] : otherEmailStatements(q, actor, kind, contactId, methods, body.otherEmails, [loginEmail ? loginEmail.email : body.email, body.emailSecondary === undefined ? contactMethodSlots(methods, 'email').secondary?.value : body.emailSecondary], now)),
   )
   if (loginEmail?.changed) {
     statements.push(

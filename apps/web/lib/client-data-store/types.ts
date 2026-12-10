@@ -149,6 +149,8 @@ export interface ClientContactElement extends ClientDataElement {
   readonly preferredName: string | null
   /** Searchable contact values. */
   readonly email: string | null
+  /** Changed (web patch 695): the second email. Absent in caches written before. */
+  readonly emailSecondary?: string | null
   readonly phone: string | null
   readonly phoneSecondary?: string | null
   readonly fax?: string | null
@@ -163,6 +165,8 @@ export interface ClientContactElement extends ClientDataElement {
   readonly otherAddresses?: ReadonlyArray<{ readonly id?: string; readonly addressLine1: string; readonly addressLine2: string; readonly city: string; readonly state: string; readonly postalCode: string }>
   /** The phones after the first two (web patch 694); absent in older caches. */
   readonly otherPhones?: ReadonlyArray<{ readonly id?: string; readonly phone: string; readonly phoneKind?: string }>
+  /** The emails after the first two (web patch 695); absent in older caches. */
+  readonly otherEmails?: ReadonlyArray<{ readonly id?: string; readonly email: string }>
   readonly status: string
   readonly isMinor: boolean
   readonly isAttorney: boolean

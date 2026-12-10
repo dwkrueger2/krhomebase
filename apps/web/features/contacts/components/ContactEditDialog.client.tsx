@@ -84,6 +84,7 @@ import { getIndividualDisplayName } from './ContactEditParts.client'
 import ContactEditPasteForm from './ContactEditPasteForm.client'
 import { normalizeClientNumberForLookup, useClientNumberCheck } from './useClientNumberCheck.client'
 import { editableRelatedEntityIds } from './ContactEditRelatedEntities.client'
+import { emailsProblem } from '../newContactDraft'
 
 const LAYOUT_STYLES = {
   backdrop: 'py-[10px] px-(--kr-theme-padding-2-6) fixed inset-0 z-[1000] overflow-y-auto',
@@ -147,6 +148,8 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     ssn: contact.ssn ?? '',
     isAttorney: contact.isAttorney,
     email: contact.email ?? '',
+    // Web patch 695 (API patch 129): the second email.
+    emailSecondary: contact.emailSecondary ?? '',
     phone: contact.phone ?? '',
     phoneSecondary: contact.phoneSecondary ?? '',
     // Web patch 666 (API patch 110): empty when the saved label does not say; the card shows Office or Cell then.
@@ -162,6 +165,8 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     otherAddresses: (contact.otherAddresses ?? []).map((address) => ({ ...address, state: stateForEditor(address.state), addressType: address.addressType ?? '' })),
     // Web patch 694 (API patch 128): the phones after the first two.
     otherPhones: (contact.otherPhones ?? []).map((phone) => ({ ...phone, phoneKind: phone.phoneKind ?? '' })),
+    // Web patch 695 (API patch 129): the emails after the first two.
+    otherEmails: (contact.otherEmails ?? []).map((email) => ({ ...email })),
     addressType: contact.addressType ?? '',
     notes: contact.notes ?? '',
     isClient: contact.isClient,
@@ -189,6 +194,12 @@ export function otherPhonesMatch(left: KRContactDraft['otherPhones'], right: KRC
   return key(left) === key(right)
 }
 
+/** True when two lists of extra emails hold the same addresses in the same order, case ignored (web patch 695). */
+export function otherEmailsMatch(left: KRContactDraft['otherEmails'], right: KRContactDraft['otherEmails']): boolean {
+  const key = (list: KRContactDraft['otherEmails']) => JSON.stringify((list ?? []).map((email) => [email.id ?? '', email.email.trim().toLowerCase()]))
+  return key(left) === key(right)
+}
+
 /** True when two drafts hold the same values (the Save button stays off until they differ). */
 export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolean {
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]) as Set<keyof KRContactDraft>
@@ -205,6 +216,11 @@ export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolea
     // Web patch 694: the phones after the first two, by their values in order.
     if (key === 'otherPhones') {
       if (!otherPhonesMatch(left.otherPhones, right.otherPhones)) return false
+      continue
+    }
+    // Web patch 695: the emails after the first two, by their addresses in order.
+    if (key === 'otherEmails') {
+      if (!otherEmailsMatch(left.otherEmails, right.otherEmails)) return false
       continue
     }
     // How a removal applies (FB-0023) matters only with a removal, which relatedContactIds already shows.
@@ -467,6 +483,13 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       setFieldProblems({ email: email.message ?? 'Email is invalid.' })
       return setError(email.message ?? 'Email is invalid.')
     }
+    // Web patch 695 (B001): every email after the first is checked the same way and may not repeat one above it.
+    const emailSecondary = validateEmailAddress(draft.emailSecondary ?? '')
+    const emailListProblem = emailsProblem(draft)
+    if (emailListProblem) {
+      if (emailListProblem.field === 'emailSecondary') setFieldProblems({ emailSecondary: emailListProblem.message })
+      return setError(emailListProblem.message)
+    }
     const phone = normalizePhoneNumber(draft.phone)
     if (!phone.ok) return setError(phone.message ?? 'Phone is invalid.')
     const phoneSecondary = normalizePhoneNumber(draft.phoneSecondary ?? '')
@@ -529,6 +552,8 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       ssn: text(draft.ssn),
       isAttorney: draft.isAttorney ?? false,
       email: email.value || null,
+      // Web patch 695: sent only when it changed, so an editor that never showed it leaves it alone.
+      ...((draft.emailSecondary ?? '').trim().toLowerCase() === (contact.emailSecondary ?? '').trim().toLowerCase() ? {} : { emailSecondary: emailSecondary.value || null }),
       phone: phone.value || null,
       phoneSecondary: phoneSecondary.value || null,
       ...kindChanges(draft, draftFromContact(contact)),
@@ -547,6 +572,10 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       ...(otherPhonesMatch(draft.otherPhones, draftFromContact(contact).otherPhones)
         ? {}
         : { otherPhones: morePhones.map(({ entry, checked }) => ({ ...(entry.id ? { id: entry.id } : {}), phone: checked.value || null, phoneKind: phoneKindOf(entry.phoneKind ?? '') ?? null })) }),
+      // Web patch 695 (API patch 129): the emails after the first two, sent only when they changed; an emptied one ends.
+      ...(otherEmailsMatch(draft.otherEmails, draftFromContact(contact).otherEmails)
+        ? {}
+        : { otherEmails: (draft.otherEmails ?? []).map((entry) => ({ ...(entry.id ? { id: entry.id } : {}), email: validateEmailAddress(entry.email).value || null })) }),
       notes: text(draft.notes),
     }
     // FB-0015: the fields the API would refuse are named before anything is sent.
