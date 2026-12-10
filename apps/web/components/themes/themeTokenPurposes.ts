@@ -50,6 +50,10 @@ export const THEME_TOKEN_PURPOSES: Readonly<Record<string, string>> = {
   '--kr-theme-workstream-wip-line': 'WorkStream Work in progress: line and idle text.',
   '--kr-theme-workstream-wip-fill': 'WorkStream Work in progress: pressed fill.',
   '--kr-theme-workstream-wip-text': 'WorkStream Work in progress: text on the fill.',
+  // Practice accounts (web patch 698; docs/19): the candy-cane stripes, firm-wide.
+  '--kr-theme-practice-green': 'Practice account stripes: the holiday green band.',
+  '--kr-theme-practice-red': 'Practice account stripes: the candy-cane red band, and the notice behind its words.',
+  '--kr-theme-practice-text': 'Practice account: the words on the stripes and the notice.',
   '--kr-theme-workstream-tag-lead-line': "A lead's tag chip in a WorkStream note: border and tint.",
   '--kr-theme-workstream-tag-lead-text': "A lead's tag chip in a WorkStream note: text.",
   '--kr-theme-workstream-tag-contact-line': "A non-client contact's tag chip in a WorkStream note: border and tint.",

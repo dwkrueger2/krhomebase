@@ -58,6 +58,7 @@ import { billToSuggestions } from '../billToDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { invoiceReportFromBilling } from '../printDocuments.client'
 import type { BillingInvoice, BillingTimeEntry } from '../types'
+import type { PracticeRecipients } from '@krhomebase/contracts'
 
 const STYLES = {
   options: 'text-[12px] leading-[1.2] text-(color:--kr-theme-text)',
@@ -254,6 +255,8 @@ export default function SendInvoiceDialog({
   /** Bill to: the saved invoice is titled to someone else (the API's answer). */
   const [billedToOther, setBilledToOther] = useState(false)
   const [sentVersions, setSentVersions] = useState<BillingSentDocument[]>([])
+  /** A practice account (web patch 698; docs/19): the staff addresses its email may go to. */
+  const [practice, setPractice] = useState<PracticeRecipients | null>(null)
   const [includePdf, setIncludePdf] = useState(true)
   const [includeInvoiceBody, setIncludeInvoiceBody] = useState(true)
   /** When set, Send re-mails this stored copy instead of rendering a new one. */
@@ -270,6 +273,7 @@ export default function SendInvoiceDialog({
         setSuggestions(billToSuggestions(context.recipients, context.billTo))
         setBilledToOther(Boolean(context.billTo))
         setSentVersions(context.sent)
+        setPractice(context.practice ?? null)
       })
       .catch((caught: unknown) => {
         L(`[KR_SEND_INVOICE_DIALOG:204] lookup failed clientId=${clientId} invoiceId=${invoice.id} code=${caught instanceof BillingApiError ? caught.code : 'unknown'}`)
@@ -352,6 +356,7 @@ export default function SendInvoiceDialog({
       renderPreview={resendOf ? undefined : renderPreview}
       seedOnlySuggestion={!billedToOther}
       subtitle={`[${clientNumber}] ${clientDisplayName} · Matter ${invoice.matterNumber}${report.forClient ? ` · Bill to ${report.billTo.name}` : ''}`}
+      practice={practice}
       suggestions={suggestions}
       suggestionsError={suggestionsError}
       suggestionsLoading={suggestionsLoading}

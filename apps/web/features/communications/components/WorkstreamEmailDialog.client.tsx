@@ -38,6 +38,7 @@ import SendEmailDialog from '@/components/dialogs/SendEmailDialog.client'
 import type { EmailDraft, EmailPreview, EmailRecipientSuggestion, EmailSendOutcome } from '@/components/dialogs/emailTypes'
 import { L } from '@/lib/KRUtilities'
 import { fetchEmailRecipients, previewWorkstreamEmail, sendWorkstreamEmail, WorkstreamApiError } from '../api.client'
+import type { PracticeRecipients } from '@krhomebase/contracts'
 
 const STYLES = {
   label: 'text-[12px] font-[700] leading-[1.2] text-(color:--kr-theme-text)',
@@ -188,6 +189,8 @@ export default function WorkstreamEmailDialog({
   const [suggestions, setSuggestions] = useState<EmailRecipientSuggestion[]>([])
   const [suggestionsLoading, setSuggestionsLoading] = useState(true)
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
+  /** A practice account (web patch 698; docs/19): the staff addresses its email may go to. */
+  const [practice, setPractice] = useState<PracticeRecipients | null>(null)
   const [lastResult, setLastResult] = useState<WorkstreamEmailSentResult | null>(null)
 
   // When the matter list changes (it may arrive after the dialog opens), keep the choice valid.
@@ -205,6 +208,7 @@ export default function WorkstreamEmailDialog({
         if (cancelled) return
         setSuggestions(data.recipients.map((item) => ({ email: item.email, label: recipientSuggestionLabel(item), primary: item.primary })))
         if (data.clientNumber) setResolvedClientNumber(data.clientNumber)
+        setPractice(data.practice ?? null)
       })
       .catch((caught: unknown) => {
         const code = caught instanceof WorkstreamApiError ? caught.code : 'unknown'
@@ -288,6 +292,7 @@ export default function WorkstreamEmailDialog({
       footerNote={'Sent from the firm mailbox; a copy is recorded on this client’s Workstream.'}
       inline={inline}
       subtitle={clientNumber ? `[${clientNumber}] ${clientDisplayName}` : clientDisplayName}
+      practice={practice}
       suggestions={suggestions}
       suggestionsError={suggestionsError}
       suggestionsLoading={suggestionsLoading}

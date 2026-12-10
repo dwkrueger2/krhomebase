@@ -25,6 +25,8 @@
  * links (`payLinkEnvironment`). A super admin on a development server may choose sandbox or live (old
  * `canChooseKrStripeEnvironment`); on any other server nobody may, so a deployed KR Homebase never takes a choice from
  * the browser. A payment's refund always uses the payment's own environment (`stripe_sandbox` / `stripe_live`).
+ * A practice account (migration 155; docs/19, 4.5) always uses the sandbox, on every server; asking for live answers
+ * 422 `PRACTICE_LIVE_NOT_ALLOWED`.
  *
  * Changed from the old code:
  *  - `NODE_ENV` (which a Worker does not have) is replaced by the settings above.
@@ -95,7 +97,9 @@ export function canChooseStripeEnvironment(env: CardPaymentEnv, role: string | n
  * `resolveKrStripeBillingEnvironment`): the server's environment (`payLinkEnvironment`), unless the person may choose
  * and asked for one.
  */
-export function billingStripeEnvironment(env: CardPaymentEnv, requested: unknown, role: string | null | undefined): BillingStripeEnvironment {
+export function billingStripeEnvironment(env: CardPaymentEnv, requested: unknown, role: string | null | undefined, practice = false): BillingStripeEnvironment {
+  // Practice accounts (docs/19): the sandbox, whatever the server or the person (the callers refuse a request for live).
+  if (practice) return 'sandbox'
   const base = payLinkEnvironment(env)
   if (!canChooseStripeEnvironment(env, role)) return base
   return requested === 'live' || requested === 'sandbox' ? requested : base
@@ -356,7 +360,8 @@ export interface CardPaymentContext {
   workstream: WorkstreamQueries
   actor: CardPaymentActor
   /** The environment this person's payment uses, given what the browser asked for. */
-  environmentFor: (requested: unknown) => BillingStripeEnvironment
+  /** The environment of a card payment; `practice` (a practice account) is always the sandbox. */
+  environmentFor: (requested: unknown, practice?: boolean) => BillingStripeEnvironment
   /** Whether this person may switch sandbox and live. */
   canChooseEnvironment: boolean
   /** Decrypted Stripe credentials for one environment (`readStripeCredentials`); tests pass a stand-in. */
@@ -392,7 +397,7 @@ export function paymentStripeFor(
 ): PaymentStripe {
   const credentials = options.credentials ?? stripeCredentialsReader(env)
   return {
-    environmentFor: (requested) => billingStripeEnvironment(env, requested, actor.role),
+    environmentFor: (requested, practice) => billingStripeEnvironment(env, requested, actor.role, practice),
     verify: async (environment, intentId, expected) => verifyBillingCardPaymentIntent(await credentials(environment), intentId, { ...expected, environment, requestId: actor.requestId }, options.fetcher),
     refund: async (environment, intentId, reason) => refundBillingCardPayment(await credentials(environment), intentId, actor.requestId, reason, options.fetcher),
     readRefund: async (environment, refundId) => getBillingRefund(await credentials(environment), refundId, actor.requestId, options.fetcher),
@@ -408,10 +413,23 @@ export function paymentStripeFor(
  *
  * @throws CardPaymentError `VALIDATION_CLIENT_NOT_FOUND` (404).
  */
+/**
+ * True for a practice account (migration 155; docs/19, 4.5), whose money is always the Stripe sandbox.
+ *
+ * @throws CardPaymentError `PRACTICE_LIVE_NOT_ALLOWED` (422) when live was asked for a practice account.
+ */
+export function refusePracticeLive(client: { is_practice?: number | null }, requested: unknown): boolean {
+  const practice = Number(client.is_practice ?? 0) === 1
+  if (practice && requested === 'live') throw new CardPaymentError('PRACTICE_LIVE_NOT_ALLOWED', 422, 'A practice account pays only in the Stripe sandbox.')
+  return practice
+}
+
 export async function cardPaymentConfig(ctx: CardPaymentContext, clientId: string, requested: unknown): Promise<CardPaymentConfigData> {
   const client = await ctx.queries.clientById(clientId)
   if (!client) throw new CardPaymentError('VALIDATION_CLIENT_NOT_FOUND', 404, 'No such client account.')
-  const environment = ctx.environmentFor(requested)
+  // A practice account's settings are the sandbox's, whatever was asked (a read never refuses; open to tools).
+  const practice = Number(client.is_practice ?? 0) === 1
+  const environment = ctx.environmentFor(requested, practice)
   // Configuration comes from Settings → Stripe Payment Configuration (payment_provider).
   let publishableKey: string | null = null
   const problems: string[] = []
@@ -433,7 +451,7 @@ export async function cardPaymentConfig(ctx: CardPaymentContext, clientId: strin
   } catch (error) {
     logLine('CARD_PAYMENTS:payer-prefill-failed', ctx.actor.requestId, { error: error instanceof Error ? error.message.slice(0, 120) : 'unknown' })
   }
-  const config: CardPaymentConfigData = { environment, canChooseEnvironment: ctx.canChooseEnvironment, configured: Boolean(publishableKey), publishableKey, problems, payer }
+  const config: CardPaymentConfigData = { environment, canChooseEnvironment: ctx.canChooseEnvironment && !practice, configured: Boolean(publishableKey), publishableKey, problems, payer }
   logLine('CARD_PAYMENTS:config', ctx.actor.requestId, { environment, configured: config.configured })
   return config
 }
@@ -452,7 +470,10 @@ export async function createCardPaymentIntent(ctx: CardPaymentContext, clientId:
   if (!Number.isInteger(body.amountCents) || body.amountCents < CARD_PAYMENT_MIN_AMOUNT_CENTS) throw new CardPaymentError('VALIDATION_CARD_PAYMENT_AMOUNT', 422, 'Card payments must be at least $0.50.')
   if (requested.reduce((sum, item) => sum + item.amountCents, 0) !== body.amountCents) throw new CardPaymentError('VALIDATION_CARD_PAYMENT_ALLOCATION_TOTAL', 422, 'The invoice amounts do not add up to the card charge.')
 
-  const environment = ctx.environmentFor(body.environment)
+  // Practice accounts (docs/19): read the client first, so its sandbox rule decides the environment.
+  const practiceClient = await ctx.queries.clientById(clientId)
+  if (!practiceClient) throw new CardPaymentError('VALIDATION_CLIENT_NOT_FOUND', 404, 'No such client account.')
+  const environment = ctx.environmentFor(body.environment, refusePracticeLive(practiceClient, body.environment))
   // Sandbox is locked to Stripe's test cards (no card number is ever typed); live never accepts a test scenario.
   const testScenario = findStripeDevTestScenario(body.testScenarioId)
   if (environment === 'sandbox' && !testScenario) throw new CardPaymentError('VALIDATION_SANDBOX_TEST_CARD_REQUIRED', 422, 'Choose a Stripe test card for a sandbox payment.')

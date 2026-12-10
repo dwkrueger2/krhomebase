@@ -73,7 +73,8 @@ export type PayInvoiceRow = {
   bill_to_json: string | null
 }
 
-export type PayClientRow = { id: string; client_number: string; display_name: string }
+/** `is_practice` (migration 155; docs/19): a practice account's links are always sandbox. */
+export type PayClientRow = { id: string; client_number: string; display_name: string; is_practice?: number | null }
 export type PayUserRow = { id: string; email: string; role: string | null; account_status: string | null }
 
 /** A new link, with its audit row. */
@@ -228,7 +229,8 @@ export function createPayLinkQueries(db: D1Database): PayLinkQueries {
           )
           .bind(clientId),
       ),
-    clientById: (clientId) => db.prepare('SELECT id, client_number, display_name FROM client WHERE id = ?1').bind(clientId).first<PayClientRow>(),
+    // is_practice: migration 155 (docs/19) goes before this API.
+    clientById: (clientId) => db.prepare('SELECT id, client_number, display_name, is_practice FROM client WHERE id = ?1').bind(clientId).first<PayClientRow>(),
     userById: (userId) => db.prepare('SELECT id, email, role, account_status FROM user WHERE id = ?1').bind(userId).first<PayUserRow>(),
     activePaymentForIntent: (intentId) =>
       db.prepare('SELECT id, payment_number FROM payment WHERE source_record_id = ?1 AND voided_at IS NULL LIMIT 1').bind(intentId).first<{ id: string; payment_number: string | null }>(),

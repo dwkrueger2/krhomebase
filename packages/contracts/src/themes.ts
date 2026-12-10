@@ -100,6 +100,11 @@ export const THEME_TOKEN_DEFINITIONS: readonly ThemeTokenDefinition[] = [
   t('--kr-theme-workstream-wip-line', null, 'WorkStream Colors', 'Work in progress line', 'color', true),
   t('--kr-theme-workstream-wip-fill', null, 'WorkStream Colors', 'Work in progress fill', 'color', true),
   t('--kr-theme-workstream-wip-text', null, 'WorkStream Colors', 'Work in progress text', 'color', true),
+  // Practice accounts (docs/19; the requester, Dec 9, 2026: "Candy Cane Stripes of Holiday Green and Candy-cane red").
+  // Firm colors only: a person cannot change them, so a practice account always looks like one.
+  t('--kr-theme-practice-green', null, 'Practice Colors', 'Practice stripe green', 'color'),
+  t('--kr-theme-practice-red', null, 'Practice Colors', 'Practice stripe red', 'color'),
+  t('--kr-theme-practice-text', null, 'Practice Colors', 'Practice text on the stripes', 'color'),
   // Tag chips of a lead and of a non-client contact (web patch 680, the requester, Dec 7, 2026).
   t('--kr-theme-workstream-tag-lead-line', null, 'WorkStream Colors', 'Lead tag line', 'color', true),
   t('--kr-theme-workstream-tag-lead-text', null, 'WorkStream Colors', 'Lead tag text', 'color', true),
@@ -285,6 +290,9 @@ export const BUILT_IN_THEME: { light: ThemeValueMap; dark: ThemeValueMap } = {
     '--kr-theme-workstream-wip-line': '#f2c94c',
     '--kr-theme-workstream-wip-fill': '#4a3f12',
     '--kr-theme-workstream-wip-text': '#ffe9a3',
+    '--kr-theme-practice-green': '#15803d',
+    '--kr-theme-practice-red': '#c8102e',
+    '--kr-theme-practice-text': '#ffffff',
     '--kr-theme-workstream-tag-lead-line': '#f48fb1',
     '--kr-theme-workstream-tag-lead-text': '#ffd1e3',
     '--kr-theme-workstream-tag-contact-line': '#c9b98f',

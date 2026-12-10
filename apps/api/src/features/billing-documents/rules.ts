@@ -49,6 +49,7 @@
 
 import {
   BILLING_DOCUMENT_TYPES,
+  practiceSubject,
   tagEmailSubject,
   type BillingDocumentResendBody,
   type BillingEmailInfoData,
@@ -69,6 +70,7 @@ import { buildInvoiceFileBaseName, buildReceiptFileBaseName, buildRefundNoticeFi
 import { invoiceReportFromRecord } from '@krhomebase/documents/invoice'
 import { buildInvoiceEmailHtml, buildInvoiceEmailText } from '@krhomebase/documents/invoice-email'
 import { buildLetterhead } from '@krhomebase/documents/letterhead'
+import { withPracticeNoticeHtml, withPracticeNoticeText } from '@krhomebase/documents/practice'
 import { payerOfPayment, paymentDetailsFor, receiptFromRecord, refundNoticeFromRecord } from '@krhomebase/documents/receipt'
 import {
   buildReceiptEmailHtml,
@@ -114,7 +116,7 @@ import {
   type PayLinkContext,
 } from '../pay-links/rules.ts'
 import type { WorkstreamQueries } from '../workstream/queries.ts'
-import { createActivity, emailRecipients, namedAddresses, type WorkstreamActor } from '../workstream/rules.ts'
+import { createActivity, emailRecipients, namedAddresses, requirePracticeRecipients, type WorkstreamActor } from '../workstream/rules.ts'
 import { isDocumentNumberClash, type BillingDocumentQueries, type DocumentRow, type MediaRow, type NewMedia } from './queries.ts'
 
 /** A refusal: code, HTTP status and a plain sentence. */
@@ -251,7 +253,7 @@ function recipientsOf(to: readonly string[]): string[] {
 
 /** Recipients and the sent copies of one kind, for a send dialog. */
 async function emailInfo(ctx: DocumentContext, clientId: string, kind: Kind, keep: (notes: Record<string, unknown>) => boolean, billTo: { name: string; email: string | null } | null = null): Promise<BillingEmailInfoData> {
-  const people = await emailRecipients(ctx.workstream, clientId).catch((error: unknown) => {
+  const people = await emailRecipients(ctx.workstream, clientId, ctx.actor.userId).catch((error: unknown) => {
     throw error instanceof Error && /CLIENT_NOT_FOUND/.test(String((error as { code?: string }).code ?? error.message)) ? new BillingDocumentError('VALIDATION_CLIENT_NOT_FOUND', 404, 'No such client account.') : error
   })
   const rows = await ctx.docs.documentsOfType(clientId, BILLING_DOCUMENT_TYPES[kind])
@@ -263,6 +265,8 @@ async function emailInfo(ctx: DocumentContext, clientId: string, kind: Kind, kee
     sent: rows.filter((row) => keep(documentNotes(row))).map((row) => toSentDocument(clientId, row)),
     // Bill to (Dec 2, 2026): the person the send dialog starts with, when that is not the client.
     billTo,
+    // Practice accounts (docs/19, 4.3): the staff addresses the send dialog may offer, and its notice.
+    practice: people.practice ?? null,
   }
 }
 
@@ -345,6 +349,37 @@ async function storeDocument(ctx: DocumentContext, out: Outgoing, sentAt: string
 function requireReadyToSend(ctx: DocumentContext): void {
   if (!ctx.storage) throw new BillingDocumentError('BILLING_DOCUMENT_STORAGE_UNAVAILABLE', 503, 'Document storage is not set up on this server, so nothing was sent.')
   if (!ctx.mailReady()) throw new BillingDocumentError('BILLING_EMAIL_NOT_CONFIGURED', 503, 'The billing mailbox is not set up on this server.')
+}
+
+/**
+ * Practice accounts (docs/19, 4.3 and 4.8; migration 155): every To and Cc address of a practice account's email
+ * must be a staff user's sign-in email, checked before a pay link is issued or anything is built or stored.
+ * Answers whether the client is a practice account.
+ *
+ * @throws BillingDocumentError 422 `PRACTICE_RECIPIENT_NOT_ALLOWED`, with the refused addresses in `details.refused`.
+ */
+async function requirePracticeAllowed(ctx: DocumentContext, clientId: string, addresses: readonly string[]): Promise<boolean> {
+  try {
+    return await requirePracticeRecipients(ctx.workstream, clientId, addresses)
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? ''
+    if (code === 'PRACTICE_RECIPIENT_NOT_ALLOWED') throw new BillingDocumentError(code, 422, (error as Error).message, (error as { details?: Record<string, unknown> }).details)
+    if (/CLIENT_NOT_FOUND/.test(code)) throw new BillingDocumentError('VALIDATION_CLIENT_NOT_FOUND', 404, 'No such client account.')
+    throw error
+  }
+}
+
+/**
+ * A practice account's email (docs/19, 4.4; the requester's decision 8, Dec 9, 2026): `[PRACTICE]` before the
+ * subject and the "not a real bill" line first in the HTML and the text. A real client's email is returned unchanged.
+ */
+function practiceMarked<T extends { subject: string; html: string; text: string }>(practice: boolean, email: T): T {
+  return practice ? { ...email, subject: practiceSubject(email.subject), html: withPracticeNoticeHtml(email.html), text: withPracticeNoticeText(email.text) } : email
+}
+
+/** The HTML rendered to PDF, with the practice line first for a practice account (docs/19, 4.4). */
+function practicePdfHtml(practice: boolean, html: string): string {
+  return practice ? withPracticeNoticeHtml(html) : html
 }
 
 /** Sends through the billing mailbox; a refusal is a `BillingDocumentError`. */
@@ -478,6 +513,7 @@ export async function invoiceEmailInfo(ctx: DocumentContext, clientId: string, i
  */
 async function prepareInvoice(ctx: DocumentContext, clientId: string, invoiceId: string, body: Pick<InvoiceEmailBody, 'subject' | 'message' | 'includeInvoiceBody' | 'officeId'>, mode: 'preview' | 'send') {
   const record = await recordOf(ctx, clientId)
+  const practice = record.client.isPractice === true
   const invoice = record.invoices.find((row) => row.id === invoiceId)
   if (!invoice) throw new BillingDocumentError('VALIDATION_INVOICE_NOT_FOUND', 404, 'No such invoice on this client.')
   if (invoice.status === 'Void') throw new BillingDocumentError('VALIDATION_INVOICE_VOID', 422, 'A voided invoice cannot be emailed.')
@@ -490,7 +526,8 @@ async function prepareInvoice(ctx: DocumentContext, clientId: string, invoiceId:
   const inlineImages: InlineImage[] = []
   if (mode === 'preview') {
     // Preview shows where the link goes; the real link is created only when the email is sent.
-    const sample = await previewPayLink(ctx)
+    // A practice account's link is always the Stripe sandbox's (docs/19, 4.2).
+    const sample = await previewPayLink(ctx, practice ? 'sandbox' : undefined)
     if (sample) {
       payOnline = { url: sample.displayUrl, urlNote: 'your secure link is created when this email is sent' }
       if (sample.qr) inlineImages.push(sample.qr)
@@ -523,8 +560,8 @@ async function prepareInvoice(ctx: DocumentContext, clientId: string, invoiceId:
   const payQrSrc = inlineImages.length ? PAY_QR_CID_SRC : undefined
   const html = buildInvoiceEmailHtml({ report, message: body.message, footerHtml: footer.html, includeInvoiceBody: body.includeInvoiceBody, ...(payQrSrc ? { payQrSrc } : {}) })
   const text = buildInvoiceEmailText({ report, message: body.message, footerText: footer.text, includeInvoiceBody: body.includeInvoiceBody })
-  const subject = tagEmailSubject(body.subject || `Invoice #${invoice.invoiceNumber} from ${letterhead.firmName}`, invoice.matterNumber)
-  return { record, invoice, letterhead, report, html, text, subject, payLink, payLinkError, inlineImages }
+  const email = practiceMarked(practice, { html, text, subject: tagEmailSubject(body.subject || `Invoice #${invoice.invoiceNumber} from ${letterhead.firmName}`, invoice.matterNumber) })
+  return { record, invoice, letterhead, report, ...email, payLink, payLinkError, inlineImages, practice }
 }
 
 /** The invoice email as it will look. Sends and stores nothing (no pay link is issued). */
@@ -538,8 +575,9 @@ export async function sendInvoiceEmail(ctx: DocumentContext, clientId: string, i
   requireReadyToSend(ctx)
   const to = recipientsOf(body.to)
   if (!body.subject.trim()) throw new BillingDocumentError('VALIDATION_MISSING_SUBJECT', 422, 'The email needs a subject.')
-  const { record, invoice, letterhead, report, html, text, subject, payLink, payLinkError, inlineImages } = await prepareInvoice(ctx, clientId, invoiceId, body, 'send')
-  const { pdf, pdfError } = await pdfOf(ctx, body.includePdf, () => renderInvoiceDocumentHtml(report), documentPdfOptions(letterhead, 'Invoice'))
+  await requirePracticeAllowed(ctx, clientId, [...to, ...body.cc])
+  const { record, invoice, letterhead, report, html, text, subject, payLink, payLinkError, inlineImages, practice } = await prepareInvoice(ctx, clientId, invoiceId, body, 'send')
+  const { pdf, pdfError } = await pdfOf(ctx, body.includePdf, async () => practicePdfHtml(practice, await renderInvoiceDocumentHtml(report)), documentPdfOptions(letterhead, 'Invoice'))
   const names = await ctx.docs.clientNames(clientId)
   const sentAt = ctx.now().toISOString()
   const baseName = buildInvoiceFileBaseName({ invoiceNumber: invoice.invoiceNumber, status: 'sent', date: sentAt, clientNumber: record.client.clientNumber, firstName: names?.first_name, lastName: names?.last_name, displayName: record.client.displayName, amount: report.balanceDue })
@@ -601,8 +639,9 @@ async function prepareStatement(ctx: DocumentContext, clientId: string, body: Pi
   const html = buildStatementEmailHtml({ report, message: body.message, footerHtml: footer.html, includeStatementBody: body.includeStatementBody })
   const text = buildStatementEmailText({ report, message: body.message, footerText: footer.text, includeStatementBody: body.includeStatementBody })
   const tagMatter = matter?.matterNumber ?? `${record.client.clientNumber}.0`
-  const subject = tagEmailSubject(body.subject || `Statement of Account from ${letterhead.firmName}`, tagMatter)
-  return { record, matter, letterhead, report, html, text, subject, tagMatter }
+  const practice = record.client.isPractice === true
+  const email = practiceMarked(practice, { html, text, subject: tagEmailSubject(body.subject || `Statement of Account from ${letterhead.firmName}`, tagMatter) })
+  return { record, matter, letterhead, report, ...email, tagMatter, practice }
 }
 
 /** The statement email as it will look. Sends and stores nothing. */
@@ -616,8 +655,9 @@ export async function sendStatementEmail(ctx: DocumentContext, clientId: string,
   requireReadyToSend(ctx)
   const to = recipientsOf(body.to)
   if (!body.subject.trim()) throw new BillingDocumentError('VALIDATION_MISSING_SUBJECT', 422, 'The email needs a subject.')
-  const { record, matter, letterhead, report, html, text, subject, tagMatter } = await prepareStatement(ctx, clientId, body)
-  const { pdf, pdfError } = await pdfOf(ctx, body.includePdf, () => renderStatementDocumentHtml(report), documentPdfOptions(letterhead, 'Statement of Account'))
+  await requirePracticeAllowed(ctx, clientId, [...to, ...body.cc])
+  const { record, matter, letterhead, report, html, text, subject, tagMatter, practice } = await prepareStatement(ctx, clientId, body)
+  const { pdf, pdfError } = await pdfOf(ctx, body.includePdf, async () => practicePdfHtml(practice, await renderStatementDocumentHtml(report)), documentPdfOptions(letterhead, 'Statement of Account'))
   const names = await ctx.docs.clientNames(clientId)
   const sentAt = ctx.now().toISOString()
   const clientNumber = record.client.clientNumber
@@ -682,8 +722,12 @@ function receiptEmail(receipt: ReturnType<typeof receiptFromRecord>, message: st
   return { html: buildReceiptEmailHtml({ receipt, message, footerHtml: footer.html, payLink }), text: buildReceiptEmailText({ receipt, message, footerText: footer.text, payLink }) }
 }
 
-/** The Stripe environment of a receipt's new link: the payment's own (a Stripe payment), else the server's. */
-function receiptEnvironment(ctx: DocumentContext, sourceSystem: string | null): PayEnvironment | undefined {
+/**
+ * The Stripe environment of a receipt's new link: the payment's own (a Stripe payment), else the server's; always
+ * the sandbox for a practice account (docs/19, 4.2).
+ */
+function receiptEnvironment(ctx: DocumentContext, sourceSystem: string | null, practice = false): PayEnvironment | undefined {
+  if (practice) return 'sandbox'
   if (sourceSystem === 'stripe_live') return 'live'
   if (sourceSystem === 'stripe_sandbox') return 'sandbox'
   return ctx.payLinks?.environment
@@ -697,13 +741,13 @@ function receiptEnvironment(ctx: DocumentContext, sourceSystem: string | null): 
  * Bill to (Dec 2, 2026): the receipt of someone else's payment never carries the client's account link. It carries a
  * link for what is left on the invoice titled to them (`payment.invoiceId`), or none.
  */
-async function receiptPayLinkFor(ctx: DocumentContext, clientId: string, clientNumber: string, payment: Pick<BillingPayment, 'invoiceId' | 'payerName' | 'sourceSystem'>, record: Parameters<typeof payerOfPayment>[1], mode: 'preview' | 'send') {
+async function receiptPayLinkFor(ctx: DocumentContext, clientId: string, clientNumber: string, payment: Pick<BillingPayment, 'invoiceId' | 'payerName' | 'sourceSystem'>, record: Parameters<typeof payerOfPayment>[1], mode: 'preview' | 'send', practice = false) {
   let payLink: IssuedPayLink | null = null
   let payLinkError: string | null = null
   let receiptPayLink: ReceiptPayLink | null = null
   const inlineImages: InlineImage[] = []
   if (!ctx.payLinks) return { payLink, payLinkError, receiptPayLink, inlineImages }
-  const environment = receiptEnvironment(ctx, payment.sourceSystem)
+  const environment = receiptEnvironment(ctx, payment.sourceSystem, practice)
   const invoiceOnly = Boolean(payerOfPayment(payment, record))
   try {
     if (mode === 'preview') {
@@ -732,20 +776,22 @@ async function receiptPayLinkFor(ctx: DocumentContext, clientId: string, clientN
 /** The receipt email as it will look. Sends and stores nothing (no pay link is issued). */
 export async function previewReceiptEmail(ctx: DocumentContext, clientId: string, paymentId: string, body: ReceiptEmailBody): Promise<BillingEmailPreviewData> {
   const { record, payment, receipt } = await prepareReceipt(ctx, clientId, paymentId, body.officeId)
-  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment, record, 'preview')
-  const email = receiptEmail(receipt, body.message || defaultReceiptMessage(receipt), link.receiptPayLink)
-  return { subject: tagEmailSubject(body.subject || defaultReceiptSubject(receipt), payment.matterNumber), html: withImagesInline(email.html, [...emailFooter().inlineImages, ...link.inlineImages]) }
+  const practice = record.client.isPractice === true
+  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment, record, 'preview', practice)
+  const email = practiceMarked(practice, { ...receiptEmail(receipt, body.message || defaultReceiptMessage(receipt), link.receiptPayLink), subject: tagEmailSubject(body.subject || defaultReceiptSubject(receipt), payment.matterNumber) })
+  return { subject: email.subject, html: withImagesInline(email.html, [...emailFooter().inlineImages, ...link.inlineImages]) }
 }
 
 /** Sends the payment receipt: PDF, stored copy, email, WorkStream entry. */
 export async function sendReceiptEmail(ctx: DocumentContext, clientId: string, paymentId: string, body: ReceiptEmailBody): Promise<BillingEmailSentData> {
   requireReadyToSend(ctx)
   const to = recipientsOf(body.to)
+  const practice = await requirePracticeAllowed(ctx, clientId, [...to, ...body.cc])
   const { record, payment, letterhead, receipt } = await prepareReceipt(ctx, clientId, paymentId, body.officeId)
-  const subject = tagEmailSubject(body.subject || defaultReceiptSubject(receipt), payment.matterNumber)
-  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment, record, 'send')
-  const email = receiptEmail(receipt, body.message || defaultReceiptMessage(receipt), link.receiptPayLink)
-  const { pdf, pdfError } = await pdfOf(ctx, body.includePdf, () => renderReceiptDocumentHtml(receipt), documentPdfOptions(letterhead, 'Payment Receipt'))
+  const link = await receiptPayLinkFor(ctx, clientId, record.client.clientNumber, payment, record, 'send', practice)
+  const email = practiceMarked(practice, { ...receiptEmail(receipt, body.message || defaultReceiptMessage(receipt), link.receiptPayLink), subject: tagEmailSubject(body.subject || defaultReceiptSubject(receipt), payment.matterNumber) })
+  const subject = email.subject
+  const { pdf, pdfError } = await pdfOf(ctx, body.includePdf, async () => practicePdfHtml(practice, await renderReceiptDocumentHtml(receipt)), documentPdfOptions(letterhead, 'Payment Receipt'))
   const names = await ctx.docs.clientNames(clientId)
   const sentAt = ctx.now().toISOString()
   const clientNumber = record.client.clientNumber
@@ -810,18 +856,19 @@ function refundEmail(notice: NonNullable<ReturnType<typeof refundNoticeFromRecor
 
 /** The refund notice email as it will look. Sends and stores nothing. */
 export async function previewRefundNoticeEmail(ctx: DocumentContext, clientId: string, paymentId: string, body: RefundNoticeEmailBody): Promise<BillingEmailPreviewData> {
-  const { payment, notice } = await prepareRefundNotice(ctx, clientId, paymentId, body.officeId)
-  const email = refundEmail(notice, body.message || defaultRefundMessage(notice))
-  return { subject: tagEmailSubject(body.subject || defaultRefundSubject(notice), payment.matterNumber), html: withImagesInline(email.html, emailFooter().inlineImages) }
+  const { record, payment, notice } = await prepareRefundNotice(ctx, clientId, paymentId, body.officeId)
+  const email = practiceMarked(record.client.isPractice === true, { ...refundEmail(notice, body.message || defaultRefundMessage(notice)), subject: tagEmailSubject(body.subject || defaultRefundSubject(notice), payment.matterNumber) })
+  return { subject: email.subject, html: withImagesInline(email.html, emailFooter().inlineImages) }
 }
 
 /** Sends the refund notice: stored copy (the email HTML), email, WorkStream entry. No PDF (as before). */
 export async function sendRefundNoticeEmail(ctx: DocumentContext, clientId: string, paymentId: string, body: RefundNoticeEmailBody): Promise<BillingEmailSentData> {
   requireReadyToSend(ctx)
   const to = recipientsOf(body.to)
+  const practice = await requirePracticeAllowed(ctx, clientId, [...to, ...body.cc])
   const { record, payment, letterhead, notice } = await prepareRefundNotice(ctx, clientId, paymentId, body.officeId)
-  const subject = tagEmailSubject(body.subject || defaultRefundSubject(notice), payment.matterNumber)
-  const email = refundEmail(notice, body.message || defaultRefundMessage(notice))
+  const email = practiceMarked(practice, { ...refundEmail(notice, body.message || defaultRefundMessage(notice)), subject: tagEmailSubject(body.subject || defaultRefundSubject(notice), payment.matterNumber) })
+  const subject = email.subject
   const names = await ctx.docs.clientNames(clientId)
   const sentAt = ctx.now().toISOString()
   const clientNumber = record.client.clientNumber
@@ -896,6 +943,8 @@ export async function resendDocument(ctx: DocumentContext, clientId: string, num
   const qrHref = stored.some((image) => image.contentId === PAY_QR_CONTENT_ID) ? null : findPayQrHref(html)
   const qr = qrHref ? await buildPayQrImage(qrHref).catch(() => null) : null
   const to = body.to.length ? recipientsOf(body.to) : recipientsOf(strings(notes.to))
+  // A practice account's copy goes again only to staff (docs/19, 4.3); its stored email already carries the line.
+  await requirePracticeAllowed(ctx, clientId, [...to, ...body.cc])
   const subject = typeof notes.subject === 'string' && notes.subject ? notes.subject : `${KIND_LABEL[kind]} from Krueger & Richard`
   const clientNumber = typeof notes.clientNumber === 'string' ? notes.clientNumber : ''
   const matterNumber = typeof notes.matterNumber === 'string' ? notes.matterNumber : `${clientNumber}.0`

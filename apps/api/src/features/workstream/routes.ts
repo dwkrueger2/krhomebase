@@ -173,6 +173,7 @@ export const workstreamEmailSendRoute = defineRoute({
   errors: [
     'WORKSTREAM_EMAIL_INVALID_RECIPIENT',
     'WORKSTREAM_EMAIL_INVALID_CC',
+    'PRACTICE_RECIPIENT_NOT_ALLOWED',
     'WORKSTREAM_EMAIL_SUBJECT_REQUIRED',
     'WORKSTREAM_EMAIL_MESSAGE_REQUIRED',
     'WORKSTREAM_EMAIL_NOT_CONFIGURED',
@@ -416,7 +417,7 @@ export function registerWorkstream(app: OpenAPIHono<AppEnv>) {
   // Fixed paths first, so `feed`, `assignees` and `email` are never read as a `{wsid}`.
   handle(app, workstreamFeedRoute, 'feed', (q, actor, c) => feedActivities(q, valid<WorkstreamFeedQuery>(c, 'query'), taskPortFor(c, actor, now())))
   handle(app, workstreamAssigneesRoute, 'assignees', (q) => listAssignees(q))
-  handle(app, workstreamRecipientsRoute, 'email-recipients', (q, _actor, c) => emailRecipients(q, valid<WorkstreamEmailRecipientsQuery>(c, 'query').clientId))
+  handle(app, workstreamRecipientsRoute, 'email-recipients', (q, actor, c) => emailRecipients(q, valid<WorkstreamEmailRecipientsQuery>(c, 'query').clientId, actor.userId))
   handle(app, workstreamEmailPreviewRoute, 'email-preview', (q, actor, c) => previewEmail(q, actor, valid<WorkstreamEmailBody>(c, 'json')))
   handle(app, workstreamEmailSendRoute, 'email-send', (q, actor, c) => sendEmail(q, mailerFor(c.env as never), actor, valid<WorkstreamEmailBody>(c, 'json'), now()))
   handle(app, listWorkstreamRoute, 'list', (q, actor, c) => listActivities(q, valid<WorkstreamListQuery>(c, 'query'), taskPortFor(c, actor, now())))

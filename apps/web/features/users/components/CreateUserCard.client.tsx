@@ -34,6 +34,7 @@ import type { DuplicateWarning } from '@/features/contacts/personDuplicates'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { createUser } from '@/features/users/api.client'
 import { userContactMatches } from '@/features/users/userContactMatches'
+import UserPracticeAccount from '@/features/users/components/UserPracticeAccount.client'
 
 /** Why the address matters (web patch 644, the requester, Dec 3, 2026): Google sign-in reports one address, and it must match exactly. */
 const GOOGLE_EMAIL_HINT = "Use the person's main (primary) Google address. An alias, or another domain of the same Google Workspace, will not let them sign in."
@@ -190,6 +191,8 @@ export default function CreateUserCard({ roleSets, onCreated, onClose }: CreateU
   }
 
   const invitation = result?.invitation ?? null
+  // The account just made, for the practice account offer (web patch 698).
+  const createdUser = result?.userId ? (result.users.users.find((row) => row.id === result.userId) ?? null) : null
   return (
     <section aria-label="Create user" className={`${LAYOUT_STYLES.card} ${STYLES.card}`} data-kr-element="create-user-card">
       {/* Title and the two commands */}
@@ -287,6 +290,21 @@ export default function CreateUserCard({ roleSets, onCreated, onClose }: CreateU
           {!invitation ? 'User created and active.' : invitation.emailSent ? 'User created. Invitation email sent.' : `User created. Invitation created, but email was not sent: ${invitation.reason ?? 'unknown reason'}.`}
           {usedName ? ` Uses the contact ${usedName}.` : ''}
         </p>
+      ) : null}
+      {/* Practice accounts (web patch 698; docs/19, stage 4): a new person is offered their own practice account. */}
+      {createdUser && result ? (
+        <div className={LAYOUT_STYLES.link} data-kr-element="create-user-practice-offer">
+          <UserPracticeAccount
+            data={result.users}
+            disabled={busy}
+            disabledReason={createdUser.accountStatus === 'active' ? null : 'Once the person accepts the invitation, open their card to make one.'}
+            user={createdUser}
+            onMade={(reply) => {
+              setResult({ ...reply, invitation: result.invitation })
+              onCreated(reply)
+            }}
+          />
+        </div>
       ) : null}
       {invitation?.inviteUrl ? (
         <div className={LAYOUT_STYLES.link} data-kr-element="create-user-invite-link">

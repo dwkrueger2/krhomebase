@@ -41,6 +41,10 @@ export interface UserRow {
   icid: string | null
   is_attorney: number | null
   phone: string | null
+  /** The user's practice account (migration 155; docs/19), or null. */
+  practice_client_id?: string | null
+  practice_client_number?: string | null
+  practice_display_name?: string | null
 }
 
 export interface EmployeeRow {
@@ -284,8 +288,12 @@ export function createUserQueries(db: D1Database): UserQueries {
                 i.first_name, i.last_name, i.preferred_name, i.icid, i.is_attorney,
                 (SELECT m.value FROM individual_contact_method m
                   WHERE m.individual_id = u.individual_id AND m.contact_type = 'phone' AND m.valid_to IS NULL
-                  ORDER BY m.is_primary DESC, m.created_at LIMIT 1) AS phone
-           FROM user u LEFT JOIN individual i ON i.id = u.individual_id LIMIT 2000`,
+                  ORDER BY m.is_primary DESC, m.created_at LIMIT 1) AS phone,
+                pc.id AS practice_client_id, pc.client_number AS practice_client_number, pc.display_name AS practice_display_name
+           FROM user u LEFT JOIN individual i ON i.id = u.individual_id
+           -- The user's practice account (migration 155 first; docs/19): at most one, by ux_client_practice_owner.
+           LEFT JOIN client pc ON pc.practice_owner_user_id = u.id AND pc.is_practice = 1
+          LIMIT 2000`,
       ),
     employees: () => all<EmployeeRow>('SELECT id, user_id, employee_number, staff_code, employment_status, is_1099_vendor, job_title FROM employee LIMIT 2000'),
     certifications: () =>

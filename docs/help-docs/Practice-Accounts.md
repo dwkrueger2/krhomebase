@@ -1,0 +1,45 @@
+# Your Practice Account
+
+<small>Version 1.1.5</small><br>
+<small>Updated Dec 9, 2026 9:48pm</small>
+
+Every staff member has a practice account: a client account of their own for trying every screen of KR Homebase without touching a real client. Santa Clause (client 304) is Marcus's; the rest are numbered from 901 and named for the reindeer, with your own first name in the middle (for example "Rudolph Daniel Clause"). The design and the decisions behind it are in `docs/19_Practice_Accounts_Plan.md`.
+
+## 1. How to know you are on one
+
+- A striped green and red **Practice** pill sits beside the client number on the contact card, in the Billing header and on its WorkStream entries.
+- Billing shows a striped band above the tabs: "Practice account. Emails go only to staff. Card payments use the Stripe sandbox."
+- A practice account's WorkStream tab shows the same band, with how to see its entries.
+
+## 2. Find your practice account
+
+- Your Employee card (Firm Settings → Users, your row) shows **Practice account** with its number and name. A super admin can make one there with **Make practice account** for anyone who has none; Add user offers it for a new person too.
+- Everyone can open everyone's practice account. Training often uses another person's.
+
+## 3. What you can do on it
+
+Everything you do for a real client: WorkStream notes, tasks, time entries, invoices, billing plans, payments, statements and receipts. It counts in no firm figure: the WorkStream WIP view of the whole firm and the next real client number leave it out.
+
+## 4. Email goes only to staff
+
+- A send dialog on a practice account shows the striped notice "You are working on a practice account. Nothing here is sent to a client."
+- The To field starts with your own address, and the Send button reads **Send to me**. You may choose another staff member instead (the button then names them).
+- Any address that is not a staff sign-in email is refused, in the dialog and again by KR Homebase itself.
+- The subject starts with **[PRACTICE]**, and the email, its text and its PDF start with the line "Practice account — not a real bill. No money is owed."
+
+## 5. Money is never real
+
+- Card payments, pay links and their QR codes always use the Stripe sandbox, also on krhomebase.com. In Post Payment, choose one of the Stripe test cards offered; a card number is never typed.
+- Live payments are refused on a practice account.
+- Invoices are numbered P1, P2, P3 and on, apart from the firm's real invoice numbers.
+
+## 6. Its WorkStream entries
+
+- In the Workstream section, practice entries are hidden. Open **More filters** and turn on **Practice accounts** to see them.
+- On a practice account's own WorkStream tab, its entries are hidden too, until **More filters → Practice accounts** is on. The band at the top says so.
+- The Workstream help tour has a step about it.
+
+## 7. What a super admin can change
+
+- Only a super admin marks or unmarks a practice account. An account that already has invoices, payments, register rows or time entries cannot be marked or unmarked.
+- Practice client numbers 901 to 999 are kept for practice accounts.

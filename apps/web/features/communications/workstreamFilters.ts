@@ -6,6 +6,10 @@
  * Dec 4, 2026 (FB-0030, web patch 649, the requester): a client's WorkStream tab has the same More filters, with one more,
  * **Matter** (`matterId`), offered only there (the menu lists the client's matters). The `.0` General Matter also takes
  * the client's older entries saved without a matter, as the API's matter filter does.
+ *
+ * Dec 9, 2026 (practice accounts, docs/19, web patch 698; the requester: "only allow the practice entries with the drop
+ * down More Filters"): **Practice accounts** (`practice`) shows the entries of practice accounts, left out otherwise: the
+ * feed asks the API for them (`practice=true`), and a practice client's WorkStream tab hides its own entries until it is on.
  */
 
 import type { WorkstreamActivity } from '@krhomebase/contracts'
@@ -23,9 +27,11 @@ export interface WorkstreamMoreFilters {
   openTasks: boolean
   /** One matter of the client (the client's WorkStream tab only), or every matter. */
   matterId: string | null
+  /** Show practice accounts' entries too (docs/19); left out otherwise. */
+  practice: boolean
 }
 
-export const NO_MORE_FILTERS: WorkstreamMoreFilters = { enteredBy: null, mentionsMe: false, assignedToMe: false, when: null, openTasks: false, matterId: null }
+export const NO_MORE_FILTERS: WorkstreamMoreFilters = { enteredBy: null, mentionsMe: false, assignedToMe: false, when: null, openTasks: false, matterId: null, practice: false }
 
 /** What the API is asked for. */
 export interface WorkstreamFilterQuery {
@@ -37,11 +43,13 @@ export interface WorkstreamFilterQuery {
   openTasks?: 'true'
   /** The firm feed's Leads button (web patch 680, API patch 121): only entries that belong to a lead. */
   owner?: 'lead'
+  /** Practice accounts' entries too (web patch 698, API patch 132; the feed only). */
+  practice?: 'true'
 }
 
 /** How many filters are on. */
 export function moreFilterCount(filters: WorkstreamMoreFilters): number {
-  return [filters.enteredBy, filters.mentionsMe, filters.assignedToMe, filters.when, filters.openTasks, filters.matterId].filter(Boolean).length
+  return [filters.enteredBy, filters.mentionsMe, filters.assignedToMe, filters.when, filters.openTasks, filters.matterId, filters.practice].filter(Boolean).length
 }
 
 /** Midnight of a `YYYY-MM-DD` day here, plus days, as ISO; null for anything else. */
@@ -69,6 +77,7 @@ export function moreFilterQuery(filters: WorkstreamMoreFilters, viewerId: string
     ...(filters.assignedToMe && viewerId ? { assignedUserId: viewerId } : {}),
     ...whenRange(filters.when, now),
     ...(filters.openTasks ? { openTasks: 'true' as const } : {}),
+    ...(filters.practice ? { practice: 'true' as const } : {}),
   }
 }
 
@@ -79,6 +88,7 @@ export function moreFilterQuery(filters: WorkstreamMoreFilters, viewerId: string
  * @param generalMatterId - The client's `.0` matter: filtering by it also keeps entries saved without a matter.
  */
 export function matchesMoreFilters(activity: WorkstreamActivity, filters: WorkstreamMoreFilters, viewerId: string | null, now: Date, generalMatterId: string | null = null): boolean {
+  if (activity.clientIsPractice && !filters.practice) return false
   if (filters.matterId && activity.matterId !== filters.matterId && !(filters.matterId === generalMatterId && !activity.matterId)) return false
   if (filters.enteredBy && activity.performedByUserId !== filters.enteredBy) return false
   if (filters.mentionsMe && !(viewerId && activity.noteHtml?.includes('data-ws-tag="user"') && activity.noteHtml.includes(`data-ws-code="${viewerId}"`))) return false
@@ -98,6 +108,7 @@ export function moreFilterWords(filters: WorkstreamMoreFilters, nameOf: (userId:
   if (filters.assignedToMe) words.push('Assigned to me')
   if (filters.when) words.push('days' in filters.when ? (filters.when.days === 14 ? 'Last 2 weeks' : `Last ${filters.when.days} days`) : `${filters.when.from || 'The start'} to ${filters.when.to || 'today'}`)
   if (filters.openTasks) words.push('Has open tasks')
+  if (filters.practice) words.push('Practice accounts')
   return words
 }
 

@@ -129,6 +129,8 @@ export interface WorkstreamListRequest {
   openTasks?: 'true' | null
   /** The firm feed only (web patch 680, API patch 121): `lead` shows only the entries that belong to a lead. */
   owner?: 'lead' | 'client' | null
+  /** The firm feed only (web patch 698, API patch 132): `true` shows practice accounts' entries too. */
+  practice?: 'true' | null
   limit?: number
   cursor?: string | null
 }
@@ -139,7 +141,10 @@ export async function fetchWorkstream(request: WorkstreamListRequest): Promise<W
   for (const [key, value] of Object.entries(request)) if (value !== null && value !== undefined && value !== '') query.set(key, String(value))
   const isFeed = !request.clientId && !request.leadId
   if (isFeed) query.delete('matterId')
-  else query.delete('owner')
+  else {
+    query.delete('owner')
+    query.delete('practice')
+  }
   const data = await send(WorkstreamListData, 'GET', `/api/v1/workstream${isFeed ? '/feed' : ''}?${query.toString()}`)
   // So a task under an entry opens filled (web patch 631).
   for (const activity of data.activities) if (activity.tasks) rememberTasks(activity.tasks)

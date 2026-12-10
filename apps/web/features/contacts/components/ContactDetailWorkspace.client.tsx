@@ -131,6 +131,7 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
             clientId={contact.clientId}
             clientNumber={clientMatters.data?.clientNumber ?? contact.clientNumber}
             displayName={contact.clientDisplayName || contact.displayName}
+            isPractice={contact.clientIsPractice === true}
             matters={clientMatters.data?.matters ?? []}
             requestedMatter={workstreamMatter}
             viewer={viewer}

@@ -1,9 +1,9 @@
 # Practice Accounts ("Santa Claus"): Plan
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 9, 2026 8:38pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 9, 2026 9:48pm</small>
 
-**Status:** plan only; nothing built. Waiting for the requester's answers in section 7. Section 1.1 adds the requester's words of Dec 9, 2026.
+**Status:** stages 1 to 6 built (repository patch 155, API patch 132, web patch 698, migration 155), except Reset practice account and the parts listed in section 8 as not done. Section 1.1 adds the requester's words of Dec 9, 2026; section 7.1 holds the answers; section 8 says what was built.
 
 ## 1. What the requester asked (Dec 7, 2026)
 
@@ -155,3 +155,16 @@ Stages 1 to 3 together are the smallest useful set: the requester can test billi
 | — | Colour | **Candy-cane stripes of holiday green and candy-cane red**, bright, on the Billing tabs, the user screens and WorkStream entries of a practice account. |
 
 Stages 4 to 6 are approved by these answers (the More Filters switch and the WorkStream notice are stage 4, Add user's suggestion and the reserved numbers stage 5, the tour stage 6). **Reset practice account** (4.7) was not asked for and waits.
+
+## 8. What was built (Dec 9, 2026)
+
+Repository patch 155, API patch 132, web patch 698, migration 155 (`docs/Schema_9.0/migrations/Migration_Patch155_12_09_practice_accounts.sql`). The help document is `docs/help-docs/Practice-Accounts.md`.
+
+- **The mark (stage 1):** `client.is_practice` and `client.practice_owner_user_id` (one practice account per user). The migration marks Santa Clause (304, Marcus) and makes 901 to 907 for the other current users. `PUT /v1/clients/{clientId}/practice` (super admin) sets or clears the mark; either is refused while the account has invoices, payments, register rows or time entries (409 `PRACTICE_HAS_HISTORY`). Contacts carry `clientIsPractice`, the billing record `isPractice`. The striped Practice pill (`components/ui/PracticeMark.client.tsx`, theme tokens `--kr-theme-practice-green`, `-red`, `-text`) shows beside the client number on the contact card, in the Billing header (every tab) and on WorkStream entries; Billing shows the striped band above its tabs.
+- **Money (stage 2):** card payments, pay links, printed and emailed QR codes and receipts use the Stripe sandbox for a practice account on every server; live is refused (`PRACTICE_LIVE_NOT_ALLOWED`).
+- **Email (stage 3):** every send (WorkStream email, invoice, statement, receipt, refund notice, re-send) of a practice account goes only to staff sign-in emails (422 `PRACTICE_RECIPIENT_NOT_ALLOWED`, checked before anything is stored or a pay link issued). The dialogs show the striped notice, offer only staff, start with the signed-in person (`isViewer`) and name the recipient on the button ("Send to me"). The subject starts `[PRACTICE]`; the email, its text and the PDF start with the document line (`@krhomebase/documents/practice`).
+- **Lists and figures (stage 4):** the firm feed leaves practice entries out unless More filters, **Practice accounts**, is on (`practice=true`); a practice client's WorkStream tab hides its entries until then and says so in its band. The firm-wide WIP view and the next real client number leave practice accounts out.
+- **Making one (stage 5):** `POST /v1/users/{userId}/practice-account` (super admin) makes the person, the client account (next free number 901 to 999, 409 `PRACTICE_NUMBERS_FULL`), its `.0` matter and the owner, named "Reindeer First Clause". The user card (Edit Employee, Edit User) shows the account or **Make practice account**; Add user offers it after a user is made. Invoices are numbered P1, P2, ... (`VALIDATION_INVOICE_NUMBER_PRACTICE` for a typed firm number).
+- **Training (stage 6):** the help document, and a **Practice accounts** step in the Workstream feed tour (its version unchanged, so people who saw the tour are not shown it again).
+
+**Not done:** Reset practice account (4.7, not asked for); a practice switch in the Tasks list; a test that fails when a new cross-client report forgets the practice filter (stage 4); Santa Clause keeps his name (not "Santa Marcus Clause"); the Schema 9.0 pages are regenerated after the migration is applied.

@@ -7,10 +7,19 @@
 // `BillingClientLinkContext` (BillingClientPanel finds the client's contact in the shared contact list). Without it, or
 // when the contact is not in the list, they stay plain text.
 
+//
+// Web patch 698 (practice accounts, docs/19; the requester, Dec 9, 2026: "a bright color on the UI for the Billing
+// tabs"): a practice account's header carries the striped PRACTICE pill after its name, on every tab
+// (`BillingPracticeContext`, given by BillingClientPanel).
+
 import { createContext, useContext, type ReactNode } from 'react'
+import { PracticePill } from '@/components/ui/PracticeMark.client'
 
 /** Opens the open billing client's contact (Contact Detail), or null when there is no contact to open. */
 export const BillingClientLinkContext = createContext<(() => void) | null>(null)
+
+/** True while the open billing client is a practice account (docs/19). */
+export const BillingPracticeContext = createContext(false)
 
 export interface BillingTabHeaderProps {
   clientNumber: string
@@ -49,6 +58,7 @@ export default function BillingTabHeader({
   selectedMatter,
 }: BillingTabHeaderProps) {
   const openContact = useContext(BillingClientLinkContext)
+  const practice = useContext(BillingPracticeContext)
   return (
     <header className={`${LAYOUT_STYLES.toolbar} ${STYLES.toolbar}`} data-kr-element="billing-tab-header">
       <div className={LAYOUT_STYLES.identity}>
@@ -62,6 +72,7 @@ export default function BillingTabHeader({
         ) : (
           <span className={STYLES.identity}>{clientNumber} {clientDisplayName} ·</span>
         )}
+        {practice ? <PracticePill /> : null}
         <label className={STYLES.matterLabel} htmlFor="billing-matter-selector"> Matter </label>
         <select
           aria-label="Select billing matter"

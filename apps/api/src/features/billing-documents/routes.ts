@@ -91,6 +91,8 @@ const READ_ERRORS = ['VALIDATION_CLIENT_NOT_FOUND', UNAVAILABLE]
 const SEND_ERRORS = [
   'VALIDATION_CLIENT_NOT_FOUND',
   'VALIDATION_INVALID_RECIPIENT',
+  // Practice accounts (docs/19, 4.3): their email goes only to staff addresses.
+  'PRACTICE_RECIPIENT_NOT_ALLOWED',
   'VALIDATION_MISSING_SUBJECT',
   'BILLING_DOCUMENT_STORAGE_UNAVAILABLE',
   'BILLING_DOCUMENT_STORE_FAILED',
@@ -188,7 +190,7 @@ export const documentResendRoute = defineRoute({
   feature: FEATURE,
   summary: 'Send the exact stored email (HTML and PDF) of an earlier invoice, statement, receipt or refund notice again, and record a WorkStream entry.',
   access: { roles: BILLING_WRITE_ROLES },
-  errors: ['BILLING_DOCUMENT_NOT_FOUND', 'BILLING_DOCUMENT_HAS_NO_HTML', 'BILLING_DOCUMENT_FILE_MISSING', 'VALIDATION_INVALID_RECIPIENT', 'BILLING_DOCUMENT_STORAGE_UNAVAILABLE', 'BILLING_EMAIL_NOT_CONFIGURED', 'BILLING_EMAIL_FAILED', UNAVAILABLE],
+  errors: ['BILLING_DOCUMENT_NOT_FOUND', 'BILLING_DOCUMENT_HAS_NO_HTML', 'BILLING_DOCUMENT_FILE_MISSING', 'VALIDATION_INVALID_RECIPIENT', 'PRACTICE_RECIPIENT_NOT_ALLOWED', 'BILLING_DOCUMENT_STORAGE_UNAVAILABLE', 'BILLING_EMAIL_NOT_CONFIGURED', 'BILLING_EMAIL_FAILED', UNAVAILABLE],
   sideEffects: ['Sends email (billing mailbox)', 'Reads R2 DOCUMENTS', 'Writes workstream_activity'],
   request: { params: BillingDocumentParams, body: { required: true, content: json(BillingDocumentResendBody) } },
   responses: { 200: { description: 'Sent again.', content: json(successEnvelope(BillingEmailSentData)) }, ...sendResponses },

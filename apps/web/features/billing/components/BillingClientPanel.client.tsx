@@ -42,7 +42,8 @@ import type { PaymentVoidData } from '@krhomebase/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOpenItem, useShellNavigation } from '@/components/shell/shellNavigation'
 import ClientOfficeSelect from './ClientOfficeSelect.client'
-import { BillingClientLinkContext } from './BillingTabHeader.client'
+import { BillingClientLinkContext, BillingPracticeContext } from './BillingTabHeader.client'
+import { PracticeBand } from '@/components/ui/PracticeMark.client'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
@@ -516,7 +517,13 @@ export default function BillingClientPanel() {
       ) : null}
       {!loading && billing && menuProps ? (
         <BillingClientLinkContext.Provider value={openClientContact}>
-          <MenuStyleOne key={billing.client.id} props={menuProps} />
+          <BillingPracticeContext.Provider value={billing.client.isPractice === true}>
+            {/* Practice accounts (docs/19, 4.3; web patch 698): the band above the tabs, on every tab. */}
+            {billing.client.isPractice ? (
+              <PracticeBand element="billing-practice-band">Emails go only to staff. Card payments use the Stripe sandbox (choose a test card). Left out of the firm&apos;s reports.</PracticeBand>
+            ) : null}
+            <MenuStyleOne key={billing.client.id} props={menuProps} />
+          </BillingPracticeContext.Provider>
         </BillingClientLinkContext.Provider>
       ) : null}
       {!clientId ? <p className={STYLES.message}>No client is open.</p> : null}

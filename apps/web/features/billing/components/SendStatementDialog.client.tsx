@@ -39,6 +39,7 @@ import { L } from '@/lib/KRUtilities'
 import { BillingApiError, fetchStatementEmailInfo, previewStatementEmail, resendBillingDocument, sendStatementEmail } from '../api.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { BillingSentCopies, billingSendFailure, billingSentDetail } from './SendInvoiceDialog.client'
+import type { PracticeRecipients } from '@krhomebase/contracts'
 
 const STYLES = {
   options: 'text-[12px] leading-[1.2] text-(color:--kr-theme-text)',
@@ -98,6 +99,8 @@ export default function SendStatementDialog({ report, clientId, clientNumber, cl
   const [suggestionsLoading, setSuggestionsLoading] = useState(true)
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null)
   const [sentVersions, setSentVersions] = useState<BillingSentDocument[]>([])
+  /** A practice account (web patch 698; docs/19): the staff addresses its email may go to. */
+  const [practice, setPractice] = useState<PracticeRecipients | null>(null)
   const [includePdf, setIncludePdf] = useState(true)
   const [includeStatementBody, setIncludeStatementBody] = useState(true)
   /** When set, Send re-mails this stored copy instead of rendering a new one. */
@@ -113,6 +116,7 @@ export default function SendStatementDialog({ report, clientId, clientNumber, cl
         if (cancelled) return
         setSuggestions(context.recipients.map((item) => ({ email: item.email, label: recipientSuggestionLabel(item), primary: item.primary })))
         setSentVersions(context.sent)
+        setPractice(context.practice ?? null)
       })
       .catch((caught: unknown) => {
         L(`[KR_SEND_STATEMENT_DIALOG:118] lookup failed clientId=${clientId} code=${caught instanceof BillingApiError ? caught.code : 'unknown'}`)
@@ -187,6 +191,7 @@ export default function SendStatementDialog({ report, clientId, clientNumber, cl
       inline={inline}
       renderPreview={resendOf ? undefined : renderPreview}
       subtitle={`[${clientNumber}] ${clientDisplayName} · ${scopeLabel}`}
+      practice={practice}
       suggestions={suggestions}
       suggestionsError={suggestionsError}
       suggestionsLoading={suggestionsLoading}

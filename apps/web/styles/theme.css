@@ -120,6 +120,10 @@
   --kr-theme-workstream-wip-line: #f2c94c;
   --kr-theme-workstream-wip-fill: #4a3f12;
   --kr-theme-workstream-wip-text: #ffe9a3;
+  /* Practice accounts (docs/19, the requester, Dec 9, 2026): candy-cane stripes of holiday green and candy-cane red. */
+  --kr-theme-practice-green: #15803d;
+  --kr-theme-practice-red: #c8102e;
+  --kr-theme-practice-text: #ffffff;
   /* Tag chips in a WorkStream note (web patch 680, the requester, Dec 7, 2026): a lead, and a contact who is not a
      client, each in a color of its own; client, matter and user chips keep the Communication accent. */
   --kr-theme-workstream-tag-lead-line: #f48fb1;

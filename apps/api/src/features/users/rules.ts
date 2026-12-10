@@ -222,6 +222,8 @@ export async function loadUsers(queries: UserQueries, roleSets: RoleSet[], viewe
         unaccepted.find((invite) => invite.email.toLowerCase() === row.email.toLowerCase())?.id ??
         (status === 'active' ? null : (unaccepted.find((invite) => invite.invited_user_id === row.id)?.id ?? null)),
       defaultRateClassId: rates.defaults[row.id] ?? null,
+      // Practice accounts (docs/19; the requester, Dec 9, 2026: shown on the Employee card).
+      practiceAccount: row.practice_client_id ? { clientId: row.practice_client_id, clientNumber: row.practice_client_number ?? '', displayName: row.practice_display_name ?? '' } : null,
     }
   })
   return {

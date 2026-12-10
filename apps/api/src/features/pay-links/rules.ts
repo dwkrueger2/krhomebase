@@ -301,7 +301,7 @@ export async function revokeInvoicePayLinks(ctx: PayLinkContext, invoiceId: stri
  *
  * @throws PayLinkError `VALIDATION_INVOICE_NOT_PAYABLE` (void, or under $0.50 due), `VALIDATION_INVOICE_HAS_NO_IVID`,
  *   `VALIDATION_PAY_LINK_PAYMENT_PENDING_POST` (a paid link for the client must be posted first),
- *   `PAY_LINK_BASE_URL_NOT_CONFIGURED`.
+ *   `PAY_LINK_BASE_URL_NOT_CONFIGURED`, `PRACTICE_LIVE_NOT_ALLOWED` (live asked for a practice account; docs/19).
  */
 export async function issuePayLink(
   ctx: PayLinkContext,
@@ -309,7 +309,10 @@ export async function issuePayLink(
 ): Promise<IssuedPayLink> {
   const { invoice } = input
   const source = input.source ?? 'email'
-  const environment = input.environment ?? ctx.environment
+  // Practice accounts (migration 155; docs/19, 4.5): the sandbox on every server, so a trainee never sees a live code.
+  const practice = Number((await ctx.queries.clientById(invoice.billed_to_client_id))?.is_practice ?? 0) === 1
+  if (practice && input.environment === 'live') throw new PayLinkError('PRACTICE_LIVE_NOT_ALLOWED', 422, 'A practice account pays only in the Stripe sandbox.')
+  const environment = practice ? 'sandbox' : (input.environment ?? ctx.environment)
   if (invoice.status === 'void' || !(num(invoice.balance_due) >= PAY_LINK_MIN_AMOUNT)) throw new PayLinkError('VALIDATION_INVOICE_NOT_PAYABLE', 422, 'Less than $0.50 is due on this invoice.')
   if (!invoice.ivid) throw new PayLinkError('VALIDATION_INVOICE_HAS_NO_IVID', 422, 'This invoice has no public invoice id.')
   const baseUrl = payLinkBaseUrl(ctx, environment)

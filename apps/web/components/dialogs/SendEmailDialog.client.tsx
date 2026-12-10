@@ -41,6 +41,11 @@
  * - The To field is seeded on the first draw when the suggestions are already known (not loading), and otherwise once
  *   they arrive, as before. The address helpers are exported so they can be tested.
  * - The log line names the dialog's `data-kr-id` and the counts only (the old one also logged the title).
+ *
+ * Web patch 698 (practice accounts, docs/19, 4.3; the requester, Dec 9, 2026: no practice email address, offer "Send to
+ * me"): given `practice` (the API's staff addresses for a practice account), the dialog shows the striped notice, offers
+ * only staff addresses (the signed-in person's first and filled in), refuses any other address before sending (the API
+ * refuses it too), and the Send button names who it goes to ("Send to me").
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -48,6 +53,8 @@ import { createPortal } from 'react-dom'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { L } from '@/lib/KRUtilities'
+import type { PracticeRecipients } from '@krhomebase/contracts'
+import { PracticeBand } from '@/components/ui/PracticeMark.client'
 import type { EmailDraft, EmailPreview, EmailRecipientSuggestion, EmailSendOutcome } from './emailTypes'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -169,6 +176,28 @@ export interface SendEmailDialogProps {
   dataKrId?: string
   /** For server-render tests: draw in place instead of a portal into `document.body`. */
   inline?: boolean
+  /** A practice account (web patch 698; docs/19): only these staff addresses are offered and sent to. */
+  practice?: PracticeRecipients | null
+}
+
+/** A practice account's choices: the staff addresses, the signed-in person's first and filled in (Send to me). */
+export function practiceSuggestions(practice: PracticeRecipients): EmailRecipientSuggestion[] {
+  const people = [...practice.staff].sort((a, b) => Number(Boolean(b.isViewer)) - Number(Boolean(a.isViewer)))
+  return people.map((person) => ({ email: person.email, label: person.isViewer ? `Me (${person.label})` : person.label, primary: person.isViewer === true }))
+}
+
+/** The addresses of a list a practice account may not send to (not a staff address). */
+export function practiceRefused(practice: PracticeRecipients, addresses: readonly string[]): string[] {
+  const allowed = new Set(practice.staff.map((person) => person.email.toLowerCase()))
+  return addresses.filter((address) => !allowed.has(address.toLowerCase()))
+}
+
+/** The Send button's words for a practice account: "Send to me", "Send to <name>", or "Send" for several. */
+export function practiceSendLabel(practice: PracticeRecipients, to: readonly string[], cc: readonly string[]): string {
+  if (to.length !== 1 || cc.length) return 'Send'
+  const person = practice.staff.find((item) => item.email.toLowerCase() === to[0]!.toLowerCase())
+  if (!person) return 'Send'
+  return person.isViewer ? 'Send to me' : `Send to ${person.label.split(' - ').pop()}`
 }
 
 /** Splits a comma/semicolon list into trimmed, lower-cased addresses (duplicates dropped, order kept). */
@@ -201,8 +230,8 @@ export function previewPopoverPosition(rect: { top: number; right: number }, vie
 }
 
 /** Send button text; while sending, the rainbow spinner and "Sending...". */
-function SendButtonLabel({ busy }: { busy: boolean }) {
-  if (!busy) return <>Send</>
+function SendButtonLabel({ busy, label = 'Send' }: { busy: boolean; label?: string }) {
+  if (!busy) return <>{label}</>
   return (
     <span className={LAYOUT_STYLES.sendButtonBusy}>
       <RainbowBusySpinner ariaLabel="Sending" busy hideWhenIdle={false} size={12} />
@@ -239,9 +268,12 @@ export default function SendEmailDialog({
   onSent,
   dataKrId,
   inline = false,
+  practice = null,
 }: SendEmailDialogProps) {
+  // Web patch 698: a practice account offers staff addresses only.
+  const offered = useMemo(() => (practice ? practiceSuggestions(practice) : suggestions), [practice, suggestions])
   const fieldId = useId()
-  const [to, setTo] = useState(() => (suggestionsLoading ? '' : seedRecipientList(suggestions, seedOnlySuggestion).join(', ')))
+  const [to, setTo] = useState(() => (suggestionsLoading ? '' : seedRecipientList(offered, seedOnlySuggestion && !practice).join(', ')))
   const [cc, setCc] = useState('')
   const [subject, setSubject] = useState(defaultSubject)
   const [message, setMessage] = useState(defaultMessage)
@@ -264,17 +296,19 @@ export default function SendEmailDialog({
   // Seed the To field once from the primary suggestions (or the only suggestion) when they arrive.
   useEffect(() => {
     if (seededRef.current || suggestionsLoading) return
-    const seed = seedRecipientList(suggestions, seedOnlySuggestion)
+    const seed = seedRecipientList(offered, seedOnlySuggestion && !practice)
     if (seed.length) setTo(seed.join(', '))
     seededRef.current = true
-  }, [seedOnlySuggestion, suggestions, suggestionsLoading])
+  }, [offered, practice, seedOnlySuggestion, suggestionsLoading])
 
   const toList = useMemo(() => parseEmailAddressList(to), [to])
   const ccList = useMemo(() => parseEmailAddressList(cc), [cc])
   const toInvalid = findInvalidEmailAddresses(toList)
   const ccInvalid = findInvalidEmailAddresses(ccList)
   const locked = busy || Boolean(sentDetail)
-  const canSend = !busy && !sentDetail && toList.length > 0 && !toInvalid.length && !ccInvalid.length && subject.trim().length > 0
+  const notStaff = practice ? practiceRefused(practice, [...toList, ...ccList]) : []
+  const sendLabel = practice ? practiceSendLabel(practice, toList, ccList) : 'Send'
+  const canSend = !busy && !sentDetail && toList.length > 0 && !toInvalid.length && !ccInvalid.length && !notStaff.length && subject.trim().length > 0
 
   /** Adds or removes a suggested address in the To field. */
   function toggleRecipient(email: string): void {
@@ -404,6 +438,8 @@ export default function SendEmailDialog({
 
         {/* Draft fields: recipients, subject, message, and what the email carries. */}
         <div className={LAYOUT_STYLES.body} data-kr-element="send-email-body">
+          {/* A practice account (web patch 698; docs/19): where its emails may go. */}
+          {practice ? <PracticeBand element="send-email-practice-notice">{practice.notice}</PracticeBand> : null}
           {sentDetail ? (
             <p className={STYLES.success} role="status">
               {sentDetail}
@@ -423,7 +459,7 @@ export default function SendEmailDialog({
               data-kr-element="send-email-to"
               disabled={locked}
               id={`${fieldId}-to`}
-              placeholder="client@example.com, second@example.com"
+              placeholder={practice ? 'Staff addresses only' : 'client@example.com, second@example.com'}
               value={to}
               onChange={(event) => setTo(event.target.value)}
             />
@@ -435,12 +471,12 @@ export default function SendEmailDialog({
               {!busy && !suggestionsLoading && suggestionsError ? (
                 <span className={STYLES.hintInvalid}>{suggestionsError} Type an address above.</span>
               ) : null}
-              {!busy && !suggestionsLoading && !suggestionsError && !suggestions.length ? (
+              {!busy && !suggestionsLoading && !suggestionsError && !offered.length ? (
                 <span className={STYLES.hint}>No email address is on file for this client. Type one above.</span>
               ) : null}
               {busy
                 ? null
-                : suggestions.map((item) => (
+                : offered.map((item) => (
                     <button
                       className={toList.includes(item.email.toLowerCase()) ? STYLES.chipActive : STYLES.chip}
                       data-kr-action="send-email-toggle-recipient"
@@ -450,11 +486,16 @@ export default function SendEmailDialog({
                       type="button"
                       onClick={() => toggleRecipient(item.email.toLowerCase())}
                     >
-                      {item.email}
+                      {practice ? item.label : item.email}
                     </button>
                   ))}
             </div>
             {toInvalid.length ? <span className={`${LAYOUT_STYLES.fieldColumn} ${STYLES.hintInvalid}`}>Check: {toInvalid.join(', ')}</span> : null}
+            {notStaff.length ? (
+              <span className={`${LAYOUT_STYLES.fieldColumn} ${STYLES.hintInvalid}`} data-kr-element="send-email-practice-refused">
+                A practice account emails only staff. Not staff: {notStaff.join(', ')}
+              </span>
+            ) : null}
           </div>
 
           {/* Cc row: optional copies. */}
@@ -549,7 +590,7 @@ export default function SendEmailDialog({
                   type="button"
                   onClick={() => void send()}
                 >
-                  <SendButtonLabel busy={busy} />
+                  <SendButtonLabel busy={busy} label={sendLabel} />
                 </button>
               </>
             )}
@@ -608,7 +649,7 @@ export default function SendEmailDialog({
                       type="button"
                       onClick={() => void send()}
                     >
-                      <SendButtonLabel busy={busy} />
+                      <SendButtonLabel busy={busy} label={sendLabel} />
                     </button>
                   </>
                 )}

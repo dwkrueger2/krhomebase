@@ -15,7 +15,7 @@
  * `UsersApiError` with a plain sentence for the screen (the old screen's sentences where it had them).
  */
 
-import { ErrorEnvelope, successEnvelope, UserSavedData, UsersData, type CreateUserBody, type UpdateUserBody } from '@krhomebase/contracts'
+import { ErrorEnvelope, successEnvelope, UserPracticeAccountData, UserSavedData, UsersData, type CreateUserBody, type UpdateUserBody } from '@krhomebase/contracts'
 import type { z } from 'zod'
 import { L } from '@/lib/KRUtilities'
 import { inviteBodyFor } from '@/features/users/userRows'
@@ -56,6 +56,11 @@ const ERROR_SENTENCES: Record<string, string> = {
   UNAUTHENTICATED: 'Your session has ended. Sign in again.',
   FORBIDDEN: 'Only a super admin may manage users.',
   VALIDATION_FAILED: 'Check the fields: first and last name, a valid email, and 1 to 30 days.',
+  // Practice accounts (web patch 698; docs/19).
+  PRACTICE_ACCOUNT_EXISTS: 'This person already has a practice account.',
+  PRACTICE_OWNER_NOT_FOUND: 'Only an active account gets a practice account.',
+  PRACTICE_NUMBERS_FULL: 'Every practice number (901 to 999) is taken.',
+  PRACTICE_UNAVAILABLE: 'Practice accounts are not available right now. Migration 155 may not be applied yet.',
 }
 
 async function send<T extends z.ZodTypeAny>(schema: T, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<z.infer<T>> {
@@ -82,6 +87,16 @@ async function send<T extends z.ZodTypeAny>(schema: T, method: 'GET' | 'POST' | 
 }
 
 export const fetchUsers = (): Promise<UsersData> => send(UsersData, 'GET', '/api/v1/users')
+
+/**
+ * Makes a person's practice account (web patch 698; docs/19, stage 4), then reads the users again so the card shows it.
+ * The API chooses the number and the reindeer name.
+ */
+export async function createPracticeAccount(userId: string): Promise<{ made: UserPracticeAccountData; saved: UserSavedData }> {
+  const made = await send(UserPracticeAccountData, 'POST', `/api/v1/users/${encodeURIComponent(userId)}/practice-account`, {})
+  const users = await fetchUsers()
+  return { made, saved: { userId, invitation: null, users } }
+}
 export const createUser = (body: CreateUserBody): Promise<UserSavedData> => send(UserSavedData, 'POST', '/api/v1/users', body)
 export const updateUser = (userId: string, body: UpdateUserBody): Promise<UserSavedData> => send(UserSavedData, 'PUT', `/api/v1/users/${encodeURIComponent(userId)}`, body)
 /**

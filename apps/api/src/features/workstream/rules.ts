@@ -56,6 +56,9 @@
 import {
   cleanNoteHtml,
   clientMemberRoleLabel,
+  PRACTICE_EMAIL_NOTICE,
+  practiceRefusedAddresses,
+  practiceSubject,
   tagEmailSubject,
   WORKSTREAM_SUBGROUPS,
   workstreamDateLocked,
@@ -209,6 +212,7 @@ export function serializeActivity(row: ActivityRow, tasks?: Task[]): WorkstreamA
     clientId: row.client_id,
     clientNumber: row.client_number,
     clientDisplayName: row.client_display_name,
+    clientIsPractice: Number(row.client_is_practice ?? 0) === 1,
     leadId: row.lead_id,
     lcid: row.lcid,
     matterId: row.matter_id,
@@ -381,7 +385,7 @@ export async function listActivities(q: WorkstreamQueries, query: WorkstreamList
 /** Every entry, newest first, one page (the Communications section). Writes nothing. */
 export async function feedActivities(q: WorkstreamQueries, query: WorkstreamFeedQuery, tasks?: WorkstreamTaskPort): Promise<WorkstreamListData> {
   return page(
-    await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId, ownerKind: query.owner, ...moreFilters(query) }, decodeCursor(query.cursor), query.limit),
+    await q.list({ subgroup: query.subgroup, subgroups: parseSubgroups(query.subgroups), assigneeUserId: query.assigneeUserId, ownerKind: query.owner, hidePractice: query.practice !== 'true', ...moreFilters(query) }, decodeCursor(query.cursor), query.limit),
     query.limit,
     tasks,
   )
@@ -727,8 +731,12 @@ export async function listAssignees(q: WorkstreamQueries): Promise<WorkstreamAss
  * out (the query). Before, every primary address of a group's members was filled in, and members of a person's or a
  * business's account were not offered at all.
  */
-export async function emailRecipients(q: WorkstreamQueries, clientId: string): Promise<WorkstreamEmailRecipientsData> {
+export async function emailRecipients(q: WorkstreamQueries, clientId: string, viewerUserId: string | null = null): Promise<WorkstreamEmailRecipientsData> {
   const client = await requireClient(q, clientId)
+  // A practice account (docs/19, 4.3): no client address is offered, only the staff addresses the API accepts.
+  if (isPracticeClientRow(client)) {
+    return { clientId: client.id, clientNumber: client.client_number, clientDisplayName: client.display_name, recipients: [], practice: { staff: (await practiceStaffAddresses(q)).map((person) => (person.userId === viewerUserId ? { ...person, isViewer: true } : person)), notice: PRACTICE_EMAIL_NOTICE } }
+  }
   const seen = new Set<string>()
   const recipients = (await q.clientEmailMethods(client))
     .map((row) => {
@@ -746,6 +754,37 @@ export async function emailRecipients(q: WorkstreamQueries, clientId: string): P
     .sort((left, right) => Number(right.primary) - Number(left.primary) || Number(right.receivesBills) - Number(left.receivesBills))
     .filter((row) => (seen.has(row.email) ? false : (seen.add(row.email), true)))
   return { clientId: client.id, clientNumber: client.client_number, clientDisplayName: client.display_name, recipients }
+}
+
+/** True for a practice account (migration 155; docs/19). */
+export function isPracticeClientRow(client: Pick<ClientRow, 'is_practice'> | null | undefined): boolean {
+  return Number(client?.is_practice ?? 0) === 1
+}
+
+/** Every active staff user's sign-in email, by name: the only addresses a practice account's email may go to. */
+export async function practiceStaffAddresses(q: WorkstreamQueries): Promise<Array<{ email: string; label: string; userId: string }>> {
+  const seen = new Set<string>()
+  return (await q.staffUsers())
+    .map((person) => ({ email: (person.email ?? '').trim().toLowerCase(), label: `${person.staff_code?.trim() || person.id} - ${personName(person, person.email)}`, userId: person.id, name: personName(person, person.email) }))
+    .filter((person) => EMAIL_ADDRESS.test(person.email) && (seen.has(person.email) ? false : (seen.add(person.email), true)))
+    .sort((left, right) => left.name.localeCompare(right.name))
+    .map(({ email, label, userId }) => ({ email, label, userId }))
+}
+
+/**
+ * The practice rule of every email (docs/19, 4.3 and 4.8; the requester, Dec 9, 2026: "users really can't screw up
+ * things by using the Santa Claus account"): for a practice account, every To and Cc address must be a staff user's
+ * sign-in email. Used by WorkStream email and every billing document send, before anything is built, stored or sent.
+ * Answers whether the client is a practice account (so the caller adds `[PRACTICE]` to the subject).
+ *
+ * @throws WorkstreamError `PRACTICE_RECIPIENT_NOT_ALLOWED` (422), with the refused addresses in `details.refused`.
+ */
+export async function requirePracticeRecipients(q: WorkstreamQueries, client: ClientRow | string, addresses: readonly string[]): Promise<boolean> {
+  const row = typeof client === 'string' ? await requireClient(q, client) : client
+  if (!isPracticeClientRow(row)) return false
+  const refused = practiceRefusedAddresses(addresses, (await practiceStaffAddresses(q)).map((person) => person.email))
+  if (refused.length) throw new WorkstreamError('PRACTICE_RECIPIENT_NOT_ALLOWED', 422, 'A practice account emails only staff addresses. Send it to yourself or another staff member.', { refused })
+  return true
 }
 
 /**
@@ -776,9 +815,10 @@ async function emailMatter(q: WorkstreamQueries, body: WorkstreamEmailBody): Pro
 
 /** The email as it will look, with its tagged subject. Sends and records nothing. */
 export async function previewEmail(q: WorkstreamQueries, actor: WorkstreamActor, body: WorkstreamEmailBody): Promise<WorkstreamEmailPreviewData> {
-  const { matter } = await emailMatter(q, body)
+  const { client, matter } = await emailMatter(q, body)
   const email = buildFirmEmail({ message: body.message.trim() || '(your message)', senderDisplayName: actor.displayName })
-  return { subject: tagEmailSubject(body.subject, matter.matter_number), html: previewHtml(email) }
+  const tagged = tagEmailSubject(body.subject, matter.matter_number)
+  return { subject: isPracticeClientRow(client) ? practiceSubject(tagged) : tagged, html: previewHtml(email) }
 }
 
 /**
@@ -794,7 +834,10 @@ export async function sendEmail(q: WorkstreamQueries, mailer: Mailer, actor: Wor
   const message = body.message.trim()
   if (!message) throw new WorkstreamError('WORKSTREAM_EMAIL_MESSAGE_REQUIRED', 422, 'The email needs a message.')
   const { client, matter } = await emailMatter(q, body)
-  const subject = tagEmailSubject(body.subject, matter.matter_number)
+  // Practice accounts (docs/19): staff addresses only, and [PRACTICE] in front of the subject.
+  const practice = await requirePracticeRecipients(q, client, [...to, ...cc])
+  const tagged = tagEmailSubject(body.subject, matter.matter_number)
+  const subject = practice ? practiceSubject(tagged) : tagged
   const email = buildFirmEmail({ message, senderDisplayName: actor.displayName })
   const result = await mailer.sendEmail({
     sender: 'firm',

@@ -5,6 +5,9 @@
  *
  * Web patch 680 (Dec 7, 2026): the filters step names the new **Leads** button and lights it; the version is unchanged
  * (raising it is the requester's choice, web AGENTS "Help tours" rule 2).
+ *
+ * Web patch 698 (Dec 9, 2026; practice accounts, docs/19; the requester: "Put that in the tour"): a step says that
+ * practice accounts' entries show only with More filters, Practice accounts. The version is unchanged (rule 2).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -27,6 +30,13 @@ export const workstreamFeedTour: TrainerTour = {
       body: 'Press one or more types to see only those entries. **More filters** finds entries by who wrote them, mentions of you, tasks assigned to you, open tasks and dates. **Leads**: only lead entries. **All activity** clears every filter.',
       art: <FilterPicture />,
       summary: { text: 'Types, More filters; All activity clears them.', place: 'below' },
+    },
+    {
+      id: 'practice',
+      target: ['workstream-more-filters'],
+      title: 'Practice accounts',
+      body: 'Entries of practice accounts, such as Santa Clause, are hidden. Open **More filters** and turn on **Practice accounts** to see them. They carry the striped Practice pill.',
+      summary: { text: 'Practice entries: More filters, Practice accounts.', place: 'below' },
     },
     {
       id: 'collapsed',

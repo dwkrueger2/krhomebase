@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.25</small><br>
-<small>Updated Dec 9, 2026 8:09pm</small>
+<small>Version 2.26</small><br>
+<small>Updated Dec 9, 2026 9:48pm</small>
 
 ## Purpose
 
@@ -207,6 +207,17 @@ The contract test gives write routes a full-schema test database (the maintenanc
 - **Flat fees (API patch 102, the requester, Dec 4, 2026):** a flat fee's amount is its stored amount only (`entryAmount` never falls back to hours × rate for one), it is saved with rate 0, and its invoice line is quantity 1 at its amount. A leftover hourly rate had reached invoices as a charge.
 - **Bill to (the requester, Dec 2, 2026, API patch 81; needs migration 096):** a matter (`matter.bill_to_json`, its usual payer) and an invoice (`invoice.bill_to_json`, a copy) may name who is billed when that is not the client (`packages/contracts/src/billTo.ts`). The payer does not become a client. A new invoice with no `billTo` starts with its matter's; a save that changes the payer revokes the invoice's open pay links. A payment keeps `payer_name`: what was typed, else the one payer its invoices are billed to. Tests: `billTo.test.ts`.
 - **A time entry made from a WorkStream note, and the WIP view (API patch 131; needs migration 154 first; docs/21 stage B; B002 and B003, the requester, Dec 9, 2026):** `time_entry.workstream_activity_id` is the WorkStream entry a time entry was made from (ON DELETE SET NULL). `POST` and `PATCH .../time-entries` take `wsid`: the entry must be this client's (422 `VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND`); on `PATCH`, left out keeps the link and null removes it (`entryLink`). An outside tool may not send it (422 `VALIDATION_TOOL_ENTRY_REFUSED`). Linking adds the WIP type to the entry (unless it is its main type) and the last link going (unlinked, moved or deleted) takes it off, in the same batch with a `workstream` audit row (`LINK_TIME_ENTRY`, `UNLINK_TIME_ENTRY`), so other screens refresh through the change feed. The billing record's entries carry `wsid`; a WorkStream entry carries `timeEntries` (id, BCID, hours, amount, status, invoice), left out for an outside tool without `billing:read` (`withoutTimeEntries`). `GET /v1/billing/wip?clientId=&days=` (staff with billing read; closed to tools; `days` 1 to `BILLING_WIP_DAYS_MAX`, default 30) answers the time entries made, grouped by Central Time day, staff member and client, newest first, with the count, hours, amount and how many came from a note; `truncated` when more were made than were read.
+
+## Practice accounts
+
+`src/features/practice/` (API patch 132, migration 155 first; plan `docs/19_Practice_Accounts_Plan.md`, the requester's answers in its section 7.1, Dec 9, 2026; shapes and rules in `packages/contracts/src/practice.ts`): a client account marked `client.is_practice`, owned by one staff user (`practice_owner_user_id`, one each). `PUT /v1/clients/{clientId}/practice` and `POST /v1/users/{userId}/practice-account`, both super admin, closed to tools; 503 `PRACTICE_UNAVAILABLE` before the migration.
+
+- **The mark** is changed either way only while the account has no invoices, payments, register rows or time entries (409 `PRACTICE_HAS_HISTORY`); clearing it clears the owner. Audit `PRACTICE` (resource `clients`).
+- **Making one** (`createPracticeAccount`): the person (reindeer first name, the user's preferred or first name as the middle name, Clause; `practiceNameFor`), the client account in 901 to 999 (`nextPracticeClientNumber`; 409 `PRACTICE_NUMBERS_FULL`), its `.0` matter with the primary-client party, the mark and the owner, one batch with `PRACTICE_CREATE`; 409 `PRACTICE_ACCOUNT_EXISTS`, 422 `PRACTICE_OWNER_NOT_FOUND` (not an active user). The Users list carries each user's `practiceAccount`.
+- **Email:** every send of a practice account (WorkStream email, invoice, statement, receipt, refund notice, re-send) checks every To and Cc against the active staff sign-in emails before anything is built, stored or a pay link issued (`requirePracticeRecipients` in `workstream/rules.ts`, `requirePracticeAllowed` in `billing-documents/rules.ts`; 422 `PRACTICE_RECIPIENT_NOT_ALLOWED` with `details.refused`). Recipient reads answer no client address and `practice` (the staff, the signed-in person marked `isViewer`, and the notice). The subject gets `[PRACTICE]`, and the email, its text and the PDF HTML the document line (`@krhomebase/documents/practice`).
+- **Money:** card payments, pay links, receipts' links and previews use the Stripe sandbox on every server (`billingStripeEnvironment(..., practice)`, `receiptEnvironment`); live is refused (`PRACTICE_LIVE_NOT_ALLOWED`). Invoices are numbered `P1`, `P2`, ... (`nextPracticeInvoiceNumber`; a real account may not take a P number, and a practice account only one, `VALIDATION_INVOICE_NUMBER_PRACTICE`).
+- **Firm figures:** the firm feed leaves practice entries out unless `practice=true` (`hidePractice`); the firm-wide WIP view and the next real client number leave practice accounts out. **A new cross-client read or report must leave them out too** (`COALESCE(c.is_practice, 0) = 0`).
+- **Tests:** `practice/practice.test.ts` and the practice group of `billing-documents.test.ts` (P numbering, the refusal, the marked email and PDF).
 
 ## Billing documents (email and stored copies)
 

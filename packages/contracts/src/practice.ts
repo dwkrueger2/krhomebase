@@ -109,6 +109,7 @@ export const PracticeStaffAddress = z.object({
   email: z.string().describe("A staff user's sign-in email."),
   label: z.string().describe('Whose it is (`<staff code> - <name>`).'),
   userId: z.string().describe('The user id.'),
+  isViewer: z.boolean().optional().describe('The signed-in person: the dialog starts with this address (Send to me). Left out by an older API.'),
 })
 export type PracticeStaffAddress = z.infer<typeof PracticeStaffAddress>
 
@@ -134,7 +135,7 @@ export type ClientPracticeParams = z.infer<typeof ClientPracticeParams>
 /** Sets or clears the practice mark of a client account (super admin). */
 export const ClientPracticeBody = z
   .object({
-    isPractice: z.boolean().describe('True marks the account as practice; false clears the mark (refused while the account has invoices, payments or time entries).'),
+    isPractice: z.boolean().describe('True marks the account as practice; false clears the mark. Changing it either way is refused while the account has invoices, payments, register rows or time entries.'),
     ownerUserId: z.string().min(1).max(80).nullable().default(null).describe('The staff member the practice account belongs to; null, nobody.'),
   })
   .strict()

@@ -74,6 +74,7 @@ export const cardPaymentIntentRoute = defineRoute({
     'VALIDATION_CARD_PAYMENT_DUPLICATE_INVOICE',
     'VALIDATION_SANDBOX_TEST_CARD_REQUIRED',
     'VALIDATION_LIVE_TEST_CARD_NOT_ALLOWED',
+    'PRACTICE_LIVE_NOT_ALLOWED',
     'VALIDATION_PAYMENT_INVOICE_NOT_FOUND',
     'VALIDATION_VOID_INVOICE_CANNOT_RECEIVE_PAYMENT',
     'VALIDATION_INVOICE_IS_DRAFT',
@@ -108,7 +109,7 @@ function contextOf(c: Context<AppEnv>): CardPaymentContext | null {
     queries,
     workstream,
     actor: { userId: session?.userId ?? '', email: session?.email ?? null, role, requestId: c.get('requestId') },
-    environmentFor: (requested) => billingStripeEnvironment(env, requested, role),
+    environmentFor: (requested, practice) => billingStripeEnvironment(env, requested, role, practice),
     canChooseEnvironment: canChooseStripeEnvironment(env, role),
     stripeCredentials: stripeCredentialsReader(env),
   }

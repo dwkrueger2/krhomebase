@@ -58,6 +58,7 @@ import ClientAccountPeopleDialog from './ClientAccountPeopleDialog.client'
 import ContactRelatedEntities from './ContactRelatedEntities.client'
 import ContactTaxIdLine from './ContactTaxIdLine.client'
 import { relatedContactLabel, useRelatedContactHover } from './RelatedContactHover.client'
+import { PracticePill } from '@/components/ui/PracticeMark.client'
 
 const LAYOUT_STYLES = {
   contactIcon: 'inline-flex size-[15px] shrink-0 items-center justify-center',
@@ -328,6 +329,8 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenBilling,
         <div className={LAYOUT_STYLES.pills} aria-label="Contact client state">
           <ClientStateControl contact={contact} />
           {contact.isClient && contact.clientNumber ? <span className={`${STYLES.pill} ${STYLES.pillClientNumber}`}>Client {contact.clientNumber}</span> : null}
+          {/* Practice accounts (web patch 698; docs/19): the striped pill beside the client number. */}
+          {contact.isClient && contact.clientIsPractice ? <PracticePill /> : null}
           {contact.isClient && contact.clientId ? (
             <button className={`${STYLES.pill} ${STYLES.pillButton}`} data-kr-action="contact-account-people" title="Who else belongs to this account, who receives the bills and who signs" type="button" onClick={() => setPeopleOf(contact.clientId)}>
               People

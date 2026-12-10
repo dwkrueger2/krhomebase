@@ -11,7 +11,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { BillingEmailSentData, ErrorEnvelope } from '@krhomebase/contracts'
+import { BillingEmailSentData, ErrorEnvelope, PRACTICE_DOCUMENT_LINE, PRACTICE_EMAIL_NOTICE } from '@krhomebase/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../app.ts'
 import { documentStorage, type DocumentBucket } from '../../platform/documentStorage.ts'
@@ -247,5 +247,45 @@ describe('routes', () => {
     expect(ErrorEnvelope.parse(await notConfigured.json()).error.code).toBe('BILLING_EMAIL_NOT_CONFIGURED')
     expect(one<{ count: number }>('SELECT COUNT(*) AS count FROM document_record').count).toBe(0)
     expect(objects.size).toBe(0)
+  })
+})
+
+// Practice accounts (docs/19, 4.3 and 4.4; migration 155): staff-only recipients, [PRACTICE] subject, the document line.
+describe('a practice account', () => {
+  beforeEach(() => {
+    env.sqlite.prepare("UPDATE client SET is_practice = 1, practice_owner_user_id = 'user-staff' WHERE id = 'cl-pat'").run()
+  })
+
+  it('offers only staff addresses and the notice in the send dialog', async () => {
+    const invoiceId = await draftInvoice()
+    const info = await invoiceEmailInfo(context(), 'cl-pat', invoiceId)
+    expect(info.recipients).toEqual([])
+    expect(info.practice?.staff.map((person) => person.email)).toEqual(['sam@example.com'])
+    expect(info.practice?.notice).toBe(PRACTICE_EMAIL_NOTICE)
+  })
+
+  it('numbers its invoices P1, P2 apart from the real numbers', async () => {
+    const invoiceId = await draftInvoice()
+    expect(one<{ invoice_number: string }>('SELECT invoice_number FROM invoice WHERE id = ?', invoiceId).invoice_number).toBe('P1')
+  })
+
+  it('refuses a client address before anything is stored or sent', async () => {
+    await expect(sendStatementEmail(context(), 'cl-pat', { ...emailBody({ subject: 'Your statement' }), includeStatementBody: true } as never)).rejects.toMatchObject({ code: 'PRACTICE_RECIPIENT_NOT_ALLOWED', status: 422, details: { refused: ['pat@example.com'] } })
+    await expect(sendStatementEmail(context(), 'cl-pat', { ...emailBody({ to: ['sam@example.com'], cc: ['pat@example.com'], subject: 'Your statement' }), includeStatementBody: true } as never)).rejects.toMatchObject({ code: 'PRACTICE_RECIPIENT_NOT_ALLOWED' })
+    expect(sent).toHaveLength(0)
+    expect(objects.size).toBe(0)
+  })
+
+  it('sends to staff with [PRACTICE] in the subject and the line on the email and the PDF', async () => {
+    let pdfHtml = ''
+    const ctx = { ...context(), fetcher: (async (_url: string, init?: RequestInit) => {
+      pdfHtml = String(init?.body ?? '')
+      return new Response(new TextEncoder().encode('%PDF-1.7 test'), { status: 200 })
+    }) as unknown as typeof fetch }
+    const result = await sendStatementEmail(ctx, 'cl-pat', { ...emailBody({ to: ['Sam@Example.com'], subject: 'Your statement' }), includeStatementBody: true } as never)
+    expect(result.subject.startsWith('[PRACTICE] ')).toBe(true)
+    expect(sent[0]!.html).toContain(PRACTICE_DOCUMENT_LINE)
+    expect(sent[0]!.text.startsWith(PRACTICE_DOCUMENT_LINE)).toBe(true)
+    expect(pdfHtml).toContain('data-kr-practice-notice')
   })
 })

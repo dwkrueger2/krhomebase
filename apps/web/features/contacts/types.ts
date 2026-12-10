@@ -156,6 +156,8 @@ export interface KRContactRecord {
   clientDisplayName?: string | null
   clientType?: string | null
   clientStatus: string | null
+  /** The client account is a practice account (web patch 698, migration 155; docs/19): drawn with the Practice pill. Absent from an older API or cache. */
+  clientIsPractice?: boolean
   createdAt: string
   updatedAt: string | null
   /** Whether detail-only fields were loaded from an authorized server response. */

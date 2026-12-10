@@ -11,7 +11,8 @@
  */
 
 /** The client row the card routes read. */
-export type CardClientRow = { id: string; client_number: string; display_name: string }
+/** `is_practice` (migration 155; docs/19): a practice account pays only in the Stripe sandbox. */
+export type CardClientRow = { id: string; client_number: string; display_name: string; is_practice?: number | null }
 /** The client's person (null fields for an entity client). */
 export type CardPayerRow = { first_name: string | null; last_name: string | null; icid: string | null }
 /** One invoice of the allocation. */
@@ -26,7 +27,7 @@ export interface CardPaymentQueries {
 
 export function createCardPaymentQueries(db: D1Database): CardPaymentQueries {
   return {
-    clientById: (clientId) => db.prepare('SELECT id, client_number, display_name FROM client WHERE id = ?1').bind(clientId).first<CardClientRow>(),
+    clientById: (clientId) => db.prepare('SELECT id, client_number, display_name, is_practice FROM client WHERE id = ?1').bind(clientId).first<CardClientRow>(),
     payerOf: (clientId) =>
       db
         .prepare('SELECT i.first_name, i.last_name, i.icid FROM client c LEFT JOIN individual i ON i.id = c.individual_id WHERE c.id = ?1')

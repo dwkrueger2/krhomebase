@@ -87,7 +87,7 @@ export interface PaymentNoticeDialogProps {
 }
 
 /** What the dialog starts from when the lookup failed: no addresses, no wording, nothing sent. */
-type ReceiptContext = Pick<BillingReceiptInfoData, 'recipients' | 'defaultSubject' | 'defaultMessage' | 'sent' | 'billTo'>
+type ReceiptContext = Pick<BillingReceiptInfoData, 'recipients' | 'defaultSubject' | 'defaultMessage' | 'sent' | 'billTo' | 'practice'>
 
 /** Renders the receipt email dialog: a loading card until the recipients and wording arrive, then the shared dialog. */
 export default function PaymentNoticeDialog({ kind = 'receipt', payment, clientId, clientNumber, clientDisplayName, officeId = null, onClose, inline = false }: PaymentNoticeDialogProps) {
@@ -169,6 +169,7 @@ export default function PaymentNoticeDialog({ kind = 'receipt', payment, clientI
       renderPreview={renderPreview}
       seedOnlySuggestion={!context.billTo}
       subtitle={`[${clientNumber}] ${clientDisplayName} · Payment ${payment.paymentNumber} · ${invoice}`}
+      practice={context.practice ?? null}
       suggestions={billToSuggestions(context.recipients, context.billTo)}
       suggestionsLoading={false}
       title={refund ? 'Email Refund Notice' : 'Email Payment Receipt'}

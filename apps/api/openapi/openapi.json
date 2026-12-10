@@ -9451,6 +9451,10 @@
                                   "null"
                                 ]
                               },
+                              "clientIsPractice": {
+                                "type": "boolean",
+                                "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
+                              },
                               "linkedUserId": {
                                 "type": [
                                   "string",
@@ -11536,6 +11540,10 @@
                                   "null"
                                 ]
                               },
+                              "clientIsPractice": {
+                                "type": "boolean",
+                                "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
+                              },
                               "linkedUserId": {
                                 "type": [
                                   "string",
@@ -13151,6 +13159,10 @@
                                 "null"
                               ]
                             },
+                            "clientIsPractice": {
+                              "type": "boolean",
+                              "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
+                            },
                             "linkedUserId": {
                               "type": [
                                 "string",
@@ -14566,6 +14578,10 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "clientIsPractice": {
+                              "type": "boolean",
+                              "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
                             },
                             "linkedUserId": {
                               "type": [
@@ -17393,6 +17409,765 @@
           },
           "503": {
             "description": "The database cannot be reached (CONTACTS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/clients/{clientId}/practice": {
+      "put": {
+        "summary": "Mark a client account as a practice account (staff-only email, Stripe sandbox only, left out of reports) or clear the mark, and set its owner. Refused while the account has billing history.",
+        "description": "Roles: super_admin.\n\nSide effects: Writes client (is_practice, practice_owner_user_id); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PRACTICE_CLIENT_NOT_FOUND, PRACTICE_HAS_HISTORY, PRACTICE_OWNER_NOT_FOUND, PRACTICE_ACCOUNT_EXISTS, PRACTICE_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "contacts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "The client account id."
+            },
+            "required": true,
+            "description": "The client account id.",
+            "name": "clientId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "isPractice": {
+                    "type": "boolean",
+                    "description": "True marks the account as practice; false clears the mark. Changing it either way is refused while the account has invoices, payments, register rows or time entries."
+                  },
+                  "ownerUserId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "default": null,
+                    "description": "The staff member the practice account belongs to; null, nobody."
+                  }
+                },
+                "required": [
+                  "isPractice"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mark as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "clientId": {
+                          "type": "string",
+                          "description": "The client account id."
+                        },
+                        "clientNumber": {
+                          "type": "string",
+                          "description": "Its client number."
+                        },
+                        "isPractice": {
+                          "type": "boolean",
+                          "description": "The account is a practice account."
+                        },
+                        "ownerUserId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The staff member it belongs to, or null."
+                        }
+                      },
+                      "required": [
+                        "clientId",
+                        "clientNumber",
+                        "isPractice",
+                        "ownerUserId"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client account (PRACTICE_CLIENT_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account has billing history (PRACTICE_HAS_HISTORY, the counts in details), or the owner already has a practice account (PRACTICE_ACCOUNT_EXISTS).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The owner is not an active user (PRACTICE_OWNER_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (PRACTICE_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/users/{userId}/practice-account": {
+      "post": {
+        "summary": "Make a user's practice account: a person named with a reindeer first name, the user's first name and Clause, a client account numbered 901 to 999 marked practice, and its General Matter, in one batch.",
+        "description": "Roles: super_admin.\n\nSide effects: Writes individual; Writes client; Writes matter and matter_party (the General Matter); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PRACTICE_OWNER_NOT_FOUND, PRACTICE_ACCOUNT_EXISTS, PRACTICE_NUMBERS_FULL, PRACTICE_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "The user the practice account is for."
+            },
+            "required": true,
+            "description": "The user the practice account is for.",
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "firstName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "description": "The practice first name; left out, the next free reindeer name."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The practice account made.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "clientId": {
+                          "type": "string",
+                          "description": "The practice client account id."
+                        },
+                        "clientNumber": {
+                          "type": "string",
+                          "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                        },
+                        "displayName": {
+                          "type": "string",
+                          "description": "The practice account's name (Rudolph Daniel Clause)."
+                        },
+                        "userId": {
+                          "type": "string",
+                          "description": "The user it belongs to."
+                        },
+                        "contactId": {
+                          "type": "string",
+                          "description": "The practice person (individual) id."
+                        }
+                      },
+                      "required": [
+                        "clientId",
+                        "clientNumber",
+                        "displayName",
+                        "userId",
+                        "contactId"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The user already has a practice account (PRACTICE_ACCOUNT_EXISTS), or 901 to 999 are all taken (PRACTICE_NUMBERS_FULL).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The user is not an active user (PRACTICE_OWNER_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (PRACTICE_UNAVAILABLE).",
             "content": {
               "application/json": {
                 "schema": {
@@ -22975,6 +23750,17 @@
                                 "null"
                               ],
                               "description": "The two-letter state of the client's billing (or main) address, when it has one."
+                            },
+                            "isPractice": {
+                              "type": "boolean",
+                              "description": "A practice account (migration 155; docs/19): emails only to staff, Stripe sandbox only, P-numbered invoices, left out of firm figures. Left out by an older API."
+                            },
+                            "practiceOwnerUserId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The staff member a practice account belongs to, or null."
                             }
                           },
                           "required": [
@@ -27016,7 +27802,7 @@
     "/v1/billing/clients/{clientId}/invoices": {
       "post": {
         "summary": "Create a draft invoice from unbilled entries of one matter, parts of its billing plan lines and amounts toward its plans as a whole, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_NUMBER_PRACTICE, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -31236,7 +32022,7 @@
     "/v1/billing/clients/{clientId}/payments": {
       "post": {
         "summary": "Post a payment (check, cash, wire, or a credit card charged through Stripe), applied to up to 10 invoices or left unapplied on a matter. A card payment is re-read from Stripe before anything is written; an intent already recorded answers its payment. ACH is not posted yet.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes payment, ledger_entry, payment_application; Writes invoice (paid amount, balance, status); Calls Stripe (re-reads a card payment's PaymentIntent); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_STRIPE_PAYMENT_INTENT_REQUIRED, VALIDATION_STRIPE_ACH_NOT_IMPLEMENTED, VALIDATION_STRIPE_PAYMENT_TYPE_MISMATCH, VALIDATION_STRIPE_PAYMENT_REQUIRES_INVOICE, VALIDATION_STRIPE_PAYMENT_INTENT_INVALID, VALIDATION_STRIPE_PAYMENT_NOT_SUCCEEDED, VALIDATION_STRIPE_PAYMENT_INVOICE_MISMATCH, VALIDATION_STRIPE_PAYMENT_ENVIRONMENT_MISMATCH, VALIDATION_STRIPE_PAYMENT_AMOUNT_MISMATCH, STRIPE_REQUEST_FAILED, STRIPE_NETWORK_ERROR, STRIPE_SANDBOX_NOT_CONFIGURED, STRIPE_LIVE_NOT_CONFIGURED, VALIDATION_PAYMENT_INVOICE_ALLOCATIONS_DUPLICATE, VALIDATION_PAYMENT_WRITE_OFF_REQUIRES_SINGLE_INVOICE, VALIDATION_PAYMENT_INVOICE_NOT_FOUND, VALIDATION_VOID_INVOICE_CANNOT_RECEIVE_PAYMENT, VALIDATION_INVOICE_IS_DRAFT, VALIDATION_PAYMENT_EXCEEDS_BALANCE, VALIDATION_PAYMENT_ALLOCATION_TOTAL, VALIDATION_MISSING_MATTER_ID, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_PAYMENT_DATE_INVALID, VALIDATION_PAYMENT_DATE_FUTURE, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes payment, ledger_entry, payment_application; Writes invoice (paid amount, balance, status); Calls Stripe (re-reads a card payment's PaymentIntent); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_STRIPE_PAYMENT_INTENT_REQUIRED, VALIDATION_STRIPE_ACH_NOT_IMPLEMENTED, VALIDATION_STRIPE_PAYMENT_TYPE_MISMATCH, PRACTICE_LIVE_NOT_ALLOWED, VALIDATION_STRIPE_PAYMENT_REQUIRES_INVOICE, VALIDATION_STRIPE_PAYMENT_INTENT_INVALID, VALIDATION_STRIPE_PAYMENT_NOT_SUCCEEDED, VALIDATION_STRIPE_PAYMENT_INVOICE_MISMATCH, VALIDATION_STRIPE_PAYMENT_ENVIRONMENT_MISMATCH, VALIDATION_STRIPE_PAYMENT_AMOUNT_MISMATCH, STRIPE_REQUEST_FAILED, STRIPE_NETWORK_ERROR, STRIPE_SANDBOX_NOT_CONFIGURED, STRIPE_LIVE_NOT_CONFIGURED, VALIDATION_PAYMENT_INVOICE_ALLOCATIONS_DUPLICATE, VALIDATION_PAYMENT_WRITE_OFF_REQUIRES_SINGLE_INVOICE, VALIDATION_PAYMENT_INVOICE_NOT_FOUND, VALIDATION_VOID_INVOICE_CANNOT_RECEIVE_PAYMENT, VALIDATION_INVOICE_IS_DRAFT, VALIDATION_PAYMENT_EXCEEDS_BALANCE, VALIDATION_PAYMENT_ALLOCATION_TOTAL, VALIDATION_MISSING_MATTER_ID, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_PAYMENT_DATE_INVALID, VALIDATION_PAYMENT_DATE_FUTURE, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -34913,6 +35699,53 @@
                             "email"
                           ],
                           "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
+                        },
+                        "practice": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "staff": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "email": {
+                                    "type": "string",
+                                    "description": "A staff user's sign-in email."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "Whose it is (`<staff code> - <name>`)."
+                                  },
+                                  "userId": {
+                                    "type": "string",
+                                    "description": "The user id."
+                                  },
+                                  "isViewer": {
+                                    "type": "boolean",
+                                    "description": "The signed-in person: the dialog starts with this address (Send to me). Left out by an older API."
+                                  }
+                                },
+                                "required": [
+                                  "email",
+                                  "label",
+                                  "userId"
+                                ]
+                              },
+                              "description": "Every active staff user's sign-in email, by name; the signed-in person's is the default (Send to me)."
+                            },
+                            "notice": {
+                              "type": "string",
+                              "description": "The notice the dialog shows (PRACTICE_EMAIL_NOTICE)."
+                            }
+                          },
+                          "required": [
+                            "staff",
+                            "notice"
+                          ],
+                          "description": "A practice account: the staff addresses it may send to (the API refuses any other); null or left out for a real client."
                         }
                       },
                       "required": [
@@ -35192,7 +36025,7 @@
       },
       "post": {
         "summary": "Email the invoice: PDF, stored copy, Gmail, sent_at (a draft becomes sent and locked), WorkStream entry.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Calls Cloudflare Browser Rendering (PDF); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log; Writes invoice (sent_at, status); Writes payment_request (issues the pay link; revokes the older open email link); Calls Stripe (cancels the PaymentIntent of a revoked link).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_INVOICE_VOID, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Calls Cloudflare Browser Rendering (PDF); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log; Writes invoice (sent_at, status); Writes payment_request (issues the pay link; revokes the older open email link); Calls Stripe (cancels the PaymentIntent of a revoked link).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, PRACTICE_RECIPIENT_NOT_ALLOWED, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_INVOICE_VOID, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -36349,6 +37182,53 @@
                             "email"
                           ],
                           "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
+                        },
+                        "practice": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "staff": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "email": {
+                                    "type": "string",
+                                    "description": "A staff user's sign-in email."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "Whose it is (`<staff code> - <name>`)."
+                                  },
+                                  "userId": {
+                                    "type": "string",
+                                    "description": "The user id."
+                                  },
+                                  "isViewer": {
+                                    "type": "boolean",
+                                    "description": "The signed-in person: the dialog starts with this address (Send to me). Left out by an older API."
+                                  }
+                                },
+                                "required": [
+                                  "email",
+                                  "label",
+                                  "userId"
+                                ]
+                              },
+                              "description": "Every active staff user's sign-in email, by name; the signed-in person's is the default (Send to me)."
+                            },
+                            "notice": {
+                              "type": "string",
+                              "description": "The notice the dialog shows (PRACTICE_EMAIL_NOTICE)."
+                            }
+                          },
+                          "required": [
+                            "staff",
+                            "notice"
+                          ],
+                          "description": "A practice account: the staff addresses it may send to (the API refuses any other); null or left out for a real client."
                         }
                       },
                       "required": [
@@ -36628,7 +37508,7 @@
       },
       "post": {
         "summary": "Email the Statement of Account (whole client or one matter): PDF, stored copy, Gmail, WorkStream entry.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Calls Cloudflare Browser Rendering (PDF); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Calls Cloudflare Browser Rendering (PDF); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, PRACTICE_RECIPIENT_NOT_ALLOWED, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -37782,6 +38662,53 @@
                           ],
                           "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
                         },
+                        "practice": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "staff": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "email": {
+                                    "type": "string",
+                                    "description": "A staff user's sign-in email."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "Whose it is (`<staff code> - <name>`)."
+                                  },
+                                  "userId": {
+                                    "type": "string",
+                                    "description": "The user id."
+                                  },
+                                  "isViewer": {
+                                    "type": "boolean",
+                                    "description": "The signed-in person: the dialog starts with this address (Send to me). Left out by an older API."
+                                  }
+                                },
+                                "required": [
+                                  "email",
+                                  "label",
+                                  "userId"
+                                ]
+                              },
+                              "description": "Every active staff user's sign-in email, by name; the signed-in person's is the default (Send to me)."
+                            },
+                            "notice": {
+                              "type": "string",
+                              "description": "The notice the dialog shows (PRACTICE_EMAIL_NOTICE)."
+                            }
+                          },
+                          "required": [
+                            "staff",
+                            "notice"
+                          ],
+                          "description": "A practice account: the staff addresses it may send to (the API refuses any other); null or left out for a real client."
+                        },
                         "details": {
                           "type": "object",
                           "properties": {
@@ -38154,7 +39081,7 @@
       },
       "post": {
         "summary": "Email the payment receipt: PDF, stored copy, Gmail, WorkStream entry.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Calls Cloudflare Browser Rendering (PDF); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log; Writes payment_request (issues the pay link; revokes the older open email link); Calls Stripe (cancels the PaymentIntent of a revoked link).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_VOIDED, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Calls Cloudflare Browser Rendering (PDF); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log; Writes payment_request (issues the pay link; revokes the older open email link); Calls Stripe (cancels the PaymentIntent of a revoked link).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, PRACTICE_RECIPIENT_NOT_ALLOWED, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_VOIDED, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -39300,6 +40227,53 @@
                           ],
                           "description": "An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email."
                         },
+                        "practice": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "staff": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "email": {
+                                    "type": "string",
+                                    "description": "A staff user's sign-in email."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "Whose it is (`<staff code> - <name>`)."
+                                  },
+                                  "userId": {
+                                    "type": "string",
+                                    "description": "The user id."
+                                  },
+                                  "isViewer": {
+                                    "type": "boolean",
+                                    "description": "The signed-in person: the dialog starts with this address (Send to me). Left out by an older API."
+                                  }
+                                },
+                                "required": [
+                                  "email",
+                                  "label",
+                                  "userId"
+                                ]
+                              },
+                              "description": "Every active staff user's sign-in email, by name; the signed-in person's is the default (Send to me)."
+                            },
+                            "notice": {
+                              "type": "string",
+                              "description": "The notice the dialog shows (PRACTICE_EMAIL_NOTICE)."
+                            }
+                          },
+                          "required": [
+                            "staff",
+                            "notice"
+                          ],
+                          "description": "A practice account: the staff addresses it may send to (the API refuses any other); null or left out for a real client."
+                        },
                         "refund": {
                           "type": "object",
                           "properties": {
@@ -39643,7 +40617,7 @@
       },
       "post": {
         "summary": "Email the refund notice of a voided payment whose card was refunded through Stripe (with the ARN when Stripe has one): stored copy, Gmail, WorkStream entry. No PDF.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_HAS_NO_REFUND, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Writes R2 DOCUMENTS, media_asset, document_record; Writes workstream_activity; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVALID_RECIPIENT, PRACTICE_RECIPIENT_NOT_ALLOWED, VALIDATION_MISSING_SUBJECT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_DOCUMENT_STORE_FAILED, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, VALIDATION_PAYMENT_NOT_FOUND, VALIDATION_PAYMENT_HAS_NO_REFUND, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -40587,7 +41561,7 @@
     "/v1/billing/clients/{clientId}/documents/{documentNumber}/resend": {
       "post": {
         "summary": "Send the exact stored email (HTML and PDF) of an earlier invoice, statement, receipt or refund notice again, and record a WorkStream entry.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Reads R2 DOCUMENTS; Writes workstream_activity.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_DOCUMENT_NOT_FOUND, BILLING_DOCUMENT_HAS_NO_HTML, BILLING_DOCUMENT_FILE_MISSING, VALIDATION_INVALID_RECIPIENT, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends email (billing mailbox); Reads R2 DOCUMENTS; Writes workstream_activity.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_DOCUMENT_NOT_FOUND, BILLING_DOCUMENT_HAS_NO_HTML, BILLING_DOCUMENT_FILE_MISSING, VALIDATION_INVALID_RECIPIENT, PRACTICE_RECIPIENT_NOT_ALLOWED, BILLING_DOCUMENT_STORAGE_UNAVAILABLE, BILLING_EMAIL_NOT_CONFIGURED, BILLING_EMAIL_FAILED, BILLING_DOCUMENTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -43753,7 +44727,7 @@
     "/v1/billing/clients/{clientId}/card-payment/intent": {
       "post": {
         "summary": "Create a Stripe PaymentIntent for up to 10 invoices (at least $0.50, each amount within its balance, the amounts adding up). Live: the browser confirms it with Stripe.js. Sandbox: a Stripe test card is required and the server charges and confirms it.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Calls Stripe (creates a PaymentIntent; in the sandbox charges a Stripe test card and confirms it).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_CARD_PAYMENT_AMOUNT, VALIDATION_CARD_PAYMENT_ALLOCATION_TOTAL, VALIDATION_CARD_PAYMENT_DUPLICATE_INVOICE, VALIDATION_SANDBOX_TEST_CARD_REQUIRED, VALIDATION_LIVE_TEST_CARD_NOT_ALLOWED, VALIDATION_PAYMENT_INVOICE_NOT_FOUND, VALIDATION_VOID_INVOICE_CANNOT_RECEIVE_PAYMENT, VALIDATION_INVOICE_IS_DRAFT, VALIDATION_PAYMENT_EXCEEDS_BALANCE, VALIDATION_STRIPE_PAYMENT_ALLOCATIONS_TOO_LARGE, STRIPE_REQUEST_FAILED, STRIPE_NETWORK_ERROR, STRIPE_SANDBOX_NOT_CONFIGURED, STRIPE_LIVE_NOT_CONFIGURED, CARD_PAYMENTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Calls Stripe (creates a PaymentIntent; in the sandbox charges a Stripe test card and confirms it).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_CARD_PAYMENT_AMOUNT, VALIDATION_CARD_PAYMENT_ALLOCATION_TOTAL, VALIDATION_CARD_PAYMENT_DUPLICATE_INVOICE, VALIDATION_SANDBOX_TEST_CARD_REQUIRED, VALIDATION_LIVE_TEST_CARD_NOT_ALLOWED, PRACTICE_LIVE_NOT_ALLOWED, VALIDATION_PAYMENT_INVOICE_NOT_FOUND, VALIDATION_VOID_INVOICE_CANNOT_RECEIVE_PAYMENT, VALIDATION_INVOICE_IS_DRAFT, VALIDATION_PAYMENT_EXCEEDS_BALANCE, VALIDATION_STRIPE_PAYMENT_ALLOCATIONS_TOO_LARGE, STRIPE_REQUEST_FAILED, STRIPE_NETWORK_ERROR, STRIPE_SANDBOX_NOT_CONFIGURED, STRIPE_LIVE_NOT_CONFIGURED, CARD_PAYMENTS_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -64751,6 +65725,32 @@
                                   "null"
                                 ],
                                 "description": "The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set."
+                              },
+                              "practiceAccount": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "clientId": {
+                                    "type": "string",
+                                    "description": "The practice client account id."
+                                  },
+                                  "clientNumber": {
+                                    "type": "string",
+                                    "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                                  },
+                                  "displayName": {
+                                    "type": "string",
+                                    "description": "The practice account's name (Rudolph Daniel Clause)."
+                                  }
+                                },
+                                "required": [
+                                  "clientId",
+                                  "clientNumber",
+                                  "displayName"
+                                ],
+                                "description": "The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."
                               }
                             },
                             "required": [
@@ -65578,6 +66578,32 @@
                                       "null"
                                     ],
                                     "description": "The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set."
+                                  },
+                                  "practiceAccount": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "clientId": {
+                                        "type": "string",
+                                        "description": "The practice client account id."
+                                      },
+                                      "clientNumber": {
+                                        "type": "string",
+                                        "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "description": "The practice account's name (Rudolph Daniel Clause)."
+                                      }
+                                    },
+                                    "required": [
+                                      "clientId",
+                                      "clientNumber",
+                                      "displayName"
+                                    ],
+                                    "description": "The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."
                                   }
                                 },
                                 "required": [
@@ -66563,6 +67589,32 @@
                                       "null"
                                     ],
                                     "description": "The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set."
+                                  },
+                                  "practiceAccount": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "clientId": {
+                                        "type": "string",
+                                        "description": "The practice client account id."
+                                      },
+                                      "clientNumber": {
+                                        "type": "string",
+                                        "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "description": "The practice account's name (Rudolph Daniel Clause)."
+                                      }
+                                    },
+                                    "required": [
+                                      "clientId",
+                                      "clientNumber",
+                                      "displayName"
+                                    ],
+                                    "description": "The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."
                                   }
                                 },
                                 "required": [
@@ -67458,6 +68510,32 @@
                                       "null"
                                     ],
                                     "description": "The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set."
+                                  },
+                                  "practiceAccount": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "clientId": {
+                                        "type": "string",
+                                        "description": "The practice client account id."
+                                      },
+                                      "clientNumber": {
+                                        "type": "string",
+                                        "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "description": "The practice account's name (Rudolph Daniel Clause)."
+                                      }
+                                    },
+                                    "required": [
+                                      "clientId",
+                                      "clientNumber",
+                                      "displayName"
+                                    ],
+                                    "description": "The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."
                                   }
                                 },
                                 "required": [
@@ -68372,6 +69450,32 @@
                                       "null"
                                     ],
                                     "description": "The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set."
+                                  },
+                                  "practiceAccount": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "clientId": {
+                                        "type": "string",
+                                        "description": "The practice client account id."
+                                      },
+                                      "clientNumber": {
+                                        "type": "string",
+                                        "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "description": "The practice account's name (Rudolph Daniel Clause)."
+                                      }
+                                    },
+                                    "required": [
+                                      "clientId",
+                                      "clientNumber",
+                                      "displayName"
+                                    ],
+                                    "description": "The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."
                                   }
                                 },
                                 "required": [
@@ -69267,6 +70371,32 @@
                                       "null"
                                     ],
                                     "description": "The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set."
+                                  },
+                                  "practiceAccount": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "clientId": {
+                                        "type": "string",
+                                        "description": "The practice client account id."
+                                      },
+                                      "clientNumber": {
+                                        "type": "string",
+                                        "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "description": "The practice account's name (Rudolph Daniel Clause)."
+                                      }
+                                    },
+                                    "required": [
+                                      "clientId",
+                                      "clientNumber",
+                                      "displayName"
+                                    ],
+                                    "description": "The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."
                                   }
                                 },
                                 "required": [
@@ -70162,6 +71292,32 @@
                                       "null"
                                     ],
                                     "description": "The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set."
+                                  },
+                                  "practiceAccount": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "clientId": {
+                                        "type": "string",
+                                        "description": "The practice client account id."
+                                      },
+                                      "clientNumber": {
+                                        "type": "string",
+                                        "description": "Its client number (304 for Santa Clause, 901 and on for the rest)."
+                                      },
+                                      "displayName": {
+                                        "type": "string",
+                                        "description": "The practice account's name (Rudolph Daniel Clause)."
+                                      }
+                                    },
+                                    "required": [
+                                      "clientId",
+                                      "clientNumber",
+                                      "displayName"
+                                    ],
+                                    "description": "The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."
                                   }
                                 },
                                 "required": [
@@ -89702,6 +90858,19 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "true"
+              ],
+              "description": "`true`: practice accounts' entries are shown too (More filters, Practice accounts). Left out, the firm feed leaves them out (docs/19; the requester, Dec 9, 2026)."
+            },
+            "required": false,
+            "description": "`true`: practice accounts' entries are shown too (More filters, Practice accounts). Left out, the firm feed leaves them out (docs/19; the requester, Dec 9, 2026).",
+            "name": "practice",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "minLength": 1,
               "maxLength": 200,
               "description": "Only entries this user recorded."
@@ -89875,6 +91044,10 @@
                                   "null"
                                 ],
                                 "description": "That client's name."
+                              },
+                              "clientIsPractice": {
+                                "type": "boolean",
+                                "description": "The client is a practice account (docs/19): the entry is drawn with the candy-cane stripe. Optional so a browser can read an older API."
                               },
                               "leadId": {
                                 "type": [
@@ -90960,7 +92133,54 @@
                               "primary"
                             ]
                           },
-                          "description": "Current addresses, primary first."
+                          "description": "Current addresses, primary first. Empty for a practice account: its emails go only to `practice.staff`."
+                        },
+                        "practice": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "staff": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "email": {
+                                    "type": "string",
+                                    "description": "A staff user's sign-in email."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "Whose it is (`<staff code> - <name>`)."
+                                  },
+                                  "userId": {
+                                    "type": "string",
+                                    "description": "The user id."
+                                  },
+                                  "isViewer": {
+                                    "type": "boolean",
+                                    "description": "The signed-in person: the dialog starts with this address (Send to me). Left out by an older API."
+                                  }
+                                },
+                                "required": [
+                                  "email",
+                                  "label",
+                                  "userId"
+                                ]
+                              },
+                              "description": "Every active staff user's sign-in email, by name; the signed-in person's is the default (Send to me)."
+                            },
+                            "notice": {
+                              "type": "string",
+                              "description": "The notice the dialog shows (PRACTICE_EMAIL_NOTICE)."
+                            }
+                          },
+                          "required": [
+                            "staff",
+                            "notice"
+                          ],
+                          "description": "A practice account (docs/19, migration 155): the staff addresses its emails may go to; the API refuses any other. Null or left out for a real client."
                         }
                       },
                       "required": [
@@ -91605,7 +92825,7 @@
     "/v1/workstream/email": {
       "post": {
         "summary": "Sends a client email from the firm's mailbox and records it as an Emails entry on its matter (the client's .0 when none is chosen).",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends an email through Gmail (firm mailbox); Writes workstream_activity; Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_EMAIL_INVALID_RECIPIENT, WORKSTREAM_EMAIL_INVALID_CC, WORKSTREAM_EMAIL_SUBJECT_REQUIRED, WORKSTREAM_EMAIL_MESSAGE_REQUIRED, WORKSTREAM_EMAIL_NOT_CONFIGURED, WORKSTREAM_EMAIL_FAILED, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Sends an email through Gmail (firm mailbox); Writes workstream_activity; Writes audit_log.\n\nOutside tools: tools granted workstream:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, WORKSTREAM_EMAIL_INVALID_RECIPIENT, WORKSTREAM_EMAIL_INVALID_CC, PRACTICE_RECIPIENT_NOT_ALLOWED, WORKSTREAM_EMAIL_SUBJECT_REQUIRED, WORKSTREAM_EMAIL_MESSAGE_REQUIRED, WORKSTREAM_EMAIL_NOT_CONFIGURED, WORKSTREAM_EMAIL_FAILED, WORKSTREAM_CLIENT_NOT_FOUND, WORKSTREAM_LEAD_NOT_FOUND, WORKSTREAM_MATTER_NOT_FOR_CLIENT, WORKSTREAM_LEAD_HAS_NO_MATTER, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "workstream"
         ],
@@ -92318,6 +93538,10 @@
                                   "null"
                                 ],
                                 "description": "That client's name."
+                              },
+                              "clientIsPractice": {
+                                "type": "boolean",
+                                "description": "The client is a practice account (docs/19): the entry is drawn with the candy-cane stripe. Optional so a browser can read an older API."
                               },
                               "leadId": {
                                 "type": [
@@ -93373,6 +94597,10 @@
                               ],
                               "description": "That client's name."
                             },
+                            "clientIsPractice": {
+                              "type": "boolean",
+                              "description": "The client is a practice account (docs/19): the entry is drawn with the candy-cane stripe. Optional so a browser can read an older API."
+                            },
                             "leadId": {
                               "type": [
                                 "string",
@@ -94299,6 +95527,10 @@
                                 "null"
                               ],
                               "description": "That client's name."
+                            },
+                            "clientIsPractice": {
+                              "type": "boolean",
+                              "description": "The client is a practice account (docs/19): the entry is drawn with the candy-cane stripe. Optional so a browser can read an older API."
                             },
                             "leadId": {
                               "type": [
@@ -95327,6 +96559,10 @@
                                 "null"
                               ],
                               "description": "That client's name."
+                            },
+                            "clientIsPractice": {
+                              "type": "boolean",
+                              "description": "The client is a practice account (docs/19): the entry is drawn with the candy-cane stripe. Optional so a browser can read an older API."
                             },
                             "leadId": {
                               "type": [
@@ -96601,6 +97837,10 @@
                                 "null"
                               ],
                               "description": "That client's name."
+                            },
+                            "clientIsPractice": {
+                              "type": "boolean",
+                              "description": "The client is a practice account (docs/19): the entry is drawn with the candy-cane stripe. Optional so a browser can read an older API."
                             },
                             "leadId": {
                               "type": [

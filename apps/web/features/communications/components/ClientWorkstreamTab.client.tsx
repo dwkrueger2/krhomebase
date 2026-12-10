@@ -80,6 +80,7 @@ import WorkstreamEmailDialog, { type WorkstreamEmailSentResult } from './Workstr
 import CommunicationComposer from './CommunicationComposer.client'
 import WorkstreamEntryDialog from './WorkstreamEntryDialog.client'
 import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
+import { PracticeBand } from '@/components/ui/PracticeMark.client'
 import WorkstreamSummaryCard, { type WorkstreamSummaryUpdate } from './WorkstreamSummaryCard.client'
 import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 
@@ -109,6 +110,8 @@ export interface ClientWorkstreamTabProps {
   viewer?: CommunicationsViewer | null
   /** A matter to filter to (Entry Context's matter code, FB-0030); `count` grows with each request, so a repeat applies. */
   requestedMatter?: { matterId: string; count: number } | null
+  /** The client is a practice account (web patch 698; docs/19): its entries show only with More filters, Practice accounts. */
+  isPractice?: boolean
 }
 
 /** The matter's sequence after the point (`306.12` → 12), for `.0` first. */
@@ -151,7 +154,7 @@ export function taskProblemSentence(taskError: string): string {
 }
 
 /** Renders a client's WorkStream tab. */
-export default function ClientWorkstreamTab({ clientId, clientNumber, displayName, matters, requestedMatter = null, viewer = null }: ClientWorkstreamTabProps) {
+export default function ClientWorkstreamTab({ clientId, clientNumber, displayName, isPractice = false, matters, requestedMatter = null, viewer = null }: ClientWorkstreamTabProps) {
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   // The SHOW filter: the types shown, empty for All (web patch 596: several at once).
   const [filter, setFilter] = useState<LedgerActivityFilter>([])
@@ -284,7 +287,8 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // The More filters work on the loaded list too (FB-0030); the .0 matter keeps the entries saved without a matter.
   const viewerId = viewer?.userId ?? null
   const shown = useMemo(() => {
-    if (!moreFilterCount(moreFilters)) return activities
+    // Practice accounts (web patch 698): their entries are hidden until More filters, Practice accounts, is on.
+    if (!moreFilterCount(moreFilters) && !activities.some((activity) => activity.clientIsPractice)) return activities
     const now = new Date()
     return activities.filter((activity) => matchesMoreFilters(activity, moreFilters, viewerId, now, generalMatter?.id ?? null))
   }, [activities, generalMatter?.id, moreFilters, viewerId])
@@ -384,6 +388,17 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         <p className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} data-kr-element="workstream-task-notice" role="alert">
           {taskNotice}
         </p>
+      ) : null}
+      {/* A practice account (web patch 698; docs/19; the requester: "let the user know on the Practice Client Account
+          Workstream that they have to turn on the filters"): the striped band says how to see its entries. */}
+      {isPractice || activities.some((activity) => activity.clientIsPractice) ? (
+        <div className={LAYOUT_STYLES.notice}>
+          <PracticeBand element="client-workstream-practice-notice">
+            {moreFilters.practice
+              ? 'Its entries show because More filters, Practice accounts, is on. Emails go only to staff.'
+              : 'Its entries are hidden. Turn on More filters, then Practice accounts, to see them. Emails go only to staff.'}
+          </PracticeBand>
+        </div>
       ) : null}
       {/* The composer, fixed to this client (web patch 681). Working in it gives the card's column back to its Entry Context. */}
       <div className={LAYOUT_STYLES.composer} data-kr-element="client-workstream-composer" onFocusCapture={() => setSelectedId(null)} onPointerDownCapture={() => setSelectedId(null)}>

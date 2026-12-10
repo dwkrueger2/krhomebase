@@ -24,7 +24,8 @@
     "./receipt-email": "./src/receiptEmail.ts",
     "./print-document.css": "./src/print-document.css",
     "./render-document": "./src/renderDocument.tsx",
-    "./print-pdf.css": "./src/print-pdf.css"
+    "./print-pdf.css": "./src/print-pdf.css",
+    "./practice": "./src/practiceNotice.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

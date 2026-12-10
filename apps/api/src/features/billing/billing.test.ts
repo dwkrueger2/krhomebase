@@ -97,7 +97,7 @@ describe('the billing record', () => {
   it('lists the client\'s matters (by party and by number) and names staff from the person', async () => {
     await send('POST', `${base}/time-entries`, entry())
     const result = await record()
-    expect(result.client).toEqual({ id: 'cl-pat', clientNumber: '501', displayName: 'Pat Sample', officeId: null, defaultOfficeId: null, addressState: null })
+    expect(result.client).toEqual({ id: 'cl-pat', clientNumber: '501', displayName: 'Pat Sample', officeId: null, defaultOfficeId: null, addressState: null, isPractice: false, practiceOwnerUserId: null })
     expect(result.matters.map((matter) => matter.matterNumber)).toEqual(['501.0'])
     expect(result.timeEntries[0]).toMatchObject({ staff: 'SS - Sam Staffer', staffCode: 'SS', amount: 300, billingStatus: 'Bill Next Invoice', date: '03/02/2026' })
     expect(result.timeEntries[0]!.bcid).toMatch(/^[A-Z0-9]{7}$/)

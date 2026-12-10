@@ -46,6 +46,8 @@ export interface ActivityRow {
   client_id: string | null
   client_number: string | null
   client_display_name: string | null
+  /** The client is a practice account (migration 155; docs/19). */
+  client_is_practice?: number | null
   lead_id: string | null
   lcid: string | null
   matter_id: string | null
@@ -103,6 +105,8 @@ export interface ClientRow {
   display_name: string | null
   individual_id: string | null
   entity_id: string | null
+  /** Practice account (migration 155; docs/19): emails only to staff. */
+  is_practice?: number | null
 }
 
 export interface MatterRow {
@@ -157,6 +161,8 @@ export interface ActivityFilter {
   openTasks?: boolean
   /** Only a lead's entries, or only a client's (the feed's Leads button, API patch 121). */
   ownerKind?: 'lead' | 'client'
+  /** Leave out practice accounts' entries (the firm feed unless More filters asks for them; docs/19). */
+  hidePractice?: boolean
 }
 
 /** The position after which a page starts. */
@@ -280,7 +286,7 @@ function commentAuditStatement(db: D1Database, entry: AuditEntry, commentId: str
     )
 }
 
-const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_number, c.display_name AS client_display_name,
+const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_number, c.display_name AS client_display_name, c.is_practice AS client_is_practice,
        w.lead_id, l.lcid, w.matter_id, m.matter_number, m.title AS matter_title, w.activity_at, w.subject, w.note_body,
        w.note_format, w.next_steps_json, w.document_record_id, w.document_url, w.document_label, w.task_id,
        w.assignee_user_id, w.assignee_contact_id, w.assignee_label,
@@ -332,7 +338,8 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
 
   return {
     client: (clientId) =>
-      run(() => db.prepare('SELECT id, client_number, client_type, display_name, individual_id, entity_id FROM client WHERE id = ?1 LIMIT 1').bind(clientId).first<ClientRow>()),
+      // is_practice: migration 155 (docs/19) goes before this API.
+      run(() => db.prepare('SELECT id, client_number, client_type, display_name, individual_id, entity_id, is_practice FROM client WHERE id = ?1 LIMIT 1').bind(clientId).first<ClientRow>()),
 
     leadExists: (leadId) => run(async () => Boolean(await db.prepare('SELECT 1 AS found FROM lead WHERE id = ?1 LIMIT 1').bind(leadId).first())),
 
@@ -372,6 +379,8 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
         if (filter.leadId) where.push(`w.lead_id = ${bind(filter.leadId)}`)
         if (filter.ownerKind === 'lead') where.push('w.lead_id IS NOT NULL')
         if (filter.ownerKind === 'client') where.push('w.client_id IS NOT NULL')
+        // Practice accounts (docs/19; the requester, Dec 9, 2026): shown in the feed only when More filters turns them on.
+        if (filter.hidePractice) where.push('COALESCE(c.is_practice, 0) = 0')
         if (filter.matterId) {
           const matter = bind(filter.matterId)
           where.push(filter.includeNoMatter ? `(w.matter_id = ${matter} OR w.matter_id IS NULL)` : `w.matter_id = ${matter}`)

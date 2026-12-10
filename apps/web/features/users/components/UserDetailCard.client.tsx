@@ -44,6 +44,7 @@ import { cancelInvite, deleteInvite, enrollEmployee, inviteExistingUser, resendI
 import BarAdmissionsEditor from '@/features/users/components/BarAdmissionsEditor.client'
 import { UserDangerZoneTab, UserNotificationsTab, UserSecurityTab } from '@/features/users/components/UserAccountTabs.client'
 import UserIdentityHeader from '@/features/users/components/UserIdentityHeader.client'
+import UserPracticeAccount from '@/features/users/components/UserPracticeAccount.client'
 import {
   clearsBarAdmissions,
   draftFromUser,
@@ -248,6 +249,8 @@ export default function UserDetailCard({ row, data, onSaved, onClose, onDirtyCha
                         ))}
                     </select>
                   </label>
+                  {/* Practice accounts (web patch 698; docs/19, stage 4): the person's own, or the button that makes one */}
+                  <UserPracticeAccount data={data} disabled={busy || dirty} disabledReason={dirty ? 'Save or undo the changes first.' : null} user={user} onMade={onSaved} />
                 </div>
 
                 {/* Employment details: title, enrollment, attorney flag and bar admissions */}

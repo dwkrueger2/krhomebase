@@ -17,6 +17,9 @@
  * From and From no later than To. Their pop-ups are drawn into the page body beside the menu (`layer="portal"`), so the
  * menu treats a press or the keyboard inside one as inside itself (`isInPickerLayer`), and an Escape a pop-up used for
  * itself (`defaultPrevented`) leaves the menu open.
+ *
+ * Dec 9, 2026 (practice accounts, docs/19, web patch 698): **Practice accounts**, the last switch before the dates,
+ * shows the entries of practice accounts (left out otherwise), with a short striped mark so it reads as theirs.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -37,6 +40,7 @@ const STYLES = {
   item: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-left text-[12px] text-(color:--kr-theme-communication-text) hover:bg-(--kr-theme-communication-reaction-surface) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
   itemOn: 'cursor-pointer rounded-[2px] border-0 bg-transparent text-left text-[12px] font-[800] text-(color:--kr-theme-communication-accent) hover:bg-(--kr-theme-communication-reaction-surface) focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
   icon: 'size-[10px]',
+  marked: `border-l-[4px] border-(--kr-theme-practice-red,#c8102e) [border-image:repeating-linear-gradient(180deg,var(--kr-theme-practice-green,#15803d)_0_4px,var(--kr-theme-practice-red,#c8102e)_4px_8px)_1]`,
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -54,6 +58,8 @@ const LAYOUT_STYLES = {
   heading: 'm-0 px-[4px] pt-[3px]',
   item: 'px-[4px] py-0 gap-[4px] grid min-h-[20px] grid-cols-[12px_minmax(0,1fr)] items-center',
   words: 'truncate',
+  // The practice switch's words carry the candy-cane edge (web patch 698).
+  marked: 'pl-[6px]',
   // Each date beside its word, so the year is never cut off.
   dates: 'px-[4px] py-[2px] gap-x-[4px] gap-y-[2px] grid grid-cols-[32px_minmax(0,1fr)] items-center',
   rule: 'mt-[2px] pt-[2px]',
@@ -77,11 +83,11 @@ export interface WorkstreamMoreFiltersProps {
 }
 
 /** One line of the menu. */
-function Item({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+function Item({ label, marked = false, on, onPress }: { label: string; marked?: boolean; on: boolean; onPress: () => void }) {
   return (
-    <button aria-checked={on} className={`${LAYOUT_STYLES.item} ${on ? STYLES.itemOn : STYLES.item}`} role="menuitemcheckbox" type="button" onClick={onPress}>
+    <button aria-checked={on} className={`${LAYOUT_STYLES.item} ${on ? STYLES.itemOn : STYLES.item}`} data-kr-element={marked ? 'workstream-filter-practice' : undefined} role="menuitemcheckbox" type="button" onClick={onPress}>
       {on ? <KRHomebaseIcon className={STYLES.icon} name="check" /> : <span />}
-      <span className={LAYOUT_STYLES.words}>{label}</span>
+      <span className={`${LAYOUT_STYLES.words} ${marked ? `${LAYOUT_STYLES.marked} ${STYLES.marked}` : ''}`}>{label}</span>
     </button>
   )
 }
@@ -193,6 +199,8 @@ export default function WorkstreamMoreFilters({ filters, matters, onChange, staf
                   <Item label="Mentions me" on={filters.mentionsMe} onPress={() => set({ mentionsMe: !filters.mentionsMe })} />
                   <Item label="Assigned to me" on={filters.assignedToMe} onPress={() => set({ assignedToMe: !filters.assignedToMe })} />
                   <Item label="Has open tasks" on={filters.openTasks} onPress={() => set({ openTasks: !filters.openTasks })} />
+                  {/* Practice accounts (docs/19): their entries show only while this is on. */}
+                  <Item label="Practice accounts" marked on={filters.practice} onPress={() => set({ practice: !filters.practice })} />
                 </div>
                 {/* When: one at a time, or the person's own dates */}
                 <div className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`}>
