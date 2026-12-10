@@ -76,6 +76,11 @@ export interface ActivityRow {
   updated_at: string | null
   /** How many comments the entry has (API patch 63). */
   comment_count: number | null
+  /**
+   * The time entries made from the entry (docs/21 stage B, migration 154), a JSON array of
+   * `{ id, bcid, hours, amount, billingStatus, invoiceId }`, oldest first; null or `[]` when none.
+   */
+  time_entries_json?: string | null
 }
 
 /** One comment with its writer's name pieces (API patch 63). */
@@ -288,7 +293,13 @@ const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_
        w.performed_by_user_id,
        pi.preferred_name AS performer_preferred_name, pi.first_name AS performer_first_name, pi.last_name AS performer_last_name,
        pu.email AS performer_email, w.created_at, w.updated_at,
-       (SELECT COUNT(*) FROM workstream_activity_comment wc WHERE wc.workstream_activity_id = w.id) AS comment_count
+       (SELECT COUNT(*) FROM workstream_activity_comment wc WHERE wc.workstream_activity_id = w.id) AS comment_count,
+       -- Docs/21 stage B: the entry's WIP, through idx_time_entry_workstream (migration 154).
+       (SELECT json_group_array(json_object('id', te.id, 'bcid', te.bcid, 'hours', te.hours,
+                 'amount', CASE WHEN te.billing_mode LIKE 'flat_fee%' THEN COALESCE(NULLIF(te.amount_inc_tax, 0), te.amount_ex_tax, 0)
+                                ELSE COALESCE(NULLIF(te.amount_inc_tax, 0), NULLIF(te.amount_ex_tax, 0), te.hours * te.rate, 0) END,
+                 'billingStatus', te.billing_status, 'invoiceId', te.invoice_id))
+          FROM (SELECT * FROM time_entry WHERE workstream_activity_id = w.id ORDER BY created_at, id) te) AS time_entries_json
   FROM workstream_activity w
   LEFT JOIN client c ON c.id = w.client_id
   LEFT JOIN lead l ON l.id = w.lead_id

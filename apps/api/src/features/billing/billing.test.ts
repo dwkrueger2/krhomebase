@@ -18,6 +18,7 @@ import { clearSessionCache } from '../../platform/sessionClient.ts'
 import { createTestD1, SIGNED_IN_HEADERS, signedInEnv } from '../../../test/fakes.ts'
 import { createBillingQueries } from './queries.ts'
 import { applyUnappliedPayment, dateForDatabase, dateForDisplay } from './rules.ts'
+import { withoutTimeEntries } from '../workstream/routes.ts'
 
 const app = createApp()
 const OLD = '2026-01-01T00:00:00.000Z'
@@ -485,5 +486,82 @@ describe('applying unapplied money to an invoice (decision C2)', () => {
     changes = 0
     expect(await applyUnappliedPayment(racing(1), 'cl-pat', paymentId, { allocations: [{ invoiceId, amount: 50 }] }, actor)).toMatchObject({ applied: 50, unappliedAmount: 150 })
     expect(row<{ amount_paid: number; balance_due: number }>('SELECT amount_paid, balance_due FROM invoice WHERE id = ?1', invoiceId)).toEqual({ amount_paid: 54, balance_due: 246 })
+  })
+})
+
+// Docs/21 stage B (B002 and B003; the requester, Dec 9, 2026): a time entry made from a WorkStream entry.
+describe('time entries linked to a WorkStream entry', () => {
+  const activity = (id: string, wsid: string, clientId: string, matterId: string, subgroup = 'Notes') =>
+    env.sqlite
+      .prepare(
+        `INSERT INTO workstream_activity (id, wsid, client_id, matter_id, subgroup, activity_at, subject, note_body, note_format, next_steps_json, assignee_user_id, performed_by_user_id, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, '2026-03-02T14:00:00.000Z', 'Call', 'Called Pat', 'plain', '[]', 'user-staff', 'user-staff', ?6, ?6)`,
+      )
+      .run(id, wsid, clientId, matterId, subgroup, OLD)
+  const wipTypes = (id: string) => row<{ n: number }>("SELECT COUNT(*) AS n FROM workstream_activity_type WHERE activity_id = ?1 AND subgroup = 'WIP'", id).n
+  beforeEach(() => {
+    activity('wsa-pat', 'PATNOTE', 'cl-pat', 'm-pat-0')
+    activity('wsa-lee', 'LEENOTE', 'cl-lee', 'm-lee-0')
+    activity('wsa-wip', 'PATWIP1', 'cl-pat', 'm-pat-0', 'WIP')
+  })
+
+  it('links, gives the entry the WIP type, and shows the WSID in the record', async () => {
+    const first = await data<{ id: string }>(await send('POST', `${base}/time-entries`, entry({ wsid: 'PATNOTE' })))
+    const second = await data<{ id: string }>(await send('POST', `${base}/time-entries`, entry({ wsid: 'PATNOTE', hours: 0.5, amount: 100 })))
+    expect(row('SELECT workstream_activity_id FROM time_entry WHERE id = ?1', first.id)).toEqual({ workstream_activity_id: 'wsa-pat' })
+    expect(wipTypes('wsa-pat')).toBe(1)
+    expect(row<{ updated_at: string }>('SELECT updated_at FROM workstream_activity WHERE id = ?1', 'wsa-pat').updated_at).not.toBe(OLD)
+    expect(row<{ n: number }>("SELECT COUNT(*) AS n FROM audit_log WHERE resource = 'workstream' AND action = 'LINK_TIME_ENTRY' AND target_id = 'wsa-pat'").n).toBe(2)
+    expect((await record()).timeEntries.find((item) => item.id === first.id)).toMatchObject({ wsid: 'PATNOTE' })
+    // The type follows the link: it stays while one entry links, and goes with the last.
+    expect((await send('DELETE', `${base}/time-entries/${first.id}`)).status).toBe(200)
+    expect(wipTypes('wsa-pat')).toBe(1)
+    expect((await send('PATCH', `${base}/time-entries/${second.id}`, entry({ wsid: null }))).status).toBe(200)
+    expect(wipTypes('wsa-pat')).toBe(0)
+  })
+
+  it('keeps the link when a change leaves wsid out, and moves it to another entry', async () => {
+    activity('wsa-pat2', 'PATNOT2', 'cl-pat', 'm-pat-0')
+    const { id } = await data<{ id: string }>(await send('POST', `${base}/time-entries`, entry({ wsid: 'PATNOTE' })))
+    expect((await send('PATCH', `${base}/time-entries/${id}`, entry({ hours: 2, amount: 400 }))).status).toBe(200)
+    expect(row('SELECT workstream_activity_id FROM time_entry WHERE id = ?1', id)).toEqual({ workstream_activity_id: 'wsa-pat' })
+    expect((await send('PATCH', `${base}/time-entries/${id}`, entry({ wsid: 'PATNOT2' }))).status).toBe(200)
+    expect([wipTypes('wsa-pat'), wipTypes('wsa-pat2')]).toEqual([0, 1])
+  })
+
+  it('adds no second WIP type to an entry whose main type is WIP, and never takes it away', async () => {
+    const { id } = await data<{ id: string }>(await send('POST', `${base}/time-entries`, entry({ wsid: 'PATWIP1' })))
+    expect(wipTypes('wsa-wip')).toBe(0)
+    expect((await send('DELETE', `${base}/time-entries/${id}`)).status).toBe(200)
+    expect(row('SELECT subgroup FROM workstream_activity WHERE id = ?1', 'wsa-wip')).toEqual({ subgroup: 'WIP' })
+  })
+
+  it('gives the WorkStream entry its time entries, and none to a tool without billing:read', async () => {
+    const { id, bcid } = await data<{ id: string; bcid: string }>(await send('POST', `${base}/time-entries`, entry({ wsid: 'PATNOTE' })))
+    const read = await data<{ activity: { timeEntries?: unknown[] } }>(await send('GET', '/v1/workstream/PATNOTE'))
+    expect(read.activity.timeEntries).toEqual([{ id, bcid, hours: 1.5, amount: 300, billingStatus: 'billable', invoiceId: null }])
+    const other = await data<{ activity: { timeEntries?: unknown[] } }>(await send('GET', '/v1/workstream/LEENOTE'))
+    expect(other.activity.timeEntries).toBeUndefined()
+    expect(withoutTimeEntries({ activities: [{ wsid: 'PATNOTE', subgroups: ['Notes'], timeEntries: [{ id }] }] })).toEqual({ activities: [{ wsid: 'PATNOTE', subgroups: ['Notes'] }] })
+  })
+
+  it("refuses another client's entry and an unknown WSID, saving nothing", async () => {
+    expect(await code(await send('POST', `${base}/time-entries`, entry({ wsid: 'LEENOTE' })))).toBe('VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND')
+    expect(await code(await send('POST', `${base}/time-entries`, entry({ wsid: 'NOPE123' })))).toBe('VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND')
+    expect(row<{ n: number }>('SELECT COUNT(*) AS n FROM time_entry').n).toBe(0)
+  })
+
+  it('lists the billing entries made, one row per person, client and day', async () => {
+    await send('POST', `${base}/time-entries`, entry({ wsid: 'PATNOTE' }))
+    await send('POST', `${base}/time-entries`, entry({ hours: 0.5, amount: 100 }))
+    await send('POST', '/v1/billing/clients/cl-lee/time-entries', entry({ matterId: 'm-lee-0' }))
+    const all = await data<{ groups: Array<Record<string, unknown>>; days: number; truncated: boolean }>(await send('GET', '/v1/billing/wip'))
+    expect(all.days).toBe(30)
+    expect(all.truncated).toBe(false)
+    const pat = all.groups.find((group) => group.clientNumber === '501')
+    expect(pat).toMatchObject({ staffId: 'user-staff', staffCode: 'SS', count: 2, hours: 2, amount: 400, linked: 1 })
+    expect(all.groups).toHaveLength(2)
+    const lee = await data<{ groups: unknown[] }>(await send('GET', '/v1/billing/wip?clientId=cl-lee&days=7'))
+    expect(lee.groups).toHaveLength(1)
   })
 })

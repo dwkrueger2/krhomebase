@@ -80,6 +80,8 @@ export interface WorkstreamActivityLedgerProps {
   emptyDetail?: ReactNode
   /** An expanded row's full view in place (web patch 596); left out, an expanded row shows its note as before. */
   renderExpanded?: (row: LedgerActivityRow) => ReactNode
+  /** Shown in place of the rows (web patch 697: the WIP view of the billing entries made). */
+  listView?: ReactNode
 }
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -142,7 +144,7 @@ const DETAIL_HIDDEN_KEY = 'kr.workstream.summaryCardHidden'
 /** Renders the client WorkStream ledger. */
 export default function WorkstreamActivityLedger(props: WorkstreamActivityLedgerProps) {
   const { moreFilters, onAll, unfiltered = true } = props
-  const { contextLabel, emptyDetail, error, filter, hasMore, loading, loadingMore, onAdd, onEmail, onFilterChange, onLoadMore, onOpen, onPresentationChange, onRetry, onSelect, onToggleRow, presentation, presentationOverrides, renderDetail, renderExpanded, rows, selectedId, subtitle, title } = props
+  const { contextLabel, emptyDetail, error, filter, hasMore, listView, loading, loadingMore, onAdd, onEmail, onFilterChange, onLoadMore, onOpen, onPresentationChange, onRetry, onSelect, onToggleRow, presentation, presentationOverrides, renderDetail, renderExpanded, rows, selectedId, subtitle, title } = props
   // With `emptyDetail` (web patch 681) nothing is selected until a row is clicked; else the first row stands in.
   const selected = rows.find((row) => row.id === selectedId) ?? (emptyDetail === undefined ? rows[0] : null) ?? null
   const detailId = useId()
@@ -225,8 +227,10 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
 
       {/* Body: rows on the left, the selected entry's card on the right. */}
       <div className={LAYOUT_STYLES.body} data-kr-id="workstream-activity-list">
-        <div aria-label="Workstream activity entries" className={`${LAYOUT_STYLES.list} ${STYLES.list}`} role="list">
-          {loading ? (
+        <div aria-label="Workstream activity entries" className={`${LAYOUT_STYLES.list} ${STYLES.list}`} role={listView ? undefined : "list"}>
+          {listView ? (
+            listView
+          ) : loading ? (
             <div className={LAYOUT_STYLES.status} role="status">
               <RainbowBusySpinner busy hideWhenIdle={false} label="Loading WorkStream..." size={16} />
             </div>
@@ -255,7 +259,7 @@ export default function WorkstreamActivityLedger(props: WorkstreamActivityLedger
             <p className={`${LAYOUT_STYLES.status} ${STYLES.empty}`}>No Workstream activity matches this filter.</p>
           )}
           {/* D10: say when the list is not complete, and load the next page on request. */}
-          {!loading && !error && hasMore ? (
+          {!listView && !loading && !error && hasMore ? (
             <div className={`${LAYOUT_STYLES.more} ${STYLES.more}`} data-kr-element="workstream-activity-more">
               <span>Showing the newest {rows.length}; older entries exist.</span>
               <button className={`${LAYOUT_STYLES.moreButton} ${STYLES.moreButton}`} disabled={loadingMore} type="button" onClick={onLoadMore}>

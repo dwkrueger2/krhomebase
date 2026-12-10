@@ -30,6 +30,8 @@ import {
   ContactCreateBody,
   ContactCreateData,
   ContactIdParams,
+  ContactNotesBody,
+  ContactNotesData,
   ContactUpdateBody,
   ContactUpdateData,
   ErrorEnvelope,
@@ -51,7 +53,7 @@ import { contactEditQueriesFor } from './queries.ts'
 import { leadQueriesFor } from '../leads/queries.ts'
 import { createContactWithLead } from '../leads/rules.ts'
 import { scopeAllows } from '../tools/rules.ts'
-import { ContactEditError, createContact, nextClientNumber, normalizeClientNumber, serializeClient, setClientStatus, updateContact, type Actor } from './rules.ts'
+import { ContactEditError, createContact, nextClientNumber, normalizeClientNumber, serializeClient, setClientStatus, updateContact, updateContactNotes, type Actor } from './rules.ts'
 
 /** Office roles that may write people and matter records (old KR_API_V1_INTERNAL_WRITE_ROLES). */
 export const OFFICE_WRITE_ROLES = ['super_admin', 'admin', 'attorney', 'paralegal', 'staff', 'employee'] as const
@@ -171,6 +173,29 @@ export const updateContactRoute = defineRoute({
     404: errorBody('No such contact (CONTACT_NOT_FOUND).'),
     409: errorBody('Someone else saved first (CONTACT_CONFLICT), or a login-email rule needs attention.'),
     422: errorBody('A required field is missing or invalid.'),
+    503: errorBody('The database cannot be reached (CONTACTS_UNAVAILABLE).'),
+  },
+})
+
+/**
+ * The Detail tab's inline Contact notes (API patch 130; B005, the requester, Dec 9, 2026: "Allow the user to edit the
+ * notes inline ... On blur ... save the changes to the database"). Only the notes change, so a notes save never sends
+ * the rest of the contact back. Closed to outside tools: they save notes through the edit card's PATCH.
+ */
+export const updateContactNotesRoute = defineRoute({
+  method: 'patch',
+  path: '/v1/contacts/{contactId}/notes',
+  feature: 'contacts',
+  summary: "Save a contact's notes alone. Needs contacts.update, or the contact must be your own. Refuses a stale expectedUpdatedAt.",
+  access: 'signed-in',
+  errors: ['PERMISSION_REQUIRED', 'CONTACT_NOT_FOUND', 'CONTACT_CONFLICT', 'CONTACTS_UNAVAILABLE'],
+  sideEffects: ['Writes individual.notes or entity.notes', 'Writes audit_log (the field and length, never the text)'],
+  request: { params: ContactIdParams, body: { required: true, content: json(ContactNotesBody) } },
+  responses: {
+    200: { description: 'Saved; the notes and the contact as they now stand.', content: json(successEnvelope(ContactNotesData)) },
+    403: errorBody('No contacts.update and not your own contact (PERMISSION_REQUIRED).'),
+    404: errorBody('No such contact (CONTACT_NOT_FOUND).'),
+    409: errorBody('Someone else saved the contact since the notes were opened (CONTACT_CONFLICT).'),
     503: errorBody('The database cannot be reached (CONTACTS_UNAVAILABLE).'),
   },
 })
@@ -325,6 +350,46 @@ export function registerContactEdits(app: OpenAPIHono<AppEnv>) {
       return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
     } catch (error) {
       return refused(c, error, [403, 404, 409, 422] as const)
+    }
+  })
+
+  app.openapi(updateContactNotesRoute, async (c) => {
+    const edits = contactEditQueriesFor(c.env)
+    const contacts = contactQueriesFor(c.env)
+    const permissions = permissionQueriesFor(c.env)
+    if (!edits || !contacts || !permissions) return unavailable(c)
+    const actor = actorOf(c)
+    const { contactId } = c.req.valid('param')
+    const body = c.req.valid('json')
+
+    // The edit card's rule: contacts.update, or this contact is linked to the caller's own login.
+    const mayUpdate = await isAuthorized(permissions, actor.userId, 'contacts', 'update')
+    if (!mayUpdate && !(body.kind === 'individual' && (await contacts.linkedUserIdsFor(contactId)).includes(actor.userId))) {
+      return failure(c, 403, 'PERMISSION_REQUIRED', 'You need the contacts.update permission.', { permission: 'contacts.update' })
+    }
+
+    /** The contact as the list shows it (no SSN or date of birth). */
+    const loadCurrent = async () => {
+      const stats: ContactLoadStats = { statements: 0, tables: [] }
+      const tables = await contacts.loadContactSlice([contactId], stats, { includeRelatedContacts: true })
+      return applyLinkedAccounts(serializeContactTables(tables), tables.linkedUsers, { userId: actor.userId, role: actor.role }).find((contact) => contact.id === contactId) ?? null
+    }
+
+    const current = await loadCurrent()
+    if (!current) return failure(c, 404, 'CONTACT_NOT_FOUND', 'No such contact.')
+    if (current.updatedAt !== body.expectedUpdatedAt) {
+      logLine('CONTACT_EDITS:notes-conflict', actor.requestId)
+      return failure(c, 409, 'CONTACT_CONFLICT', 'Another person changed this contact. Reload it and try again.')
+    }
+
+    try {
+      const saved = await updateContactNotes(edits, contactId, body.kind, body.notes, actor)
+      const contact = await loadCurrent()
+      logLine('CONTACT_EDITS:notes-saved', actor.requestId, { kind: body.kind, length: saved.notes?.length ?? 0 })
+      const data = { contactId, notes: saved.notes, updatedAt: contact?.updatedAt ?? saved.updatedAt, contact }
+      return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
+    } catch (error) {
+      return refused(c, error, [404] as const)
     }
   })
 

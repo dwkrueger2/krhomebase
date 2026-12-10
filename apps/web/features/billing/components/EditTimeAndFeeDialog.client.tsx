@@ -26,6 +26,13 @@
 //    time is tracked, and changing a Time entry to Flat Fee Service starts the Flat Fee Amount at 0 (`chooseKind`).
 //  - Web patch 686 (the requester, Dec 8, 2026): a new entry's Billing status starts as "Bill Next Invoice", not
 //    "Delay Bill". A saved entry keeps its own status.
+//  - Web patch 697 (docs/21 stage B; B002 and B003, the requester, Dec 9, 2026): one dialog for a billing entry, from
+//    Entry Context (linked to the note's WSID) or from Time & Fees (not linked). Beside "Billing description" are the
+//    microphone, **Tidy** (the AI billing note, with Past billing and Notes beside it; `BillingDescriptionTools`) and
+//    the fields Tidy changed (description, hours, category) are marked with an orange dashed border and blue text until
+//    the person changes them (`tidyBillingEntry.ts`). A linked entry names its WSID under the title (a link that opens
+//    the note in the record panel beside the dialog), and **Read only** sits in the header between the title and Pop out (the requester: "I
+//    would like that in the Top area").
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { billingRateClassLabel, type BillingRateClass } from '@krhomebase/contracts'
@@ -34,6 +41,10 @@ import { addShellLeaveGuard } from '@/components/shell/shellHistory'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import PopOutBrowserWindow, { openPopoutBrowserWindow } from '@/components/shell/PopOutBrowserWindow.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import type { BillingNoteSimilarEntry, BillingNoteSuggestionData } from '@krhomebase/contracts'
+import KRCodeLink from '@/components/ui/KRCodeLink.client'
+import { tidyResult, workDateForTidy, type TidyField } from '../tidyBillingEntry'
+import BillingDescriptionTools, { type BillingTidyTarget } from './BillingDescriptionTools.client'
 import { roundMinutesToTenths } from '../timeRounding'
 import AccountingDatePicker, { parseAccountingDate } from './AccountingDatePicker.client'
 import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
@@ -81,7 +92,9 @@ export interface EditTimeAndFeeDialogProps {
    * A new entry's best-guess values (web patch 609, the AI billing note's "Create Billing Entry"): laid over the blank
    * entry, so the form opens dirty and Save Changes shows at once. Ignored when `entry` is given.
    */
-  prefill?: Partial<Pick<BillingTimeEntry, 'matterNumber' | 'date' | 'description' | 'activityCategory' | 'hours'>>
+  prefill?: Partial<Pick<BillingTimeEntry, 'matterNumber' | 'date' | 'description' | 'activityCategory' | 'hours' | 'wsid'>>
+  /** Web patch 697: the client, for Tidy (the AI billing note). Left out, only the microphone shows. */
+  tidy?: BillingTidyTarget
 }
 
 /** FB-0008: what the dialog needs from the billing record to fill a rate. */
@@ -134,6 +147,13 @@ const STYLES = {
   actionPanel:
     'p-2 gap-2 grid rounded border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#f7f9fb)]',
   validation: 'font-normal text-red-700',
+  // Web patch 697: a field Tidy changed, as the contact editor marks what the AI read: orange dashed, blue text.
+  tidied: 'border-2! border-dashed! border-(--kr-theme-orange)! text-(color:--kr-theme-accent2)!',
+  // Read only, in the header (the requester, Dec 9, 2026)
+  readOnlyBadge: 'rounded-[2px] border border-amber-400 bg-amber-50 text-[9pt] font-bold text-amber-900',
+  similar: 'm-0 text-[9pt] font-normal leading-[1.3] text-(color:--kr-theme-warning)',
+  tidyProblem: 'm-0 text-[9pt] font-bold leading-[1.3] text-(color:--kr-theme-danger)',
+  tidyNote: 'm-0 text-[9pt] font-normal leading-[1.3] text-(color:--kr-theme-accent2)',
 } as const
 
 const LAYOUT_STYLES = {
@@ -145,7 +165,10 @@ const LAYOUT_STYLES = {
   formRow: 'gap-2 grid sm:grid-cols-[repeat(3,minmax(0,1fr))] sm:col-span-3',
   checkboxColumn: 'gap-1 grid text-[9pt] font-semibold text-[var(--kr-theme-text-muted,#526172)]',
   checkbox: 'gap-2 flex h-[30px] items-center',
-  descriptionRow: 'sm:col-span-3',
+  descriptionRow: 'gap-1 grid sm:col-span-3',
+  // The label with the microphone and Tidy on its line
+  descriptionHead: 'gap-[6px] flex flex-wrap items-center',
+  readOnlyBadge: 'px-[6px] py-[2px] gap-[4px] self-center inline-flex shrink-0 items-center',
   // FB-0008: the rate class list, with the Custom rate box beside it when chosen.
   rateRow: 'gap-1 grid grid-cols-[minmax(0,1fr)_88px]',
   // Calculated amount left, entry status right, on one full-width row.
@@ -227,6 +250,7 @@ export default function EditTimeAndFeeDialog({
   onSave,
   readOnly = false,
   prefill,
+  tidy,
 }: EditTimeAndFeeDialogProps) {
   // What the entry started as: the form is dirty while it differs (Unsaved Changes Standard).
   const [initial] = useState(() => initialEntry(entry, matterNumbers, staffOptions, billingRates))
@@ -252,6 +276,12 @@ export default function EditTimeAndFeeDialog({
   // FB-0009: the browser window the dialog was popped out into, if it was.
   const [popup, setPopup] = useState<Window | null>(null)
   const formRef = useRef<HTMLFormElement | null>(null)
+  // Web patch 697: the description box (the microphone types into it), the line under it, and what Tidy changed.
+  const descriptionRef = useRef<HTMLTextAreaElement | null>(null)
+  const [dictationLine, setDictationLine] = useState<HTMLDivElement | null>(null)
+  const [tidied, setTidied] = useState<ReadonlySet<TidyField>>(() => new Set())
+  const [tidyProblem, setTidyProblem] = useState<string | null>(null)
+  const [similar, setSimilar] = useState<readonly BillingNoteSimilarEntry[]>([])
   const popupRef = useRef<Window | null>(null)
   popupRef.current = popup
   // Saving, cancelling or closing the billing screen unmounts the dialog: its window goes with it.
@@ -288,7 +318,25 @@ export default function EditTimeAndFeeDialog({
     !readOnly
   function update(patch: Partial<BillingTimeEntry>): void {
     setDraft((current) => ({ ...current, ...patch }))
+    // A field the person changes is theirs again: its Tidy mark goes.
+    const touched = (Object.keys(patch) as string[]).filter((key): key is TidyField => key === 'description' || key === 'hours' || key === 'activityCategory')
+    if (touched.length) setTidied((current) => (touched.some((key) => current.has(key)) ? new Set([...current].filter((key) => !touched.includes(key))) : current))
   }
+  /** Tidy's answer (web patch 697): laid over the entry, each changed field marked. */
+  function applyTidy(answer: BillingNoteSuggestionData): void {
+    const { patch, changed } = tidyResult(draft, answer)
+    setDraft((current) => ({ ...current, ...patch }))
+    if (patch.hours !== undefined) setHoursText(formatHours(patch.hours))
+    if (patch.activityCategory !== undefined) {
+      setCategoryChoice(categoryChoiceOf(patch.activityCategory))
+      if (categoryChoiceOf(patch.activityCategory) === TYPE_OWN_CATEGORY) setOwnCategory(patch.activityCategory)
+    }
+    setTidied(new Set(changed))
+    setSimilar(answer.similarEntries)
+    setTidyProblem(changed.length ? null : 'Tidy found nothing to change.')
+  }
+  /** The look of a field Tidy may mark. */
+  const markOf = (field: TidyField, base: string) => (tidied.has(field) ? `${base} ${STYLES.tidied}` : base)
   /**
    * Entry type. Changing a Time entry to Flat Fee Service starts the Flat Fee Amount at 0: the time entry's amount
    * (hours × rate) is not a flat fee, and before web patch 653 it stayed in the box and digits typed there were added to
@@ -377,8 +425,22 @@ export default function EditTimeAndFeeDialog({
           <p className={STYLES.intro}>
             Matter-based billing
             {entry?.bcid ? <span className={STYLES.publicCode} data-kr-element="edit-time-fee-bcid" title="Billing Code ID (bcid)"> · #{entry.bcid}</span> : null}
+            {/* Web patch 697: the WorkStream note this entry was made from, opened in the record panel to read */}
+            {draft.wsid ? (
+              <span data-kr-element="edit-time-fee-wsid">
+                {' · From note '}
+                <KRCodeLink code={draft.wsid} kind="workstream" title={`Read WorkStream entry ${draft.wsid} (opens beside the dialog)`} />
+              </span>
+            ) : null}
           </p>
           </div>
+          {/* Read only, between the title and Pop out (web patch 697) */}
+          {readOnly || locked ? (
+            <span className={`${LAYOUT_STYLES.readOnlyBadge} ${STYLES.readOnlyBadge}`} data-kr-element="edit-time-fee-read-only" title={locked ? TIME_FEE_LOCK_HELP : 'You may read billing entries, not change them.'}>
+              <KRHomebaseIcon className={STYLES.popOutIcon} name="lock" />
+              Read only
+            </span>
+          ) : null}
           {/* FB-0009: move the dialog into its own resizable window (not shown once it is in one) */}
           {popup ? null : (
             <button className={STYLES.popOutButton} data-kr-action="edit-time-fee-pop-out" title="Pop out into its own window (to the right; resize it as you like)" type="button" onClick={popOut}>
@@ -441,7 +503,7 @@ export default function EditTimeAndFeeDialog({
               <select
                 aria-describedby={showCategoryIssue ? 'edit-time-fee-category-problem' : undefined}
                 aria-invalid={showCategoryIssue}
-                className={showCategoryIssue && categoryChoice !== TYPE_OWN_CATEGORY ? STYLES.fieldInvalid : STYLES.field}
+                className={showCategoryIssue && categoryChoice !== TYPE_OWN_CATEGORY ? STYLES.fieldInvalid : markOf('activityCategory', STYLES.field)}
                 data-kr-element="edit-time-fee-category-choice"
                 id="edit-time-fee-category-choice"
                 value={categoryChoice}
@@ -460,7 +522,7 @@ export default function EditTimeAndFeeDialog({
                 <input
                   aria-invalid={showCategoryIssue}
                   aria-label="Your own category"
-                  className={showCategoryIssue ? STYLES.fieldInvalid : STYLES.field}
+                  className={showCategoryIssue ? STYLES.fieldInvalid : markOf('activityCategory', STYLES.field)}
                   data-kr-element="edit-time-fee-category-own"
                   maxLength={80}
                   placeholder="Type your own category"
@@ -505,7 +567,7 @@ export default function EditTimeAndFeeDialog({
             <label className={STYLES.label}>
               Hours
               <input
-                className={`${STYLES.field} disabled:bg-slate-100`}
+                className={`${markOf('hours', STYLES.field)} disabled:bg-slate-100`}
                 data-kr-element="edit-time-fee-hours"
                 disabled={isFlatFee && !draft.internalTimeTracked}
                 min="0"
@@ -604,18 +666,43 @@ export default function EditTimeAndFeeDialog({
               </select>
             </label>
           </div>
-          <label
+          <div
             className={`${STYLES.label} ${LAYOUT_STYLES.descriptionRow}`}
             data-kr-element="edit-time-fee-description-row"
           >
-            Billing description
+            {/* Web patch 697: the microphone and Tidy beside the label */}
+            <span className={LAYOUT_STYLES.descriptionHead}>
+              <label htmlFor="edit-time-fee-description">Billing description</label>
+              <BillingDescriptionTools
+                description={draft.description}
+                disabled={locked || busy || readOnly}
+                line={dictationLine}
+                matterNumber={draft.matterNumber}
+                onProblem={setTidyProblem}
+                onTidied={applyTidy}
+                textRef={descriptionRef}
+                tidy={tidy}
+                workDate={workDateForTidy(draft.date)}
+              />
+            </span>
             <textarea
-              className={`${STYLES.field} ${popup ? STYLES.descriptionPopped : STYLES.description}`}
+              ref={descriptionRef}
+              className={`${markOf('description', STYLES.field)} ${popup ? STYLES.descriptionPopped : STYLES.description}`}
+              data-kr-element="edit-time-fee-description"
+              id="edit-time-fee-description"
               rows={7}
               value={draft.description}
               onChange={(event) => update({ description: event.target.value })}
             />
-          </label>
+            <div ref={setDictationLine} />
+            {tidied.size ? <p className={STYLES.tidyNote} data-kr-element="edit-time-fee-tidied">Tidy changed the marked fields. Change one to keep your own.</p> : null}
+            {similar.map((item, index) => (
+              <p className={STYLES.similar} data-kr-element="edit-time-fee-similar" key={index}>
+                {`Similar: the entry on ${item.date}${item.matterNumber ? ` (${item.matterNumber})` : ''} sounds like this one${item.reason ? `: ${item.reason}` : ''}. Please review.`}
+              </p>
+            ))}
+            {tidyProblem ? <p className={STYLES.tidyProblem} role="alert">{tidyProblem}</p> : null}
+          </div>
           </fieldset>
           <div className={LAYOUT_STYLES.summaryRow}>
             <div className={`${STYLES.calculated}`} data-kr-element="edit-time-fee-calculated-amount">
@@ -755,7 +842,7 @@ function EntryStatus({ attachedInvoice, locked, onOpenInvoice }: EntryStatusProp
     >
       {invoice ? (
         <span>
-          {locked ? 'Read only — attached to locked ' : 'Attached to '}
+          {locked ? 'Attached to locked ' : 'Attached to '}
           {onOpenInvoice ? (
             <button
               className={STYLES.entryStatusLink}

@@ -9,7 +9,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { ClientStatusData, ContactCreateData, ContactDuplicateDetails, ContactUpdateData, DEFAULT_FIRM_PROFILE, ErrorEnvelope } from '@krhomebase/contracts'
+import { ClientStatusData, ContactCreateData, ContactDetailData, ContactDuplicateDetails, ContactNotesData, ContactUpdateData, DEFAULT_FIRM_PROFILE, ErrorEnvelope } from '@krhomebase/contracts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../../app.ts'
 import { clearSessionCache } from '../../platform/sessionClient.ts'
@@ -661,6 +661,28 @@ describe('PATCH /v1/contacts/{contactId}', () => {
     const res = await send('PATCH', '/v1/contacts/ind-ann', 'user-editor', 'staff', { ...annEdit, phone: '', phoneSecondary: '5550100005' })
     const data = ContactUpdateData.parse(((await res.json()) as { data: unknown }).data)
     expect(data.contact).toMatchObject({ phone: null, phoneSecondary: '(555) 010-0005' })
+  })
+
+  // API patch 130 (B005, the requester, Dec 9, 2026): the Detail tab's inline notes save the notes alone.
+  it('saves the notes alone, clears them, refuses a stale save and never audits the text', async () => {
+    const before = ContactDetailData.parse(((await (await send('GET', '/v1/contacts/ind-ann', 'user-editor', 'staff')).json()) as { data: unknown }).data)
+    const nameBefore = row<{ first_name: string }>("SELECT first_name FROM individual WHERE id = 'ind-ann'").first_name
+    const saved = await send('PATCH', '/v1/contacts/ind-ann/notes', 'user-editor', 'staff', { kind: 'individual', notes: '  Prefers calls after 3pm.  ', expectedUpdatedAt: before.contacts[0]!.updatedAt })
+    expect(saved.status).toBe(200)
+    const data = ContactNotesData.parse(((await saved.json()) as { data: unknown }).data)
+    expect(data.notes).toBe('Prefers calls after 3pm.')
+    expect(data.contact).toMatchObject({ id: 'ind-ann', notes: 'Prefers calls after 3pm.' })
+    expect(row<{ notes: string; first_name: string }>("SELECT notes, first_name FROM individual WHERE id = 'ind-ann'")).toEqual({ notes: 'Prefers calls after 3pm.', first_name: nameBefore })
+    const audit = row<{ new_json: string }>("SELECT new_json FROM audit_log WHERE target_table = 'individual' AND target_id = 'ind-ann' ORDER BY rowid DESC LIMIT 1")
+    expect(audit.new_json).not.toContain('Prefers')
+    // The earlier updatedAt is stale now.
+    const stale = await send('PATCH', '/v1/contacts/ind-ann/notes', 'user-editor', 'staff', { kind: 'individual', notes: 'Other words', expectedUpdatedAt: before.contacts[0]!.updatedAt })
+    expect(stale.status).toBe(409)
+    expect(ErrorEnvelope.parse(await stale.json()).error.code).toBe('CONTACT_CONFLICT')
+    // Empty clears them.
+    const cleared = await send('PATCH', '/v1/contacts/ind-ann/notes', 'user-editor', 'staff', { kind: 'individual', notes: '', expectedUpdatedAt: data.updatedAt })
+    expect(ContactNotesData.parse(((await cleared.json()) as { data: unknown }).data).notes).toBeNull()
+    expect(row<{ notes: string | null }>("SELECT notes FROM individual WHERE id = 'ind-ann'").notes).toBeNull()
   })
 
   it('refuses a stale save with CONTACT_CONFLICT', async () => {

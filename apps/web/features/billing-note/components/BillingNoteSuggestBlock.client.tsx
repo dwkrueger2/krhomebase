@@ -26,52 +26,56 @@
  *
  * Web patch 615: the client's WorkStream tab draws this same block in a pop-out (`BillingNotePopOut`).
  *
+ * Web patch 697 (docs/21_WorkStream_WIP_Plan.md, stage B; B002, the requester, Dec 9, 2026: "Lets change the 'Suggest
+ * Billing Entry' to not call AI ... Instead have it pop up [the billing entry dialog] and populate [the Billing
+ * description] with the workstream note"): the block no longer asks the AI. **Create Billing Entry** opens the billing
+ * area's dialog (`BillingEntryDialogHost`) with the note's words, the matter, the date of the work and the note's WSID,
+ * so the time entry is linked to the note; Tidy, the microphone and the context choices are in the dialog now, beside
+ * Billing description. A note still being written is sent first (the composer's own Send, `saveNote`), and "WS Note
+ * Saved" flashes (the requester: "Save the note first ... but flash to the user"). A selected saved entry uses its
+ * own WSID; it may have several billing entries (each shows on its WIP+ button).
+ *
  * Kept thin for the 300px sidebar. Density Contract; Communication Colors (the dark chat surface).
  */
 
-import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { BILLING_NOTE_WORKSTREAM_MONTHS, chooseGptModel, type BillingNoteSuggestionData, type BillingNoteWorkstreamMonths, type BillingRecord, type GptModelChoicesData, type WorkstreamSubgroup } from '@krhomebase/contracts'
-import KRHomebaseIcon, { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import { useEffect, useRef, useState } from 'react'
+import type { WorkstreamSubgroup } from '@krhomebase/contracts'
+import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
-import { createTimeEntry, loadBilling } from '@/features/billing/api.client'
-import type { BillingTimeEntry as DialogTimeEntry } from '@/features/billing/types'
-import EditTimeAndFeeDialog from '@/features/billing/components/EditTimeAndFeeDialog.client'
-import { newTimeEntryBody } from '@/features/billing/newTimeEntryBody'
-import { fetchGptModels } from '@/features/gpt/api.client'
-import { modelInUseLine, withModelLine } from '@/features/gpt/modelInUse'
-import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
+import type { BillingRecord } from '@krhomebase/contracts'
 import { L } from '@/lib/KRUtilities'
-import { BillingNoteApiError, suggestBillingNote } from '../api.client'
-import { responseTimeText, type ResponseTime } from '../billingNoteText'
+import BillingEntryDialogHost, { type BillingEntryRequest } from './BillingEntryDialogHost.client'
 import BillingNoteInfoDialog from './BillingNoteInfoDialog.client'
 
 export interface BillingNoteSuggestBlockProps {
   clientId: string
   /** The matter chosen in the composer, or null (the client's General Matter). */
   matterId: string | null
-  /** The note as it is now: plain text and the date of the work (ISO), read when Suggest is pressed. */
+  /** The note as it is now: plain text and the date of the work (ISO), read when the button is pressed. */
   readNote: () => { text: string; activityAt: string | null }
   /** The types chosen for the note. */
   types: readonly WorkstreamSubgroup[]
+  /** A saved entry's WSID (the selected entry). Left out, the note is the composer's, sent first by `saveNote`. */
+  wsid?: string | null
+  /** Sends the composer's note (its own Send) and answers the saved WSID, or null when it was not saved. */
+  saveNote?: () => Promise<string | null>
+  /** A billing entry was saved or deleted from the note: the note's WSID (its WIP button changes). */
+  onBillingChanged?: (wsid: string) => void
 }
 
 const STYLES = {
   block: 'border-b border-l-[3px] border-b-(--kr-theme-communication-line) border-l-(--kr-theme-teal)',
   eyebrow: 'text-[10px] font-black uppercase tracking-[.08em] text-(color:--kr-theme-communication-accent)',
-  model: 'min-w-0 truncate text-[10px] text-(color:--kr-theme-communication-text-subtle)',
-  label: 'text-[11px] text-(color:--kr-theme-communication-text)',
-  select: 'h-[20px] px-[2px] rounded-[2px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface) text-[11px] text-(color:--kr-theme-communication-text)',
+  hint: 'min-w-0 truncate text-[10px] text-(color:--kr-theme-communication-text-subtle)',
   button:
     'h-[22px] px-[6px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-transparent text-[11px] font-bold text-(color:--kr-theme-communication-text) disabled:cursor-not-allowed disabled:opacity-[0.5] hover:enabled:bg-(--kr-theme-communication-line)',
   iconButton:
     'size-[18px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:border-(--kr-theme-communication-accent-strong) hover:text-(color:--kr-theme-communication-text)',
   icon: 'size-[11px]',
-  textarea: 'w-full resize-y rounded-[2px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface) px-[4px] py-[2px] text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text)',
-  facts: 'text-[10.5px] text-(color:--kr-theme-communication-text-muted)',
-  warning: 'm-0 text-[10.5px] leading-[1.3] text-(color:--kr-theme-warning)',
   error: 'm-0 text-[10.5px] leading-[1.3] font-bold text-(color:--kr-theme-danger)',
   status: 'm-0 text-[10px] text-(color:--kr-theme-communication-text-muted)',
+  // "WS Note Saved": the Sea Teal of the section's bar, bold, for a few seconds
+  flash: 'm-0 rounded-[2px] bg-[color-mix(in_srgb,var(--kr-theme-teal)_28%,transparent)] text-[11px] font-black text-(color:--kr-theme-communication-text)',
 } as const
 
 const LAYOUT_STYLES = {
@@ -79,12 +83,12 @@ const LAYOUT_STYLES = {
   block: 'pr-[8px] pl-[5px] py-[4px] gap-[3px] grid',
   line: 'gap-[4px] flex min-w-0 items-center',
   grow: 'min-w-0 flex-1',
-  choice: 'gap-[3px] inline-flex items-center',
   iconButton: 'flex shrink-0 items-center justify-center',
-  dialogLayer: 'relative z-[1000]',
+  flash: 'px-[4px] py-[1px]',
 } as const
 
-const MONTH_WORDS: Record<BillingNoteWorkstreamMonths, string> = { none: 'None', '1': '1 month', '3': '3 months', '6': '6 months', all: 'All' }
+/** How long "WS Note Saved" shows. */
+const FLASH_MS = 4000
 
 /** The date of the work as YYYY-MM-DD in this computer's time (today for Now). */
 export function workDateOf(activityAt: string | null, now = new Date()): string {
@@ -101,208 +105,107 @@ export function entryMatterNumber(record: Pick<BillingRecord, 'matters'>, matter
   return record.matters.find((matter) => matter.id === matterId)?.matterNumber ?? record.matters.find((matter) => matter.matterNumber.endsWith('.0'))?.matterNumber ?? record.matters[0]?.matterNumber ?? ''
 }
 
-/** The AI billing note block. */
-export default function BillingNoteSuggestBlock({ clientId, matterId, readNote, types }: BillingNoteSuggestBlockProps) {
-  const { data, save } = usePreferences()
-  const context = data.preferences.billingNoteContext
-  const [models, setModels] = useState<GptModelChoicesData | null>(null)
+/** The billing entry block of Entry Context (see the file comment). */
+export default function BillingNoteSuggestBlock({ clientId, matterId, onBillingChanged, readNote, saveNote, types, wsid = null }: BillingNoteSuggestBlockProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState('')
-  const [suggestion, setSuggestion] = useState<BillingNoteSuggestionData | null>(null)
-  const [description, setDescription] = useState('')
-  const [workDate, setWorkDate] = useState('')
-  const [entryRecord, setEntryRecord] = useState<BillingRecord | null>(null)
-  const [seconds, setSeconds] = useState(0)
-  const [responseTime, setResponseTime] = useState<ResponseTime | null>(null)
+  const [flash, setFlash] = useState(false)
+  const [request, setRequest] = useState<BillingEntryRequest | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
-
-  // The firm's models, read once, to name the one that will answer.
-  useEffect(() => {
-    let cancelled = false
-    fetchGptModels()
-      .then((found) => {
-        if (!cancelled) setModels(found)
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const flashTimer = useRef<number | null>(null)
 
   // A new client starts clean.
   useEffect(() => {
-    setSuggestion(null)
     setError(null)
     setStatus('')
-    setResponseTime(null)
   }, [clientId])
+  useEffect(() => () => {
+    if (flashTimer.current) window.clearTimeout(flashTimer.current)
+  }, [])
 
-  // Seconds waited, while Suggest is out.
-  useEffect(() => {
-    if (!busy) return
-    setSeconds(0)
-    const started = Date.now()
-    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500)
-    return () => window.clearInterval(timer)
-  }, [busy])
-
-  const model = useMemo(() => (models ? chooseGptModel(models.models, data.preferences.aiModelCode) : null), [data.preferences.aiModelCode, models])
-
-  function changeContext(next: Partial<typeof context>): void {
-    void save({ billingNoteContext: { ...context, ...next } }).catch((caught: unknown) => L(`[BILLING_NOTE_BLOCK:109] context not saved error=${caught instanceof Error ? caught.message : 'unknown'}`))
+  function showFlash(): void {
+    setFlash(true)
+    if (flashTimer.current) window.clearTimeout(flashTimer.current)
+    flashTimer.current = window.setTimeout(() => setFlash(false), FLASH_MS)
   }
 
-  async function suggest(): Promise<void> {
+  /** Saves the note first when it is the composer's, then opens the billing dialog filled with it. */
+  async function create(): Promise<void> {
+    setError(null)
+    setStatus('')
+    // Read before a send empties the composer.
     const note = readNote()
-    L(`[BILLING_NOTE_BLOCK:142] suggest pressed clientId=${clientId} characters=${note.text.length} model=${model?.model?.gptCode ?? 'none'}`)
-    if (!note.text.trim()) {
+    const text = note.text.trim()
+    if (!text) {
       setError('Write the note first.')
       return
     }
-    const date = workDateOf(note.activityAt)
-    setBusy(true)
-    setError(null)
-    setStatus('')
-    setResponseTime(null)
-    const started = Date.now()
-    try {
-      const answer = await suggestBillingNote({ clientId, matterId, noteText: note.text.slice(0, 20_000), workDate: date, types: [...types], context })
-      const time = { totalMs: Date.now() - started, modelMs: answer.modelMs }
-      setResponseTime(time)
-      L(`[BILLING_NOTE_BLOCK:171] suggested gptCode=${answer.model.gptCode ?? '-'} totalTokens=${answer.totalTokens} totalMs=${time.totalMs} modelMs=${time.modelMs}`)
-      setSuggestion(answer)
-      setDescription(answer.description)
-      setWorkDate(date)
-    } catch (caught) {
-      L(`[BILLING_NOTE_BLOCK:158] failed ${caught instanceof BillingNoteApiError ? `code=${caught.code} detail=${caught.detail ?? '-'} requestId=${caught.requestId ?? '-'}` : 'unknown'}`)
-      setResponseTime({ totalMs: Date.now() - started, modelMs: null })
-      setError(caught instanceof Error ? caught.message : 'The billing note was not suggested.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function copy(): void {
-    void navigator.clipboard?.writeText(description).then(
-      () => setStatus('Copied the billing description.'),
-      () => setStatus('The browser refused the clipboard.'),
-    )
-  }
-
-  /** Reads the client's billing record, then opens the time entry dialog filled in. */
-  async function openEntry(): Promise<void> {
-    setStatus('')
-    setError(null)
-    try {
-      const record = await loadBilling(clientId)
-      if (!record.viewer.canWrite) {
-        setError('You may not add billing entries. Copy the description instead.')
+    const date = dialogDate(workDateOf(note.activityAt))
+    let noteWsid = wsid
+    if (!noteWsid) {
+      if (!saveNote) {
+        setError('Save the note first.')
         return
       }
-      setEntryRecord(record)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The billing record could not be read.')
+      setBusy(true)
+      try {
+        noteWsid = await saveNote()
+      } finally {
+        setBusy(false)
+      }
+      if (!noteWsid) {
+        setError('The note was not saved, so no billing entry was opened. See the line under the note.')
+        return
+      }
+      showFlash()
     }
-  }
-
-  async function saveEntry(entry: DialogTimeEntry): Promise<void> {
-    if (!entryRecord) return
-    await createTimeEntry(clientId, newTimeEntryBody(entryRecord, entry))
-    setEntryRecord(null)
-    setStatus(`Billing entry saved on ${entry.matterNumber}.`)
+    L(`[BILLING_NOTE_BLOCK:150] create billing entry clientId=${clientId} wsid=${noteWsid} characters=${text.length}`)
+    setRequest({ kind: 'new', clientId, wsid: noteWsid, matterId, date, description: text, types })
   }
 
   return (
     <section className={`${LAYOUT_STYLES.block} ${STYLES.block}`} data-kr-element="entry-context-billing-note">
-      {/* Header: what this is and the model that will answer */}
+      {/* Header: what this is, and how it works */}
       <div className={LAYOUT_STYLES.line}>
-        <span className={STYLES.eyebrow}>Billing note</span>
-        <span className={`${LAYOUT_STYLES.grow} ${STYLES.model}`} title={model?.model ? `${model.model.name}${model.source === 'personal' ? ' (your model)' : ' (firm default)'}` : 'No AI model is set up'}>
-          {model?.model ? `${model.model.gptCode}${model.source === 'personal' ? ' · yours' : ' · firm default'}` : models ? 'No AI model' : ''}
-        </span>
-        <button aria-haspopup="dialog" aria-label="How the billing note works" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="billing-note-info" onClick={() => setInfoOpen(true)} onMouseDown={(event) => event.preventDefault()} title="How the billing note works, and where its settings are" type="button">
+        <span className={STYLES.eyebrow}>Billing entry</span>
+        <span className={`${LAYOUT_STYLES.grow} ${STYLES.hint}`}>{wsid ? `From WS ${wsid}` : 'From the note being written'}</span>
+        <button aria-haspopup="dialog" aria-label="How a billing entry is made from a note" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} data-kr-action="billing-note-info" onClick={() => setInfoOpen(true)} onMouseDown={(event) => event.preventDefault()} title="How a billing entry is made from a note, and where Tidy's settings are" type="button">
           <KRHomebaseIcons.InfoLetter className={STYLES.icon} />
         </button>
       </div>
 
-      {/* Context: past billing and WorkStream notes (the note is always sent) */}
-      <div className={LAYOUT_STYLES.line} data-kr-element="billing-note-context-row">
-        <label className={`${LAYOUT_STYLES.choice} ${STYLES.label}`} title="Send the client's latest time entries (by anyone), so the wording matches and similar entries are found">
-          <input checked={context.pastBilling} onChange={(event) => changeContext({ pastBilling: event.target.checked })} type="checkbox" />
-          Past billing
-        </label>
-        <label className={`${LAYOUT_STYLES.choice} ${STYLES.label}`} title="Send the client's earlier WorkStream notes">
-          Notes
-          <select className={STYLES.select} onChange={(event) => changeContext({ workstreamMonths: event.target.value as BillingNoteWorkstreamMonths })} value={context.workstreamMonths}>
-            {BILLING_NOTE_WORKSTREAM_MONTHS.map((months) => (
-              <option key={months} value={months}>
-                {MONTH_WORDS[months]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
       <div className={LAYOUT_STYLES.line}>
         {/* Keeps the note's caret: the press does not take focus from the editor */}
-        <button className={STYLES.button} data-kr-action="billing-note-suggest" disabled={busy || (models !== null && !model?.model)} onClick={() => void suggest()} onMouseDown={(event) => event.preventDefault()} title={withModelLine('Sends the note (and the context chosen above) to the AI model for a billing description.', modelInUseLine(model))} type="button">
-          {suggestion ? 'Suggest again' : 'Suggest billing note'}
+        <button
+          className={STYLES.button}
+          data-kr-action="billing-note-create-entry"
+          disabled={busy || request !== null}
+          onClick={() => void create()}
+          onMouseDown={(event) => event.preventDefault()}
+          title={wsid ? `Open the billing entry dialog with this note's words, linked to WS ${wsid}` : 'Save the note, then open the billing entry dialog with its words, linked to the saved note'}
+          type="button"
+        >
+          Create Billing Entry
         </button>
-        {busy ? <RainbowBusySpinner busy hideWhenIdle={false} label={`Asking... ${seconds}s`} size={12} /> : responseTime ? <span className={STYLES.facts} data-kr-element="billing-note-response-time" title="Response time: the whole wait, and the AI model's part of it">{responseTimeText(responseTime)}</span> : null}
+        {busy ? <RainbowBusySpinner busy hideWhenIdle={false} label="Saving the note..." size={12} /> : null}
       </div>
-
-      {suggestion ? (
-        // The answer: editable description, hours and category, warnings, Copy and Create Billing Entry
-        <>
-          <textarea aria-label="Suggested billing description" className={STYLES.textarea} data-kr-element="billing-note-description" onChange={(event) => setDescription(event.target.value)} rows={4} value={description} />
-          <div className={LAYOUT_STYLES.line}>
-            <span className={`${LAYOUT_STYLES.grow} ${STYLES.facts}`}>
-              {suggestion.hours !== null ? `${suggestion.hours.toFixed(1)} h` : 'Hours: none suggested'}
-              {suggestion.activityCategory ? ` · ${suggestion.activityCategory}` : ''}
-            </span>
-            <button aria-label="Copy the billing description" className={`${LAYOUT_STYLES.iconButton} ${STYLES.iconButton}`} onClick={copy} title="Copy the billing description" type="button">
-              <KRHomebaseIcon className={STYLES.icon} name="copy" />
-            </button>
-            <button className={STYLES.button} data-kr-action="billing-note-create-entry" disabled={!description.trim()} onClick={() => void openEntry()} title="Open the billing time entry dialog filled with these values" type="button">
-              Create Billing Entry
-            </button>
-          </div>
-          {suggestion.similarEntries.map((similar, index) => (
-            <p className={STYLES.warning} data-kr-element="billing-note-similar" key={index}>
-              {`Similar: the entry on ${similar.date}${similar.matterNumber ? ` (${similar.matterNumber})` : ''} sounds like this one${similar.reason ? `: ${similar.reason}` : ''}. Please review.`}
-            </p>
-          ))}
-          <p className={STYLES.status}>{`Sent: the note${suggestion.sent.pastEntries ? `, ${suggestion.sent.pastEntries} past entries` : ''}${suggestion.sent.workstreamNotes ? `, ${suggestion.sent.workstreamNotes} notes` : ''}${suggestion.sent.instructions ? ', the firm instructions' : ''} · ${suggestion.totalTokens} tokens`}</p>
-        </>
-      ) : null}
+      {flash ? <p className={`${LAYOUT_STYLES.flash} ${STYLES.flash}`} data-kr-element="billing-note-ws-saved" role="status">WS Note Saved</p> : null}
       {error ? <p className={STYLES.error} role="alert">{error}</p> : null}
       {status ? <p className={STYLES.status} role="status">{status}</p> : null}
 
       <BillingNoteInfoDialog onClose={() => setInfoOpen(false)} open={infoOpen} />
-      {/* The billing area's time entry dialog, in the page body: the sticky panel would hold it under the filter bar */}
-      {entryRecord && suggestion
-        ? createPortal(
-            <div className={LAYOUT_STYLES.dialogLayer} data-kr-theme-scope="krhomebase">
-              <EditTimeAndFeeDialog
-                billingRates={{ classes: entryRecord.rateClasses ?? [], viewerUserId: entryRecord.viewer.userId }}
-                matterNumbers={entryRecord.matters.map((matter) => matter.matterNumber)}
-                matterTitles={Object.fromEntries(entryRecord.matters.map((matter) => [matter.matterNumber, matter.title]))}
-                onCancel={() => setEntryRecord(null)}
-                onSave={saveEntry}
-                prefill={{
-                  matterNumber: entryMatterNumber(entryRecord, matterId),
-                  date: dialogDate(workDate),
-                  description: description.trim(),
-                  activityCategory: suggestion.activityCategory ?? undefined,
-                  hours: suggestion.hours ?? undefined,
-                }}
-                staffOptions={entryRecord.staffOptions}
-              />
-            </div>,
-            document.body,
-          )
-        : null}
+      {request ? (
+        <BillingEntryDialogHost
+          onChanged={(sentence, changedWsid) => {
+            setStatus(sentence)
+            onBillingChanged?.(changedWsid)
+          }}
+          onClose={() => setRequest(null)}
+          onProblem={setError}
+          request={request}
+        />
+      ) : null}
     </section>
   )
 }

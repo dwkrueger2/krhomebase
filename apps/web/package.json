@@ -1,7 +1,7 @@
 {
   "name": "@krhomebase/web",
   "version": "1.1.5",
-  "patchNum": "695",
+  "patchNum": "697",
   "patchDate": "12-09",
   "private": true,
   "type": "module",

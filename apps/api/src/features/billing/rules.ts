@@ -41,6 +41,7 @@
  *    invoice and client carries the office its documents print with (`office.ts` has the order).
  */
 
+import type { BillingWipData, BillingWipGroup, BillingWipQuery } from '@krhomebase/contracts'
 import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
 import { billToJson, parseBillTo, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
@@ -263,7 +264,7 @@ async function loadMatters(queries: BillingQueries, client: ClientRow, requested
 // ----------------------------------------------------------------------------------------------------------
 // The record (GET)
 
-function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, staff: Map<string, StaffRow>, invoiceByEntry: Map<string, string>, plan: BillingTimeEntryPlan | null = null): BillingTimeEntry {
+function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, staff: Map<string, StaffRow>, invoiceByEntry: Map<string, string>, plan: BillingTimeEntryPlan | null = null, wsids: Map<string, string> = new Map()): BillingTimeEntry {
   const flatFee = row.billing_mode === 'flat_fee_billable' || row.billing_mode === 'flat_fee_tracked'
   return {
     id: row.id,
@@ -286,6 +287,8 @@ function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, st
     invoiceId: plan ? row.invoice_id || null : row.invoice_id || invoiceByEntry.get(row.id) || null,
     bcid: row.bcid || null,
     plan,
+    // Docs/21 stage B: the WorkStream entry it was made from.
+    wsid: row.workstream_activity_id ? (wsids.get(row.workstream_activity_id) ?? null) : null,
   }
 }
 
@@ -530,6 +533,9 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
   const staffMap = new Map(staff.map((row) => [row.id, row]))
   // Billing plans (Dec 4, 2026): the plans of the matters in view, and what each line has billed.
   const planView = await loadPlanView(queries, client.id, inScope, timeEntries, invoices, matterMap)
+  // Docs/21 stage B: each linked entry's WSID, read in one query.
+  const linkedIds = [...new Set(timeEntries.map((row) => row.workstream_activity_id).filter((value): value is string => Boolean(value)))]
+  const wsids = new Map((await queries.wsidsOfActivities(linkedIds)).map((row) => [row.id, row.wsid]))
   const invoiceByEntry = new Map<string, string>()
   for (const line of lines) {
     if (!line.time_entry_id || num(line.display_on_invoice, 1) === 0) continue
@@ -547,7 +553,7 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
       addressState: addressState || null,
     },
     matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title, billTo: parseBillTo(matter.bill_to_json) })),
-    timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry, planView.entryPlans.get(row.id) ?? null)),
+    timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry, planView.entryPlans.get(row.id) ?? null, wsids)),
     invoices: invoices.map((row) => {
       const own = lines.filter((line) => line.invoice_id === row.id)
       return projectInvoice(row, client, matterMap, own, planView.planEntryIds, planView.partsOf(row, own), planView.amountsOf(row, own), invoiceOffice(profile, row.office_location_id, defaultOfficeId))
@@ -614,7 +620,7 @@ async function runWithPublicCode(queries: BillingQueries, table: 'time_entry' | 
   }
 }
 
-function timeEntryValues(body: TimeEntryBody, actor: Actor, now: string, current?: TimeEntryRow): Parameters<BillingQueries['insertTimeEntry']>[2] {
+function timeEntryValues(body: TimeEntryBody, actor: Actor, now: string, current?: TimeEntryRow, link: string | null = current?.workstream_activity_id ?? null): Parameters<BillingQueries['insertTimeEntry']>[2] {
   const flatFee = body.kind === 'Flat Fee Service'
   const tracked = Boolean(body.internalTimeTracked)
   const hours = Math.max(0, body.hours)
@@ -636,8 +642,85 @@ function timeEntryValues(body: TimeEntryBody, actor: Actor, now: string, current
     billingStatus: billingStatusForDatabase(body.billingStatus),
     feeArrangement: flatFee ? 'flat_fee' : 'hourly',
     description: body.description.trim() || current?.description || 'Billing entry',
+    workstreamActivityId: link,
     now,
   }
+}
+
+/**
+ * The WorkStream entry a time entry is made from (docs/21 stage B; the requester, Dec 9, 2026): `wsid` left out keeps
+ * what the entry had (`current`; none for a new entry), null removes the link, a WSID must be an entry of this client.
+ */
+async function entryLink(queries: BillingQueries, client: ClientRow, wsid: string | null | undefined, current?: TimeEntryRow): Promise<string | null> {
+  if (wsid === undefined) return current?.workstream_activity_id ?? null
+  if (wsid === null) return null
+  const activity = await queries.activityByWsid(wsid)
+  if (!activity || activity.client_id !== client.id) throw new BillingError('VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND', 422, "No such WorkStream entry for this client.", { field: 'wsid' })
+  return activity.id
+}
+
+/**
+ * The statements that keep a WorkStream entry's WIP type with its links (the requester's answer 2): the new entry
+ * gets the type, the entry left behind loses it once nothing links to it, each with a `workstream` audit row (never
+ * the text) so the change feed tells other screens. Run after the time entry's own statement.
+ */
+function linkStatements(queries: BillingQueries, actor: Actor, clientId: string, before: string | null, after: string | null, timeEntryId: string, now: string): D1PreparedStatement[] {
+  if (before === after) return []
+  const audit = (action: string, activityId: string) =>
+    queries.audit({ requestId: actor.requestId, actorUserId: actor.userId, actorEmail: actor.email, actorRole: actor.role, resource: 'workstream', action, targetTable: 'workstream_activity', targetId: activityId, clientId, matterId: null, newJson: { timeEntryId } })
+  return [
+    ...(before ? [...queries.removeWipTypeIfUnlinked(before, now), audit('UNLINK_TIME_ENTRY', before)] : []),
+    ...(after ? [...queries.addWipType(after, now), audit('LINK_TIME_ENTRY', after)] : []),
+  ]
+}
+
+/** The days of the WIP view when none are asked for. */
+const WIP_DEFAULT_DAYS = 30
+/** At most this many entries are read for the WIP view; `truncated` says when more were made. */
+const WIP_MAX_ENTRIES = 2000
+
+/** The day an ISO time falls on in Central Time (the firm's clock), YYYY-MM-DD. */
+function centralDay(iso: string): string {
+  const time = new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`)
+  if (Number.isNaN(time.getTime())) return iso.slice(0, 10)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(time)
+}
+
+/**
+ * The WIP view (docs/21 stage B): the billing entries made in the last `days`, one group per staff member, client and
+ * Central Time day, newest first. Reads only.
+ */
+export async function readWip(queries: BillingQueries, query: BillingWipQuery, now = new Date()): Promise<BillingWipData> {
+  const days = query.days ?? WIP_DEFAULT_DAYS
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString()
+  const [rows, staff] = await Promise.all([queries.wipEntries(since, query.clientId ?? null, WIP_MAX_ENTRIES + 1), queries.staff()])
+  const staffMap = new Map(staff.map((row) => [row.id, row]))
+  const groups = new Map<string, BillingWipGroup>()
+  for (const row of rows.slice(0, WIP_MAX_ENTRIES)) {
+    const day = centralDay(row.created_at)
+    const key = `${day}|${row.user_id}|${row.client_id}`
+    const person = staffMap.get(row.user_id)
+    const group = groups.get(key) ?? {
+      day,
+      staffId: row.user_id,
+      staffCode: person?.staff_code?.trim() || null,
+      staffName: person?.person_name?.trim() || person?.email?.trim() || row.user_id,
+      clientId: row.client_id,
+      clientNumber: row.client_number,
+      clientName: row.client_name?.trim() || row.client_number,
+      count: 0,
+      hours: 0,
+      amount: 0,
+      linked: 0,
+      lastAt: row.created_at,
+    }
+    group.count += 1
+    group.hours = Math.round((group.hours + num(row.hours)) * 100) / 100
+    group.amount = Math.round((group.amount + entryAmount(row)) * 100) / 100
+    group.linked += num(row.linked)
+    groups.set(key, group)
+  }
+  return { groups: [...groups.values()], days, truncated: rows.length > WIP_MAX_ENTRIES }
 }
 
 export async function createTimeEntry(queries: BillingQueries, clientId: string, body: TimeEntryCreateBody, actor: Actor, tool: ToolCallerRef | null = null): Promise<TimeEntryCreateData> {
@@ -645,11 +728,16 @@ export async function createTimeEntry(queries: BillingQueries, clientId: string,
   if (body.tracking) throw new BillingError('VALIDATION_TRACKING_TOOLS_ONLY', 422, 'Only an outside tool sends tracking.')
   const client = await requireClient(queries, clientId)
   await requireClientMatter(queries, body.matterId, client)
+  const link = await entryLink(queries, client, body.wsid)
   const now = new Date().toISOString()
   const id = newId('time')
-  const values = timeEntryValues(body, actor, now)
+  const values = timeEntryValues(body, actor, now, undefined, link)
   const audit = auditor(queries, actor, client.id)
-  const code = await runWithPublicCode(queries, 'time_entry', 'bcid', (bcid) => [queries.insertTimeEntry(id, bcid, values), audit('CREATE', 'time_entry', id, values.matterId, { ...values, bcid })])
+  const code = await runWithPublicCode(queries, 'time_entry', 'bcid', (bcid) => [
+    queries.insertTimeEntry(id, bcid, values),
+    audit('CREATE', 'time_entry', id, values.matterId, { ...values, bcid }),
+    ...linkStatements(queries, actor, client.id, null, link, id, now),
+  ])
   return { id, bcid: code, created: true, batchId: null }
 }
 
@@ -687,6 +775,8 @@ async function createToolTimeEntry(queries: BillingQueries, clientId: string, bo
   const problem = toolTimeEntryProblem(body)
   const tracking = body.tracking
   if (problem || !tracking) throw new BillingError('VALIDATION_TOOL_ENTRY_REFUSED', 422, problem?.message ?? 'Tracking is missing.', { field: problem?.field ?? 'tracking' })
+  // Docs/21 stage B: linking to a WorkStream entry changes the entry; a tool's billing:write does not reach it.
+  if (body.wsid !== undefined) throw new BillingError('VALIDATION_TOOL_ENTRY_REFUSED', 422, 'An outside tool may not link a time entry to a WorkStream entry.', { field: 'wsid' })
   const client = await requireClient(queries, clientId)
   await requireClientMatter(queries, body.matterId, client)
   const staff = (await queries.staff()).find((row) => row.id === body.staffId)
@@ -815,10 +905,15 @@ export async function updateTimeEntry(queries: BillingQueries, clientId: string,
   if (invoice && invoice.status !== 'void' && invoiceLocked(invoice.status)) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'This entry is on a locked invoice.')
   await guardPlanEntry(queries, current, { matterId: body.matterId, flatFee: body.kind === 'Flat Fee Service' })
   await requireClientMatter(queries, body.matterId, client)
+  const link = await entryLink(queries, client, body.wsid, current)
   const now = new Date().toISOString()
-  const values = timeEntryValues(body, actor, now, current)
+  const values = timeEntryValues(body, actor, now, current, link)
   const audit = auditor(queries, actor, client.id)
-  await queries.run([queries.updateTimeEntry(entryId, values), audit('UPDATE', 'time_entry', entryId, values.matterId, values)])
+  await queries.run([
+    queries.updateTimeEntry(entryId, values),
+    audit('UPDATE', 'time_entry', entryId, values.matterId, values),
+    ...linkStatements(queries, actor, client.id, current.workstream_activity_id, link, entryId, now),
+  ])
 }
 
 /**
@@ -837,6 +932,8 @@ export async function deleteTimeEntry(queries: BillingQueries, clientId: string,
     queries.deleteTimeEntry(entryId),
     ...(current.import_batch_id ? [queries.countBatchEntry(current.import_batch_id, 'deleted', new Date().toISOString())] : []),
     audit('DELETE', 'time_entry', entryId, current.matter_id, { description: current.description, amount: entryAmount(current), ...(tool ? { tool: tool.clientId } : {}) }),
+    // Docs/21 stage B: the entry it came from loses its WIP type once nothing links to it.
+    ...linkStatements(queries, actor, client.id, current.workstream_activity_id, null, entryId, new Date().toISOString()),
   ])
 }
 

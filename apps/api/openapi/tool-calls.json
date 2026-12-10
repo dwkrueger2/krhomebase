@@ -6,7 +6,7 @@
       "callNumber": 1,
       "tools": "tools granted billing:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.",
-      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","employee","entity_address","individual","individual_address","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","time_entry","trust_request","user"],
+      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","employee","entity_address","individual","individual_address","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","time_entry","trust_request","user","workstream_activity"],
       "request": {
         "path.clientId": {"required":true,"type":["string"],"minLength":1,"maxLength":120},
         "query.matterId": {"required":false,"type":["string"],"minLength":1,"maxLength":120}
@@ -62,6 +62,7 @@
           "reply.data.timeEntries[].plan.billed": {"required":true,"type":["number"]},
           "reply.data.timeEntries[].plan.remaining": {"required":true,"type":["number"]},
           "reply.data.timeEntries[].plan.locked": {"required":true,"type":["boolean"]},
+          "reply.data.timeEntries[].wsid": {"required":false,"type":["null","string"]},
           "reply.data.invoices": {"required":true,"type":["array"]},
           "reply.data.invoices[]": {"required":true,"type":["object"]},
           "reply.data.invoices[].id": {"required":true,"type":["string"]},
@@ -297,7 +298,7 @@
       "callNumber": 1,
       "tools": "tools granted billing:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.",
-      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","client_member","document_record","employee","entity","entity_address","entity_contact_method","individual","individual_address","individual_contact_method","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","payment_provider","time_entry","trust_request","user","workstream_activity_type"],
+      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","client_member","document_record","employee","entity","entity_address","entity_contact_method","individual","individual_address","individual_contact_method","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","payment_provider","time_entry","trust_request","user","workstream_activity","workstream_activity_type"],
       "request": {
         "path.clientId": {"required":true,"type":["string"],"minLength":1,"maxLength":120},
         "path.invoiceId": {"required":true,"type":["string"],"minLength":1,"maxLength":120}
@@ -387,7 +388,7 @@
       "callNumber": 1,
       "tools": "tools granted billing:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.",
-      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","client_member","document_record","employee","entity","entity_address","entity_contact_method","individual","individual_address","individual_contact_method","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","payment_provider","time_entry","trust_request","user","workstream_activity_type"],
+      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","client_member","document_record","employee","entity","entity_address","entity_contact_method","individual","individual_address","individual_contact_method","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","payment_provider","time_entry","trust_request","user","workstream_activity","workstream_activity_type"],
       "request": {
         "path.clientId": {"required":true,"type":["string"],"minLength":1,"maxLength":120},
         "path.paymentId": {"required":true,"type":["string"],"minLength":1,"maxLength":120}
@@ -450,7 +451,7 @@
       "callNumber": 1,
       "tools": "tools granted billing:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.",
-      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","client_member","document_record","employee","entity","entity_address","entity_contact_method","individual","individual_address","individual_contact_method","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","payment_provider","time_entry","trust_request","user","workstream_activity_type"],
+      "tables": ["address","audit_log","billing_plan","billing_plan_line","client","client_member","document_record","employee","entity","entity_address","entity_contact_method","individual","individual_address","individual_contact_method","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","payment_provider","time_entry","trust_request","user","workstream_activity","workstream_activity_type"],
       "request": {
         "path.clientId": {"required":true,"type":["string"],"minLength":1,"maxLength":120},
         "path.paymentId": {"required":true,"type":["string"],"minLength":1,"maxLength":120}
@@ -550,7 +551,7 @@
       "callNumber": 1,
       "tools": "tools granted billing:write (frame channel only).",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.",
-      "tables": ["audit_log","client","employee","import_batch","individual","ledger_entry","matter","matter_party","payment_application","time_entry","user"],
+      "tables": ["audit_log","client","employee","import_batch","individual","ledger_entry","matter","matter_party","payment_application","time_entry","user","workstream_activity","workstream_activity_type"],
       "request": {
         "path.clientId": {"required":true,"type":["string"],"minLength":1,"maxLength":120},
         "body": {"required":true,"type":["object"],"closed":true},
@@ -565,6 +566,7 @@
         "body.billingStatus": {"required":true,"type":["string"],"enum":["Delay Bill","Bill Next Invoice","Billed","Not Billable"]},
         "body.staffId": {"required":false,"type":["string"],"minLength":1,"maxLength":120},
         "body.internalTimeTracked": {"required":false,"type":["boolean"]},
+        "body.wsid": {"required":false,"type":["null","string"],"pattern":"^[A-Z0-9]{7}$"},
         "body.tracking": {"required":false,"type":["object"],"closed":true},
         "body.tracking.batchKey": {"required":true,"type":["string"],"pattern":"^[A-Za-z0-9_-]{16,64}$"},
         "body.tracking.entryKey": {"required":true,"type":["string"],"pattern":"^[A-Za-z0-9_-]{1,64}$"},
@@ -590,7 +592,7 @@
       "callNumber": 1,
       "tools": "tools granted billing:write (frame channel only).",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.",
-      "tables": ["audit_log","billing_plan_line","client","import_batch","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment_application","time_entry"],
+      "tables": ["audit_log","billing_plan_line","client","import_batch","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment_application","time_entry","workstream_activity","workstream_activity_type"],
       "request": {
         "path.clientId": {"required":true,"type":["string"],"minLength":1,"maxLength":120},
         "path.entryId": {"required":true,"type":["string"],"minLength":1,"maxLength":120}
@@ -3045,7 +3047,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.",
-      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "query.clientId": {"required":false,"type":["string"],"minLength":1,"maxLength":200},
         "query.leadId": {"required":false,"type":["string"],"minLength":1,"maxLength":200},
@@ -3140,6 +3142,14 @@
           "reply.data.activities[].createdAt": {"required":true,"type":["string"]},
           "reply.data.activities[].updatedAt": {"required":true,"type":["null","string"]},
           "reply.data.activities[].commentCount": {"required":false,"type":["integer"],"minimum":0},
+          "reply.data.activities[].timeEntries": {"required":false,"type":["array"]},
+          "reply.data.activities[].timeEntries[]": {"required":true,"type":["object"]},
+          "reply.data.activities[].timeEntries[].id": {"required":true,"type":["string"]},
+          "reply.data.activities[].timeEntries[].bcid": {"required":true,"type":["null","string"]},
+          "reply.data.activities[].timeEntries[].hours": {"required":true,"type":["number"]},
+          "reply.data.activities[].timeEntries[].amount": {"required":true,"type":["number"]},
+          "reply.data.activities[].timeEntries[].billingStatus": {"required":true,"type":["string"]},
+          "reply.data.activities[].timeEntries[].invoiceId": {"required":true,"type":["null","string"]},
           "reply.data.nextCursor": {"required":true,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3149,7 +3159,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:write (frame channel only).",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.",
-      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "body": {"required":true,"type":["object"]},
         "body.subgroup": {"required":true,"type":["string"],"enum":["PhoneCalls","Emails","Notes","Tasks","ReceivedFiles","SentFiles","WIP"]},
@@ -3257,6 +3267,14 @@
           "reply.data.activity.createdAt": {"required":true,"type":["string"]},
           "reply.data.activity.updatedAt": {"required":true,"type":["null","string"]},
           "reply.data.activity.commentCount": {"required":false,"type":["integer"],"minimum":0},
+          "reply.data.activity.timeEntries": {"required":false,"type":["array"]},
+          "reply.data.activity.timeEntries[]": {"required":true,"type":["object"]},
+          "reply.data.activity.timeEntries[].id": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].bcid": {"required":true,"type":["null","string"]},
+          "reply.data.activity.timeEntries[].hours": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].amount": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].billingStatus": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].invoiceId": {"required":true,"type":["null","string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3266,7 +3284,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:write (frame channel only).",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.",
-      "tables": ["audit_log","client","client_member","employee","entity","entity_contact_method","individual","individual_contact_method","lead","matter","matter_party","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","client_member","employee","entity","entity_contact_method","individual","individual_contact_method","lead","matter","matter_party","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "body": {"required":true,"type":["object"]},
         "body.clientId": {"required":true,"type":["string"],"minLength":1,"maxLength":200},
@@ -3301,7 +3319,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.",
-      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "query.subgroup": {"required":false,"type":["string"],"enum":["PhoneCalls","Emails","Notes","Tasks","ReceivedFiles","SentFiles","WIP"]},
         "query.subgroups": {"required":false,"type":["string"],"maxLength":200},
@@ -3394,6 +3412,14 @@
           "reply.data.activities[].createdAt": {"required":true,"type":["string"]},
           "reply.data.activities[].updatedAt": {"required":true,"type":["null","string"]},
           "reply.data.activities[].commentCount": {"required":false,"type":["integer"],"minimum":0},
+          "reply.data.activities[].timeEntries": {"required":false,"type":["array"]},
+          "reply.data.activities[].timeEntries[]": {"required":true,"type":["object"]},
+          "reply.data.activities[].timeEntries[].id": {"required":true,"type":["string"]},
+          "reply.data.activities[].timeEntries[].bcid": {"required":true,"type":["null","string"]},
+          "reply.data.activities[].timeEntries[].hours": {"required":true,"type":["number"]},
+          "reply.data.activities[].timeEntries[].amount": {"required":true,"type":["number"]},
+          "reply.data.activities[].timeEntries[].billingStatus": {"required":true,"type":["string"]},
+          "reply.data.activities[].timeEntries[].invoiceId": {"required":true,"type":["null","string"]},
           "reply.data.nextCursor": {"required":true,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3403,7 +3429,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:write (frame channel only).",
       "people": "Roles: super_admin.",
-      "tables": ["audit_log","client","employee","individual","lead","matter","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","employee","individual","lead","matter","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "path.wsid": {"required":true,"type":["string"],"pattern":"^[A-Z0-9]{7}$"}
       },
@@ -3422,7 +3448,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.",
-      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "path.wsid": {"required":true,"type":["string"],"pattern":"^[A-Z0-9]{7}$"}
       },
@@ -3503,6 +3529,14 @@
           "reply.data.activity.createdAt": {"required":true,"type":["string"]},
           "reply.data.activity.updatedAt": {"required":true,"type":["null","string"]},
           "reply.data.activity.commentCount": {"required":false,"type":["integer"],"minimum":0},
+          "reply.data.activity.timeEntries": {"required":false,"type":["array"]},
+          "reply.data.activity.timeEntries[]": {"required":true,"type":["object"]},
+          "reply.data.activity.timeEntries[].id": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].bcid": {"required":true,"type":["null","string"]},
+          "reply.data.activity.timeEntries[].hours": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].amount": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].billingStatus": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].invoiceId": {"required":true,"type":["null","string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3512,7 +3546,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:write (frame channel only).",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.",
-      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "path.wsid": {"required":true,"type":["string"],"pattern":"^[A-Z0-9]{7}$"},
         "body": {"required":true,"type":["object"]},
@@ -3614,6 +3648,14 @@
           "reply.data.activity.createdAt": {"required":true,"type":["string"]},
           "reply.data.activity.updatedAt": {"required":true,"type":["null","string"]},
           "reply.data.activity.commentCount": {"required":false,"type":["integer"],"minimum":0},
+          "reply.data.activity.timeEntries": {"required":false,"type":["array"]},
+          "reply.data.activity.timeEntries[]": {"required":true,"type":["object"]},
+          "reply.data.activity.timeEntries[].id": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].bcid": {"required":true,"type":["null","string"]},
+          "reply.data.activity.timeEntries[].hours": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].amount": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].billingStatus": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].invoiceId": {"required":true,"type":["null","string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3623,7 +3665,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.",
-      "tables": ["client","employee","individual","lead","matter","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["client","employee","individual","lead","matter","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "path.wsid": {"required":true,"type":["string"],"pattern":"^[A-Z0-9]{7}$"}
       },
@@ -3650,7 +3692,7 @@
       "callNumber": 1,
       "tools": "tools granted workstream:write (frame channel only).",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.",
-      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
+      "tables": ["audit_log","client","employee","individual","lead","matter","matter_party","task","task_assignee","time_entry","user","workstream_activity","workstream_activity_comment","workstream_activity_type"],
       "request": {
         "path.wsid": {"required":true,"type":["string"],"pattern":"^[A-Z0-9]{7}$"},
         "body": {"required":true,"type":["object"]},
@@ -3734,6 +3776,14 @@
           "reply.data.activity.createdAt": {"required":true,"type":["string"]},
           "reply.data.activity.updatedAt": {"required":true,"type":["null","string"]},
           "reply.data.activity.commentCount": {"required":false,"type":["integer"],"minimum":0},
+          "reply.data.activity.timeEntries": {"required":false,"type":["array"]},
+          "reply.data.activity.timeEntries[]": {"required":true,"type":["object"]},
+          "reply.data.activity.timeEntries[].id": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].bcid": {"required":true,"type":["null","string"]},
+          "reply.data.activity.timeEntries[].hours": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].amount": {"required":true,"type":["number"]},
+          "reply.data.activity.timeEntries[].billingStatus": {"required":true,"type":["string"]},
+          "reply.data.activity.timeEntries[].invoiceId": {"required":true,"type":["null","string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }

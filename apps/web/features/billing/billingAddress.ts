@@ -11,6 +11,38 @@
 
 export const BILLING_TAB_PARAM = 'billingTab'
 
+// ---------------------------------------------------------------------------------------------------------
+// A tab asked for from inside the page (web patch 697: a row of the WorkStream's WIP view opens the client's Time &
+// Fees). Kept in memory until the client's billing shows it; `BillingClientPanel` takes it.
+
+const requestedTabs = new Map<string, string>()
+const tabListeners = new Set<(clientId: string, tab: string) => void>()
+
+/** Asks the client's billing to show this tab when it opens (or at once, when it is open). */
+export function requestBillingTab(clientId: string, tab: string): void {
+  if (!(LINKED_TABS as readonly string[]).includes(tab)) return
+  requestedTabs.set(clientId, tab)
+  for (const listener of tabListeners) listener(clientId, tab)
+}
+
+/** The tab asked for this client, if any (it stays until `forgetRequestedBillingTab`). */
+export function requestedBillingTab(clientId: string | null): string | null {
+  return clientId ? (requestedTabs.get(clientId) ?? null) : null
+}
+
+/** The request was used. */
+export function forgetRequestedBillingTab(clientId: string): void {
+  requestedTabs.delete(clientId)
+}
+
+/** Listens for tab requests; the answer stops listening. */
+export function onBillingTabRequest(listener: (clientId: string, tab: string) => void): () => void {
+  tabListeners.add(listener)
+  return () => {
+    tabListeners.delete(listener)
+  }
+}
+
 /** The tabs a link may open. */
 const LINKED_TABS = ['billing-overview', 'time-fees', 'invoices', 'billing-plans', 'payments', 'trust'] as const
 

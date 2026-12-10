@@ -57,6 +57,7 @@ import type { Matter, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { openKRCode } from '@/components/ui/codeLinks'
 import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingNoteSuggestBlock.client'
+import { refreshWorkstreamEntry, subscribeWorkstreamEntries } from '../workstreamEntryNews.client'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -69,7 +70,8 @@ import { mergeFreshEntries } from '../freshEntries'
 import { communicationUserFromViewer, type CommunicationsViewer } from '../communicationTypes'
 import { useWorkstreamComposer } from '../useWorkstreamComposer.client'
 import { useWorkstreamEditorTour } from '../useWorkstreamTours.client'
-import { matchesMoreFilters, moreFilterCount, NO_MORE_FILTERS, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
+import { matchesMoreFilters, moreFilterCount, NO_MORE_FILTERS, showsWipView, withWipView, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
+import WorkstreamWipView from './WorkstreamWipView.client'
 import { generalMatterNumber, ledgerRowFromActivity, mergeSavedActivity, rowMatchesFilter, type LedgerActivityFilter, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
@@ -190,8 +192,9 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
     contacts,
     matters: matterChoices,
     onStatus: setComposerStatus,
-    onSaved: ({ activity, taskError }) => {
-      keep(activity)
+    onSaved: ({ activity, forBilling, taskError }) => {
+      // A note sent by Create Billing Entry is not selected, so its billing dialog (in Entry Context) stays open.
+      keep(activity, !forBilling)
       setTaskNotice(taskError ? taskProblemSentence(taskError) : null)
     },
   })
@@ -329,6 +332,15 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
     setOverrides((current) => ({ ...current, [id]: 'SingleLine' }))
   }
 
+  // An entry read again on this page (web patch 697: a billing entry saved from it) is put in place, not selected.
+  useEffect(
+    () =>
+      subscribeWorkstreamEntries((activity) => {
+        if (activity.clientId === clientId) setActivities((current) => (current.some((entry) => entry.wsid === activity.wsid) ? mergeSavedActivity(current, activity, clientId) : current))
+      }),
+    [clientId],
+  )
+
   /** Puts a saved entry into the list and selects it. */
   function keep(saved: WorkstreamActivity, select = true): void {
     setActivities((current) => mergeSavedActivity(current, saved, clientId))
@@ -390,7 +402,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
           // The composer's Entry Context (web patch 681): this client, the chosen matter and the note's tags, with the Billing note.
           <div data-kr-element="client-workstream-composer-context">
             <CommunicationAttributionPanel
-              billingNote={<BillingNoteSuggestBlock clientId={clientId} matterId={composer.matter?.id ?? null} readNote={() => (composer.noteRef.current.text ? composer.noteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} types={composer.activityTypes} />}
+              billingNote={<BillingNoteSuggestBlock clientId={clientId} matterId={composer.matter?.id ?? null} onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)} readNote={() => (composer.noteRef.current.text ? composer.noteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} saveNote={composer.sendForBilling} types={composer.activityTypes} />}
               clientId={clientId}
               contacts={contacts}
               matterId={composer.matter?.id ?? null}
@@ -402,6 +414,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         contextLabel={`${clientLabel} · ${matterLine}`}
         error={error}
         filter={filter}
+        listView={showsWipView(filter) ? <WorkstreamWipView clientId={clientId} /> : undefined}
         hasMore={false}
         loading={loading}
         loadingMore={false}
@@ -446,7 +459,8 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         onEmail={() => setEmailOpen(true)}
         onFilterChange={(next) =>
           guardFold(() => {
-            setFilter(next)
+            // Web patch 697: WIP is a view of its own (the billing entries made), never mixed with other types.
+            setFilter((current) => withWipView(current, next))
             setSelectedId(null)
           })
         }

@@ -143,7 +143,7 @@ describe('client WorkStream ledger', () => {
     expect(html).toContain('data-kr-id="kr-workstream-activity-ledger"')
     expect(html).toContain('Client 306 WorkStream')
     expect(html).toContain('>All activity</button>')
-    expect(html).toContain('>Work in progress</button>')
+    expect(html).toContain('>WIP</button>')
     expect(html).toContain('+ AddActivity')
     expect(html).toContain('data-kr-element="workstream-email"')
     expect(html).toContain('aria-label="2 visible activities"')

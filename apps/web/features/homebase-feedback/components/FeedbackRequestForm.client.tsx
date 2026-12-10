@@ -26,6 +26,11 @@
  * - Pick here (help tours stage 4, web patch 624, Internal Developers): the same Pick on the Feedback window itself
  *   (`FeedbackWindowPicker`, loaded when pressed), for a part of this form or of a help tour over it. The panel owns
  *   whether it is on, because the tour's card starts it too. `pendingMarker` is a help tour step someone reported.
+ * - Dictation and Tidy with AI (web patch 696; B004, the requester, Dec 9, 2026: "Integrate the dictation
+ *   (microphone) and 'Tidy Up' buttons into the feedback request text area"): the note editors' own microphone
+ *   (`DictationButton`) and wand (`NoteTidyButton`) in a row above the text, drawn as in a page-tone note editor, with
+ *   their lines under it. Dictation stays on this computer; Tidy sends the text with every marker, web address and
+ *   Social Security-shaped number as a token (`FEEDBACK_TIDY_KEEP`), so none of them reaches the model or changes.
  * - Markers are for Internal Developers (the requester, Dec 2, 2026, web patch 622): the chip row and the marker words
  *   in the text box's hint show only for them. Staff use screenshots, and a developer refines the request afterwards.
  * - Clear asks first in `U6ConfirmationDialog` when there is text or a screenshot. A sent request shows its number (`FB-0012`) and
@@ -59,6 +64,8 @@ import { feedbackDefaultTitle, feedbackInsertPoint, feedbackReady, feedbackTempl
 import CapturedContextCard from './CapturedContextCard.client'
 import FeedbackScreenshotRow, { type FeedbackShot } from './FeedbackScreenshotRow.client'
 import MarkerChipRow from './MarkerChipRow.client'
+import DictationButton, { type DictationControl } from '@/features/communications/components/DictationButton.client'
+import NoteTidyButton, { type NoteTidyControl } from '@/features/communications/components/NoteTidyButton.client'
 import ScreenshotEditor from './ScreenshotEditor.client'
 
 const FeedbackWindowPicker = lazy(() => import('./FeedbackWindowPicker.client'))
@@ -85,13 +92,18 @@ export interface FeedbackRequestFormProps {
   onPendingMarkerTaken?: () => void
 }
 
+/** Text Tidy sends only as tokens (web patch 696): markers, and web addresses (the API refuses digits it did not see). */
+const FEEDBACK_TIDY_KEEP = [/data-kr-(?:id|element)="[^"\n]*"/g, /https?:\/\/\S+/g] as const
+
 const LAYOUT_STYLES = {
   form: 'p-[8px] gap-[6px] grid',
   // Kind and title on one row: label left of each field.
   headRow: 'gap-x-[3px] gap-y-[3px] grid grid-cols-[auto_120px_auto_minmax(0,1fr)] items-center',
   headLabelGap: 'ml-[6px]',
   // A tall text box, so the whole form still fits a 720px pop-out with the captured page under it.
-  text: 'h-[200px] w-full px-[6px] py-[4px]',
+  // Web patch 696: 24px less, for the microphone and wand row above it (the form still fits a 720px pop-out).
+  text: 'h-[176px] w-full px-[6px] py-[4px]',
+  textTools: 'gap-[3px] flex items-center',
   footer: 'gap-[6px] flex items-center justify-between',
   footerActions: 'gap-[6px] flex items-center',
   buttonIcon: 'size-[12px]',
@@ -108,6 +120,10 @@ const STYLES = {
   // the theme's muted text color in place of the browser's pale grey; both read darker in the light and dark themes.
   text: 'resize-none rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) font-[inherit] text-[12.5px] font-[500] leading-[1.3] text-(color:--kr-theme-text) placeholder:font-normal placeholder:text-(color:--kr-theme-text-muted) focus:outline-2 focus:outline-(--kr-theme-brand-primary-active) disabled:opacity-60',
   pickButton: 'whitespace-nowrap',
+  // The microphone and wand look as in a page-tone note editor (RichNoteEditor's `page.symbol`), so they read as one family.
+  textTool: 'w-[22px] h-[22px] p-0 inline-flex items-center justify-center cursor-pointer rounded-[3px] border border-(--kr-theme-line) bg-transparent text-[12px] leading-none text-(color:--kr-theme-text) hover:border-(--kr-theme-accent) hover:text-(color:--kr-theme-accent) disabled:cursor-not-allowed disabled:opacity-40',
+  textToolLine: 'text-[11px] text-(color:--kr-theme-text-muted)',
+  textToolNote: 'text-[12px] leading-[1.3] text-(color:--kr-theme-text) whitespace-pre-wrap [overflow-wrap:anywhere]',
   // Wraps instead of cutting off, so a narrow window still shows all of it.
   pickStatus: 'min-w-0 text-[12px] leading-[1.25] text-(color:--kr-theme-text-muted)',
   status: 'min-w-0 truncate text-[12px] text-(color:--kr-theme-text-muted)',
@@ -200,6 +216,11 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
     return () => window.clearTimeout(timer)
   }, [pickCopied])
   const textRef = useRef<HTMLTextAreaElement | null>(null)
+  // The microphone and the wand over the text (web patch 696), with the slots under it where they write.
+  const dictation = useRef<DictationControl | null>(null)
+  const tidy = useRef<NoteTidyControl | null>(null)
+  const [dictationLine, setDictationLine] = useState<HTMLDivElement | null>(null)
+  const [tidyLine, setTidyLine] = useState<HTMLDivElement | null>(null)
   useEffect(() => setPanel(textRef.current?.closest(`[data-kr-id="${FEEDBACK_PANEL_ID}"]`) ?? null), [])
   // The cursor starts on the line just below Problem Statement, when the form opens and each time it starts again
   // (`startCount`): setting the text moves the box's cursor to the end. The box takes the focus on opening only, so a
@@ -283,6 +304,8 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
   }
 
   function startOver(): void {
+    dictation.current?.stop()
+    tidy.current?.dismiss()
     setTitle(defaultTitle)
     setBody(template)
     setStartCount((count) => count + 1)
@@ -434,6 +457,28 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
           </div>
         ) : null}
 
+        {/* Microphone and wand (web patch 696): the note editors' own, on the text below */}
+        <div className={LAYOUT_STYLES.textTools} role="toolbar" aria-label="Dictate or tidy the request" data-kr-element="feedback-text-tools">
+          <DictationButton buttonClassName={STYLES.textTool} control={dictation} disabled={sending} editorRef={textRef} line={dictationLine} lineClassName={STYLES.textToolLine} onInserted={() => setSentCode('')} />
+          <NoteTidyButton
+            buttonClassName={STYLES.textTool}
+            control={tidy}
+            disabled={sending}
+            editorRef={textRef}
+            filled={body.trim() !== ''}
+            keep={FEEDBACK_TIDY_KEEP}
+            line={tidyLine}
+            noteClassName={STYLES.textToolNote}
+            onApplied={() => setSentCode('')}
+            onBeforeTidy={() => {
+              const was = dictation.current?.active() ?? false
+              dictation.current?.stop()
+              return was
+            }}
+            tone="page"
+          />
+        </div>
+
         {/* The request text: a tall field, so its label is the placeholder and the chips above */}
         <textarea
           ref={textRef}
@@ -448,7 +493,17 @@ export default function FeedbackRequestForm({ sourceWindow, disabledReason, isDe
             setBody(event.target.value)
             setSentCode('')
           }}
+          onKeyDown={(event) => {
+            // Escape stops dictation, as in a note editor.
+            if (event.key === 'Escape' && dictation.current?.active()) {
+              event.preventDefault()
+              dictation.current.stop()
+            }
+          }}
         />
+        {/* Dictation's words not yet final, and the tidied text with Accept and Keep mine (web patch 696) */}
+        <div ref={setDictationLine} />
+        <div ref={setTidyLine} />
 
         {/* The screenshots (stage F3): take up to five, mark each up, remove */}
         <FeedbackScreenshotRow

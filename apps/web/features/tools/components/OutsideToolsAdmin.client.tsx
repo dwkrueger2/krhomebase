@@ -37,6 +37,12 @@
  *
  * Dec 3, 2026 (web patch 642, the requester): a tool whose Show Tool box is unticked has a "not shown" tag.
  *
+ * Dec 9, 2026 (web patch 696; B006, the requester: "make individual rows and sections clearly distinguishable without
+ * increasing row padding or overall table height"): the tools alternate the ledger's two row colors (each tool's facts
+ * and buttons together), a 3px Identifier Blue bar runs down each tool's left edge (the bar of User Settings sections,
+ * `PREFERENCE_SECTION_BAR`, copied here because a feature does not import another's files), and the rule under each tool
+ * is a hairline at half the line color. Nothing is padded more, so no row is taller.
+ *
  * Dec 3, 2026 (web patch 641, the requester): **Open in sandbox** makes a sandbox secret and opens the tool sandbox's page
  * in a new tab with the tool's address, client id and secret filled in (`sandboxLink.ts`). The tab is opened by the press
  * itself, before the secret is made, so the browser does not block it. When it is blocked all the same, the secret is
@@ -150,7 +156,12 @@ const STYLES = {
   table: 'w-full border-collapse text-[12px] leading-tight',
   th: 'text-left text-[10.5px] font-semibold uppercase tracking-[0.045em] text-(color:--kr-theme-text-muted) bg-(--kr-theme-table-heading-light) border-b border-(--kr-theme-line)',
   td: 'align-top',
-  actionsTd: 'border-b border-(--kr-theme-line)',
+  actionsTd: 'border-b border-(--kr-theme-line)/50',
+  // B006 (web patch 696): the ledger's row colors, one per tool, alternating.
+  toolOdd: 'bg-(--kr-theme-table-row-background-1)',
+  toolEven: 'bg-(--kr-theme-table-row-background-2)',
+  // The User Settings section bar (PREFERENCE_SECTION_BAR), on the first cell of both of a tool's rows.
+  toolBar: 'border-l-[3px] border-l-(--kr-theme-accent2)',
   nowrap: 'whitespace-nowrap',
   toolIcon: 'size-[18px] shrink-0 text-(color:--kr-theme-text)',
   mono: 'font-mono text-[11px]',
@@ -389,10 +400,10 @@ export default function OutsideToolsAdmin() {
               </tr>
             </thead>
             {/* One tbody per tool: its facts on the first row, its buttons on the second (web patch 590) */}
-            {tools.map((tool) => (
-              <tbody key={tool.id} data-kr-element="outside-tool">
+            {tools.map((tool, toolAt) => (
+              <tbody key={tool.id} className={toolAt % 2 === 0 ? STYLES.toolOdd : STYLES.toolEven} data-kr-element="outside-tool">
                 <tr data-kr-element="outside-tool-row">
-                  <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>
+                  <td className={`${LAYOUT_STYLES.cell} ${STYLES.td} ${STYLES.toolBar}`}>
                     {/* Tool: its menu icon (own SVG, else built-in), label and client id */}
                     <div className={LAYOUT_STYLES.toolCell}>
                       {tool.iconSvg ? (
@@ -438,7 +449,7 @@ export default function OutsideToolsAdmin() {
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>{tool.serverAccessEnabled ? (tool.hasSecret ? 'on' : 'on, no secret') : 'off'}</td>
                 </tr>
                 <tr data-kr-element="outside-tool-actions-row">
-                  <td colSpan={TOOL_COLUMNS.length} className={`${LAYOUT_STYLES.actionsCell} ${STYLES.actionsTd}`}>
+                  <td colSpan={TOOL_COLUMNS.length} className={`${LAYOUT_STYLES.actionsCell} ${STYLES.actionsTd} ${STYLES.toolBar}`}>
                     {/* Row actions: one line under the tool's facts, so the buttons no longer stack and widen the row */}
                     <div className={LAYOUT_STYLES.actions}>
                       <button type="button" className={`${STYLES.button} ${STYLES.plain}`} onClick={() => { setFormError(''); setEditing(tool) }}>Change</button>

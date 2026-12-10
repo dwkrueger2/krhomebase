@@ -5,6 +5,9 @@
  * settings are). Opened by the "i" in Entry Context's Billing note header. Read only. **Open Preferences** goes to User
  * Settings → Preferences (the shell asks first when a screen holds unsaved work).
  *
+ * Web patch 697 (docs/21 stage B): the words follow the new flow. Create Billing Entry opens the billing dialog with the
+ * note (no AI), and Tidy there asks the AI.
+ *
  * Drawn into the page body, so Entry Context's sticky panel cannot hold it under the Workstream filters. Escape, Close
  * and a press on the backdrop close it.
  */
@@ -69,9 +72,9 @@ export default function BillingNoteInfoDialog({ open, onClose }: { open: boolean
 
   return createPortal(
     <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`} data-kr-theme-scope="krhomebase" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section aria-label="How the billing note works" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="billing-note-info-dialog" role="dialog">
+      <section aria-label="How a billing entry is made from a note" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="billing-note-info-dialog" role="dialog">
         <header className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
-          <h2 className={`${LAYOUT_STYLES.title} ${STYLES.title}`}>How the billing note works</h2>
+          <h2 className={`${LAYOUT_STYLES.title} ${STYLES.title}`}>How a billing entry is made from a note</h2>
           <button className={STYLES.button} onClick={onClose} ref={closeRef} type="button">
             Close
           </button>
@@ -80,22 +83,20 @@ export default function BillingNoteInfoDialog({ open, onClose }: { open: boolean
           {/* The steps */}
           <h3 className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>What it does</h3>
           <ol className={LAYOUT_STYLES.steps}>
-            <li>Write your note and choose the client.</li>
-            <li>Press Suggest billing note. The AI model writes a billing description from your note.</li>
-            <li>Change the wording as you like. A suggestion is a draft, so check it.</li>
-            <li>Copy it, or press Create Billing Entry. Nothing is billed until you press Save Changes there.</li>
+            <li>Write your note and choose the client, or select a saved entry.</li>
+            <li>Press Create Billing Entry. A note not yet sent is saved first (&quot;WS Note Saved&quot;).</li>
+            <li>The billing entry dialog opens with the note&apos;s words as the Billing description, linked to the note&apos;s WSID.</li>
+            <li>Change the wording, dictate, or press Tidy (the wand) to have the AI model write it. Fields Tidy changed are marked orange with blue text.</li>
+            <li>Nothing is billed until you press Save Changes. The note then shows a WIP button that opens the entry.</li>
           </ol>
           {/* What leaves KR Homebase */}
-          <h3 className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>What is sent to the AI model</h3>
+          <h3 className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>What Tidy sends to the AI model</h3>
           <ul className={LAYOUT_STYLES.list}>
-            <li>Always: your note, its date and types, the client and matter, and the firm&apos;s instructions.</li>
+            <li>Always: the billing description, its date and types, the client and matter, and the firm&apos;s instructions.</li>
             <li>Past billing (if checked): the client&apos;s latest time entries, so a similar entry can be pointed out.</li>
             <li>Notes (if chosen): the client&apos;s earlier WorkStream notes for that many months.</li>
-            <li>Nothing is sent until you press Suggest.</li>
+            <li>Nothing is sent until you press Tidy. Create Billing Entry sends nothing to the AI model.</li>
           </ul>
-          {/* What the numbers mean */}
-          <h3 className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>The time shown</h3>
-          <span>The first number is the whole wait. The second is the AI model&apos;s part of it.</span>
           {/* Where the settings are */}
           <h3 className={`${LAYOUT_STYLES.heading} ${STYLES.heading}`}>Where to change it</h3>
           <ul className={LAYOUT_STYLES.list}>

@@ -354,13 +354,29 @@ function handle(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRoute>,
     if (!queries || (!session && !serverTool)) return failure(c, 503, 'WORKSTREAM_UNAVAILABLE', 'WorkStream is not available right now.')
     try {
       const actor: WorkstreamActor = { userId: session?.userId ?? '', email: session?.email ?? null, role: session?.role ?? null, displayName: session?.displayName || session?.email || session?.userId || 'Outside tool', requestId: c.get('requestId') }
-      const data = await work(queries, actor, c)
+      const tool = c.get('tool')
+      const found = await work(queries, actor, c)
+      // Docs/21 stage B: an entry's time entries are billing; an outside tool sees them only with billing:read.
+      const data = tool && !tool.scopes.includes('billing:read') ? withoutTimeEntries(found) : found
       logLine(`WORKSTREAM:${tag}`, c.get('requestId'), { route: route.path })
       return c.json({ ok: true as const, data, requestId: c.get('requestId') }, 200)
     } catch (caught) {
       return workstreamFailure(c, caught)
     }
   }) as any)
+}
+
+/** The reply with every entry's `timeEntries` taken out (entries are the objects carrying `wsid` and `subgroups`). */
+export function withoutTimeEntries(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutTimeEntries)
+  if (!value || typeof value !== 'object') return value
+  const out: Record<string, unknown> = {}
+  const isEntry = 'wsid' in value && 'subgroups' in value
+  for (const [key, item] of Object.entries(value)) {
+    if (isEntry && key === 'timeEntries') continue
+    out[key] = withoutTimeEntries(item)
+  }
+  return out
 }
 
 const valid = <T,>(c: Context<AppEnv>, part: 'param' | 'query' | 'json') => (c.req as any).valid(part) as T

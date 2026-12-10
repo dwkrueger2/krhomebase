@@ -8,7 +8,7 @@
 
 import { cleanNoteHtml } from '@krhomebase/contracts'
 import { describe, expect, it } from 'vitest'
-import { noteForCleanup, tidiedNoteHtml, type NoteNode } from './noteCleanupText'
+import { noteForCleanup, plainTextForCleanup, tidiedNoteHtml, tidiedPlainText, type NoteNode } from './noteCleanupText'
 
 const text = (data: string): NoteNode => ({ nodeType: 3, nodeName: '#text', data, childNodes: [] })
 const element = (name: string, children: NoteNode[] = [], attributes: string[] = [], outerHTML = ''): NoteNode => ({
@@ -70,5 +70,27 @@ describe('tidiedNoteHtml', () => {
     const cleaned = cleanNoteHtml(tidiedNoteHtml('Called ⟦1⟧.', [CHIP_HTML]))
     expect(cleaned).toContain('data-ws-tag="client"')
     expect(cleaned).toContain('contenteditable="false"')
+  })
+})
+
+// Web patch 696 (B004): the Feedback text is a plain text box.
+describe('plainTextForCleanup and tidiedPlainText', () => {
+  const KEEP = [/data-kr-(?:id|element)="[^"\n]*"/g, /https?:\/\/\S+/g]
+
+  it('sends markers, web addresses and SSN-shaped numbers only as tokens, and puts them back unchanged', () => {
+    const source = 'um the button data-kr-element="feedback-request-text" is broke, see https://example.com/a?b=1 and 123-45-6789  \n\n\n\nthanks'
+    const read = plainTextForCleanup(source, KEEP)
+    expect(read.text).toBe('um the button ⟦1⟧ is broke, see ⟦2⟧ and ⟦3⟧\n\nthanks')
+    expect(read.pieces).toEqual(['data-kr-element="feedback-request-text"', 'https://example.com/a?b=1', '123-45-6789'])
+    expect(read.hadFormatting).toBe(false)
+    expect(tidiedPlainText('The button ⟦1⟧ is broken. See ⟦2⟧ and ⟦3⟧.\n\nThanks.', read.pieces)).toBe(
+      'The button data-kr-element="feedback-request-text" is broken. See https://example.com/a?b=1 and 123-45-6789.\n\nThanks.',
+    )
+  })
+
+  it('drops an unknown token and leaves plain words as they are', () => {
+    const read = plainTextForCleanup('just words here now')
+    expect(read).toMatchObject({ text: 'just words here now', pieces: [], words: 4 })
+    expect(tidiedPlainText('Just ⟦9⟧ words.', [])).toBe('Just  words.')
   })
 })

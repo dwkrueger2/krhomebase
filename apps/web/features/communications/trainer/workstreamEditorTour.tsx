@@ -30,7 +30,7 @@ export const workstreamEditorTour: TrainerTour = {
       id: 'types',
       target: ['workstream-activity-type'],
       title: 'Entry types',
-      body: 'Choose one or more: Phone Call, Email Note, Note, Task, Received files, Sent files or Work in progress. Choosing **Task** also makes a real task on the Tasks screen.',
+      body: 'Choose one or more: Phone Call, Email Note, Note, Task, Received files, Sent files or WIP (it shows the billing entries made instead). Choosing **Task** also makes a real task on the Tasks screen.',
       summary: { text: 'One or more types. Task makes a task.', place: 'below' },
     },
     {

@@ -67,7 +67,7 @@ import { deleteWorkstreamEntry, fetchWorkstreamAssignees, updateWorkstreamEntry,
 import { composerLeadLabel, type CommunicationsContext } from '../communicationSaveTarget'
 import { communicationEntryFromActivity, communicationUserFromViewer, type CommunicationEntry, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from '../communicationTypes'
 import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
-import { matchesMoreFilters, moreFilterCount, moreFilterQuery, NO_MORE_FILTERS, readFilterAddress, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
+import { matchesMoreFilters, moreFilterCount, moreFilterQuery, NO_MORE_FILTERS, readFilterAddress, showsWipView, withWipView, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import { useWorkstreamComposer } from '../useWorkstreamComposer.client'
 import { entryContextPlace, workstreamEntryContext } from '../workstreamEntryContext'
 import { NoteTagFollowContext } from '../workstreamFollow.client'
@@ -75,6 +75,8 @@ import { writerPhotosOf } from '../writerPhotos'
 import CommunicationActivityFilters from './CommunicationActivityFilters.client'
 import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingNoteSuggestBlock.client'
+import { refreshWorkstreamEntry } from '../workstreamEntryNews.client'
+import WorkstreamWipView from './WorkstreamWipView.client'
 import CommunicationComposer from './CommunicationComposer.client'
 import CommunicationThread from './CommunicationThread.client'
 import { taskProblemSentence } from './ClientWorkstreamTab.client'
@@ -365,7 +367,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   return (
     <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={(element) => { panelRef.current = element; setTourHost(element) }} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
-      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes(types))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
+      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes((current) => withWipView(current, types)))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
       <div className={LAYOUT_STYLES.columns}>
         {/* A chip pressed in the composer or an entry: see `followNoteTag` */}
         <NoteTagFollowContext.Provider value={followNoteTag}>
@@ -384,6 +386,10 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
           />
           </div>
           {/* Communication log: newest activity at the top; older pages load at the bottom. */}
+          {/* WIP is a view of its own (web patch 697): the billing entries made, grouped, in place of the entries. */}
+          {showsWipView(threadFilterTypes) ? (
+            <WorkstreamWipView clientId={listClientId} />
+          ) : (
           <CommunicationThread
             tourButton={tours.feedButton}
             collapsedView={collapsedView}
@@ -433,6 +439,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
               ) : null
             }
           />
+          )}
         </div>
         </NoteTagFollowContext.Provider>
         {/* Entry Context (web patch 601): the chosen client and what the note tags, to copy or insert */}
@@ -450,7 +457,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             newContactRef={setNewContactSlot}
             entryLabel={selectedActivity?.wsid ?? null}
             onNewEntry={() => setSelectedWsid(null)}
-            billingNote={selectedActivity ? (selectedActivity.clientId ? <BillingNoteSuggestBlock key={selectedActivity.wsid} clientId={selectedActivity.clientId} matterId={selectedActivity.matterId} readNote={() => ({ text: selectedActivity.note, activityAt: selectedActivity.activityAt })} types={selectedActivity.subgroups} /> : null) : ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} types={composer.activityTypes} /> : null}
+            billingNote={selectedActivity ? (selectedActivity.clientId ? <BillingNoteSuggestBlock key={selectedActivity.wsid} clientId={selectedActivity.clientId} matterId={selectedActivity.matterId} onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)} readNote={() => ({ text: selectedActivity.note, activityAt: selectedActivity.activityAt })} types={selectedActivity.subgroups} wsid={selectedActivity.wsid} /> : null) : ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} saveNote={composer.sendForBilling} types={composer.activityTypes} /> : null}
             clientId={selectedActivity ? selectedActivity.clientId : ownerClientId}
             contacts={contacts}
             matterId={selectedActivity ? selectedActivity.matterId : composerMatter?.id ?? context?.matterId ?? null}

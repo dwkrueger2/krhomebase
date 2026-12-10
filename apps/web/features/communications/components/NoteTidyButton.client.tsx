@@ -21,6 +21,9 @@
  * - **The rainbow border** (web patch 690; the requester, Dec 9, 2026: "Let's add just a rainbow border around the tidy
  *   up icon"): a 1px rainbow drawn over the button's own border, so the wand stands out a little from the formatting
  *   buttons. It is a ring only (a mask cuts out the middle), so the icon and the button's hover stay as they were.
+ * - **A plain text box** (web patch 696; B004, the Feedback text): `editorRef` may be a `<textarea>`. Its text is sent
+ *   with Social Security-shaped numbers and `keep`'s matches as tokens (`plainTextForCleanup`), the preview is plain
+ *   text, and Accept replaces the text with `insertText`, so Ctrl+Z puts it back. No yellow names: there are no chips.
  */
 
 import { cleanNoteHtml, NOTE_CLEANUP_MIN_WORDS, NOTE_CLEANUP_TEXT_MAX_CHARS, type NoteCleanupMention } from '@krhomebase/contracts'
@@ -31,7 +34,7 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { withModelLine } from '@/features/gpt/modelInUse'
 import { useModelInUse } from '@/features/gpt/useModelInUse.client'
 import { NoteCleanupApiError, tidyNote, useNoteCleanupOn } from '@/features/note-cleanup/api.client'
-import { noteForCleanup, tidiedNoteHtml, type NoteNode } from '@/features/note-cleanup/noteCleanupText'
+import { escapeNoteText, noteForCleanup, plainTextForCleanup, tidiedNoteHtml, tidiedPlainText, type NoteNode } from '@/features/note-cleanup/noteCleanupText'
 import { withProbableChips } from '../probableChips'
 import { L } from '@/lib/KRUtilities'
 
@@ -42,8 +45,13 @@ export interface NoteTidyControl {
 }
 
 export interface NoteTidyButtonProps {
-  /** The note that is tidied. */
-  editorRef: RefObject<HTMLDivElement | null>
+  /**
+   * The note that is tidied: a note editor, or a plain text box (web patch 696; B004, the Feedback text), whose text is
+   * sent with `keep`'s matches as tokens and put back as plain text.
+   */
+  editorRef: RefObject<HTMLElement | null>
+  /** In a plain text box: text that must reach the model only as tokens (the Feedback form's markers, web addresses). */
+  keep?: readonly RegExp[]
   /** The editor's own handle on the button. */
   control: RefObject<NoteTidyControl | null>
   disabled?: boolean
@@ -67,7 +75,7 @@ type TidyState =
   | { kind: 'idle' }
   | { kind: 'busy' }
   | { kind: 'message'; text: string; problem: boolean }
-  | { kind: 'preview'; html: string; mentions: NoteCleanupMention[]; hadFormatting: boolean; model: string; tokens: number }
+  | { kind: 'preview'; html: string; mentions: NoteCleanupMention[]; hadFormatting: boolean; model: string; tokens: number; plain?: string }
 
 /** Color, type, border, and general-esthetic utilities, on the dark Communication Colors and on a page. */
 const STYLES = {
@@ -124,7 +132,7 @@ export const TIDY_TIP_ON = 'Tidy with AI: your AI model cleans up this note (ums
 const TIP_OFF = 'Tidy with AI is switched off (Firm Settings → Billing Rates).'
 
 /** See the file comment. */
-export default function NoteTidyButton({ buttonClassName, control, disabled = false, editorRef, filled, line, noteClassName, onApplied, onBeforeTidy, tone }: NoteTidyButtonProps) {
+export default function NoteTidyButton({ buttonClassName, control, disabled = false, editorRef, filled, keep, line, noteClassName, onApplied, onBeforeTidy, tone }: NoteTidyButtonProps) {
   const on = useNoteCleanupOn()
   const model = useModelInUse()
   const [state, setState] = useState<TidyState>({ kind: 'idle' })
@@ -145,7 +153,9 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
     if (!editor) return
     // Dictation's last words reach the note a moment after it stops; the note is read once they are in.
     if (onBeforeTidy()) await new Promise((settled) => setTimeout(settled, DICTATION_SETTLE_MS))
-    const read = noteForCleanup(editor as unknown as NoteNode)
+    // A plain text box (web patch 696) is read as text; a note editor as its elements.
+    const field = editor.tagName === 'TEXTAREA' ? (editor as HTMLTextAreaElement) : null
+    const read = field ? plainTextForCleanup(field.value, keep) : noteForCleanup(editor as unknown as NoteNode)
     if (read.words < NOTE_CLEANUP_MIN_WORDS) {
       setState({ kind: 'message', text: 'Write a few more words first.', problem: false })
       return
@@ -166,6 +176,12 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
         setState({ kind: 'message', text: 'The note is already tidy.', problem: false })
         return
       }
+      if (field) {
+        // Plain text: no chips, so no yellow names; the preview is the text as it will go in.
+        const plain = tidiedPlainText(data.note, read.pieces)
+        setState({ kind: 'preview', html: escapeNoteText(plain).replace(/\n/g, '<br>'), mentions: [], hadFormatting: false, model: data.model.name, tokens: data.totalTokens, plain })
+        return
+      }
       setState({ kind: 'preview', html: withProbableChips(cleanNoteHtml(tidiedNoteHtml(data.note, read.pieces)), data.mentions), mentions: data.mentions, hadFormatting: read.hadFormatting, model: data.model.name, tokens: data.totalTokens })
     } catch (caught) {
       if (controller.signal.aborted) return
@@ -175,12 +191,24 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
     }
   }
 
-  /** Replaces the note with the tidied one as one undoable edit. */
-  function accept(html: string): void {
+  /** Replaces the note with the tidied one as one undoable edit (`plain`: a plain text box's new text). */
+  function accept(html: string, plain?: string): void {
     const editor = editorRef.current
     if (!editor) return
     editor.focus()
     const page = editor.ownerDocument
+    if (plain !== undefined && editor.tagName === 'TEXTAREA') {
+      const field = editor as HTMLTextAreaElement
+      field.select()
+      // insertText keeps Ctrl+Z; a browser that refuses it gets the value and an input event, so React hears of it.
+      if (!page.execCommand('insertText', false, plain)) {
+        field.value = plain
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      setState({ kind: 'message', text: 'Tidied. Ctrl+Z puts your text back.', problem: false })
+      onApplied()
+      return
+    }
     page.getSelection()?.selectAllChildren(editor)
     if (!page.execCommand('insertHTML', false, html)) editor.innerHTML = html
     setState({ kind: 'message', text: 'Tidied. Ctrl+Z puts your note back.', problem: false })
@@ -226,7 +254,7 @@ export default function NoteTidyButton({ buttonClassName, control, disabled = fa
                     <button className={`${LAYOUT_STYLES.button} ${look.keep}`} data-kr-element="rich-note-tidy-keep" onClick={dismiss} type="button">
                       Keep mine
                     </button>
-                    <button className={`${LAYOUT_STYLES.button} ${STYLES.accept}`} data-kr-element="rich-note-tidy-accept" onClick={() => accept(state.html)} type="button">
+                    <button className={`${LAYOUT_STYLES.button} ${STYLES.accept}`} data-kr-element="rich-note-tidy-accept" onClick={() => accept(state.html, state.plain)} type="button">
                       Accept
                     </button>
                   </span>

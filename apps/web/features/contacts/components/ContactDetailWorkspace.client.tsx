@@ -43,6 +43,7 @@ import { useContactViewRequest } from '../contactViewRequests'
 import type { KRContactRecord } from '../types'
 import ContactAccountsHelp from './ContactAccountsHelp.client'
 import ContactDetailCard from './ContactDetailCard.client'
+import type { ContactNotesRevert } from './ContactNotesInline.client'
 import ContactDetailPlaceholder from './ContactDetailPlaceholder.client'
 import ContactMaintenanceCard from './ContactMaintenanceCard.client'
 
@@ -74,6 +75,9 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
   const capabilities = useContactCapabilities()
   // Create Lead for this person (web patch 679).
   const [leadOpen, setLeadOpen] = useState(false)
+  // The inline notes' Revert (web patch 696): kept here so it lasts across this contact's tabs; the card shows it only
+  // for the contact it was made for, so it goes when another contact is shown here or this one is closed.
+  const [notesRevert, setNotesRevert] = useState<ContactNotesRevert | null>(null)
   const [requestedMatterId, setRequestedMatterId] = useState<string | null>(null)
   // A page asked for by address (the record panel's jumps): Projects & Matters with that matter selected, or WorkStream.
   // FB-0030 (web patch 649): WorkStream with a matter opens the WorkStream filtered to it; `count` asks again for a repeat.
@@ -108,6 +112,9 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
           onOpenBilling={onOpenBilling}
           onOpenContact={onOpenContact}
           onCreateLead={contact.kind === 'individual' && capabilities.canCreate ? () => setLeadOpen(true) : undefined}
+          canEditNotes={Boolean(onEdit)}
+          notesRevert={notesRevert}
+          onNotesRevertChange={setNotesRevert}
           onOpenMatter={(matterId) => {
             setRequestedMatterId(matterId)
             setActiveMenuItemId('projects-matters')

@@ -89,6 +89,7 @@ import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
 import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
+import { refreshWorkstreamEntry } from '../workstreamEntryNews.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import EntryTasks from '@/features/tasks/components/EntryTasks.client'
@@ -547,6 +548,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
           matterId={activity.matterId ?? null}
           readNote={() => (editing ? draftNoteRef.current : { text: activity?.note ?? '', activityAt: activity?.activityAt ?? null })}
           types={types}
+          wsid={activity.wsid}
+          onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)}
           onClose={() => setBillingNoteOpen(false)}
         />
       ) : null}

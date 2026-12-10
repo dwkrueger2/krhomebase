@@ -235,6 +235,10 @@ describe('open contact (stage 1d, part 2)', () => {
     expect(html).toContain('1 Test Way, Testville, TX, 75000')
     expect(html).toContain('Prefers email.')
     expect(html).toContain('Client Billing Account')
+    // Web patch 696 (B005): the billing button sits in the identity details, under the SSN line, before the right column.
+    const identity = html.slice(html.indexOf('data-kr-element="contact-identity-details"'), html.indexOf('data-kr-element="contact-detail-body"'))
+    expect(identity).toContain('data-kr-element="contact-detail-billing-account"')
+    expect(identity.indexOf('contact-detail-billing-account')).toBeGreaterThan(identity.indexOf('contact-phone-rows'))
     expect(html).toContain('Spouse')
     expect(html).toContain('aria-label="Close Ann Example contact card"')
     expect(html).not.toContain('Edit contact')
@@ -320,6 +324,9 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
     const record = contact('a', 'Ann Example', { firstName: 'Ann', lastName: 'Example', detailsLoaded: true })
     const withPencil = renderToStaticMarkup(<ContactDetailWorkspace contact={record} onEdit={() => undefined} />)
     expect(withPencil).toContain('aria-label="Edit contact"')
+    // Web patch 696 (B005): whoever may edit the contact may edit its notes in place; a reader may not.
+    expect(withPencil).toContain('data-kr-action="contact-notes-edit"')
+    expect(renderToStaticMarkup(<ContactDetailWorkspace contact={record} />)).not.toContain('data-kr-action="contact-notes-edit"')
     expect(withPencil).not.toContain('>Danger Zone</button>')
     expect(renderToStaticMarkup(<ContactDetailWorkspace canMaintain contact={record} />)).toContain('>Danger Zone</button>')
     const noop = (): void => undefined

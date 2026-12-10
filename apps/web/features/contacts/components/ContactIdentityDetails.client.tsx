@@ -91,6 +91,8 @@ const LAYOUT_STYLES = {
   relatedName: 'min-w-0 overflow-hidden text-ellipsis',
   mutedText: 'm-0',
   pillIcon: 'size-[11px]',
+  // Web patch 696: the billing account button under the SSN, one line (title, then number and state), 24px tall.
+  billingButton: 'mt-[4px] min-h-[24px] px-[8px] py-[2px] gap-[8px] flex w-full max-w-[340px] items-center',
 } as const
 
 const STYLES = {
@@ -122,6 +124,11 @@ const STYLES = {
   associationItemMeta: 'text-[11px] text-(color:--kr-theme-text-muted)',
   mutedText: 'text-[11px] leading-[1.35] text-(color:--kr-theme-text-muted)',
   phoneLabel: 'text-[11px] font-bold text-(color:--kr-theme-text-muted)',
+  /** Navy button (moved from ContactDetailCard, web patch 696); hover shifts to the brand's primary, the text stays white. */
+  billingButton:
+    'rounded-[2px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-left cursor-pointer transition-colors hover:border-(--kr-theme-brand-primary) hover:bg-(--kr-theme-brand-primary) disabled:cursor-not-allowed disabled:opacity-60',
+  billingButtonTitle: 'text-[11px] font-extrabold uppercase tracking-[0.08em] text-(color:--kr-theme-text-inverse)',
+  billingButtonText: 'text-[12px] leading-[1.3] text-(color:--kr-theme-text-inverse) opacity-85',
 } as const
 
 /** A 15-pixel line icon in the accent color. */
@@ -265,6 +272,11 @@ export interface ContactIdentityDetailsProps {
   onOpenMatter?: (matterId: string) => void
   /** Opens a related contact as an open contact. */
   onOpenContact?: (contactId: string) => void
+  /**
+   * Opens Billing for the client account (web patch 696; B005, the requester, Dec 9, 2026: the button moved here from
+   * the Detail tab's body, under the last identity field). Absent: no button (the Users screen's summary).
+   */
+  onOpenBilling?: (clientId: string) => void
 }
 
 /**
@@ -287,7 +299,7 @@ export function relatedPeopleOf(contact: Pick<KRContactRecord, 'kind' | 'related
  * @param props - The contact and the callbacks above.
  * @returns `<div data-kr-element="contact-identity-details">`.
  */
-export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, onOpenContact }: ContactIdentityDetailsProps) {
+export default function ContactIdentityDetails({ contact, onEdit, onOpenBilling, onOpenMatter, onOpenContact }: ContactIdentityDetailsProps) {
   const address = formatContactAddress(contact)
   // What the three address buttons copy, with "City, ST, Zip" on its own line (FB-0004).
   const copyTexts = contactCopyTexts(contact)
@@ -395,6 +407,23 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenMatter, 
               {/* SSN or EIN: masked, the eye shows it, then a copy button (FB-0003) */}
               <ContactTaxIdLine contact={contact} />
             </div>
+            {/* The client's billing account (web patch 696): navy with white text, under the SSN, one line */}
+            {onOpenBilling ? (
+              <button
+                className={`${LAYOUT_STYLES.billingButton} ${STYLES.billingButton}`}
+                data-kr-id="ContactDetailCard-Client-Billing-Account-Button"
+                data-kr-element="contact-detail-billing-account"
+                disabled={!contact.isClient || !contact.clientId}
+                onClick={() => {
+                  if (contact.clientId) onOpenBilling(contact.clientId)
+                }}
+                title={contact.isClient ? 'Open this client account in Billing' : 'This contact does not have a client account.'}
+                type="button"
+              >
+                <span className={STYLES.billingButtonTitle}>Client Billing Account</span>
+                <span className={STYLES.billingButtonText}>{contact.isClient ? `${contact.clientNumber || 'Client account'} · ${contact.clientStatus || 'active'}` : 'No client account'}</span>
+              </button>
+            ) : null}
           </div>
         </div>
       </div>

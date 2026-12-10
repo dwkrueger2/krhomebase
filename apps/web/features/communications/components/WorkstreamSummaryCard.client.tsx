@@ -41,6 +41,7 @@ import { useState } from 'react'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
 import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
+import { refreshWorkstreamEntry } from '../workstreamEntryNews.client'
 import { commentCountLabel } from './WorkstreamComments.client'
 import { activityTypesOf, type LedgerActivityRow } from '../workstreamLedgerRows'
 import { NoteFold } from './NoteFold.client'
@@ -164,6 +165,8 @@ export default function WorkstreamSummaryCard({ billingNoteClientId = null, onSh
             matterId={activity.matterId ?? null}
             readNote={() => ({ text: activity.note, activityAt: activity.activityAt })}
             types={activityTypesOf(activity)}
+            wsid={activity.wsid}
+            onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)}
             onClose={() => setBillingNoteOpen(false)}
           />
         ) : null}

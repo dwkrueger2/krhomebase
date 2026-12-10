@@ -52,7 +52,7 @@ type OwnedComposerProps = Pick<
   | 'activityTypes' | 'canSubmit' | 'clientButtonLabel' | 'clientState' | 'contacts' | 'contextLocked' | 'currentUser' | 'disabled'
   | 'draftNotice' | 'editorKey' | 'initialAssigneeUserIds' | 'initialBody' | 'initialHtml' | 'leadButtonLabel' | 'matterOptions'
   | 'onActivityTypesChange' | 'onClientStateChange' | 'onContextContactSelected' | 'onContextLeadSelected' | 'onDraftChange'
-  | 'onMatterChange' | 'onSubmit' | 'onTaskRowsChange' | 'selectedMatterNumber' | 'tagClientId' | 'taskRows'
+  | 'onMatterChange' | 'onSubmit' | 'onTaskRowsChange' | 'selectedMatterNumber' | 'submitRef' | 'tagClientId' | 'taskRows'
 >
 
 /** What a save answered, for the screen's list. */
@@ -60,6 +60,8 @@ export interface WorkstreamComposerSaved {
   activity: WorkstreamActivity
   taskError: string | null
   target: CommunicationSaveTarget
+  /** Sent by Create Billing Entry (web patch 697): the screen keeps its selection, so Entry Context stays in view. */
+  forBilling: boolean
 }
 
 export interface UseWorkstreamComposerOptions {
@@ -106,6 +108,9 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
   // The note's text and date of work as they are now, read by the billing note block when Suggest is pressed (web
   // patch 609); a ref, so typing does not redraw Entry Context.
   const noteRef = useRef<{ text: string; activityAt: string | null }>({ text: '', activityAt: null })
+  // Web patch 697: the editor's Send (given by `WorkStreamRTE`), and the WSID a Create Billing Entry send saved.
+  const submitRef = useRef<(() => Promise<void>) | null>(null)
+  const billingSendRef = useRef<{ active: boolean; wsid: string | null }>({ active: false, wsid: null })
   const chipKeyRef = useRef('')
   // Web patch 602 (the requester, Dec 1, 2026): whether the person has written in the note since it was last empty or
   // sent, so emptying it by hand lets go of the client and matter it chose, and a send does not.
@@ -282,7 +287,8 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
         seedSaved(seedOriginRef.current, activity.wsid)
         seedOriginRef.current = null
       }
-      onSaved({ activity, taskError: taskError ?? null, target })
+      if (billingSendRef.current.active) billingSendRef.current.wsid = activity.wsid
+      onSaved({ activity, taskError: taskError ?? null, target, forBilling: billingSendRef.current.active })
       onStatus(
         taskError
           ? `Saved ${activity.wsid} to ${target.label}, but its task on the Tasks screen was not made (${taskError}); edit the entry to try again.`
@@ -336,8 +342,25 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
     onSubmit,
     onTaskRowsChange: setTasks,
     selectedMatterNumber,
+    submitRef,
     tagClientId: ownerClientId,
     taskRows: tasks,
+  }
+
+  /**
+   * Sends the note as the Send button does, for Create Billing Entry (web patch 697; the requester, Dec 9, 2026: "Save
+   * the note first"). Answers the saved entry's WSID, or null when nothing was sent or the save failed (the composer's
+   * status line says why).
+   */
+  async function sendForBilling(): Promise<string | null> {
+    if (!submitRef.current) return null
+    billingSendRef.current = { active: true, wsid: null }
+    try {
+      await submitRef.current()
+      return billingSendRef.current.wsid
+    } finally {
+      billingSendRef.current = { active: false, wsid: null }
+    }
   }
 
   // Discard draft (FB-0026): the unsent entry is thrown away, so ask first.
@@ -353,5 +376,5 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
     />
   )
 
-  return { activityTypes, blockReason, clientState, composerHtml, composerProps, discardDialog, draft, lead, matter, noteRef, owner, ownerClientId, saving }
+  return { activityTypes, blockReason, clientState, composerHtml, composerProps, discardDialog, draft, lead, matter, noteRef, owner, ownerClientId, saving, sendForBilling }
 }

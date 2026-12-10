@@ -24,6 +24,7 @@ import { onTaskChanged } from '@/features/tasks/taskChanges'
 import { L } from '@/lib/KRUtilities'
 import { fetchWorkstream, WorkstreamApiError } from './api.client'
 import { mergeFreshEntries } from './freshEntries'
+import { subscribeWorkstreamEntries } from './workstreamEntryNews.client'
 import type { WorkstreamFilterQuery } from './workstreamFilters'
 import { communicationEntryFromActivity, type CommunicationEntry, type CommunicationUser, type WorkstreamCommunicationActivityType } from './communicationTypes'
 
@@ -187,6 +188,15 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
             return changed && changed !== entry.activity ? communicationEntryFromActivity(changed, currentUser) : entry
           }),
         ),
+      ),
+    [currentUser],
+  )
+
+  // An entry read again on this page (web patch 697: a billing entry saved from it) is put in place; nothing is added.
+  useEffect(
+    () =>
+      subscribeWorkstreamEntries((activity) =>
+        setEntries((current) => (current.some((entry) => entry.wsid === activity.wsid) ? current.map((entry) => (entry.wsid === activity.wsid ? communicationEntryFromActivity(activity, currentUser) : entry)) : current)),
       ),
     [currentUser],
   )

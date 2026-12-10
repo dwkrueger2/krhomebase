@@ -1,9 +1,11 @@
 # Work in Progress in the WorkStream: Plan
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 8, 2026 6:09pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 9, 2026 8:09pm</small>
 
-**Status:** proposal for the requester. Nothing built. Written in repository patch 147 at the requester's request (Dec 8, 2026): "Give me a plan for integrating the Work in Progress in to these notes. I am wondering if the maybe the note is just a note but a billing note is WIP. I don't think I have this well planned out."
+**Status:** stages W1 to W3 and part of W4 are being built as one stage, B (section 5; repository patch 154, API patch 131, web patch 697), with the requester's answers of Dec 9, 2026. W5 and question 7 wait.
+
+**Earlier status:** proposal for the requester. Nothing built. Written in repository patch 147 at the requester's request (Dec 8, 2026): "Give me a plan for integrating the Work in Progress in to these notes. I am wondering if the maybe the note is just a note but a billing note is WIP. I don't think I have this well planned out."
 
 ## 1. What exists today
 
@@ -61,3 +63,41 @@ Why this split:
 5. **When the note changes after billing:** the time entry keeps its own description (recommended), or is offered the new wording?
 6. **Old entries marked WIP** without a time entry: leave them, or list them once for someone to bill or unmark? (A read-only count can be taken first.)
 7. **Tasks:** a task has a billing value and status of its own (`billingValue`). Should finishing a billable task offer a time entry the same way, linked to the task's entry?
+
+## 5. The requester's answers and stage B (Dec 9, 2026; bug entries B002 and B003)
+
+The requester, Dec 9, 2026: "Lets look from a big picture here and coordinate between the Company Workstream feed and the Clients' own Workstream Feed. There are essentially two ways to create a billing entry (and we need to be able to delete the billing if we don't like it --at least until it is locked to an invoice)."
+
+### 5.1 Answers to section 4
+
+1. **The time entry is the WIP** (the recommendation). A note is never WIP by itself.
+2. **The `WIP` type is set by the link** (a). Saving a time entry linked to an entry gives the entry the WIP type; deleting its last linked time entry takes the type away again (only the type KR Homebase added; an entry whose main type is WIP keeps it).
+3. **The note is saved first**, and the screen flashes "WS Note Saved".
+4. **Several time entries per note are allowed.** The button reads **WIP** for one and **WIP+** for several, and says so in its tip.
+5. **The time entry keeps its own wording** when the note changes.
+6. **Old entries marked WIP** without a time entry are left alone.
+7. **Tasks** come later.
+
+### 5.2 One dialog for a billing entry
+
+- **From Entry Context** (`entry-context-billing-note`): **Create Billing Entry** no longer asks the AI. It opens the billing dialog (`edit-time-and-fee-dialog`) with the note's words in Billing description (`edit-time-fee-description-row`), the note's matter (else the `.0`), the date of the work and the person at their default rate, linked to the note's WSID. An entry still in the composer is saved first ("WS Note Saved").
+- **From Time & Fees** (Add billing entry): the same dialog, not linked to a WSID (which is fine).
+- **In the dialog:** the microphone and **Tidy** beside the Billing description label, with Tidy's context (Past billing, Notes) beside them. Tidy does the AI work now: it reads the description (and the context chosen) and suggests the description, the hours and the category. A field Tidy changed is marked as the contact editor marks what Read with AI changed: an orange dashed border and blue text, until the person changes it.
+- **The dialog shows its WSID** (a code link) when the entry is linked, and **Read only** moves to the header, between the title and Pop out.
+- **Delete** stays as it is: an entry can be deleted until it is on a locked invoice.
+
+### 5.3 Where WIP shows
+
+- **On an entry:** a small **WIP** (or **WIP+**) button beside the entry's WSID, in the firm feed and the client's WorkStream, only when the entry has linked time entries. It opens the billing dialog for that time entry (WIP+ lists them first).
+- **The WIP filter button:** a brighter yellow, labeled **WIP**. Pressed, it shows a view of its own, not the feed: the billing entries made, newest first, one row per person, client and day ("DWK1 created 10 billing entries for client 090 totaling 3.4 h and $1,190.00"). A row opens the client's Time & Fees. In a client's WorkStream it lists that client only.
+- **Billing shows the link:** a linked row in Time & Fees shows its WSID as a code link.
+
+### 5.4 What stage B builds
+
+- **Migration 154:** `time_entry.workstream_activity_id` (nullable, the WorkStream entry; ON DELETE SET NULL) and its index.
+- **API:** the time entry bodies take `wsid` (the entry must be the same client's; 422 `VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND`); the billing record carries each entry's `wsid`; a WorkStream entry carries `timeEntries` (id, BCID, hours, amount, status, invoice); `GET /v1/billing/wip` lists the billing entries made, grouped (person, client, day in Central Time). Linking adds the WIP type, the last unlink removes it, each with a `workstream` audit row so other screens refresh.
+- **Web:** as 5.2 and 5.3.
+
+### 5.5 Built (repository patch 154, API patch 131, web patch 697; Dec 9, 2026)
+
+Stage B is built as 5.2 to 5.4 describe; migration 154 must be applied before the API is deployed. Not built: tasks from a billing entry (answer 7, later), a link for time entries made before this patch (answer 6), and the hours of a note before its billing entry (W5).

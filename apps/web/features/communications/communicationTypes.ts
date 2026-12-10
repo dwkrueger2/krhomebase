@@ -143,7 +143,7 @@ export const WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS: readonly { value: Workst
   { value: 'Tasks', label: 'Task', icon: 'check' },
   { value: 'ReceivedFiles', label: 'Received files', icon: 'download' },
   { value: 'SentFiles', label: 'Sent files', icon: 'upload' },
-  { value: 'WIP', label: 'Work in progress', icon: 'progress' },
+  { value: 'WIP', label: 'WIP', icon: 'progress' }, // Web patch 697 (B003): "WIP", in the brighter yellow; it opens the WIP view.
 ]
 
 export const COMMUNICATION_CLIENT_STATE_OPTIONS: readonly CommunicationClientState[] = [

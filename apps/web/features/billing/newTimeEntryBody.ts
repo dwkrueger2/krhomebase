@@ -24,5 +24,7 @@ export function newTimeEntryBody(record: Pick<BillingRecord, 'matters'>, entry: 
     billingStatus: entry.billingStatus,
     ...(entry.staffId ? { staffId: entry.staffId } : {}),
     internalTimeTracked: Boolean(entry.internalTimeTracked),
+    // Web patch 697: the WorkStream entry it was made from (Entry Context); left out when there is none.
+    ...(entry.wsid ? { wsid: entry.wsid } : {}),
   }
 }

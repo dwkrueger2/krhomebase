@@ -90,6 +90,11 @@ export const BillingTimeEntry = z.object({
   plan: BillingTimeEntryPlan.nullable()
     .optional()
     .describe('The billing plan this flat fee is on, with what is billed and left; null or left out when it is on none. A plan entry goes on invoices only as a plan part.'),
+  wsid: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('The WorkStream entry this time entry was made from (its WSID; docs/21 stage B, API patch 131); null or left out when it was made in Billing.'),
 })
 export type BillingTimeEntry = z.infer<typeof BillingTimeEntry>
 
@@ -320,9 +325,48 @@ export const TimeEntryBody = z
     billingStatus: BillingStatus,
     staffId: id.optional(),
     internalTimeTracked: z.boolean().optional(),
+    wsid: z
+      .string()
+      .regex(/^[A-Z0-9]{7}$/)
+      .nullable()
+      .optional()
+      .describe("The WorkStream entry (WSID) this time entry is made from, the same client's (docs/21 stage B, API patch 131). Left out: a new entry has none and a change keeps the link; null: the link is removed."),
   })
   .strict()
 export type TimeEntryBody = z.infer<typeof TimeEntryBody>
+
+/**
+ * The WIP view (docs/21 stage B; the requester, Dec 9, 2026: "if it repeats the same client account lets just
+ * summarize a row ... 'DWK1 Created 10 billings for client 090 totaling X hrs and $Y'"): the billing entries made,
+ * one row per person, client and day (Central Time), newest first.
+ */
+export const BILLING_WIP_DAYS_MAX = 365
+export const BillingWipQuery = z.object({
+  clientId: id.optional().describe("Only this client's entries (a client's WorkStream). Left out: every client."),
+  days: z.coerce.number().int().min(1).max(BILLING_WIP_DAYS_MAX).optional().describe('How many days back, by when the entry was made (default 30).'),
+})
+export type BillingWipQuery = z.infer<typeof BillingWipQuery>
+export const BillingWipGroup = z.object({
+  day: z.string().describe('The day the entries were made (YYYY-MM-DD, Central Time).'),
+  staffId: z.string().describe('The staff member the entries are for.'),
+  staffCode: z.string().nullable().describe("The staff member's code (initials), when set."),
+  staffName: z.string().describe("The staff member's name."),
+  clientId: z.string().describe('The client account.'),
+  clientNumber: z.string().describe('Its client number.'),
+  clientName: z.string().describe('Its name.'),
+  count: z.number().int().min(1).describe('How many entries.'),
+  hours: z.number().describe('Their hours together.'),
+  amount: z.number().describe('Their amount together, in dollars.'),
+  linked: z.number().int().min(0).describe('How many were made from a WorkStream entry.'),
+  lastAt: z.string().describe('When the last of them was made (ISO time).'),
+})
+export type BillingWipGroup = z.infer<typeof BillingWipGroup>
+export const BillingWipData = z.object({
+  groups: z.array(BillingWipGroup).describe('Newest first.'),
+  days: z.number().int().describe('The days covered.'),
+  truncated: z.boolean().describe('True when more entries were made than were read (the oldest are left out).'),
+})
+export type BillingWipData = z.infer<typeof BillingWipData>
 
 export const InvoiceParams = BillingClientParams.extend({ invoiceId: id })
 export const InvoiceBody = z

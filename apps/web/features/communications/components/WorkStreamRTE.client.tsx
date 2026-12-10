@@ -60,7 +60,7 @@
  *   searches them (`WorkStreamEntrySelector`).
  */
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRDateTimePicker from '@/components/ui/date-time/KRDateTimePicker.client'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -134,6 +134,11 @@ export interface WorkStreamRTEProps {
   autoFocus?: boolean
   showMatterMenu?: boolean
   showSendButton?: boolean
+  /**
+   * Web patch 697: the editor's own Send, given to the parent, so another part of the screen can send the note first
+   * (Entry Context's Create Billing Entry saves an unsent note before it opens the billing dialog).
+   */
+  submitRef?: MutableRefObject<(() => Promise<void>) | null>
   canSubmit?: boolean
   disabled?: boolean
   editorDataKrElement?: string
@@ -234,6 +239,7 @@ export default function WorkStreamRTE({
   showContextControls = true,
   showMatterMenu = true,
   showSendButton = true,
+  submitRef,
   tagClientId = null,
 }: WorkStreamRTEProps) {
   const currentUserId = currentUser?.id || null
@@ -359,6 +365,9 @@ export default function WorkStreamRTE({
     }
     setLeadHighlightedIndex(0)
   }
+
+  // Web patch 697: the parent may press Send itself (always the latest `submit`, which reads this draw's note).
+  if (submitRef) submitRef.current = submit
 
   /** Sends the draft; the editor clears only after the parent's save succeeded. */
   async function submit(): Promise<void> {

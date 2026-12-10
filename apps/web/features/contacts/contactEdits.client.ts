@@ -21,6 +21,7 @@ import {
   ClientStatusData,
   ContactCreateData,
   ContactDetailData,
+  ContactNotesData,
   ContactPhotoSavedData,
   ContactRemovalData,
   ContactRemovalPreflightData,
@@ -32,6 +33,7 @@ import {
   successEnvelope,
   type ClientStatusBody,
   type ContactCreateBody,
+  type ContactNotesBody,
   type ContactRemovalBody,
   type ContactResolutionBody,
   type ContactUpdateBody,
@@ -121,6 +123,15 @@ export function createContact(body: ContactCreateBody) {
 export async function updateContact(contactId: string, body: ContactUpdateBody) {
   const data = await call(`/v1/contacts/${encodeURIComponent(contactId)}`, ContactUpdateData, { method: 'PATCH', body })
   return { ...data, contact: data.contact ? { ...contactFromApiRow(data.contact as unknown as Record<string, unknown>, 0), detailsLoaded: true } : null }
+}
+
+/**
+ * Saves the contact's notes alone (web patch 696, API patch 130; B005: the Detail tab's inline notes). The reply's
+ * contact is the list form (no SSN or date of birth), ready for the data store.
+ */
+export async function saveContactNotes(contactId: string, body: ContactNotesBody) {
+  const data = await call(`/v1/contacts/${encodeURIComponent(contactId)}/notes`, ContactNotesData, { method: 'PATCH', body })
+  return { ...data, contact: data.contact ? contactFromApiRow(data.contact as unknown as Record<string, unknown>, 0) : null }
 }
 
 // ---- a client account's people (web patch 673; API patch 116, repository patch 137)

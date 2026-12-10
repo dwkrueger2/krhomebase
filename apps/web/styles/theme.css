@@ -117,9 +117,9 @@
   --kr-theme-workstream-sent-files-line: #8ab4f8;
   --kr-theme-workstream-sent-files-fill: #22385a;
   --kr-theme-workstream-sent-files-text: #cfe0ff;
-  --kr-theme-workstream-wip-line: #ffb86b;
-  --kr-theme-workstream-wip-fill: #4a2f1f;
-  --kr-theme-workstream-wip-text: #ffd6b2;
+  --kr-theme-workstream-wip-line: #f2c94c;
+  --kr-theme-workstream-wip-fill: #4a3f12;
+  --kr-theme-workstream-wip-text: #ffe9a3;
   /* Tag chips in a WorkStream note (web patch 680, the requester, Dec 7, 2026): a lead, and a contact who is not a
      client, each in a color of its own; client, matter and user chips keep the Communication accent. */
   --kr-theme-workstream-tag-lead-line: #f48fb1;

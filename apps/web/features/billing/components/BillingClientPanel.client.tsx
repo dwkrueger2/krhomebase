@@ -42,6 +42,7 @@ import type { PaymentVoidData } from '@krhomebase/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOpenItem, useShellNavigation } from '@/components/shell/shellNavigation'
 import ClientOfficeSelect from './ClientOfficeSelect.client'
+import { BillingClientLinkContext } from './BillingTabHeader.client'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
@@ -68,7 +69,7 @@ import {
   voidPayment as voidPaymentCall,
   type InvoiceRecordAction,
 } from '../api.client'
-import { BILLING_TAB_PARAM, billingTabFromAddress } from '../billingAddress'
+import { BILLING_TAB_PARAM, billingTabFromAddress, forgetRequestedBillingTab, onBillingTabRequest, requestedBillingTab } from '../billingAddress'
 import { billingMenuLabel } from '../openBillingClient'
 import type { BillingInvoice, BillingPayment, BillingRecord, BillingTimeEntry, ClientAccountingLedgerEntry } from '../types'
 import BillingHelp from './BillingHelp.client'
@@ -115,14 +116,42 @@ export default function BillingClientPanel() {
   const navigation = useShellNavigation()
   const clientId = scope?.itemId ?? null
   /** The open client's name from the shared billing client list (for the "No billing records" line). */
-  const storeClient = useOptionalDataStore()?.billingClients.find((client) => client.id === clientId) ?? null
+  const dataStore = useOptionalDataStore()
+  const storeClient = dataStore?.billingClients.find((client) => client.id === clientId) ?? null
+  /**
+   * B005 (web patch 696): the contact the Billing header's client name opens. A joint account's people share the
+   * client id; the one named as the account is preferred, else the first in the list.
+   */
+  const clientContact = useMemo(() => {
+    if (!clientId || !dataStore) return null
+    const members = dataStore.contacts.filter((contact) => contact.clientId === clientId)
+    return members.find((contact) => contact.displayName === storeClient?.displayName) ?? members[0] ?? null
+  }, [clientId, dataStore, storeClient?.displayName])
+  const openClientContact = useMemo(
+    () => (clientContact ? () => navigation.openItem('contacts', clientContact.id, `${clientContact.clientNumber ? `[${clientContact.clientNumber}] ` : ''}${clientContact.displayName}`) : null),
+    [clientContact, navigation],
+  )
   const [billing, setBilling] = useState<BillingRecord | null>(() => (clientId ? (peekBilling(clientId) ?? null) : null))
   const [loading, setLoading] = useState(() => Boolean(clientId) && !peekBilling(clientId ?? ''))
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const liveBilling = useBillingProjection(clientId)
   /** Controlled tab so a link in another tab can switch here. */
-  const [activeTab, setActiveTab] = useState(() => (typeof window === 'undefined' ? null : billingTabFromAddress(window.location.search, clientId)) ?? 'billing-overview')
+  const [activeTab, setActiveTab] = useState(() => (typeof window === 'undefined' ? null : billingTabFromAddress(window.location.search, clientId)) ?? requestedBillingTab(clientId) ?? 'billing-overview')
+  // A tab asked for inside the page (web patch 697, the WorkStream's WIP view): used once, now or when it comes later.
+  useEffect(() => {
+    if (!clientId) return
+    const waiting = requestedBillingTab(clientId)
+    if (waiting) {
+      setActiveTab(waiting)
+      forgetRequestedBillingTab(clientId)
+    }
+    return onBillingTabRequest((requestedFor, tab) => {
+      if (requestedFor !== clientId) return
+      setActiveTab(tab)
+      forgetRequestedBillingTab(clientId)
+    })
+  }, [clientId])
   // A tab named in the address (billingAddress.ts) is used once, then taken out, so it never applies to another client.
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -368,6 +397,7 @@ export default function BillingClientPanel() {
                 onSave={saveTimeEntry}
                 onDelete={removeTimeEntry}
                 canWrite={canWrite}
+                tidy={clientId ? { clientId, matterIdOf: (matterNumber) => matterIdForNumber(matterNumber) || null } : undefined}
               />
             ),
           },
@@ -484,7 +514,11 @@ export default function BillingClientPanel() {
           <RainbowBusySpinner busy hideWhenIdle={false} label="Fetching Client Billing Details" size={18} />
         </div>
       ) : null}
-      {!loading && billing && menuProps ? <MenuStyleOne key={billing.client.id} props={menuProps} /> : null}
+      {!loading && billing && menuProps ? (
+        <BillingClientLinkContext.Provider value={openClientContact}>
+          <MenuStyleOne key={billing.client.id} props={menuProps} />
+        </BillingClientLinkContext.Provider>
+      ) : null}
       {!clientId ? <p className={STYLES.message}>No client is open.</p> : null}
       {/* No billing records (old BillingPanel:389-393): the load ended with no record and no error. */}
       {clientId && !loading && !error && !billing ? (

@@ -216,6 +216,8 @@ export interface ContactEditQueries {
   /** Sets or clears a person's date of death (API patch 116, migration 137). */
   setDateOfDeath(id: string, dateOfDeath: string | null, now: string): D1PreparedStatement
   updateEntity(id: string, row: EntityUpdate): D1PreparedStatement
+  /** The notes alone (API patch 130, the Detail tab's inline notes). */
+  setNotes(kind: 'individual' | 'entity', id: string, notes: string | null, now: string): D1PreparedStatement
   insertMethod(kind: ContactKind, row: NewMethod): D1PreparedStatement
   /** `label` null keeps the row's label; a text replaces it (a phone's kind, API patch 110). */
   updateMethod(kind: ContactKind, id: string, value: string, isPrimary: 0 | 1, validTo: string | null, now: string, label?: string | null): D1PreparedStatement
@@ -415,6 +417,12 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
              dob = ?8, ssn = ?9, ssn_last4 = ?10, is_attorney = ?11, notes = ?12, updated_at = ?13 WHERE id = ?1`,
         )
         .bind(id, row.titlePrefix, row.firstName, row.middleName, row.lastName, row.suffix, row.preferredName, row.dob, row.ssn, row.ssnLast4, row.isAttorney, row.notes, row.now)
+    },
+    setNotes(kind, id, notes, now) {
+      // Two fixed statements, never a table name from the request.
+      return kind === 'individual'
+        ? db.prepare('UPDATE individual SET notes = ?2, updated_at = ?3 WHERE id = ?1').bind(id, notes, now)
+        : db.prepare('UPDATE entity SET notes = ?2, updated_at = ?3 WHERE id = ?1').bind(id, notes, now)
     },
     setDateOfDeath(id, dateOfDeath, now) {
       return db.prepare('UPDATE individual SET date_of_death = ?2, updated_at = ?3 WHERE id = ?1').bind(id, dateOfDeath, now)

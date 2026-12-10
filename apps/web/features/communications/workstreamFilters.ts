@@ -111,3 +111,21 @@ export function readFilterAddress(value: string | null): WorkstreamMoreFilters {
   const match = /^entered:(.{1,200})$/.exec(value?.trim() ?? '')
   return match ? { ...NO_MORE_FILTERS, enteredBy: match[1]! } : NO_MORE_FILTERS
 }
+
+/**
+ * WIP is a view of its own (web patch 697, docs/21 stage B; the requester, Dec 9, 2026: "we should have a separate view
+ * for WIP Button. Not make the billing entries part of the regular feed"). Choosing WIP shows only it; choosing
+ * another type while WIP shows leaves WIP. Any other change passes as it is.
+ *
+ * @param before - The types shown before the press.
+ * @param after - The types the buttons ask for.
+ */
+export function withWipView<T extends string>(before: readonly T[], after: readonly T[]): T[] {
+  const wip = 'WIP' as T
+  if (after.includes(wip) && !before.includes(wip)) return [wip]
+  if (before.includes(wip) && after.includes(wip) && after.length > 1) return after.filter((type) => type !== wip)
+  return [...after]
+}
+
+/** The WIP view shows (WIP is the one type chosen). */
+export const showsWipView = (types: readonly string[]): boolean => types.length === 1 && types[0] === 'WIP'

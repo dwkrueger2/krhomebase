@@ -21,6 +21,8 @@
  * - **Yellow** (web patch 690; the requester, Dec 9, 2026: "Let's do yellow because that's the color of the unprocessed
  *   chips"): while not listening the icon is tinted with the probable chip's yellow, mixed with the button's own text
  *   color so it stays readable on the dark Communication Colors and on a page. Listening, it is red as before.
+ * - **A plain text box** (web patch 696; B004, the Feedback text): `editorRef` may be a `<textarea>`; `insertDictated`
+ *   then types each phrase at its caret with `insertText` (undoable, and React hears the box's `input` event).
  */
 
 import { useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react'
@@ -40,8 +42,8 @@ export interface DictationControl {
 }
 
 export interface DictationButtonProps {
-  /** The note the words go into. */
-  editorRef: RefObject<HTMLDivElement | null>
+  /** The note the words go into: a note editor, or a plain text box (web patch 696, the Feedback text). */
+  editorRef: RefObject<HTMLElement | null>
   /** The editor's own handle on the button. */
   control: RefObject<DictationControl | null>
   disabled?: boolean

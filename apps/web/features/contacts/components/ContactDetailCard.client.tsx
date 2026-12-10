@@ -20,37 +20,29 @@
  *
  * Web patch 669: the notes draw a lead they name ("See Lead L012", which the API writes on a new lead's person, API
  * patch 113) as a link to the lead (`KRCodeText`).
+ *
+ * Web patch 696 (B005, the requester, Dec 9, 2026): the navy "Client Billing Account" button moved into the identity
+ * details' left column, under the SSN (`ContactIdentityDetails`, `onOpenBilling`), and "Contact notes" takes the
+ * section's whole width and is edited in place (`ContactNotesInline`: saved when the box is left, with Revert).
  */
 
 import { useEffect, useState } from 'react'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
-import KRCodeText from '@/components/ui/KRCodeText.client'
 import { L } from '@/lib/KRUtilities'
 import { fetchContactDetail } from '../contactEdits.client'
 import type { KRContactRecord } from '../types'
+import ContactNotesInline, { type ContactNotesRevert } from './ContactNotesInline.client'
 import IndividualSummaryDetails from './IndividualSummaryDetails.client'
 
 const LAYOUT_STYLES = {
   cardShell: 'w-full min-w-0 overflow-hidden',
   detailBody: 'grid min-w-0 gap-[10px] px-[12px] pb-[12px] pt-[10px] md:px-[16px] md:pb-[16px] md:pt-[12px]',
-  detailGrid: 'grid min-w-0 grid-cols-1 gap-[10px] md:grid-cols-2',
-  infoCard: 'min-w-0 px-[10px] py-[9px]',
-  infoCardText: 'm-0',
-  sectionTitle: 'm-0 mb-[4px]',
   actionRow: 'flex items-center',
   actionButton: 'px-[10px] py-[3px] min-h-[26px] inline-flex items-center',
 } as const
 
 const STYLES = {
   cardShell: 'relative rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) shadow-[0_1px_3px_rgba(27,35,48,0.12)]',
-  infoCard: 'rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-shell-surface)',
-  infoCardText: 'whitespace-pre-wrap text-[12px] leading-[1.4] text-(color:--kr-theme-text-muted)',
-  sectionTitle: 'text-[12px] font-extrabold uppercase tracking-[0.08em] text-(color:--kr-theme-text)',
-  /** Navy button; hover shifts to the brand's primary so the change shows without darkening the text. */
-  billingButton:
-    'w-full rounded-[2px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-left cursor-pointer transition-colors hover:border-(--kr-theme-brand-primary) hover:bg-(--kr-theme-brand-primary) disabled:cursor-not-allowed disabled:opacity-60',
-  billingButtonTitle: 'text-[12px] font-extrabold uppercase tracking-[0.08em] text-(color:--kr-theme-text-inverse)',
-  billingButtonText: 'whitespace-pre-wrap text-[12px] leading-[1.4] text-(color:--kr-theme-text-inverse) opacity-85',
   actionButton: 'rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[11px] font-extrabold text-(color:--kr-theme-text) cursor-pointer hover:border-(--kr-theme-brand-primary-active) hover:text-(color:--kr-theme-brand-primary-active)',
 } as const
 
@@ -68,19 +60,19 @@ export interface ContactDetailCardProps {
   onOpenBilling?: (clientId: string) => void
   /** Opens Create Lead for this person (web patch 679). Absent: no button. */
   onCreateLead?: () => void
+  /** True when the notes may be edited in place (web patch 696; the person may change this contact). */
+  canEditNotes?: boolean
+  /** The notes' Revert, kept by the workspace while the contact stays open (web patch 696). */
+  notesRevert?: ContactNotesRevert | null
+  onNotesRevertChange?: (revert: ContactNotesRevert | null) => void
 }
-
-/** What the notes card shows while the notes are read, when they could not be read, and when there are none. */
-const NOTES_LOADING = 'Loading notes...'
-const NOTES_FAILED = 'The notes could not be loaded. Reopen the contact to try again.'
-const NOTES_NONE = 'No notes recorded for this contact.'
 
 /**
  * The contact's notes. A contact read from the API (or just saved) carries them; one read from the browser cache does
  * not (`notes` null, `detailsLoaded` not true), so its notes are read from `GET /v1/contacts/{id}` once for each saved
  * version (`updatedAt`). The SSN and date of birth in that reply are not kept.
  */
-function useContactNotes(contact: KRContactRecord): string {
+function useContactNotes(contact: KRContactRecord): { notes: string | null; state: 'loading' | 'failed' | 'ready' } {
   const needsRead = contact.notes == null && contact.detailsLoaded !== true
   const key = `${contact.id}|${contact.updatedAt ?? ''}`
   const [read, setRead] = useState<{ key: string; notes: string | null; failed: boolean } | null>(null)
@@ -99,45 +91,32 @@ function useContactNotes(contact: KRContactRecord): string {
       cancelled = true
     }
   }, [contact.id, key, needsRead])
-  if (!needsRead) return contact.notes || NOTES_NONE
-  if (read?.key !== key) return NOTES_LOADING
-  if (read.failed) return NOTES_FAILED
-  return read.notes || NOTES_NONE
+  if (!needsRead) return { notes: contact.notes || null, state: 'ready' }
+  if (read?.key !== key) return { notes: null, state: 'loading' }
+  if (read.failed) return { notes: null, state: 'failed' }
+  return { notes: read.notes || null, state: 'ready' }
 }
 
-export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatter, onOpenContact, onOpenBilling, onCreateLead }: ContactDetailCardProps) {
+export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatter, onOpenContact, onOpenBilling, onCreateLead, canEditNotes = false, notesRevert = null, onNotesRevertChange }: ContactDetailCardProps) {
   const notes = useContactNotes(contact)
+  // Without an owner (a test, an older caller) the Revert lives here, for as long as the card is drawn.
+  const [ownRevert, setOwnRevert] = useState<ContactNotesRevert | null>(null)
+  const revert = onNotesRevertChange ? notesRevert : ownRevert
   return (
     <div className={`${LAYOUT_STYLES.cardShell} ${STYLES.cardShell}`} data-kr-id="ContactDetailCard" data-kr-component="ContactDetailCard">
       {onClose ? <KRCloseCardButton ariaLabel={`Close ${contact.displayName} contact card`} dataKrElement="contact-detail-close-button" onClick={onClose} title="Close contact card" /> : null}
-      <IndividualSummaryDetails contact={contact} onEdit={onEdit} onOpenMatter={onOpenMatter} onOpenContact={onOpenContact} />
+      <IndividualSummaryDetails contact={contact} onEdit={onEdit} onOpenBilling={onOpenBilling} onOpenMatter={onOpenMatter} onOpenContact={onOpenContact} />
 
-      {/* Notes and the billing account */}
+      {/* Contact notes, the section's whole width, edited in place (web patch 696) */}
       <section className={LAYOUT_STYLES.detailBody} data-kr-element="contact-detail-body">
-        <div className={LAYOUT_STYLES.detailGrid}>
-          <article className={`${LAYOUT_STYLES.infoCard} ${STYLES.infoCard}`}>
-            <h3 className={`${LAYOUT_STYLES.sectionTitle} ${STYLES.sectionTitle}`}>Contact notes</h3>
-            {/* A lead named in the notes ("See Lead L012", web patch 669) is a link */}
-            <p className={`${LAYOUT_STYLES.infoCardText} ${STYLES.infoCardText}`} data-kr-element="contact-detail-notes">
-              <KRCodeText text={notes} />
-            </p>
-          </article>
-          <button
-            className={`${LAYOUT_STYLES.infoCard} ${STYLES.billingButton}`}
-            data-kr-id="ContactDetailCard-Client-Billing-Account-Button"
-            data-kr-element="contact-detail-billing-account"
-            disabled={!contact.isClient || !contact.clientId || !onOpenBilling}
-            onClick={() => {
-              if (contact.clientId) onOpenBilling?.(contact.clientId)
-            }}
-            type="button"
-          >
-            <h3 className={`${LAYOUT_STYLES.sectionTitle} ${STYLES.billingButtonTitle}`}>Client Billing Account</h3>
-            <p className={`${LAYOUT_STYLES.infoCardText} ${STYLES.billingButtonText}`}>
-              {contact.isClient ? `${contact.clientNumber || 'Client account'} · ${contact.clientStatus || 'active'}` : 'This contact does not have a client account.'}
-            </p>
-          </button>
-        </div>
+        <ContactNotesInline
+          canEdit={canEditNotes}
+          contact={contact}
+          notes={notes.notes}
+          onRevertChange={onNotesRevertChange ?? setOwnRevert}
+          revert={revert?.contactId === contact.id ? revert : null}
+          state={notes.state}
+        />
         {/* Create Lead (web patch 679): a lead for this person, a client too */}
         {onCreateLead ? (
           <div className={LAYOUT_STYLES.actionRow}>

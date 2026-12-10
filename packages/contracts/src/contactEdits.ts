@@ -20,7 +20,7 @@
 
 import { z } from 'zod'
 import { ContactDuplicateCheck } from './contactDuplicates.ts'
-import { CONTACT_MAX_OTHER_EMAILS, CONTACT_MAX_OTHER_PHONES, ContactAddressType, ContactDetail, ContactPhoneKind } from './contacts.ts'
+import { CONTACT_MAX_OTHER_EMAILS, CONTACT_MAX_OTHER_PHONES, ContactAddressType, ContactDetail, ContactListItem, ContactPhoneKind } from './contacts.ts'
 import { ContactCreateLead } from './leads.ts'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -263,6 +263,30 @@ export const ContactUpdateData = z.object({
   contact: ContactDetail.nullable(),
 })
 export type ContactUpdateData = z.infer<typeof ContactUpdateData>
+
+/**
+ * The contact's notes alone (API patch 130; B005, the requester, Dec 9, 2026: the Contact notes on the Detail tab are
+ * edited in place and saved when the person leaves them). Only the notes change; the rest of the contact is untouched.
+ */
+export const ContactNotesBody = z
+  .object({
+    kind: ContactKind.describe('Whether the contact is a person (individual) or a business (entity).'),
+    notes: z.string().max(4000).describe('The whole notes text as it should now stand (at most 4,000 characters, the limit of the edit card). Empty clears the notes.'),
+    expectedUpdatedAt: z
+      .string()
+      .min(1)
+      .describe("The contact's updatedAt when the notes were opened; a save by someone else since then is refused (CONTACT_CONFLICT)."),
+  })
+  .strict()
+export type ContactNotesBody = z.infer<typeof ContactNotesBody>
+
+export const ContactNotesData = z.object({
+  contactId: z.string(),
+  notes: z.string().nullable().describe('The notes as saved (trimmed), or null when cleared.'),
+  updatedAt: z.string().describe("The contact's new updatedAt, for the next save."),
+  contact: ContactListItem.nullable().describe('The contact as the list shows it (no SSN or date of birth), for the browser to keep.'),
+})
+export type ContactNotesData = z.infer<typeof ContactNotesData>
 
 // ----------------------------------------------------------------------------------------------------------
 // Client accounts

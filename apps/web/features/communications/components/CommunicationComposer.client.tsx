@@ -29,7 +29,7 @@ import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import type { NewTaskRow } from '@/features/tasks/entryTasks'
-import { useState, type ReactNode } from 'react'
+import { useState, type MutableRefObject, type ReactNode } from 'react'
 import { workstreamTagsOf } from '@krhomebase/contracts'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { workstreamComposerPrompt } from '../workstreamTags'
@@ -94,6 +94,8 @@ interface CommunicationComposerProps {
   draftNotice?: { label: string; onDiscard: () => void } | null
   /** The tour flag of the editor's help tour, at the top right (web patch 650). */
   tourButton?: ReactNode
+  /** The editor's Send, for a screen that sends the note itself (web patch 697, Create Billing Entry). */
+  submitRef?: MutableRefObject<(() => Promise<void>) | null>
 }
 
 /** Reusable color, typography, border, and control treatments owned by this component. */
@@ -222,6 +224,7 @@ export default function CommunicationComposer({
   selectedMatterNumber,
   statusBusy = false,
   statusMessage = 'URLs are clickable · Ctrl+Enter to send',
+  submitRef,
   taskRows = [],
   writer = null,
 }: CommunicationComposerProps) {
@@ -292,6 +295,7 @@ export default function CommunicationComposer({
         placeholder={workstreamComposerPrompt(tagPrefixes)}
         selectedMatterNumber={selectedMatterNumber}
         showAssigneeMenu={false}
+        submitRef={submitRef}
       />
       {/* The entry's new tasks, a thin row each (web patch 630) */}
       {onTaskRowsChange && activityTypes.includes('Tasks') && taskRows.length ? <WorkstreamTaskStrip assigneeOptions={assigneeOptions} defaultAssigneeIds={currentUser.id ? [currentUser.id] : []} disabled={disabled} rows={taskRows} onChange={onTaskRowsChange} /> : null}

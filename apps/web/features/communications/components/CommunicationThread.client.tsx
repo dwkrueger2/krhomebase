@@ -61,6 +61,7 @@ import type { WriterPhoto } from '../writerPhotos'
 import { NoteFold } from './NoteFold.client'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import WriterIcon from './WriterIcon.client'
+import WorkstreamWipButton from './WorkstreamWipButton.client'
 
 interface CommunicationThreadProps {
   /** The tour flag of the feed's help tour, at the right of the header (web patch 650). */
@@ -152,6 +153,8 @@ const LAYOUT_STYLES = {
   row: 'px-[4px] py-[3px] gap-[6px] grid grid-cols-[24px_minmax(0,1fr)]',
   byline: 'mb-[2px] gap-x-[6px] flex flex-wrap items-center',
   bylineCode: 'ml-auto',
+  // Web patch 697: the WIP button sits right before the WSID, pushed right with it.
+  bylineWip: 'ml-auto',
   messageTools: 'mt-[2px] gap-[3px] flex flex-wrap items-center',
   toolButton: 'gap-[3px] inline-flex items-center',
   attachments: 'mt-[3px] gap-[3px] flex flex-wrap',
@@ -261,7 +264,7 @@ export default function CommunicationThread({ tourButton, collapsedView, context
               <WriterIcon user={message.author} writer={photoOf?.(message.author.id) ?? null} onOpen={onOpenPerson && message.author.id ? () => onOpenPerson(message.author.id, message.author.name) : undefined} />
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
                 {/* Message identity stays above the bubble to match the reference communication layout. */}
-                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><AuthorName message={message} onOpen={onOpenPerson} /><span>{message.createdLabel}</span>{message.direction ? <span className={STYLES.accentBadge}>{message.direction}</span> : null}<span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}<code className={`${LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
+                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><AuthorName message={message} onOpen={onOpenPerson} /><span>{message.createdLabel}</span>{message.direction ? <span className={STYLES.accentBadge}>{message.direction}</span> : null}<span className={STYLES.activityBadge}>{activityLabel}</span>{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}{message.activity?.timeEntries?.length ? <span className={LAYOUT_STYLES.bylineWip}><WorkstreamWipButton activity={message.activity} /></span> : null}<code className={`${message.activity?.timeEntries?.length ? '' : LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
                 {inPlace ? (
                   // The entry's full view in place (web patch 597); its own clicks never fold or select the row.
                   <div className={STYLES.inPlace} data-kr-element="communication-entry-in-place" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>

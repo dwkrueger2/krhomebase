@@ -13773,6 +13773,1180 @@
         }
       }
     },
+    "/v1/contacts/{contactId}/notes": {
+      "patch": {
+        "summary": "Save a contact's notes alone. Needs contacts.update, or the contact must be your own. Refuses a stale expectedUpdatedAt.",
+        "description": "Any signed-in user.\n\nSide effects: Writes individual.notes or entity.notes; Writes audit_log (the field and length, never the text).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, PERMISSION_REQUIRED, CONTACT_NOT_FOUND, CONTACT_CONFLICT, CONTACTS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "contacts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Id of an individual or an entity."
+            },
+            "required": true,
+            "description": "Id of an individual or an entity.",
+            "name": "contactId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "individual",
+                      "entity"
+                    ],
+                    "description": "Whether the contact is a person (individual) or a business (entity)."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 4000,
+                    "description": "The whole notes text as it should now stand (at most 4,000 characters, the limit of the edit card). Empty clears the notes."
+                  },
+                  "expectedUpdatedAt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The contact's updatedAt when the notes were opened; a save by someone else since then is refused (CONTACT_CONFLICT)."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "notes",
+                  "expectedUpdatedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the notes and the contact as they now stand.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "contactId": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The notes as saved (trimmed), or null when cleared."
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "description": "The contact's new updatedAt, for the next save."
+                        },
+                        "contact": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "individual",
+                                "entity"
+                              ]
+                            },
+                            "icid": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ecid": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "typeLabel": {
+                              "type": "string"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "entitySubtype": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "partnershipType": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "managementStructure": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ein": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "einLast4": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "stateOfFormation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "formationDate": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "entityStatus": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "sosFileNumber": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "stateTaxpayerNumber": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "xtNumber": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "registeredAgentName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "boiStatus": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "boiConfirmationNumber": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pointOfContactName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pointOfContact": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "icid": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "relationship": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "displayName",
+                                "icid"
+                              ]
+                            },
+                            "registeredAgent": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "icid": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "relationship": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "displayName",
+                                "icid"
+                              ]
+                            },
+                            "relatedContacts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "displayName": {
+                                    "type": "string"
+                                  },
+                                  "icid": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "relationship": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "displayName",
+                                  "icid"
+                                ]
+                              }
+                            },
+                            "relatedEntities": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The entity id."
+                                  },
+                                  "displayName": {
+                                    "type": "string",
+                                    "description": "The entity's legal name."
+                                  },
+                                  "ecid": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its ECID."
+                                  },
+                                  "clientNumber": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its client number, when it is a client."
+                                  },
+                                  "role": {
+                                    "type": "string",
+                                    "description": "The person's role there: \"Point of contact\", \"Registered agent\" or \"Related contact\"."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "displayName",
+                                  "ecid",
+                                  "clientNumber",
+                                  "role"
+                                ]
+                              },
+                              "description": "A person's businesses (`entity_contact`), with their role; empty for an entity. API patch 58; optional so a browser can read an older API."
+                            },
+                            "photo": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "assetId": {
+                                  "type": "string",
+                                  "description": "The image (`media_asset.id`); a new photo has a new id, so the address can be cached."
+                                },
+                                "width": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "description": "The image width in pixels."
+                                },
+                                "height": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "description": "The image height in pixels."
+                                },
+                                "cropX": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1,
+                                  "description": "The circle's center, as a fraction of the image width."
+                                },
+                                "cropY": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1,
+                                  "description": "The circle's center, as a fraction of the image height."
+                                },
+                                "cropSize": {
+                                  "type": "number",
+                                  "minimum": 0.05,
+                                  "maximum": 1,
+                                  "description": "The circle's diameter, as a fraction of the image's shorter side."
+                                },
+                                "updatedAt": {
+                                  "type": "string",
+                                  "description": "When the photo or its circle last changed (ISO time)."
+                                }
+                              },
+                              "required": [
+                                "assetId",
+                                "width",
+                                "height",
+                                "cropX",
+                                "cropY",
+                                "cropSize",
+                                "updatedAt"
+                              ],
+                              "description": "The current photo, or null (FB-0019, API patch 58)."
+                            },
+                            "relatedMatters": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The matter id."
+                                  },
+                                  "matterNumber": {
+                                    "type": "string",
+                                    "description": "Its number (`077.1`)."
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "description": "Its title."
+                                  },
+                                  "status": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its status as shown (the `matter_status` label), or null."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "matterNumber",
+                                  "title",
+                                  "status"
+                                ]
+                              },
+                              "description": "The matters of the contact's client account (primary client), by number; empty without one. API patch 62; optional so a browser can read an older API."
+                            },
+                            "titlePrefix": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "firstName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "middleName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "lastName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "suffix": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "preferredName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ssnLast4": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "isMinor": {
+                              "type": "boolean"
+                            },
+                            "dateOfDeath": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "A person who has died: the date of death (`individual.date_of_death`, an ISO date); null otherwise and for a business. API patch 116; optional so a browser can read an older API."
+                            },
+                            "accountMemberships": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "clientId": {
+                                    "type": "string"
+                                  },
+                                  "clientNumber": {
+                                    "type": "string"
+                                  },
+                                  "displayName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "clientType": {
+                                    "type": "string"
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "roleLabel": {
+                                    "type": "string"
+                                  },
+                                  "isPrimary": {
+                                    "type": "boolean"
+                                  },
+                                  "receivesBills": {
+                                    "type": "boolean"
+                                  },
+                                  "signsEngagement": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "clientId",
+                                  "clientNumber",
+                                  "displayName",
+                                  "clientType",
+                                  "role",
+                                  "roleLabel",
+                                  "isPrimary",
+                                  "receivesBills",
+                                  "signsEngagement"
+                                ]
+                              },
+                              "description": "The accounts this contact belongs to as a member (a joint account, an estate it acts for), open ones only. API patch 116; optional so a browser can read an older API."
+                            },
+                            "isAttorney": {
+                              "type": "boolean"
+                            },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "emailSecondary": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "A second email (the secondary email row, API patch 129): the oldest other open email that is not marked primary; null when there is none. The others are `otherEmails`; the contact card shows these two. Optional so a browser can read an older API."
+                            },
+                            "phone": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "phoneSecondary": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "phoneKind": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "office",
+                                "cell",
+                                "home",
+                                "other",
+                                null
+                              ],
+                              "description": "What `phone` is, read from its label; null when the label does not say. API patch 110; optional so a browser can read an older API."
+                            },
+                            "phoneSecondaryKind": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "office",
+                                "cell",
+                                "home",
+                                "other",
+                                null
+                              ],
+                              "description": "What `phoneSecondary` is, the same way. API patch 110."
+                            },
+                            "leadLcid": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "A person who is a lead: the LCID of their newest lead not yet converted to a client. Read only with one contact (GET /v1/contacts/{contactId}); null in the list and for a business. API patch 112."
+                            },
+                            "fax": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "website": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Web address (http or https). API patch 86; optional so a browser can read an older API."
+                            },
+                            "addressLine1": {
+                              "type": "string"
+                            },
+                            "addressLine2": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            },
+                            "postalCode": {
+                              "type": "string"
+                            },
+                            "addressType": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "home",
+                                "mailing",
+                                "business",
+                                "billing",
+                                "registered_office",
+                                null
+                              ],
+                              "description": "What the primary address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
+                            },
+                            "otherAddresses": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "addressLine1": {
+                                    "type": "string"
+                                  },
+                                  "addressLine2": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  },
+                                  "addressType": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "home",
+                                      "mailing",
+                                      "business",
+                                      "billing",
+                                      "registered_office",
+                                      null
+                                    ],
+                                    "description": "What the address is, or null when it was never said. API patch 110; optional so a browser can read an older API."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "addressLine1",
+                                  "addressLine2",
+                                  "city",
+                                  "state",
+                                  "postalCode"
+                                ]
+                              },
+                              "description": "The contact's current addresses after the primary one, oldest first. API patch 108; optional so a browser can read an older API."
+                            },
+                            "otherPhones": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The contact method row id."
+                                  },
+                                  "phone": {
+                                    "type": "string",
+                                    "description": "The number as saved."
+                                  },
+                                  "phoneKind": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "office",
+                                      "cell",
+                                      "home",
+                                      "other",
+                                      null
+                                    ],
+                                    "description": "What the number is, read from its label; null when the label does not say."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "phone",
+                                  "phoneKind"
+                                ]
+                              },
+                              "description": "The contact's current phones after `phone` and `phoneSecondary`, oldest first, at most 8. API patch 128; optional so a browser can read an older API."
+                            },
+                            "otherEmails": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The contact method row id."
+                                  },
+                                  "email": {
+                                    "type": "string",
+                                    "description": "The address as saved."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "email"
+                                ]
+                              },
+                              "description": "The contact's current emails after `email` and `emailSecondary`, oldest first, at most 8 (ten in all). API patch 129; optional so a browser can read an older API."
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "notes": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "isClient": {
+                              "type": "boolean",
+                              "description": "True when the contact has an active client account, directly or as a group member."
+                            },
+                            "clientId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "clientNumber": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "clientDisplayName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The client account's own name (for a joint client, both people). Used for the billing client list. Added in API patch 8; optional so a browser can read an older API's reply."
+                            },
+                            "clientType": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "clientStatus": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "linkedUserId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The login account linked to this person, when exactly one exists."
+                            },
+                            "isCurrentUser": {
+                              "type": "boolean"
+                            },
+                            "canEditLoginEmail": {
+                              "type": "boolean"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            },
+                            "updatedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "kind",
+                            "typeLabel",
+                            "displayName",
+                            "relatedContacts",
+                            "titlePrefix",
+                            "firstName",
+                            "middleName",
+                            "lastName",
+                            "suffix",
+                            "preferredName",
+                            "ssnLast4",
+                            "isMinor",
+                            "isAttorney",
+                            "email",
+                            "phone",
+                            "phoneSecondary",
+                            "fax",
+                            "addressLine1",
+                            "addressLine2",
+                            "city",
+                            "state",
+                            "postalCode",
+                            "status",
+                            "notes",
+                            "isClient",
+                            "clientId",
+                            "clientNumber",
+                            "clientType",
+                            "clientStatus",
+                            "linkedUserId",
+                            "isCurrentUser",
+                            "canEditLoginEmail",
+                            "createdAt",
+                            "updatedAt"
+                          ],
+                          "description": "The contact as the list shows it (no SSN or date of birth), for the browser to keep."
+                        }
+                      },
+                      "required": [
+                        "contactId",
+                        "notes",
+                        "updatedAt",
+                        "contact"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No contacts.update and not your own contact (PERMISSION_REQUIRED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such contact (CONTACT_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved the contact since the notes were opened (CONTACT_CONFLICT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (CONTACTS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/clients/next-number": {
       "get": {
         "summary": "Suggest the next client number: the highest existing number plus one, at least three digits.",
@@ -22017,6 +23191,13 @@
                                   "locked"
                                 ],
                                 "description": "The billing plan this flat fee is on, with what is billed and left; null or left out when it is on none. A plan entry goes on invoices only as a plan part."
+                              },
+                              "wsid": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The WorkStream entry this time entry was made from (its WSID; docs/21 stage B, API patch 131); null or left out when it was made in Billing."
                               }
                             },
                             "required": [
@@ -23282,6 +24463,373 @@
         }
       }
     },
+    "/v1/billing/wip": {
+      "get": {
+        "summary": "The billing entries made in the last days (30 unless asked), one row per staff member, client and Central Time day, newest first; one client or all.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "Only this client's entries (a client's WorkStream). Left out: every client."
+            },
+            "required": false,
+            "description": "Only this client's entries (a client's WorkStream). Left out: every client.",
+            "name": "clientId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "description": "How many days back, by when the entry was made (default 30)."
+            },
+            "required": false,
+            "description": "How many days back, by when the entry was made (default 30).",
+            "name": "days",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "day": {
+                                "type": "string",
+                                "description": "The day the entries were made (YYYY-MM-DD, Central Time)."
+                              },
+                              "staffId": {
+                                "type": "string",
+                                "description": "The staff member the entries are for."
+                              },
+                              "staffCode": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The staff member's code (initials), when set."
+                              },
+                              "staffName": {
+                                "type": "string",
+                                "description": "The staff member's name."
+                              },
+                              "clientId": {
+                                "type": "string",
+                                "description": "The client account."
+                              },
+                              "clientNumber": {
+                                "type": "string",
+                                "description": "Its client number."
+                              },
+                              "clientName": {
+                                "type": "string",
+                                "description": "Its name."
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "How many entries."
+                              },
+                              "hours": {
+                                "type": "number",
+                                "description": "Their hours together."
+                              },
+                              "amount": {
+                                "type": "number",
+                                "description": "Their amount together, in dollars."
+                              },
+                              "linked": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many were made from a WorkStream entry."
+                              },
+                              "lastAt": {
+                                "type": "string",
+                                "description": "When the last of them was made (ISO time)."
+                              }
+                            },
+                            "required": [
+                              "day",
+                              "staffId",
+                              "staffCode",
+                              "staffName",
+                              "clientId",
+                              "clientNumber",
+                              "clientName",
+                              "count",
+                              "hours",
+                              "amount",
+                              "linked",
+                              "lastAt"
+                            ]
+                          },
+                          "description": "Newest first."
+                        },
+                        "days": {
+                          "type": "integer",
+                          "description": "The days covered."
+                        },
+                        "truncated": {
+                          "type": "boolean",
+                          "description": "True when more entries were made than were read (the oldest are left out)."
+                        }
+                      },
+                      "required": [
+                        "groups",
+                        "days",
+                        "truncated"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/billing/time-entry-batches": {
       "get": {
         "summary": "The calling outside tool's own batches of time entries, newest first (never another tool's, and never the file they came from).",
@@ -24143,8 +25691,8 @@
     },
     "/v1/billing/clients/{clientId}/time-entries": {
       "post": {
-        "summary": "Add a time or flat-fee entry to one of the client's matters. An outside tool sends tracking and may not use Billed; the same batch key and entry key again answer the entry already saved.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Add a time or flat-fee entry to one of the client's matters, optionally made from one of the client's WorkStream entries (wsid; the entry gets the WIP type). An outside tool sends tracking, may not use Billed and may not send wsid; the same batch key and entry key again answer the entry already saved.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes workstream_activity_type and workstream_activity.updated_at (the WIP type of a linked entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -24221,6 +25769,14 @@
                   },
                   "internalTimeTracked": {
                     "type": "boolean"
+                  },
+                  "wsid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z0-9]{7}$",
+                    "description": "The WorkStream entry (WSID) this time entry is made from, the same client's (docs/21 stage B, API patch 131). Left out: a new entry has none and a change keeps the link; null: the link is removed."
                   },
                   "tracking": {
                     "type": "object",
@@ -24645,8 +26201,8 @@
     },
     "/v1/billing/clients/{clientId}/time-entries/{entryId}": {
       "patch": {
-        "summary": "Change a time or flat-fee entry. Refused when it is on a locked invoice, or on a billing plan that has started billing.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_PLAN_ENTRY_LOCKED, VALIDATION_PLAN_ENTRY_CHANGE, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Change a time or flat-fee entry (wsid left out keeps its WorkStream link, null removes it). Refused when it is on a locked invoice, or on a billing plan that has started billing.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes workstream_activity_type and workstream_activity.updated_at (the WIP type follows the link); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_PLAN_ENTRY_LOCKED, VALIDATION_PLAN_ENTRY_CHANGE, VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -24733,6 +26289,14 @@
                   },
                   "internalTimeTracked": {
                     "type": "boolean"
+                  },
+                  "wsid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z0-9]{7}$",
+                    "description": "The WorkStream entry (WSID) this time entry is made from, the same client's (docs/21 stage B, API patch 131). Left out: a new entry has none and a change keeps the link; null: the link is removed."
                   }
                 },
                 "required": [
@@ -25086,7 +26650,7 @@
       },
       "delete": {
         "summary": "Delete an unbilled time or flat-fee entry that is on no billing plan. An outside tool may delete only entries it saved itself.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, VALIDATION_PLAN_ENTRY_LOCKED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Deletes workstream_activity_type (the WIP type, when no time entry links to the entry any more); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, VALIDATION_PLAN_ENTRY_LOCKED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -88736,6 +90300,53 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "How many comments (replies) the entry has (API patch 63); left out by older servers, which means none."
+                              },
+                              "timeEntries": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The time entry id."
+                                    },
+                                    "bcid": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Its public Billing Code ID, when it has one."
+                                    },
+                                    "hours": {
+                                      "type": "number",
+                                      "description": "Its hours."
+                                    },
+                                    "amount": {
+                                      "type": "number",
+                                      "description": "Its amount in dollars."
+                                    },
+                                    "billingStatus": {
+                                      "type": "string",
+                                      "description": "Its billing status as stored (draft, billable, billed, not_billable, written_off, held)."
+                                    },
+                                    "invoiceId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "The invoice it is on, if any."
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "bcid",
+                                    "hours",
+                                    "amount",
+                                    "billingStatus",
+                                    "invoiceId"
+                                  ]
+                                },
+                                "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
                               }
                             },
                             "required": [
@@ -91132,6 +92743,53 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "How many comments (replies) the entry has (API patch 63); left out by older servers, which means none."
+                              },
+                              "timeEntries": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The time entry id."
+                                    },
+                                    "bcid": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Its public Billing Code ID, when it has one."
+                                    },
+                                    "hours": {
+                                      "type": "number",
+                                      "description": "Its hours."
+                                    },
+                                    "amount": {
+                                      "type": "number",
+                                      "description": "Its amount in dollars."
+                                    },
+                                    "billingStatus": {
+                                      "type": "string",
+                                      "description": "Its billing status as stored (draft, billable, billed, not_billable, written_off, held)."
+                                    },
+                                    "invoiceId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "The invoice it is on, if any."
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "bcid",
+                                    "hours",
+                                    "amount",
+                                    "billingStatus",
+                                    "invoiceId"
+                                  ]
+                                },
+                                "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
                               }
                             },
                             "required": [
@@ -92139,6 +93797,53 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "How many comments (replies) the entry has (API patch 63); left out by older servers, which means none."
+                            },
+                            "timeEntries": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The time entry id."
+                                  },
+                                  "bcid": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its public Billing Code ID, when it has one."
+                                  },
+                                  "hours": {
+                                    "type": "number",
+                                    "description": "Its hours."
+                                  },
+                                  "amount": {
+                                    "type": "number",
+                                    "description": "Its amount in dollars."
+                                  },
+                                  "billingStatus": {
+                                    "type": "string",
+                                    "description": "Its billing status as stored (draft, billable, billed, not_billable, written_off, held)."
+                                  },
+                                  "invoiceId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The invoice it is on, if any."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "bcid",
+                                  "hours",
+                                  "amount",
+                                  "billingStatus",
+                                  "invoiceId"
+                                ]
+                              },
+                              "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
                             }
                           },
                           "required": [
@@ -93019,6 +94724,53 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "How many comments (replies) the entry has (API patch 63); left out by older servers, which means none."
+                            },
+                            "timeEntries": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The time entry id."
+                                  },
+                                  "bcid": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its public Billing Code ID, when it has one."
+                                  },
+                                  "hours": {
+                                    "type": "number",
+                                    "description": "Its hours."
+                                  },
+                                  "amount": {
+                                    "type": "number",
+                                    "description": "Its amount in dollars."
+                                  },
+                                  "billingStatus": {
+                                    "type": "string",
+                                    "description": "Its billing status as stored (draft, billable, billed, not_billable, written_off, held)."
+                                  },
+                                  "invoiceId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The invoice it is on, if any."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "bcid",
+                                  "hours",
+                                  "amount",
+                                  "billingStatus",
+                                  "invoiceId"
+                                ]
+                              },
+                              "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
                             }
                           },
                           "required": [
@@ -94000,6 +95752,53 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "How many comments (replies) the entry has (API patch 63); left out by older servers, which means none."
+                            },
+                            "timeEntries": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The time entry id."
+                                  },
+                                  "bcid": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its public Billing Code ID, when it has one."
+                                  },
+                                  "hours": {
+                                    "type": "number",
+                                    "description": "Its hours."
+                                  },
+                                  "amount": {
+                                    "type": "number",
+                                    "description": "Its amount in dollars."
+                                  },
+                                  "billingStatus": {
+                                    "type": "string",
+                                    "description": "Its billing status as stored (draft, billable, billed, not_billable, written_off, held)."
+                                  },
+                                  "invoiceId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The invoice it is on, if any."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "bcid",
+                                  "hours",
+                                  "amount",
+                                  "billingStatus",
+                                  "invoiceId"
+                                ]
+                              },
+                              "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
                             }
                           },
                           "required": [
@@ -95227,6 +97026,53 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "How many comments (replies) the entry has (API patch 63); left out by older servers, which means none."
+                            },
+                            "timeEntries": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The time entry id."
+                                  },
+                                  "bcid": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "Its public Billing Code ID, when it has one."
+                                  },
+                                  "hours": {
+                                    "type": "number",
+                                    "description": "Its hours."
+                                  },
+                                  "amount": {
+                                    "type": "number",
+                                    "description": "Its amount in dollars."
+                                  },
+                                  "billingStatus": {
+                                    "type": "string",
+                                    "description": "Its billing status as stored (draft, billable, billed, not_billable, written_off, held)."
+                                  },
+                                  "invoiceId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "description": "The invoice it is on, if any."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "bcid",
+                                  "hours",
+                                  "amount",
+                                  "billingStatus",
+                                  "invoiceId"
+                                ]
+                              },
+                              "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
                             }
                           },
                           "required": [

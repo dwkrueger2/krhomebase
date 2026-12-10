@@ -48,6 +48,8 @@ import {
   BillingClientParams,
   BillingRecord,
   BillingRecordQuery,
+  BillingWipData,
+  BillingWipQuery,
   BillingWriteData,
   ErrorEnvelope,
   InvoiceBody,
@@ -115,6 +117,7 @@ import {
   type Actor,
   listToolBatches,
   readToolBatch,
+  readWip,
 } from './rules.ts'
 
 /** Office roles that may read billing (old KR_API_V1_INTERNAL_READ_ROLES). */
@@ -191,9 +194,9 @@ export const billingRecordRoute = defineRoute({
 export const createTimeEntryRoute = writeRoute({
   method: 'post',
   path: '/v1/billing/clients/{clientId}/time-entries',
-  summary: 'Add a time or flat-fee entry to one of the client\'s matters. An outside tool sends tracking and may not use Billed; the same batch key and entry key again answer the entry already saved.',
-  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_TRACKING_TOOLS_ONLY', 'VALIDATION_TOOL_ENTRY_REFUSED', 'VALIDATION_STAFF_NOT_FOUND', 'VALIDATION_TOOL_BATCH_MISMATCH'],
-  sideEffects: ['Writes time_entry', 'Writes import_batch (an outside tool\'s entry)'],
+  summary: 'Add a time or flat-fee entry to one of the client\'s matters, optionally made from one of the client\'s WorkStream entries (wsid; the entry gets the WIP type). An outside tool sends tracking, may not use Billed and may not send wsid; the same batch key and entry key again answer the entry already saved.',
+  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_TRACKING_TOOLS_ONLY', 'VALIDATION_TOOL_ENTRY_REFUSED', 'VALIDATION_STAFF_NOT_FOUND', 'VALIDATION_TOOL_BATCH_MISMATCH', 'VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND'],
+  sideEffects: ['Writes time_entry', 'Writes import_batch (an outside tool\'s entry)', 'Writes workstream_activity_type and workstream_activity.updated_at (the WIP type of a linked entry)'],
   params: BillingClientParams,
   body: TimeEntryCreateBody,
   status: 201,
@@ -203,9 +206,9 @@ export const createTimeEntryRoute = writeRoute({
 export const updateTimeEntryRoute = writeRoute({
   method: 'patch',
   path: '/v1/billing/clients/{clientId}/time-entries/{entryId}',
-  summary: 'Change a time or flat-fee entry. Refused when it is on a locked invoice, or on a billing plan that has started billing.',
-  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_PLAN_ENTRY_LOCKED', 'VALIDATION_PLAN_ENTRY_CHANGE'],
-  sideEffects: ['Writes time_entry'],
+  summary: 'Change a time or flat-fee entry (wsid left out keeps its WorkStream link, null removes it). Refused when it is on a locked invoice, or on a billing plan that has started billing.',
+  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_PLAN_ENTRY_LOCKED', 'VALIDATION_PLAN_ENTRY_CHANGE', 'VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND'],
+  sideEffects: ['Writes time_entry', 'Writes workstream_activity_type and workstream_activity.updated_at (the WIP type follows the link)'],
   params: TimeEntryParams,
   body: TimeEntryBody,
   status: 200,
@@ -216,11 +219,30 @@ export const deleteTimeEntryRoute = writeRoute({
   path: '/v1/billing/clients/{clientId}/time-entries/{entryId}',
   summary: 'Delete an unbilled time or flat-fee entry that is on no billing plan. An outside tool may delete only entries it saved itself.',
   errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_TOOL_ENTRY_NOT_OWN', 'VALIDATION_PLAN_ENTRY_LOCKED'],
-  sideEffects: ['Deletes time_entry', 'Writes import_batch (the count, for an outside tool\'s entry)'],
+  sideEffects: ['Deletes time_entry', 'Writes import_batch (the count, for an outside tool\'s entry)', 'Deletes workstream_activity_type (the WIP type, when no time entry links to the entry any more)'],
   params: TimeEntryParams,
   status: 200,
   data: BillingWriteData,
   tools: 1,
+})
+
+/**
+ * The WIP view (docs/21 stage B; the requester, Dec 9, 2026): the billing entries made, grouped by person, client and
+ * day. Reads only; closed to outside tools.
+ */
+export const billingWipRoute = defineRoute({
+  method: 'get',
+  path: '/v1/billing/wip',
+  feature: 'billing',
+  summary: 'The billing entries made in the last days (30 unless asked), one row per staff member, client and Central Time day, newest first; one client or all.',
+  access: { roles: BILLING_READ_ROLES },
+  errors: [UNAVAILABLE],
+  sideEffects: ['None'],
+  request: { query: BillingWipQuery },
+  responses: {
+    200: { description: 'The groups.', content: json(successEnvelope(BillingWipData)) },
+    503: errorBody('The database cannot be reached (BILLING_UNAVAILABLE).'),
+  },
 })
 
 /** A tool's own batches (the history a tool shows). Frame only: the person's billing read role applies. */
@@ -585,6 +607,14 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
       if (error instanceof BillingError && (error.status === 404 || error.status === 422)) return failure(c, error.status, error.code, error.message)
       throw error
     }
+  })
+
+  app.openapi(billingWipRoute, async (c) => {
+    const queries = billingQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    const data = await readWip(queries, c.req.valid('query'))
+    logLine('BILLING:wip', c.get('requestId'), { groups: data.groups.length, days: data.days, truncated: data.truncated })
+    return c.json({ ok: true as const, data, requestId: c.get('requestId') }, 200)
   })
 
   app.openapi(listToolBatchesRoute, async (c) => {

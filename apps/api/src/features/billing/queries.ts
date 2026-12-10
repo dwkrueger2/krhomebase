@@ -47,6 +47,8 @@ export type TimeEntryRow = {
   source_record_id: string | null
   import_batch_id: string | null
   source_row_number: number | null
+  /** The WorkStream entry it was made from (migration 154; docs/21 stage B), or null. */
+  workstream_activity_id: string | null
   created_at: string
   updated_at: string | null
 }
@@ -163,7 +165,7 @@ export type AccountTotalsRow = {
 }
 
 const TIME_ENTRY_COLUMNS =
-  'id, matter_id, user_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, amount_inc_tax, billing_mode, billing_status, description, is_billed, invoice_id, bcid, source_system, source_record_id, import_batch_id, source_row_number, created_at, updated_at'
+  'id, matter_id, user_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, amount_inc_tax, billing_mode, billing_status, description, is_billed, invoice_id, bcid, source_system, source_record_id, import_batch_id, source_row_number, workstream_activity_id, created_at, updated_at'
 /** A batch with its person, its client and its counts (the entries are found through `idx_time_entry_source`). */
 const ENTRY_BATCH_SELECT = `SELECT b.id, b.source_system, b.source_file_name, b.file_sha256, b.row_count, b.imported_at, b.notes,
     COALESCE(NULLIF(TRIM(i.preferred_name), ''), NULLIF(TRIM(COALESCE(i.first_name, '') || ' ' || COALESCE(i.last_name, '')), ''), u.email) AS person_name,
@@ -198,7 +200,26 @@ export type TimeEntryValues = {
   billingStatus: string
   feeArrangement: 'hourly' | 'flat_fee'
   description: string
+  /** The WorkStream entry it is made from (docs/21 stage B), or null. */
+  workstreamActivityId: string | null
   now: string
+}
+
+/** A WorkStream entry a time entry may be linked to: its row id and its owner. */
+export type LinkableActivityRow = { id: string; wsid: string; client_id: string | null }
+/** One billing entry of the WIP view, with its person and client (docs/21 stage B). */
+export type WipEntryRow = {
+  user_id: string
+  client_id: string
+  client_number: string
+  client_name: string | null
+  hours: number
+  rate: number
+  amount_inc_tax: number
+  amount_ex_tax: number
+  billing_mode: string
+  linked: number
+  created_at: string
 }
 
 /** Where an outside tool's entry came from (contracts `toolBilling.ts`). */
@@ -427,6 +448,19 @@ export interface BillingQueries {
   countBatchEntry(batchId: string, what: 'saved' | 'deleted', now: string): D1PreparedStatement
   updateTimeEntry(id: string, values: TimeEntryValues): D1PreparedStatement
   deleteTimeEntry(id: string): D1PreparedStatement
+  /** A WorkStream entry by its WSID, to link a time entry to it (docs/21 stage B). */
+  activityByWsid(wsid: string): Promise<LinkableActivityRow | null>
+  /** The WSIDs of WorkStream entries by row id. */
+  wsidsOfActivities(activityIds: string[]): Promise<{ id: string; wsid: string }[]>
+  /**
+   * The WIP type follows the link (the requester's answer 2): gives the entry the WIP type unless it has it, and marks
+   * the entry changed so other screens read it again.
+   */
+  addWipType(activityId: string, now: string): D1PreparedStatement[]
+  /** Takes the WIP type away again once no time entry is linked (run after the unlink in the same batch). */
+  removeWipTypeIfUnlinked(activityId: string, now: string): D1PreparedStatement[]
+  /** The billing entries made since `since` (ISO), newest first, at most `limit`; one client or all. */
+  wipEntries(since: string, clientId: string | null, limit: number): Promise<WipEntryRow[]>
   markTimeEntryBilled(id: string, invoiceId: string, now: string): D1PreparedStatement
   releaseTimeEntries(entryIds: string[], now: string): D1PreparedStatement
   insertInvoice(row: NewInvoice): D1PreparedStatement
@@ -734,12 +768,12 @@ export function createBillingQueries(db: D1Database): BillingQueries {
         .prepare(
           `INSERT INTO time_entry (id, matter_id, user_id, employee_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, tax_amount, amount_inc_tax,
              billing_mode, billing_status, fee_arrangement, display_on_invoice, included_in_flat_fee, flat_fee_component_id, description, is_billed, invoice_id, bcid, created_at, updated_at,
-             source_system, source_record_id, import_batch_id, source_row_number)
-           VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?9, ?10, ?11, ?12, 1, 0, NULL, ?13, 0, NULL, ?14, ?15, ?15, ?16, ?17, ?18, ?19)`,
+             source_system, source_record_id, import_batch_id, source_row_number, workstream_activity_id)
+           VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?9, ?10, ?11, ?12, 1, 0, NULL, ?13, 0, NULL, ?14, ?15, ?15, ?16, ?17, ?18, ?19, ?20)`,
         )
         .bind(
           id, v.matterId, v.userId, v.activityCode, v.activityDescription, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.feeArrangement, v.description, bcid, v.now,
-          source?.sourceSystem ?? null, source?.sourceRecordId ?? null, source?.batchId ?? null, source?.rowNumber ?? null,
+          source?.sourceSystem ?? null, source?.sourceRecordId ?? null, source?.batchId ?? null, source?.rowNumber ?? null, v.workstreamActivityId,
         )
     },
     insertEntryBatch(row) {
@@ -759,9 +793,52 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return db
         .prepare(
           `UPDATE time_entry SET matter_id = ?2, user_id = ?3, activity_code = ?4, entry_date = ?5, hours = ?6, rate = ?7, amount_ex_tax = ?8, amount_inc_tax = ?8,
-             billing_mode = ?9, billing_status = ?10, description = ?11, updated_at = ?12 WHERE id = ?1`,
+             billing_mode = ?9, billing_status = ?10, description = ?11, updated_at = ?12, workstream_activity_id = ?13 WHERE id = ?1`,
         )
-        .bind(id, v.matterId, v.userId, v.activityCode, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.description, v.now)
+        .bind(id, v.matterId, v.userId, v.activityCode, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.description, v.now, v.workstreamActivityId)
+    },
+    activityByWsid(wsid) {
+      return db.prepare('SELECT id, wsid, client_id FROM workstream_activity WHERE wsid = ?1').bind(wsid).first<LinkableActivityRow>()
+    },
+    wsidsOfActivities(activityIds) {
+      if (!activityIds.length) return Promise.resolve([])
+      return all<{ id: string; wsid: string }>(db.prepare('SELECT id, wsid FROM workstream_activity WHERE id IN (SELECT value FROM json_each(?1))').bind(ids(activityIds)))
+    },
+    addWipType(activityId, now) {
+      return [
+        db
+          .prepare(
+            `INSERT INTO workstream_activity_type (activity_id, subgroup, created_at)
+             SELECT ?1, 'WIP', ?2 WHERE EXISTS (SELECT 1 FROM workstream_activity WHERE id = ?1 AND subgroup <> 'WIP')
+               AND NOT EXISTS (SELECT 1 FROM workstream_activity_type WHERE activity_id = ?1 AND subgroup = 'WIP')`,
+          )
+          .bind(activityId, now),
+        db.prepare('UPDATE workstream_activity SET updated_at = ?2 WHERE id = ?1').bind(activityId, now),
+      ]
+    },
+    removeWipTypeIfUnlinked(activityId, now) {
+      return [
+        db
+          .prepare("DELETE FROM workstream_activity_type WHERE activity_id = ?1 AND subgroup = 'WIP' AND NOT EXISTS (SELECT 1 FROM time_entry WHERE workstream_activity_id = ?1)")
+          .bind(activityId),
+        db.prepare('UPDATE workstream_activity SET updated_at = ?2 WHERE id = ?1').bind(activityId, now),
+      ]
+    },
+    wipEntries(since, clientId, limit) {
+      // A matter's client is its primary-client party; an imported matter with no party row is left out. Newest first.
+      return all<WipEntryRow>(
+        db
+          .prepare(
+            `SELECT t.user_id, c.id AS client_id, c.client_number, c.display_name AS client_name, t.hours, t.rate, t.amount_inc_tax, t.amount_ex_tax, t.billing_mode,
+                    CASE WHEN t.workstream_activity_id IS NULL THEN 0 ELSE 1 END AS linked, t.created_at
+               FROM time_entry t
+               JOIN client c ON c.id = (SELECT mp.client_id FROM matter_party mp WHERE mp.matter_id = t.matter_id AND mp.is_primary_client = 1 AND mp.client_id IS NOT NULL LIMIT 1)
+              WHERE t.created_at >= ?1 AND (?2 IS NULL OR c.id = ?2)
+              ORDER BY t.created_at DESC, t.id DESC
+              LIMIT ?3`,
+          )
+          .bind(since, clientId, limit),
+      )
     },
     deleteTimeEntry(id) {
       return db.prepare('DELETE FROM time_entry WHERE id = ?1 AND invoice_id IS NULL AND is_billed = 0').bind(id)

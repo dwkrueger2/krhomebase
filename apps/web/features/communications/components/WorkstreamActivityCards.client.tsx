@@ -31,6 +31,7 @@ import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import type { LedgerActivityRow, LedgerRowPresentation } from '../workstreamLedgerRows'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import { WorkstreamKindCell } from './WorkstreamTypeTags.client'
+import WorkstreamWipButton from './WorkstreamWipButton.client'
 
 export interface WorkstreamActivityCardsProps {
   row: LedgerActivityRow
@@ -64,7 +65,9 @@ const STYLES = {
 
 /** Padding, spacing, display, and layout utilities for a row. */
 const LAYOUT_STYLES = {
-  shell: 'grid grid-cols-[minmax(0,1fr)_20px] items-stretch',
+  // Web patch 697: a column for the WIP button (empty, no width, when the note has no billing entry).
+  shell: 'grid grid-cols-[minmax(0,1fr)_auto_20px] items-stretch',
+  wip: 'pr-[3px] flex items-center',
   // 3px less on the left: the bar takes them.
   main: 'block min-w-0 w-full pr-[6px] pl-[3px] py-[1px]',
   // Columns in visual order: type, matter, title (and summary when expanded), date, person. The type column is 120px:
@@ -78,8 +81,8 @@ const LAYOUT_STYLES = {
   toggle: 'grid place-items-center p-0',
   chevron: 'size-[12px]',
   // Web patch 596: the full view in place, under the line, across both columns.
-  expandedContent: 'col-span-2 min-w-0',
-  tasks: 'col-span-2 min-w-0 pl-[14px]',
+  expandedContent: 'col-span-3 min-w-0',
+  tasks: 'col-span-3 min-w-0 pl-[14px]',
   // Web patch 598: the title and its comment badge share the title column; the title gives way first.
   titleCell: 'gap-[4px] flex min-w-0 items-center',
   titleText: 'min-w-0 truncate',
@@ -129,6 +132,10 @@ export default function WorkstreamActivityCards({ expandedContent, onOpen, onSel
           <span className={`${LAYOUT_STYLES.truncate} ${LAYOUT_STYLES.hideOnMobile} ${STYLES.meta}`}>{row.actorLabel}</span>
         </span>
       </button>
+      {/* WIP (web patch 697): the billing entries made from this note */}
+      <span className={LAYOUT_STYLES.wip}>
+        <WorkstreamWipButton activity={row.activity} />
+      </span>
       {/* Expands or folds only this row. */}
       <button
         aria-label={expanded ? `Collapse ${row.title}` : `Expand ${row.title}`}

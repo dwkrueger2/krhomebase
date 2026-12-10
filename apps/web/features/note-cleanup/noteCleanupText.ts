@@ -101,6 +101,43 @@ export function noteForCleanup(root: NoteNode): NoteForCleanup {
   return { text, pieces, hadFormatting, words: noteCleanupWordCount(text) }
 }
 
+/**
+ * Plain text from a text box made ready to send (web patch 696; B004, the Feedback text): Social Security-shaped
+ * numbers and every match of `keep` (the Feedback form's markers and web addresses) become tokens, so the model can
+ * neither change nor drop them, and they never leave the browser. Token n is `pieces[n - 1]`, the text itself.
+ */
+export function plainTextForCleanup(source: string, keep: readonly RegExp[] = []): NoteForCleanup {
+  const pieces: string[] = []
+  const patterns = [SSN, ...keep].map((pattern) => new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`))
+  // Every match of every pattern, earliest first; a match inside an earlier one is skipped.
+  const matches = patterns
+    .flatMap((pattern) => [...source.matchAll(pattern)].map((match) => ({ at: match.index ?? 0, text: match[0] })))
+    .filter((match) => match.text)
+    .sort((left, right) => left.at - right.at || right.text.length - left.text.length)
+  let out = ''
+  let last = 0
+  for (const match of matches) {
+    if (match.at < last) continue
+    out += source.slice(last, match.at)
+    pieces.push(match.text)
+    out += noteCleanupToken(pieces.length)
+    last = match.at + match.text.length
+  }
+  out += source.slice(last)
+  const text = out
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return { text, pieces, hadFormatting: false, words: noteCleanupWordCount(text) }
+}
+
+/** The tidied words as plain text, each token replaced by the text it stands for (an unknown token is dropped). */
+export function tidiedPlainText(tidied: string, pieces: readonly string[]): string {
+  return tidied.replace(new RegExp(NOTE_CLEANUP_TOKEN_PATTERN, 'g'), (_token, number: string) => pieces[Number(number) - 1] ?? '')
+}
+
 /** The tidied words as HTML, each token replaced by the piece it stands for (an unknown token is dropped). */
 export function tidiedNoteHtml(tidied: string, pieces: readonly string[]): string {
   const pattern = new RegExp(NOTE_CLEANUP_TOKEN_PATTERN, 'g')

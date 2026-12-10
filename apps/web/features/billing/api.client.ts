@@ -55,6 +55,8 @@ import {
   BillingSamplePdfBody,
   BillingPlanWriteData,
   BillingWriteData,
+  BillingWipData,
+  type BillingWipQuery,
   CardPaymentConfigData,
   CardPaymentIntentBody,
   CardPaymentIntentData,
@@ -136,7 +138,8 @@ const ERROR_SENTENCES: Record<string, string> = {
 const json = (body: unknown) => ({ body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
 
 async function call<T>(path: string, schema: z.ZodType<T>, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const response = await fetch(`/api/v1/billing/clients/${path}`, {
+  // A path starting `/api/` is used as it is (the WIP view, web patch 697); any other is under one client.
+  const response = await fetch(path.startsWith('/api/') ? path : `/api/v1/billing/clients/${path}`, {
     method: init.method ?? 'GET',
     cache: 'no-store',
     ...(init.body === undefined ? {} : json(init.body)),
@@ -287,6 +290,18 @@ async function write<T>(clientId: string, context: string, run: () => Promise<T>
 
 // ---------------------------------------------------------------------------------------------------------
 // Writes (one route per action)
+
+/**
+ * The WorkStream's WIP view (web patch 697, docs/21 stage B): the billing entries made, grouped by who, which client and
+ * which day (`GET /v1/billing/wip`). Not cached; read each time the view shows.
+ */
+export function fetchBillingWip(query: BillingWipQuery = {}): Promise<BillingWipData> {
+  const params = new URLSearchParams()
+  if (query.clientId) params.set('clientId', query.clientId)
+  if (query.days) params.set('days', String(query.days))
+  const search = params.toString()
+  return call(`/api/v1/billing/wip${search ? `?${search}` : ''}`, BillingWipData)
+}
 
 export function createTimeEntry(clientId: string, body: TimeEntryBody) {
   return write(clientId, 'create time entry', () => call(`${client(clientId)}/time-entries`, BillingWriteData, { method: 'POST', body }))

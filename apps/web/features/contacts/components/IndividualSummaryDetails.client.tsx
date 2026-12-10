@@ -26,16 +26,18 @@ export interface IndividualSummaryDetailsProps {
   onEdit?: () => void
   onOpenMatter?: (matterId: string) => void
   onOpenContact?: (contactId: string) => void
+  /** Opens Billing for the client account: the navy button under the SSN (web patch 696). Absent: no button. */
+  onOpenBilling?: (clientId: string) => void
   /** Replaces the initials column (the account screen's own photo). */
   photo?: ReactNode
 }
 
-export default function IndividualSummaryDetails({ contact, onEdit, onOpenMatter, onOpenContact, photo }: IndividualSummaryDetailsProps) {
+export default function IndividualSummaryDetails({ contact, onEdit, onOpenBilling, onOpenMatter, onOpenContact, photo }: IndividualSummaryDetailsProps) {
   return (
     <section className={`${LAYOUT_STYLES.identity} ${STYLES.identity}`} data-kr-id="IndividualSummaryDetails" data-kr-element="contact-detail-identity-header">
       {/* The photo square; whoever may edit the contact may change its photo (web patch 586) */}
       {photo ?? <ContactIdentityPhotoColumn canEditPhoto={Boolean(onEdit)} contact={contact} />}
-      <ContactIdentityDetails contact={contact} onEdit={onEdit} onOpenMatter={onOpenMatter} onOpenContact={onOpenContact} />
+      <ContactIdentityDetails contact={contact} onEdit={onEdit} onOpenBilling={onOpenBilling} onOpenMatter={onOpenMatter} onOpenContact={onOpenContact} />
     </section>
   )
 }

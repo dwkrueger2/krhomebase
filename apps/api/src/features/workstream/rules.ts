@@ -60,6 +60,7 @@ import {
   WORKSTREAM_SUBGROUPS,
   workstreamDateLocked,
   type WorkstreamActivity,
+  type WorkstreamLinkedTimeEntry,
   type WorkstreamAssigneesData,
   type WorkstreamComment,
   type WorkstreamCommentDeletedData,
@@ -234,6 +235,31 @@ export function serializeActivity(row: ActivityRow, tasks?: Task[]): WorkstreamA
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     commentCount: Number(row.comment_count ?? 0),
+    ...linkedTimeEntries(row.time_entries_json),
+  }
+}
+
+/**
+ * The time entries made from an entry (docs/21 stage B): left out when there are none, so an entry without WIP reads
+ * as before. A value that is not the expected JSON is treated as none.
+ */
+function linkedTimeEntries(json: string | null | undefined): { timeEntries?: WorkstreamLinkedTimeEntry[] } {
+  if (!json) return {}
+  try {
+    const rows = JSON.parse(json) as Array<Record<string, unknown>>
+    const entries = rows
+      .filter((row) => typeof row?.id === 'string')
+      .map((row) => ({
+        id: String(row.id),
+        bcid: typeof row.bcid === 'string' && row.bcid ? row.bcid : null,
+        hours: Number(row.hours ?? 0) || 0,
+        amount: Math.round((Number(row.amount ?? 0) || 0) * 100) / 100,
+        billingStatus: typeof row.billingStatus === 'string' ? row.billingStatus : 'draft',
+        invoiceId: typeof row.invoiceId === 'string' && row.invoiceId ? row.invoiceId : null,
+      }))
+    return entries.length ? { timeEntries: entries } : {}
+  } catch {
+    return {}
   }
 }
 

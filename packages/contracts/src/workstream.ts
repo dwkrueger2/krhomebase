@@ -61,6 +61,20 @@ export const WSID_PATTERN = /^[A-Z0-9]{7}$/
 const wsid = z.string().regex(WSID_PATTERN, 'A WorkStream id is seven letters and digits.')
 const id = (what: string) => z.string().trim().min(1).max(200).describe(what)
 
+/**
+ * A time entry made from a WorkStream entry (docs/21_WorkStream_WIP_Plan.md, stage B; the requester, Dec 9, 2026): the
+ * entry's WIP. Only what the WIP button needs; the billing record holds the rest.
+ */
+export const WorkstreamLinkedTimeEntry = z.object({
+  id: z.string().describe('The time entry id.'),
+  bcid: z.string().nullable().describe('Its public Billing Code ID, when it has one.'),
+  hours: z.number().describe('Its hours.'),
+  amount: z.number().describe('Its amount in dollars.'),
+  billingStatus: z.string().describe('Its billing status as stored (draft, billable, billed, not_billable, written_off, held).'),
+  invoiceId: z.string().nullable().describe('The invoice it is on, if any.'),
+})
+export type WorkstreamLinkedTimeEntry = z.infer<typeof WorkstreamLinkedTimeEntry>
+
 export const WorkstreamActivity = z.object({
   id: z.string().describe('Row id (`wsa_<uuid>`).'),
   wsid: z.string().describe('Public seven-character id.'),
@@ -98,6 +112,10 @@ export const WorkstreamActivity = z.object({
     .min(0)
     .optional()
     .describe('How many comments (replies) the entry has (API patch 63); left out by older servers, which means none.'),
+  timeEntries: z
+    .array(WorkstreamLinkedTimeEntry)
+    .optional()
+    .describe('The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none.'),
 })
 export type WorkstreamActivity = z.infer<typeof WorkstreamActivity>
 

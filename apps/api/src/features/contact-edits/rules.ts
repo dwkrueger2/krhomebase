@@ -1118,6 +1118,26 @@ export async function updateContact(
   return { displayName, updatedAt: now, requiresLogin: Boolean(loginEmail?.changed && loginEmail.userId === actor.userId) }
 }
 
+/**
+ * Saves the contact's notes alone (API patch 130; B005, the requester, Dec 9, 2026), with its audit row, in one batch.
+ * The caller has checked who may save and the optimistic revision. The audit row names the field, never the text.
+ *
+ * @returns The notes as saved (trimmed; null when empty) and the save time.
+ */
+export async function updateContactNotes(
+  q: ContactEditQueries,
+  contactId: string,
+  kind: 'individual' | 'entity',
+  text: string,
+  actor: Actor,
+): Promise<{ notes: string | null; updatedAt: string }> {
+  if (!(await q.identityExists(kind, contactId))) throw new ContactEditError('CONTACT_NOT_FOUND', 404, 'No such contact.')
+  const now = new Date().toISOString()
+  const notes = clean(text)
+  await q.run([q.setNotes(kind, contactId, notes, now), auditFor(q, actor, 'UPDATE', kind, contactId, { fields: 'notes', length: notes?.length ?? 0 })])
+  return { notes, updatedAt: now }
+}
+
 // ----------------------------------------------------------------------------------------------------------
 // Client accounts
 
