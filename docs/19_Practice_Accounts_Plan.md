@@ -138,3 +138,20 @@ Stages 1 to 3 together are the smallest useful set: the requester can test billi
 7. **Reserved client numbers** 900 to 999 for practice accounts, or the next free number?
 8. **The document line** "Practice account — not a real bill": on, or leave documents exactly as clients see them?
 9. **Outside tools and a practice account** (added Dec 9, 2026): treat it as any other client (recommended; a tool developer can practise on Santa too), or hide practice accounts from tools?
+
+### 7.1 The requester's answers (Dec 9, 2026)
+
+| # | Decision | Answer |
+|---|---|---|
+| 1 | The mark | A column on `client` (`is_practice`), with `practice_owner_user_id`. |
+| 2 | How many | **One practice account for each user**, named for the reindeer. The migration makes one for every current user; Add user suggests one for a new user. Each user's practice account is shown on their Employee card. Names: reindeer first name, the user's own first name as the middle name, last name Clause ("Dasher Davis Clause"). Marcus (MER1) gets Santa Clause (client 304, kept), Brynn (BJR1) Missus Clause, the requester (DWK1) Rudolph Clause; DWK2 and DWK3 get one too, so the requester can see how a lower-level account behaves. The others: Davis (DLM1) Dasher, Inger (IAR1) Prancer, Autumn (006) Comet, DWK2 Dancer, DWK3 Vixen. |
+| 3 | Practice email | None: practice emails go only to staff sign-in emails, "Send to me" by default. |
+| 4 | Invoice numbers | `P1`, `P2`, ... a sequence of their own. |
+| 5 | Who sees | Everyone, with the pill (others' practice accounts are needed for training). In the WorkStream firm feed, practice entries show only when turned on in **More Filters**; a practice client's own WorkStream tells the user so, and the help tour says it too. |
+| 6 | Who marks | Super admin only. |
+| 7 | Client numbers | Reserved **901 to 999** for new practice accounts (Santa keeps 304); the next real client number ignores practice accounts. |
+| 8 | Document line | On. |
+| 9 | Outside tools | Like any client; tools never set or clear the mark, and the email and sandbox rules apply to them too. |
+| — | Colour | **Candy-cane stripes of holiday green and candy-cane red**, bright, on the Billing tabs, the user screens and WorkStream entries of a practice account. |
+
+Stages 4 to 6 are approved by these answers (the More Filters switch and the WorkStream notice are stage 4, Add user's suggestion and the reserved numbers stage 5, the tour stage 6). **Reset practice account** (4.7) was not asked for and waits.

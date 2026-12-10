@@ -37,6 +37,7 @@
  */
 
 import { z } from 'zod'
+import { PracticeRecipients } from './practice.ts'
 import { Task, TaskPriority } from './tasks.ts'
 
 /** The seven activity types (Schema 9.0 CHECK on `workstream_activity.subgroup`). */
@@ -83,6 +84,7 @@ export const WorkstreamActivity = z.object({
   clientId: z.string().nullable().describe('Owning client account, or null for a lead entry.'),
   clientNumber: z.string().nullable().describe('That client\'s number.'),
   clientDisplayName: z.string().nullable().describe('That client\'s name.'),
+  clientIsPractice: z.boolean().optional().describe('The client is a practice account (docs/19): the entry is drawn with the candy-cane stripe. Optional so a browser can read an older API.'),
   leadId: z.string().nullable().describe('Owning lead, or null for a client entry.'),
   lcid: z.string().nullable().describe('That lead\'s code.'),
   matterId: z.string().nullable().describe('The matter (always set on entries made here; older entries may lack it).'),
@@ -222,6 +224,7 @@ export const WorkstreamFeedQuery = z.object({
   subgroups: subgroupList,
   assigneeUserId: id('Only entries assigned to this user.').optional(),
   owner: WorkstreamFeedOwner.optional(),
+  practice: z.enum(['true']).optional().describe("`true`: practice accounts' entries are shown too (More filters, Practice accounts). Left out, the firm feed leaves them out (docs/19; the requester, Dec 9, 2026)."),
   ...moreFilters,
   limit,
   cursor,
@@ -366,7 +369,8 @@ export const WorkstreamEmailRecipientsData = z.object({
   clientId: z.string().describe('Client account id.'),
   clientNumber: z.string().nullable().describe('Client number.'),
   clientDisplayName: z.string().nullable().describe('Client name.'),
-  recipients: z.array(WorkstreamEmailRecipient).describe('Current addresses, primary first.'),
+  recipients: z.array(WorkstreamEmailRecipient).describe('Current addresses, primary first. Empty for a practice account: its emails go only to `practice.staff`.'),
+  practice: PracticeRecipients.nullable().optional().describe('A practice account (docs/19, migration 155): the staff addresses its emails may go to; the API refuses any other. Null or left out for a real client.'),
 })
 export type WorkstreamEmailRecipientsData = z.infer<typeof WorkstreamEmailRecipientsData>
 

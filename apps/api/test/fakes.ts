@@ -75,6 +75,8 @@ export const USER_TIMER_MIGRATION = join(MIGRATIONS, 'Migration_Patch149_12_09_u
 export const MEMBER_ROLE_EMPLOYEE_MIGRATION = join(MIGRATIONS, 'Migration_Patch150_12_09_member_role_employee.sql')
 /** Migration 154: `time_entry.workstream_activity_id`, the WorkStream entry a time entry came from (API patch 131). Built with fullSchema until Schema 9.0 is regenerated with it. */
 export const TIME_ENTRY_WORKSTREAM_MIGRATION = join(MIGRATIONS, 'Migration_Patch154_12_09_time_entry_workstream_link.sql')
+/** Migration 155: `client.is_practice` and `client.practice_owner_user_id` (practice accounts, API patch 132); its account inserts find no users here and add nothing. Built with fullSchema until Schema 9.0 is regenerated with it. */
+export const PRACTICE_ACCOUNTS_MIGRATION = join(MIGRATIONS, 'Migration_Patch155_12_09_practice_accounts.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -284,6 +286,9 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     // Migration 154, the same way: skipped once time_entry already has the column.
     const hasEntryLink = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('time_entry') WHERE name = 'workstream_activity_id'").get() as { n: number }
     if (!hasEntryLink.n) sqlite.exec(withoutOpeningLogRow(readFileSync(TIME_ENTRY_WORKSTREAM_MIGRATION, 'utf8')))
+    // Migration 155, the same way: skipped once client already has the column.
+    const hasPractice = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('client') WHERE name = 'is_practice'").get() as { n: number }
+    if (!hasPractice.n) sqlite.exec(withoutOpeningLogRow(readFileSync(PRACTICE_ACCOUNTS_MIGRATION, 'utf8')))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))

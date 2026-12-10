@@ -43,7 +43,7 @@
 
 import type { BillingWipData, BillingWipGroup, BillingWipQuery } from '@krhomebase/contracts'
 import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
-import { billToJson, parseBillTo, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
+import { billToJson, nextPracticeInvoiceNumber, parseBillTo, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
@@ -101,7 +101,8 @@ export interface VerifiedCardIntent {
  */
 export interface PaymentStripe {
   /** The environment a new card payment is recorded in (the server decides; the browser only asks). */
-  environmentFor(requested: unknown): 'sandbox' | 'live'
+  /** The environment of a card payment; a practice account (docs/19) is always the sandbox. */
+  environmentFor(requested: unknown, practice?: boolean): 'sandbox' | 'live'
   /** Re-reads the intent and checks it succeeded for these invoices, this amount and this environment. */
   verify(environment: 'sandbox' | 'live', intentId: string, expected: { invoiceAllocations: Array<{ invoiceId: string; amountCents: number }>; amountCents: number }): Promise<VerifiedCardIntent>
   /** Refunds the intent in full, or returns its earlier refund. */
@@ -135,6 +136,11 @@ function num(value: unknown, fallback = 0): number {
 }
 
 /** `YYYY-MM-DD…` → `MM/DD/YYYY` (old `dateForDisplay`). */
+/** True for a practice account (migration 155; docs/19): Stripe sandbox only, emails only to staff, P-numbered invoices. */
+export function isPracticeClient(client: Pick<ClientRow, 'is_practice'> | null | undefined): boolean {
+  return Number(client?.is_practice ?? 0) === 1
+}
+
 export function dateForDisplay(value: string | null | undefined): string {
   if (!value) return ''
   const match = value.slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/)
@@ -551,6 +557,8 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
       officeId: client.office_location_id || null,
       defaultOfficeId,
       addressState: addressState || null,
+      isPractice: isPracticeClient(client),
+      practiceOwnerUserId: client.practice_owner_user_id ?? null,
     },
     matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title, billTo: parseBillTo(matter.bill_to_json) })),
     timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry, planView.entryPlans.get(row.id) ?? null, wsids)),
@@ -1129,7 +1137,13 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   // Bill to (Dec 2, 2026): left out, the matter's usual payer; null, the client.
   const billTo = body.billTo === undefined ? parseBillTo((await queries.matterById(body.matterId))?.bill_to_json) : body.billTo
   const requested = body.invoiceNumber?.trim()
-  let invoiceNumber = requested || String((await queries.highestInvoiceNumber()) + 1)
+  // Practice accounts (docs/19, decision 4): their own P sequence, so real invoice numbers have no gaps; neither kind
+  // may take the other's numbers.
+  const practice = isPracticeClient(client)
+  if (requested && practice !== /^P\d+$/i.test(requested)) {
+    throw new BillingError('VALIDATION_INVOICE_NUMBER_PRACTICE', 422, practice ? "A practice account's invoice number starts with P (P1, P2, ...)." : 'Invoice numbers that start with P belong to practice accounts.')
+  }
+  let invoiceNumber = requested || (practice ? nextPracticeInvoiceNumber(await queries.practiceInvoiceNumbers()) : String((await queries.highestInvoiceNumber()) + 1))
   const lineStatements = await invoiceLineStatements(queries, id, body.matterId, client, entries, parts, amounts, total, subtotal, actor, now, true)
   const audit = auditor(queries, actor, client.id)
 
@@ -1157,7 +1171,7 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
       if (!isUniqueClash(error, 'invoice', 'invoice_number')) throw error
       if (requested) throw new BillingError('VALIDATION_INVOICE_NUMBER_TAKEN', 409, `Invoice number ${invoiceNumber} is already used.`)
       if (attempt >= 5) throw error
-      invoiceNumber = String(Number(invoiceNumber) + 1)
+      invoiceNumber = practice ? `P${Number(invoiceNumber.slice(1)) + 1}` : String(Number(invoiceNumber) + 1)
     }
   }
 }
@@ -1399,7 +1413,9 @@ export async function createPayment(queries: BillingQueries, clientId: string, b
       return recorded.id
     }
     if (!stripe) throw new BillingError('STRIPE_NOT_AVAILABLE', 422, 'Stripe is not available on this server.')
-    const environment = stripe.environmentFor(body.stripeEnvironment)
+    // Practice accounts (docs/19, 4.5): the sandbox only; live is refused.
+    if (isPracticeClient(client) && body.stripeEnvironment === 'live') throw new BillingError('PRACTICE_LIVE_NOT_ALLOWED', 422, 'A practice account pays only in the Stripe sandbox.')
+    const environment = stripe.environmentFor(body.stripeEnvironment, isPracticeClient(client))
     const verified = await stripe.verify(environment, stripePaymentIntentId, {
       invoiceAllocations: allocations.map((allocation) => ({ invoiceId: allocation.invoice.id, amountCents: Math.round(allocation.amount * 100) })),
       amountCents: Math.round(amount * 100),

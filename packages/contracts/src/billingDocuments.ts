@@ -36,6 +36,7 @@
 
 import { z } from 'zod'
 import { BillingClientParams, BillingPaymentRefund } from './billing.ts'
+import { PracticeRecipients } from './practice.ts'
 
 const address = z.string().trim().toLowerCase().email().max(320)
 const addresses = z.array(address).max(25)
@@ -76,6 +77,8 @@ export const BillingEmailInfoData = z.object({
     .nullable()
     .optional()
     .describe('An invoice titled to someone who is not the client: their name and email. The send dialog starts with that email.'),
+  /** Practice accounts (docs/19, migration 155): the only addresses the API accepts. */
+  practice: PracticeRecipients.nullable().optional().describe('A practice account: the staff addresses it may send to (the API refuses any other); null or left out for a real client.'),
 })
 export type BillingEmailInfoData = z.infer<typeof BillingEmailInfoData>
 

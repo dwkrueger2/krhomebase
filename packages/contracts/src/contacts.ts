@@ -218,6 +218,7 @@ const contactFields = {
   clientDisplayName: z.string().nullable().optional().describe("The client account's own name (for a joint client, both people). Used for the billing client list. Added in API patch 8; optional so a browser can read an older API's reply."),
   clientType: z.string().nullable(),
   clientStatus: z.string().nullable(),
+  clientIsPractice: z.boolean().optional().describe('The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API.'),
   linkedUserId: z.string().nullable().describe('The login account linked to this person, when exactly one exists.'),
   isCurrentUser: z.boolean(),
   canEditLoginEmail: z.boolean(),

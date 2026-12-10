@@ -155,6 +155,8 @@ export type ContactClientRow = {
   display_name?: string | null
   status: string
   updated_at?: string | null
+  /** Practice account (migration 155; docs/19): 1 marks it. */
+  is_practice?: number | null
 }
 
 /** Client-member row used to mark group-client contacts. */
@@ -620,6 +622,7 @@ export function serializeContacts(
       clientDisplayName: client?.display_name ?? null,
       clientType: client?.client_type ?? null,
       clientStatus: client?.status ?? null,
+      clientIsPractice: Number(client?.is_practice ?? 0) === 1,
       relatedMatters: client ? (mattersOf.get(client.id)?.matters ?? []) : [],
       createdAt: row.created_at,
       updatedAt: latestContactTimestamp(
@@ -727,6 +730,7 @@ export function serializeContacts(
       clientDisplayName: client?.display_name ?? null,
       clientType: client?.client_type ?? null,
       clientStatus: client?.status ?? null,
+      clientIsPractice: Number(client?.is_practice ?? 0) === 1,
       relatedMatters: client ? (mattersOf.get(client.id)?.matters ?? []) : [],
       createdAt: row.created_at,
       updatedAt: latestContactTimestamp(

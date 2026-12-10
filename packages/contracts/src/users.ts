@@ -24,6 +24,7 @@
 
 import { z } from 'zod'
 import { BillingRateClass, BillingRateClassId } from './billingRates.ts'
+import { PracticeAccountSummary } from './practice.ts'
 import { RoleSet } from './roleSets.ts'
 
 export const ACCOUNT_STATUSES = ['active', 'pending', 'deactivated'] as const
@@ -103,6 +104,7 @@ export const UserAccount = z.object({
   employee: UserEmployee.nullable().describe('The employee record, when the person is enrolled.'),
   inviteId: z.string().nullable().describe('The newest invitation for this email that was not accepted, if any.'),
   defaultRateClassId: z.string().nullable().optional().describe('The billing rate class that fills a new time entry for this person (FB-0008); empty when none is set.'),
+  practiceAccount: PracticeAccountSummary.nullable().optional().describe("The person's own practice account (docs/19, migration 155), shown on their Employee card; null when they have none. Left out by an older API."),
 })
 export type UserAccount = z.infer<typeof UserAccount>
 

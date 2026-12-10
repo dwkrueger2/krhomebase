@@ -21,7 +21,8 @@ import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
 import { createFirmQueries, readBillingRatesRow } from '../firm/queries.ts'
 
 /** Office state (migration 118): `office_location_id`, the firm office chosen for the client's documents. */
-export type ClientRow = { id: string; client_number: string; display_name: string; office_location_id: string | null }
+/** Practice accounts (migration 155; docs/19): `is_practice` and `practice_owner_user_id`. */
+export type ClientRow = { id: string; client_number: string; display_name: string; office_location_id: string | null; is_practice?: number | null; practice_owner_user_id?: string | null }
 /** Bill to (Dec 2, 2026, migration 096): `bill_to_json` is the matter's usual payer, when that is not the client. */
 export type MatterRow = { id: string; matter_number: string; title: string; description: string | null; bill_to_json: string | null }
 export type StaffRow = { id: string; email: string; account_status: string | null; is_active: number | null; person_name: string | null; staff_code: string | null }
@@ -416,6 +417,8 @@ export interface BillingQueries {
   activePaymentForIntent(intentId: string): Promise<{ id: string; payment_number: string | null } | null>
   /** Highest all-digit invoice number in the firm (invoice numbers are unique firm-wide). */
   highestInvoiceNumber(): Promise<number>
+  /** Every practice invoice number (`P1`, `P2`, ...; docs/19, decision 4). */
+  practiceInvoiceNumbers(): Promise<string[]>
 
   // ---- billing plans (migration 116)
   /** The client's plans, newest first. */
@@ -589,7 +592,8 @@ export function createBillingQueries(db: D1Database): BillingQueries {
 
     // ---- the client and its matters
     clientById(clientId) {
-      return db.prepare('SELECT id, client_number, display_name, office_location_id FROM client WHERE id = ?1').bind(clientId).first<ClientRow>()
+      // Migration 155 goes before this API: the practice mark is read with every billing client.
+      return db.prepare('SELECT id, client_number, display_name, office_location_id, is_practice, practice_owner_user_id FROM client WHERE id = ?1').bind(clientId).first<ClientRow>()
     },
     matterById(matterId) {
       return db.prepare(`SELECT ${MATTER_COLUMNS} FROM matter WHERE id = ?1`).bind(matterId).first<MatterRow>()
@@ -761,6 +765,10 @@ export function createBillingQueries(db: D1Database): BillingQueries {
         .first<{ highest: number | null }>()
       return Number(row?.highest ?? 0)
     },
+    async practiceInvoiceNumbers() {
+      const rows = await db.prepare("SELECT invoice_number FROM invoice WHERE invoice_number GLOB 'P[0-9]*'").all<{ invoice_number: string }>()
+      return (rows.results ?? []).map((row) => row.invoice_number)
+    },
 
     // ---- writes
     insertTimeEntry(id, bcid, v, source) {
@@ -834,6 +842,9 @@ export function createBillingQueries(db: D1Database): BillingQueries {
                FROM time_entry t
                JOIN client c ON c.id = (SELECT mp.client_id FROM matter_party mp WHERE mp.matter_id = t.matter_id AND mp.is_primary_client = 1 AND mp.client_id IS NOT NULL LIMIT 1)
               WHERE t.created_at >= ?1 AND (?2 IS NULL OR c.id = ?2)
+                -- Practice accounts (docs/19, 4.6) count in no firm figure: left out of the firm-wide view, shown when
+                -- their own client is asked for.
+                AND (?2 IS NOT NULL OR COALESCE(c.is_practice, 0) = 0)
               ORDER BY t.created_at DESC, t.id DESC
               LIMIT ?3`,
           )

@@ -252,6 +252,8 @@ export const BillingRecord = z.object({
       .optional()
       .describe("The office the client's documents carry: the chosen one, else the office in the client's address state. Null: the primary office."),
     addressState: z.string().nullable().optional().describe("The two-letter state of the client's billing (or main) address, when it has one."),
+    isPractice: z.boolean().optional().describe('A practice account (migration 155; docs/19): emails only to staff, Stripe sandbox only, P-numbered invoices, left out of firm figures. Left out by an older API.'),
+    practiceOwnerUserId: z.string().nullable().optional().describe('The staff member a practice account belongs to, or null.'),
   }),
   matters: z.array(
     z.object({

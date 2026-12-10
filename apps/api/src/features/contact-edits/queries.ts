@@ -202,6 +202,7 @@ export interface ContactEditQueries {
   clientsByNumber(clientNumber: string): Promise<ClientRow[]>
   clientById(clientId: string): Promise<ClientRow | null>
   clientForIdentity(kind: ContactKind, contactId: string): Promise<ClientRow | null>
+  /** Every real client number (practice accounts, migration 155, are left out). */
   allClientNumbers(): Promise<string[]>
   generalMatterIdsFor(clientId: string, matterNumber: string): Promise<string[]>
   /** Every contact still in use, with its names, and every current email and phone (one trip; API patch 86). */
@@ -336,7 +337,8 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
       return (await db.prepare(sql).bind(contactId).first<ClientRow>()) ?? null
     },
     async allClientNumbers() {
-      const rows = await all<{ client_number: string | null }>(db.prepare('SELECT client_number FROM client'))
+      // Practice accounts (migration 155) take 901 to 999 and are left out, so the next real number follows the real ones.
+      const rows = await all<{ client_number: string | null }>(db.prepare('SELECT client_number FROM client WHERE COALESCE(is_practice, 0) = 0'))
       return rows.map((row) => row.client_number ?? '').filter(Boolean)
     },
     async firmProfile() {
