@@ -1,15 +1,31 @@
 # Practice Accounts ("Santa Claus"): Plan
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 7, 2026 8:24am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 9, 2026 8:38pm</small>
 
-**Status:** plan only; nothing built. Waiting for the requester's answers in section 7.
+**Status:** plan only; nothing built. Waiting for the requester's answers in section 7. Section 1.1 adds the requester's words of Dec 9, 2026.
 
 ## 1. What the requester asked (Dec 7, 2026)
 
 > "We really need to have a Santa Claus, a practice account for users, myself included. ... it'd be nice if there's a way ... to create a practice user like this so that it would be flagged to be omitted from reports, so we can have it send emails out, but like on the billing, instead of actually going and changing the email on this user, when a person's going to send the billing out, maybe there could be a notice ... you are working on a practice account. Do you want it to send it out to the default email, or ... be copied on that."
 
 In short: a client account that staff (and the requester) can use to try every screen, send real emails and walk through billing and payment, without it counting as firm business and without any chance of an email or a charge reaching a real client.
+
+### 1.1 What the requester added (Dec 9, 2026)
+
+> "I would like the test account to be for Santa Claus. And I have the client 304 for Santa Claus already picked, already made. With the idea that people would know that it's fictional. ... have the ability to create a practice client that can live in the database, can do all the things, post to workstream and do all these things, but we always know that it's a practice client and it's automatically excluded from like financial reports. We can go through the billing modules, but it only allows presentation to the sandbox. ... when we send an invoice out ... there's a little pop-up, and instead of sending it to the Santa Claus email ... the user can request a copy to be sent to their email instead, things like that. But it has to be pretty prominent, and I want to just make sure that users really can't screw up things by using the Santa Claus account."
+
+What this adds to section 1, and where the plan now answers it:
+
+| The requester's point | What it means for the plan |
+|---|---|
+| **Client 304 is the practice account.** Santa Claus is already made (spelled "Santa Clause" in the database; active, proposed prospect status, no email). | Stage 1 marks client 304; no new client is needed for the first use. A fictional name is part of the safety: nobody mistakes Santa for a real person. |
+| **"Can do all the things", WorkStream included.** | Nothing is blocked for a practice account: WorkStream entries, tasks, notes, time entries, invoices, plans, documents and emails all work as for a real client (section 6). Only where it can leave the firm (emails, money) or count as firm business (reports) is it different. |
+| **"Automatically excluded from financial reports."** | The filter is in SQL on a column (4.1), on by default on every cross-client financial read (4.6), so a new report leaves practice accounts out without anyone remembering to. |
+| **"Only allows presentation to the sandbox."** | Pay links, QR codes, card payments and refunds are always Stripe sandbox for a practice account, on `pnpm dev` and on krhomebase.com; the API refuses live (4.5). |
+| **A pop-up when an invoice is sent, with a copy to the user's own email.** | The Email dialog of a practice account opens with the notice and the recipient choice; "Send to me" (the signed-in person's own sign-in email) is the default (4.3). |
+| **"It has to be pretty prominent."** | The notice is a full-width band in Signal Orange at the top of the dialog, not small print, and the send button names the recipient ("Send practice invoice to me"). The Practice pill and the Billing band (4.2) make the account obvious on every screen that shows it. |
+| **"Users really can't screw up things."** | Every guard is in the API, not only the screen (section 4.8): recipients limited to staff addresses, sandbox only, the mark cannot be cleared from an account with history, and a tool cannot change the mark. A person who skips or misreads the notice still cannot reach a client or a live card. |
 
 ## 2. What exists today
 
@@ -44,7 +60,7 @@ Add one mark, **Practice account**, to a client account (a super admin sets it).
 
 When any email is sent for a practice account (invoice, statement, receipt, refund notice, WorkStream email):
 
-1. The dialog opens with a notice: **"You are working on a practice account. Nothing here is sent to a client."**
+1. The dialog opens with a notice: **"You are working on a practice account. Nothing here is sent to a client."** It is prominent (the requester, Dec 9, 2026): a full-width Signal Orange band at the top of the dialog, and the send button names who receives it ("Send practice invoice to me").
 2. A choice replaces the usual To suggestions:
    - **Send to me** (the signed-in person's email; the default),
    - **Send to the practice address** (the practice contact's own email, if it has one; for Santa, an address the firm controls, decision 3),
@@ -81,6 +97,16 @@ Every cross-client read takes `WHERE client.is_practice = 0` unless a person tur
 - Names: Santa Claus for the requester; others pick their own (Rudolph, Frosty ...). Client numbers from a reserved block, for example 900 to 999, so they never take a real client's next number (decision 7).
 - **Reset practice account** (owner or super admin): voids every invoice and payment of the account and removes its time entries and plans, so the next person starts clean. Allowed only on a practice account.
 
+### 4.8 Guards a user cannot get around (the requester, Dec 9, 2026)
+
+"Users really can't screw up things by using the Santa Claus account." Each guard is enforced by the API, so a stale screen, an outside tool or a mistaken click cannot pass it:
+
+1. **Recipients:** every To and Cc of a practice account's email is a staff user's sign-in email (or the practice contact's own address, decision 3), else 422 `PRACTICE_RECIPIENT_NOT_ALLOWED` (4.3).
+2. **Money:** sandbox only; live refused with `PRACTICE_LIVE_NOT_ALLOWED` (4.5).
+3. **The mark stays:** only a super admin sets or clears it, and clearing it on an account that already has invoices, payments or time entries is refused (`PRACTICE_HAS_HISTORY`), so a practice invoice can never become a real one.
+4. **Outside tools** cannot set or clear the mark; what they may read or write of a practice account follows the usual tool checks (decision 9).
+5. **Reports:** the practice filter is on by default and in SQL (4.6).
+
 ## 5. Stages
 
 | Stage | What it does | Tracks |
@@ -96,6 +122,7 @@ Stages 1 to 3 together are the smallest useful set: the requester can test billi
 
 ## 6. What it does not do
 
+- It does not block any screen or action: WorkStream entries, tasks, notes, documents, time entries, invoices and plans work on a practice account as on a real one (the requester, Dec 9, 2026: "can do all the things, post to workstream").
 - It does not hide the account from the database, the audit log or a super admin.
 - It does not fake an email: emails are really sent, only to staff.
 - It does not change client 306 (the requester's real account), which keeps live links.
@@ -110,3 +137,4 @@ Stages 1 to 3 together are the smallest useful set: the requester can test billi
 6. **Who may create one:** super admin only, or each staff member for themselves?
 7. **Reserved client numbers** 900 to 999 for practice accounts, or the next free number?
 8. **The document line** "Practice account — not a real bill": on, or leave documents exactly as clients see them?
+9. **Outside tools and a practice account** (added Dec 9, 2026): treat it as any other client (recommended; a tool developer can practise on Santa too), or hide practice accounts from tools?
