@@ -44,10 +44,11 @@ describe('ApplicationShell', () => {
     expect(html.indexOf('data-kr-id="HeaderBar"')).toBeLessThan(html.indexOf('data-kr-id="ApplicationPanels"'))
   })
 
-  it('opens on the Dashboard panel only', () => {
-    expect(html).toContain('panel-dashboard')
-    expect(html).not.toContain('panel-leads')
+  it('opens on the Dashboard section, drawing no panel until the address is read (web patch 702)', () => {
+    // The first draw shows only the watermark logo, so a reload of another section no longer flashes the Dashboard.
     expect(html).toContain('data-kr-id="WorkingPanel-dashboard"')
+    expect(html).not.toContain('panel-dashboard')
+    expect(html).not.toContain('panel-leads')
   })
 
   it('shows the collapse button, the pop-out icon and the version', () => {

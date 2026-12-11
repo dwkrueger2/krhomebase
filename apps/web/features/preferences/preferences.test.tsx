@@ -175,13 +175,14 @@ describe('the frame with preferences', () => {
       </PreferencesProvider>,
     )
     expect(html).toContain('data-kr-theme="dark"')
-    expect(html).toContain('panel-timekeeping')
+    // The workspace names the starting section at once; its panel is drawn after the address is read (web patch 702).
+    expect(html).toContain('data-kr-id="WorkingPanel-timekeeping"')
   })
 
   it('uses the light theme and the Dashboard without a provider', () => {
     const html = renderToStaticMarkup(<ApplicationShell user={USER} panels={PANELS} versionLabel="v9.9.9 p999" />)
     expect(html).toContain('data-kr-theme="light"')
-    expect(html).toContain('panel-dashboard')
+    expect(html).toContain('data-kr-id="WorkingPanel-dashboard"')
   })
 })
 

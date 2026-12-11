@@ -723,7 +723,10 @@ export default function ApplicationShell({
             poppedOut={popoutSectionIds.includes(activeSectionId)}
             onPopOut={handlePopOut}
           >
-            {renderSection(activeSectionId, 'workspace')}
+            {/* Nothing but the watermark logo until the address is read (the requester, Dec 11, 2026, web patch 702): the
+                starting section (the Dashboard's widgets) used to be drawn for a moment before the section the address
+                names, so a reload of the Workstream or Leads flickered. The server draws the same empty workspace. */}
+            {addressRead ? renderSection(activeSectionId, 'workspace') : null}
           </KRHWorkspace>
         }
       />
