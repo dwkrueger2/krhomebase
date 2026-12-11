@@ -34,8 +34,10 @@ const LAYOUT_STYLES = {
   // (minmax(176px,256px) max-content 1fr) pushed the commands past the edge of a narrow workspace.
   grid: 'gap-x-[8px] gap-y-[4px] flex flex-wrap items-end',
   field: 'gap-[2px] grid min-w-[176px] w-[256px] max-w-full',
-  fields: 'gap-x-[8px] gap-y-[3px] flex flex-1 flex-wrap items-center min-w-0',
-  commands: 'ml-auto gap-[2px] grid min-w-0 justify-items-end',
+  // The screen's fields keep their own width (web patch 702, the requester, Dec 11, 2026: the Text size list was cut
+  // off at "Compact 13/11 (standa" because this slot shrank to nothing); a bar too narrow moves the commands down.
+  fields: 'gap-x-[8px] gap-y-[3px] flex flex-[1_1_auto] flex-wrap items-center [&_select]:min-w-max',
+  commands: 'ml-auto gap-[2px] grid justify-items-end',
   deleteSlot: 'min-h-[24px] min-w-[24px] flex items-center justify-end',
   actions: 'gap-[6px] flex flex-wrap items-center justify-end min-w-0',
 } as const
@@ -151,13 +153,14 @@ export default function ThemeSelector({ options, selectedId, onSelect, fields, e
 
         {/* Commands: the wastebasket above the command row */}
         <div className={LAYOUT_STYLES.commands}>
-          <div className={LAYOUT_STYLES.deleteSlot} data-kr-component="wastebasket-button">
-            {onDelete ? (
+          {/* Drawn only with a wastebasket: an empty slot made the bar 24px taller than its buttons (web patch 702). */}
+          {onDelete ? (
+            <div className={LAYOUT_STYLES.deleteSlot} data-kr-component="wastebasket-button">
               <button aria-label={deleteLabel} className={STYLES.deleteButton} disabled={working} onClick={onDelete} title={deleteLabel} type="button">
                 <KRHomebaseIcons.Trash className={STYLES.deleteIcon} />
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
           <div className={LAYOUT_STYLES.actions}>
             {extraActions}
             <button className={`${STYLES.button} ${STYLES.ghostButton}`} data-kr-action="download-theme" disabled={working} onClick={onDownload} type="button">
