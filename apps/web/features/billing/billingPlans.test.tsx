@@ -12,6 +12,7 @@
  */
 
 import type { BillingPlan, BillingRecord } from '@krhomebase/contracts'
+import { BILLING_FLAT_FEES_NARRATION, BILLING_WORKFLOW_NARRATION } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { billFromPlanParts, billFromPlanProblem, billFromPlanWhole, emptyPlanDraft, moveDraftLine, planAllotmentOf, removeDraftLine, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, planNextStep } from './billingPlanDraft'
@@ -262,5 +263,18 @@ describe('easier to follow (web patch 652)', () => {
     expect(html).toContain('data-kr-element="billing-workflow-step-5"')
     expect(html).toContain('Plan line:')
     expect(html).toContain('A payment can be posted only to a locked invoice')
+  })
+
+  // Spoken guides (web patch 702; the requester, Dec 11, 2026): the five steps and the flat fee in parts each have their
+  // own player, and the cards' words are the guides' (one copy, in the contracts).
+  it('gives the billing workflow and the flat fee in parts each a spoken guide of its own', () => {
+    const html = renderToStaticMarkup(<BillingHelp />)
+    expect(html).toContain('data-kr-element="billing-workflow-narration"')
+    expect(html).toContain('data-kr-element="billing-flat-fees-narration"')
+    for (const step of BILLING_WORKFLOW_NARRATION.steps) expect(html).toContain(step.title.replace('&', '&amp;'))
+    for (const step of BILLING_FLAT_FEES_NARRATION.steps) expect(html).toContain(step.title)
+    expect(BILLING_WORKFLOW_NARRATION.steps).toHaveLength(5)
+    expect(BILLING_FLAT_FEES_NARRATION.steps).toHaveLength(4)
+    expect(BILLING_FLAT_FEES_NARRATION.steps[2]!.body).toContain('Press Bill from plan.')
   })
 })

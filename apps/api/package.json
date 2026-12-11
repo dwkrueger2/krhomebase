@@ -1,8 +1,8 @@
 {
   "name": "@krhomebase/api",
   "version": "1.2.0",
-  "patchNum": "135",
-  "patchDate": "12-10",
+  "patchNum": "136",
+  "patchDate": "12-11",
   "private": true,
   "type": "module",
   "description": "KR Homebase API Worker. All business rules; the only code that talks to D1.",
@@ -14,6 +14,7 @@
     "test": "vitest run",
     "openapi:write": "tsx scripts/write-openapi.ts",
     "tool-calls:write": "tsx scripts/write-tool-calls.ts",
+    "narrations:record": "tsx scripts/record-narrations.ts",
     "tool-calls:check-deploy": "tsx scripts/check-tools-before-deploy.ts",
     "types:cf": "wrangler types --config kr-api-wrangler.jsonc"
   },

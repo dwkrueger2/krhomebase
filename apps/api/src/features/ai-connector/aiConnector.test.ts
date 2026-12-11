@@ -272,6 +272,35 @@ describe('wipe', () => {
     expect(one("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'AI_WIPE'")?.n).toBe(1)
   })
 
+  it('reaches only the last 30 days, and a revoked key only for 7 days after it stopped', async () => {
+    const created = await newKey()
+    const recent = await data(await connector('POST', '/v1/ai/workstream-entries', created.token, entry()), AiEntryData)
+    const old = await data(await connector('POST', '/v1/ai/workstream-entries', created.token, entry()), AiEntryData)
+    const oldId = one('SELECT id FROM workstream_activity WHERE wsid = ?', old.wsid)!.id as string
+    run(`UPDATE ai_connector_entry SET created_at = ? WHERE activity_id = ?`, new Date(Date.now() - 40 * 86_400_000).toISOString(), oldId)
+
+    const listed = await data(await owner('GET', '/v1/ai-keys'), AiKeysData)
+    expect(listed.keys[0]).toMatchObject({ wipeOpen: true, wipeClosesAt: null })
+    // Dan (preferred name) has one key labeled "Dan's GPT": the next suggestion starts at _1.
+    expect(listed.suggestedLabel).toBe('Dan API Key_1')
+    const report = await data(await owner('POST', `/v1/ai-keys/${created.key.id}/wipe`, { confirm: false }), AiKeyWipeData)
+    expect(report.removed.map((e) => e.wsid)).toEqual([recent.wsid])
+
+    // Revoked 3 days ago: still open, until 7 days after the revoke.
+    run(`UPDATE ai_connector_key SET revoked_at = ?, revoked_reason = 'owner'`, new Date(Date.now() - 3 * 86_400_000).toISOString())
+    const revoked = (await data(await owner('GET', '/v1/ai-keys'), AiKeysData)).keys[0]!
+    expect(revoked.wipeOpen).toBe(true)
+    expect(Date.parse(revoked.wipeClosesAt!)).toBeGreaterThan(Date.now())
+    const done = await data(await owner('POST', `/v1/ai-keys/${created.key.id}/wipe`, { confirm: true }), AiKeyWipeData)
+    expect(done.removed.map((e) => e.wsid)).toEqual([recent.wsid])
+    expect(one('SELECT COUNT(*) AS n FROM workstream_activity WHERE wsid = ?', old.wsid)?.n).toBe(1)
+
+    // Revoked 8 days ago: closed.
+    run(`UPDATE ai_connector_key SET revoked_at = ?`, new Date(Date.now() - 8 * 86_400_000).toISOString())
+    expect((await data(await owner('GET', '/v1/ai-keys'), AiKeysData)).keys[0]!.wipeOpen).toBe(false)
+    expect(await errorCode(await owner('POST', `/v1/ai-keys/${created.key.id}/wipe`, { confirm: false }), 409)).toBe('AI_KEY_WIPE_CLOSED')
+  })
+
   it('is refused for another person\'s key', async () => {
     const created = await newKey()
     run(`INSERT INTO user (id, email, password_hash, role) VALUES ('u-sam', 'sam@example.com', 'x', 'staff')`)

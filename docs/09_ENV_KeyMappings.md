@@ -1,7 +1,7 @@
 # Environment Key Mappings
 
-<small>Version 2.1</small><br>
-<small>Updated Nov 23, 2026 3:23pm</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 11, 2026 2:48am</small>
 
 ## What this is
 
@@ -78,5 +78,6 @@ These keys came from the old app's `.env` and have no consumer in this repositor
 | `KR_R2_CF_API_TOKEN` | `cloudflare-s3\krhomebase-media-dev.cfapi.token` | No | Cloudflare API token for the media bucket. |
 | `KR_R2_JURISDICTION_ENDPOINTS` | `cloudflare-s3\krhomebase-media-dev.jurisdiction-endpoints.txt` | No | R2 endpoints for the media bucket. |
 | `KR_R2_ARTICLES_ACCESS_KEY_ID` / `KR_R2_ARTICLES_SECRET_ACCESS_KEY` | `cloudflare-s3\krhomebase-articles.accesskey.pub` / `cloudflare-s3\krhomebase-articles-secret.private` | No | S3-style access to the articles bucket (Front End Publishing). |
+| `KR_OPENAI_TTS_KEY_FILE` | The requester's OpenAI API key file (any name; the path goes in the root `.env`) | Yes (in `private\`) | Not a Worker binding. Read only by `pnpm narrations:record` (API patch 136) to record the spoken guides; the key is sent only to api.openai.com and never printed. |
 
 The old folder also holds `cloudflare-orig-certs\` (origin certificates for the firm's domains) and `oldkeys\` (retired keys). Nothing in this repository uses them.

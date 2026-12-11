@@ -20,6 +20,7 @@ import { registerCardPayments } from './features/card-payments/routes.ts'
 import { registerTimekeeping } from './features/timekeeping/routes.ts'
 import { registerPreferences } from './features/preferences/routes.ts'
 import { registerAiConnector } from './features/ai-connector/routes.ts'
+import { registerNarrations } from './features/narrations/routes.ts'
 import { registerTimers } from './features/timers/routes.ts'
 import { registerThemes } from './features/themes/routes.ts'
 import { registerPublishing } from './features/publishing/routes.ts'
@@ -99,6 +100,7 @@ export function createApp() {
   registerPreferences(app)
   registerTimers(app)
   registerAiConnector(app)
+  registerNarrations(app)
   registerThemes(app)
   registerPublishing(app)
   registerTeams(app)

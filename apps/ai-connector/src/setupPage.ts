@@ -57,12 +57,22 @@ export function setupPageHtml(origin: string, version: string): string {
   <p>In KR Homebase: <b>Settings → User Settings → Preferences → AI keys</b>. Give it a short label and press <b>Make key</b>. Copy the key (it starts with <code>krai_</code>); it is shown once. Treat it like a password.</p>
 </section>
 <section>
-  <h2>2a. Claude Code</h2>
-  <pre>claude mcp add --transport http krhomebase ${at}/mcp --header "Authorization: Bearer krai_your_key"</pre>
-  <p class="note">The connector's instructions (the skill) are sent to Claude each time it connects. Claude.ai and Claude Desktop's Connectors screen need a sign-in step KR Homebase does not offer yet.</p>
+  <h2>2a. Claude in the browser or the Claude Desktop app</h2>
+  <ol>
+    <li>When you make the key, press <b>Download Claude skill</b>. It is a ZIP with your key, the instructions and a small script. Keep it to yourself: anyone with it can add entries in your name while you are signed in.</li>
+    <li>In Claude: <b>Settings → Capabilities</b>. Code execution must be on and allowed to reach <code>${escapeHtml(origin.replace(/^https?:\/\//, ''))}</code> (network access, an allowed domain). On a Team or Enterprise plan an owner sets this once for the firm.</li>
+    <li>In the same place, under <b>Skills</b>, upload the ZIP.</li>
+    <li>In a chat, say what happened, for example: "Log a phone call for Ann Client: she called about the deed and wants a copy by Friday."</li>
+  </ol>
+  <p class="note">Nothing is installed on your computer. When the key is revoked or ends, Claude says so: make a new key, download a new skill, and replace the old one in Claude.</p>
 </section>
 <section>
-  <h2>2b. ChatGPT (a custom GPT)</h2>
+  <h2>2b. Claude Code</h2>
+  <pre>claude mcp add --transport http krhomebase ${at}/mcp --header "Authorization: Bearer krai_your_key"</pre>
+  <p class="note">The connector's instructions (the skill) are sent to Claude each time it connects.</p>
+</section>
+<section>
+  <h2>2c. ChatGPT (a custom GPT)</h2>
   <ol>
     <li>Create a GPT. Paste the skill into its Instructions: <a href="${at}/skill">${at}/skill</a>.</li>
     <li>Actions → Create new action → Import from URL: <code>${at}/openapi.json</code>.</li>
@@ -71,7 +81,7 @@ export function setupPageHtml(origin: string, version: string): string {
 </section>
 <section>
   <h2>The skill</h2>
-  <p>Version ${AI_CONNECTOR_SKILL_VERSION}. <a href="${at}/skill">Read SKILL.md</a> · <a href="${at}/skill.zip">Download the skill (ZIP)</a> for a Claude skill upload. The connector always serves the current one.</p>
+  <p>Version ${AI_CONNECTOR_SKILL_VERSION}. <a href="${at}/skill">Read SKILL.md</a> (no key: the text for ChatGPT's Instructions). Your own Claude skill, with your key, is downloaded from KR Homebase when you make the key.</p>
 </section>
 <section>
   <h2>Stopping it</h2>

@@ -1,7 +1,7 @@
 # AI Connector Plan: WorkStream Entries from Claude and ChatGPT
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 10, 2026 10:45pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 11, 2026 1:47am</small>
 
 Repository patch 159, API patch 135, web patch 701, migration 159. In progress.
 
@@ -29,7 +29,14 @@ The tool kit does need a release of its own: the published repository holds kit 
 - It cannot prove the WorkStream itself is on screen, only that the person is signed in and active.
 - It means an AI on a phone cannot post while the person is away from KR Homebase. That is the point of the rule.
 
-### 3.2 Fresh entries on screen
+### 3.2 Claude through a skill that carries the key (Dec 11, 2026)
+
+6. **A personal Claude skill** (the requester: "You got agent skill, you got a private file inside of it. It's a little bit insecure, but I don't think it's a lot insecure."): when a key is made, **Download Claude skill** on the AI keys card builds, in the browser, a ZIP holding `SKILL.md`, `scripts/krhomebase.py` (Python's own library only) and `key.txt`. The person uploads it to Claude (browser or Desktop app); Claude runs the script in its code sandbox, which calls the connector's `/actions/*` routes with the key. Nothing is installed on the computer (this replaced the Claude Desktop config steps with Node.js and `mcp-remote` of Dec 10, 2026). Claude's code execution must be allowed to reach `ai.krhomebase.com` (Settings → Capabilities, network access; set once by an owner on a Team or Enterprise plan).
+7. **A copied skill:** no reliable way exists to tie a skill to one Claude account (the sandbox's requests come from Anthropic's shared addresses and carry nothing a copier could not copy). Decision 5 is the protection: a copied skill works only while the key's owner is signed in to KR Homebase, within the limits, until the key is revoked. **No notice to the owner and no approval list** (the requester, Dec 11, 2026: "We still have the delete option in Workstream if we don't like it").
+8. **ChatGPT** stays on the custom GPT's Actions: ChatGPT's code sandbox has no internet access, so a skill with a script cannot work there.
+9. **Removing together has a window** (the requester, Dec 11, 2026: "If Key is revoked the user gets 1 Week to delete entries in bulk, otherwise they can chose to delete entries in the last 30 days. Or they can delete the entries manually"; repository patch 160, API patch 136, web patch 702): see section 4.4.
+
+### 3.3 Fresh entries on screen
 
 Yes, already: since web patch 692 the change feed (`GET /v1/changes`, every 30 seconds while the tab is shown) names the `workstream` area, and the Workstream section and a client's WorkStream tab read their first page again and merge it. A connector entry writes the same audit row (resource `workstream`, with its client), so it appears within about 30 seconds without a refresh.
 
@@ -59,7 +66,8 @@ Public at the sign-in guard; each handler checks, in order: the request came fro
 ### 4.4 Wipe with a report (stage 4)
 
 - The AI keys page lists every entry a key made (WSID, client, type, time) and which a person has since changed (edited, commented, linked to a time entry, or given a task).
-- **Remove entries** (owner or super admin): choose "since" (or all), see the report, confirm in `U6ConfirmationDialog`. Entries a person changed are kept and listed; the rest are deleted with one audit row each and one `AI_WIPE` row with the counts.
+- **Remove entries** (owner or super admin): see the report, confirm in `U6ConfirmationDialog` (marker `u6-confirmation-dialog-DeleteAIEntries`). Entries a person changed are kept and listed; the rest are deleted with one audit row each and one `AI_WIPE` row with the counts.
+- **The window (decision 9):** removing together reaches only entries the key made in the last 30 days (`AI_KEY_WIPE_DAYS`), and a revoked or ended key's entries only until 7 days after it stopped (`AI_KEY_WIPE_AFTER_END_DAYS`); then 409 `AI_KEY_WIPE_CLOSED`. The rule is contracts `aiKeyWipeWindow`; every key in the list carries `wipeOpen`, `wipeSince` and `wipeClosesAt`, and the card's Entries button follows them. Any other entry is deleted one at a time in the WorkStream, as any entry is.
 
 ### 4.5 The badge (stage 5)
 
@@ -71,9 +79,9 @@ A Worker in `apps/ai-connector/` (built in repository patch 159; in `apps/` besi
 
 | Route | What it serves |
 |---|---|
-| `GET /` and `GET /connector` | The setup page: what it is, how to make a key, how to connect Claude and ChatGPT, the skill to download. |
+| `GET /` and `GET /connector` | The setup page: what it is, how to make a key, how to connect Claude Code, Claude Desktop (its config file, through `mcp-remote` with the key as a header) and a ChatGPT custom GPT, the skill to download. |
 | `POST /mcp` | The MCP server (Streamable HTTP). Tools `find_client`, `log_workstream_entry`, `whoami`. The skill is the server's `instructions` (given on every connect) and also an MCP prompt, so each AI gets the current skill. |
-| `GET /skill` and `GET /skill.zip` | The skill as `SKILL.md` and as a Claude skill folder. |
+| `GET /skill` and `GET /skill.zip` | The skill as `SKILL.md` and as a Claude skill folder (`/skills` and `/skill.md` answer as `/skill`). The skill is instructions only; it saves nothing without the connection. |
 | `GET /openapi.json` | The actions for a ChatGPT custom GPT (API key, Bearer). |
 | `GET /actions/whoami`, `GET /actions/clients?q=`, `POST /actions/workstream-entries` | The same three calls for ChatGPT actions. |
 | `GET /health-check` | Its version (the rule for every Worker). |
@@ -82,9 +90,11 @@ The key travels only in the `Authorization` header, never in an address. Develop
 
 ### 4.7 The skill (stage 6)
 
-One text, kept in the repository, served by the Worker: when to log (after an email is sent, a call is made, a note is dictated for a client), always find the client first and ask when more than one matches, never invent a client, keep the subject short, never put Social Security numbers or passwords in a note, and say plainly when KR Homebase refused (signed out, limit, no client).
+Two texts, kept in the repository (contracts `aiConnector.ts`), sharing their rules: the connector skill (`AI_CONNECTOR_SKILL`, no key; the MCP server's instructions, `/skill`, the ChatGPT Instructions) and the personal skill (`aiPersonalSkillMarkdown`, with its script and key; decision 6). Both say when to log (after an email is sent, a call is made, a note is dictated for a client), always find the client first and ask when more than one matches, never invent a client, keep the subject short, never put Social Security numbers or passwords in a note, and say plainly when KR Homebase refused (signed out, limit, no client).
 
-## 5. Open question
+## 5. OAuth: decided, Bearer keys only
+
+**Decision (the requester, Dec 10, 2026): "Bearer keys only."** OAuth sign-in is not built. The paragraph below records why it was asked.
 
 **OAuth.** A Bearer key works for Claude Code, Claude Desktop (through its configuration) and ChatGPT custom GPT actions. The connector screens on claude.ai and in ChatGPT expect OAuth sign-in rather than a pasted key. OAuth (KR Homebase sign-in, an approval page, the grant stored as a key record) is a later stage; to be confirmed against each product's current connector options before it is built.
 
@@ -98,4 +108,4 @@ One text, kept in the repository, served by the Worker: when to log (after an em
 | 4 | Wipe with a report | Built |
 | 5 | AI badge on entries | Built |
 | 6 | `krhomebase-ai-connector` Worker, MCP, ChatGPT actions, the skill | Built; not deployed (the requester adds the Custom Domain after the first deploy) |
-| 7 | OAuth sign-in for claude.ai and ChatGPT connectors | Open question (section 5) |
+| 7 | OAuth sign-in for claude.ai and ChatGPT connectors | Not built: Bearer keys only (the requester, Dec 10, 2026; section 5) |

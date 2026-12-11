@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // file: apps/ai-connector/kr-ai-connector-wrangler.local.jsonc (a copy for local tests only; see "services").
+  // The AI connector (repository patch 159, API patch 135; plan docs/24_AI_Connector_Plan.md): the door a staff
+  // member's own Claude (MCP, POST /mcp) or ChatGPT (Actions, /actions/*) uses to add WorkStream entries with their
+  // KR Homebase AI key. It checks nothing about the key itself: it limits the call rate, keeps only safe headers, marks
+  // the request with `x-kr-gateway: ai-connector` and forwards it to krhomebase-api, which checks the key, that its
+  // owner is signed in, and every limit. It also serves the setup page, the skill and the ChatGPT OpenAPI file.
+  "name": "krhomebase-ai-connector",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-30",
+  // Its address is the Custom Domain ai.krhomebase.com, added by the requester in the Cloudflare dashboard
+  // (Workers & Pages, krhomebase-ai-connector, Settings, Domains & Routes) after the first deploy, and recorded in
+  // docs/04_Deployed_Architecture.md. AI_CONNECTOR_ORIGIN in packages/contracts/src/aiConnector.ts names it too.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  // LOCAL TEST COPY (pnpm dev:ai-connector:local; the requester, Dec 11, 2026: test before a deploy). The same Worker
+  // as kr-ai-connector-wrangler.jsonc, but the API binding has no "remote": true, so wrangler joins it to the API that
+  // `pnpm dev` runs on this computer (port 8788, found through wrangler's dev registry). That API still uses the live
+  // database: an entry made through it is a real WorkStream entry. Never deploy with this file.
+  "services": [
+    {
+      "binding": "API",
+      "service": "krhomebase-api"
+    }
+  ],
+  // Counted per Cloudflare location, per key (a hash of the AI key, or the caller's address). "2002" is not used by
+  // another Worker here (krhomebase-external-api uses 2001). The API's own hourly and daily entry limits still apply.
+  "ratelimits": [
+    {
+      "name": "AI_RATE_LIMITER",
+      "namespace_id": "2002",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
+  // Cloudflare's record of the deployed version, reported by GET /health-check for the IT Overview.
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA"
+  }
+}

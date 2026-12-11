@@ -7,7 +7,7 @@
  * |---|---|
  * | `GET /`, `GET /connector` | The setup page (`setupPage.ts`) |
  * | `GET /health-check` | `{ status, version, protocol, service, meta }`: the API track this Worker was built from |
- * | `GET /skill`, `GET /skill.zip` | The skill (`skill.ts`) |
+ * | `GET /skill`, `GET /skill.zip` | The skill (`skill.ts`); `/skills` and `/skill.md` answer the same as `/skill` |
  * | `POST /mcp` | The MCP server (`mcp.ts`); `GET` and `DELETE` answer 405 (no streams, no sessions) |
  * | `GET /openapi.json` | The ChatGPT Actions document (`actions.ts`) |
  * | `/actions/*` | The ChatGPT Actions |
@@ -51,7 +51,7 @@ export async function handleConnectorRequest(request: Request, env: ConnectorEnv
   if (request.method === 'GET' && path === '/health-check') {
     return json(200, { status: 'ok', version: CONNECTOR_TRACK.version, protocol: 1, service: 'krhomebase-ai-connector', meta: { worker: 'krhomebase-ai-connector', track: 'api', ...CONNECTOR_TRACK, deploymentId: env.CF_VERSION_METADATA?.id ?? null, deployedAt: env.CF_VERSION_METADATA?.timestamp ?? null } }, requestId)
   }
-  if (request.method === 'GET' && path === '/skill') return skillResponse(requestId)
+  if (request.method === 'GET' && (path === '/skill' || path === '/skills' || path === '/skill.md')) return skillResponse(requestId)
   if (request.method === 'GET' && path === '/skill.zip') return skillZipResponse(requestId)
   if (request.method === 'GET' && path === '/openapi.json') return json(200, openApiDocument(origin, CONNECTOR_VERSION), requestId)
 

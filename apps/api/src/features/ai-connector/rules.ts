@@ -45,6 +45,9 @@ import {
   AI_KEY_PREFIX,
   AI_KEY_RUNAWAY_REFUSALS,
   aiKeyState,
+  aiKeyWipeWindow,
+  suggestedAiKeyLabel,
+  AI_KEY_WIPE_AFTER_END_DAYS,
   DEFAULT_USER_PREFERENCES,
   type AiClientSearchData,
   type AiConnectorWhoData,
@@ -126,7 +129,14 @@ export function serializeKey(row: KeyRow, now: Date): AiKey {
     entriesLastHour: Number(row.entries_last_hour ?? 0),
     ownerUserId: row.user_id,
     ownerName: ownerNameOf(row),
+    ...wipeFields(row, now),
   }
+}
+
+/** The key's wipe window as the reply's fields (`aiKeyWipeWindow`). */
+function wipeFields(row: KeyRow, now: Date): Pick<AiKey, 'wipeOpen' | 'wipeSince' | 'wipeClosesAt'> {
+  const window = aiKeyWipeWindow({ revokedAt: row.revoked_at, expiresAt: row.expires_at }, now)
+  return { wipeOpen: window.open, wipeSince: window.since, wipeClosesAt: window.closesAt }
 }
 
 /** The limits, for the screen and the AI. */
@@ -188,8 +198,14 @@ export function isSignedIn(sessions: readonly OwnerSessionRow[], now: Date): boo
 
 export async function listKeys(q: AiConnectorQueries, actor: KeyActor, all: boolean, now: Date): Promise<AiKeysData> {
   const everyone = all && isSuperAdmin(actor)
-  const rows = await q.keys(everyone ? null : actor.userId, now.toISOString())
-  return { keys: rows.map((row) => serializeKey(row, now)), limits: keyLimits(), connectorOrigin: AI_CONNECTOR_ORIGIN, isSuperAdmin: isSuperAdmin(actor) }
+  const [rows, firstName, labels] = await Promise.all([q.keys(everyone ? null : actor.userId, now.toISOString()), q.firstName(actor.userId), q.ownLabels(actor.userId)])
+  return {
+    keys: rows.map((row) => serializeKey(row, now)),
+    limits: keyLimits(),
+    connectorOrigin: AI_CONNECTOR_ORIGIN,
+    isSuperAdmin: isSuperAdmin(actor),
+    suggestedLabel: suggestedAiKeyLabel(firstName, labels),
+  }
 }
 
 function keyAudit(actor: KeyActor, action: string, keyId: string, newJson: unknown): AuditEntry {
@@ -250,8 +266,14 @@ export async function keyEntries(q: AiConnectorQueries, actor: KeyActor, keyId: 
 }
 
 export async function wipeEntries(q: AiConnectorQueries, actor: KeyActor, keyId: string, body: AiKeyWipeBody, now: Date): Promise<AiKeyWipeData> {
-  await visibleKey(q, actor, keyId, now)
-  const rows = await q.keyEntries(keyId, body.since ?? null)
+  const key = await visibleKey(q, actor, keyId, now)
+  // The requester, Dec 11, 2026: only the last 30 days, and a revoked or ended key only for a week after it stopped.
+  const window = aiKeyWipeWindow({ revokedAt: key.revoked_at, expiresAt: key.expires_at }, now)
+  if (!window.open) {
+    throw new AiConnectorError('AI_KEY_WIPE_CLOSED', 409, `This key stopped more than ${AI_KEY_WIPE_AFTER_END_DAYS} days ago, so its entries can no longer be removed together. Remove an entry in the WorkStream instead.`, { closedAt: window.closesAt })
+  }
+  const since = body.since && Date.parse(body.since) > Date.parse(window.since) ? body.since : window.since
+  const rows = await q.keyEntries(keyId, since)
   const removable = rows.filter((row) => keptBecause(row).length === 0)
   const kept = rows.filter((row) => keptBecause(row).length > 0).map(serializeEntry)
   if (!body.confirm || !removable.length) return { confirmed: Boolean(body.confirm) && removable.length > 0, removed: removable.map(serializeEntry), kept }
@@ -261,10 +283,10 @@ export async function wipeEntries(q: AiConnectorQueries, actor: KeyActor, keyId:
       activityId: row.activity_id,
       audit: { requestId: actor.requestId, actorUserId: actor.userId, actorEmail: actor.email, actorRole: actor.role, resource: 'workstream', action: 'DELETE', targetTable: 'workstream_activity', targetId: row.activity_id, clientId: row.client_id, newJson: { wsid: row.wsid, aiConnectorKeyId: keyId, wipe: true } },
     })),
-    { ...keyAudit(actor, 'AI_WIPE', keyId, { removed: removable.length, kept: kept.length, since: body.since ?? null }), resource: 'workstream' },
+    { ...keyAudit(actor, 'AI_WIPE', keyId, { removed: removable.length, kept: kept.length, since }), resource: 'workstream' },
   )
   // What is left after the delete: an entry changed between the read and the delete stays and is reported as kept.
-  const left = new Set((await q.keyEntries(keyId, body.since ?? null)).map((row) => row.activity_id))
+  const left = new Set((await q.keyEntries(keyId, since)).map((row) => row.activity_id))
   return {
     confirmed: true,
     removed: removable.filter((row) => !left.has(row.activity_id)).map(serializeEntry),

@@ -774,6 +774,17 @@ const ICONS = {
     },
 
     /** Pencil glyph for row-level edit actions. */
+    /** Two bars: pause a narrated guide (AI keys, web patch 702). */
+    pause: {
+        kind: 'line',
+        body: (
+            <>
+                <path d="M9 5v14"/>
+                <path d="M15 5v14"/>
+            </>
+        ),
+    },
+
     pencil: {
         kind: 'line',
         size: 12,
@@ -797,6 +808,12 @@ const ICONS = {
     },
 
     /** Eye glyph for preview/open-document actions. */
+    /** A triangle pointing right: play a narrated guide (AI keys, web patch 702). */
+    play: {
+        kind: 'line',
+        body: <path d="M7 4.5v15l12-7.5z"/>,
+    },
+
     preview: {
         kind: 'line',
         size: 14,

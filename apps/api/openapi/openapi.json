@@ -53184,6 +53184,21 @@
                               "ownerName": {
                                 "type": "string",
                                 "description": "Their name."
+                              },
+                              "wipeOpen": {
+                                "type": "boolean",
+                                "description": "Whether its entries may be removed together now: while it is active, and for 7 days after it was revoked or ended."
+                              },
+                              "wipeSince": {
+                                "type": "string",
+                                "description": "Removing together reaches only entries made at or after this time (ISO; 30 days back)."
+                              },
+                              "wipeClosesAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "When removing together stops (ISO), or null while the key is active."
                               }
                             },
                             "required": [
@@ -53199,7 +53214,10 @@
                               "entryCount",
                               "entriesLastHour",
                               "ownerUserId",
-                              "ownerName"
+                              "ownerName",
+                              "wipeOpen",
+                              "wipeSince",
+                              "wipeClosesAt"
                             ]
                           },
                           "description": "The keys, newest first."
@@ -53238,13 +53256,18 @@
                         "isSuperAdmin": {
                           "type": "boolean",
                           "description": "Whether the viewer may list and revoke everyone's keys."
+                        },
+                        "suggestedLabel": {
+                          "type": "string",
+                          "description": "The label the form starts with: the viewer's first name, \"API Key\" and the next number (\"Dan API Key_3\")."
                         }
                       },
                       "required": [
                         "keys",
                         "limits",
                         "connectorOrigin",
-                        "isSuperAdmin"
+                        "isSuperAdmin",
+                        "suggestedLabel"
                       ]
                     },
                     "requestId": {
@@ -53616,6 +53639,21 @@
                             "ownerName": {
                               "type": "string",
                               "description": "Their name."
+                            },
+                            "wipeOpen": {
+                              "type": "boolean",
+                              "description": "Whether its entries may be removed together now: while it is active, and for 7 days after it was revoked or ended."
+                            },
+                            "wipeSince": {
+                              "type": "string",
+                              "description": "Removing together reaches only entries made at or after this time (ISO; 30 days back)."
+                            },
+                            "wipeClosesAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When removing together stops (ISO), or null while the key is active."
                             }
                           },
                           "required": [
@@ -53631,7 +53669,10 @@
                             "entryCount",
                             "entriesLastHour",
                             "ownerUserId",
-                            "ownerName"
+                            "ownerName",
+                            "wipeOpen",
+                            "wipeSince",
+                            "wipeClosesAt"
                           ]
                         },
                         "token": {
@@ -54026,6 +54067,21 @@
                             "ownerName": {
                               "type": "string",
                               "description": "Their name."
+                            },
+                            "wipeOpen": {
+                              "type": "boolean",
+                              "description": "Whether its entries may be removed together now: while it is active, and for 7 days after it was revoked or ended."
+                            },
+                            "wipeSince": {
+                              "type": "string",
+                              "description": "Removing together reaches only entries made at or after this time (ISO; 30 days back)."
+                            },
+                            "wipeClosesAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When removing together stops (ISO), or null while the key is active."
                             }
                           },
                           "required": [
@@ -54041,7 +54097,10 @@
                             "entryCount",
                             "entriesLastHour",
                             "ownerUserId",
-                            "ownerName"
+                            "ownerName",
+                            "wipeOpen",
+                            "wipeSince",
+                            "wipeClosesAt"
                           ]
                         }
                       },
@@ -54431,6 +54490,21 @@
                             "ownerName": {
                               "type": "string",
                               "description": "Their name."
+                            },
+                            "wipeOpen": {
+                              "type": "boolean",
+                              "description": "Whether its entries may be removed together now: while it is active, and for 7 days after it was revoked or ended."
+                            },
+                            "wipeSince": {
+                              "type": "string",
+                              "description": "Removing together reaches only entries made at or after this time (ISO; 30 days back)."
+                            },
+                            "wipeClosesAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When removing together stops (ISO), or null while the key is active."
                             }
                           },
                           "required": [
@@ -54446,7 +54520,10 @@
                             "entryCount",
                             "entriesLastHour",
                             "ownerUserId",
-                            "ownerName"
+                            "ownerName",
+                            "wipeOpen",
+                            "wipeSince",
+                            "wipeClosesAt"
                           ]
                         },
                         "entries": {
@@ -54786,8 +54863,8 @@
     },
     "/v1/ai-keys/{keyId}/wipe": {
       "post": {
-        "summary": "The wipe report of an AI connector key (confirm false), or removes its entries no person has changed (confirm true); changed entries are kept.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity (delete of the key's unchanged entries, with confirm); Writes audit_log (resource workstream: DELETE per entry and AI_WIPE).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, INTERNAL_ERROR.",
+        "summary": "The wipe report of an AI connector key (confirm false), or removes its entries no person has changed (confirm true); changed entries are kept. Only entries of the last 30 days, and a revoked or ended key only for 7 days after it stopped.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity (delete of the key's unchanged entries, with confirm); Writes audit_log (resource workstream: DELETE per entry and AI_WIPE).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, AI_KEY_WIPE_CLOSED, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -55081,6 +55158,48 @@
           },
           "404": {
             "description": "No key of yours has that id (AI_KEY_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The key stopped more than 7 days ago (AI_KEY_WIPE_CLOSED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -56246,6 +56365,1017 @@
           },
           "503": {
             "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/narrations/{narrationId}": {
+      "get": {
+        "summary": "A spoken guide's current version and the recording of it, or null while that version is not recorded.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Reads R2 DOCUMENTS.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, NARRATIONS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "narrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ai-keys",
+                "billing-workflow",
+                "billing-flat-fees"
+              ],
+              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+            },
+            "required": true,
+            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees).",
+            "name": "narrationId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version and its recording.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "narrationId": {
+                          "type": "string",
+                          "enum": [
+                            "ai-keys",
+                            "billing-workflow",
+                            "billing-flat-fees"
+                          ],
+                          "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                        },
+                        "version": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}$",
+                          "description": "The current version of its words and voice."
+                        },
+                        "recording": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "narrationId": {
+                              "type": "string",
+                              "enum": [
+                                "ai-keys",
+                                "billing-workflow",
+                                "billing-flat-fees"
+                              ],
+                              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                            },
+                            "version": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{8}$",
+                              "description": "A guide's version: eight hexadecimal digits worked out from its words and voice."
+                            },
+                            "model": {
+                              "type": "string",
+                              "description": "The OpenAI speech model that read it."
+                            },
+                            "voice": {
+                              "type": "string",
+                              "description": "The OpenAI voice that read it."
+                            },
+                            "seconds": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "The length of the recording, in seconds."
+                            },
+                            "starts": {
+                              "type": "array",
+                              "items": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "minItems": 1,
+                              "description": "The second each step starts at, in step order."
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 12582912,
+                              "description": "The size of the MP3 file."
+                            },
+                            "recordedAt": {
+                              "type": "string",
+                              "description": "When it was recorded (ISO time)."
+                            }
+                          },
+                          "required": [
+                            "narrationId",
+                            "version",
+                            "model",
+                            "voice",
+                            "seconds",
+                            "starts",
+                            "bytes",
+                            "recordedAt"
+                          ],
+                          "description": "The recording of this version, or null while it is not recorded."
+                        }
+                      },
+                      "required": [
+                        "narrationId",
+                        "version",
+                        "recording"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The recordings cannot be read right now (NARRATIONS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/narrations/{narrationId}/audio": {
+      "get": {
+        "summary": "The MP3 recording of a spoken guide's current version. An older version is not served.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Reads R2 DOCUMENTS.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, NARRATION_NOT_RECORDED, NARRATIONS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "narrations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ai-keys",
+                "billing-workflow",
+                "billing-flat-fees"
+              ],
+              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+            },
+            "required": true,
+            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees).",
+            "name": "narrationId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}$",
+              "description": "A guide's version: eight hexadecimal digits worked out from its words and voice."
+            },
+            "required": true,
+            "description": "A guide's version: eight hexadecimal digits worked out from its words and voice.",
+            "name": "version",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The MP3 file.",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "description": "The MP3 file bytes."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "That version is not the current one, or is not recorded (NARRATION_NOT_RECORDED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The recordings cannot be read right now (NARRATIONS_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/narrations": {
+      "get": {
+        "summary": "Every spoken guide with its current version and whether it is recorded, words changed since, or never recorded.",
+        "description": "Roles: super_admin.\n\nSide effects: Reads R2 DOCUMENTS.\n\nOutside tools: not allowed.\n\nError codes: UNAUTHENTICATED, FORBIDDEN, NARRATIONS_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "narrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "The spoken guides.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "narrations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "narrationId": {
+                                "type": "string",
+                                "enum": [
+                                  "ai-keys",
+                                  "billing-workflow",
+                                  "billing-flat-fees"
+                                ],
+                                "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "The guide's title."
+                              },
+                              "usedIn": {
+                                "type": "string",
+                                "description": "Where it is shown."
+                              },
+                              "model": {
+                                "type": "string",
+                                "description": "The OpenAI speech model."
+                              },
+                              "voice": {
+                                "type": "string",
+                                "description": "The OpenAI voice."
+                              },
+                              "steps": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "How many steps it has."
+                              },
+                              "words": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many words it reads."
+                              },
+                              "version": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}$",
+                                "description": "The current version."
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "current",
+                                  "outdated",
+                                  "missing"
+                                ],
+                                "description": "current: recorded; outdated: an older version is recorded (words or voice changed); missing: never recorded."
+                              },
+                              "recording": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "narrationId": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ai-keys",
+                                      "billing-workflow",
+                                      "billing-flat-fees"
+                                    ],
+                                    "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                                  },
+                                  "version": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}$",
+                                    "description": "A guide's version: eight hexadecimal digits worked out from its words and voice."
+                                  },
+                                  "model": {
+                                    "type": "string",
+                                    "description": "The OpenAI speech model that read it."
+                                  },
+                                  "voice": {
+                                    "type": "string",
+                                    "description": "The OpenAI voice that read it."
+                                  },
+                                  "seconds": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0,
+                                    "description": "The length of the recording, in seconds."
+                                  },
+                                  "starts": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    "minItems": 1,
+                                    "description": "The second each step starts at, in step order."
+                                  },
+                                  "bytes": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 12582912,
+                                    "description": "The size of the MP3 file."
+                                  },
+                                  "recordedAt": {
+                                    "type": "string",
+                                    "description": "When it was recorded (ISO time)."
+                                  }
+                                },
+                                "required": [
+                                  "narrationId",
+                                  "version",
+                                  "model",
+                                  "voice",
+                                  "seconds",
+                                  "starts",
+                                  "bytes",
+                                  "recordedAt"
+                                ],
+                                "description": "The recording of the current version, or null."
+                              },
+                              "lastRecordedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "When any version was last recorded (ISO time), or null."
+                              }
+                            },
+                            "required": [
+                              "narrationId",
+                              "title",
+                              "usedIn",
+                              "model",
+                              "voice",
+                              "steps",
+                              "words",
+                              "version",
+                              "state",
+                              "recording",
+                              "lastRecordedAt"
+                            ]
+                          },
+                          "description": "Every spoken guide."
+                        }
+                      },
+                      "required": [
+                        "narrations"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The recordings cannot be read right now (NARRATIONS_UNAVAILABLE).",
             "content": {
               "application/json": {
                 "schema": {

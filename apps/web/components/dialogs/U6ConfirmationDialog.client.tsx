@@ -20,6 +20,12 @@ export interface U6ConfirmationDialogProps {
   /** Optional third choice between Cancel and Confirm (neutral styling), e.g. "Just reviewing". */
   secondaryLabel?: string
   onSecondary?: () => void
+  /**
+   * Names this dialog in its marker: `data-kr-id="u6-confirmation-dialog-<krId>"` (and `-backdrop-<krId>`), so Feedback,
+   * Pick from page and Dev View can tell one confirmation from another (the requester, Dec 11, 2026:
+   * "u6-confirmation-dialog-{DeleteAIEntries}"). Left out: the shared `u6-confirmation-dialog`. A new dialog names one.
+   */
+  krId?: string
 }
 
 const LAYOUT_STYLES = {
@@ -87,13 +93,15 @@ export function U6ConfirmationDialog({
   open,
   secondaryLabel,
   title,
+  krId,
 }: U6ConfirmationDialogProps) {
   if (!open) return null
+  const marker = krId ? `u6-confirmation-dialog-${krId}` : 'u6-confirmation-dialog'
 
   return (
-    <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`} role="presentation" data-kr-id="u6-confirmation-dialog-backdrop">
+    <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`} role="presentation" data-kr-id={krId ? `u6-confirmation-dialog-backdrop-${krId}` : 'u6-confirmation-dialog-backdrop'}>
       {/* Dialog panel: title, message, optional content, busy indicator and action buttons */}
-      <section className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} aria-label={title} aria-modal="true" role="dialog" data-kr-id="u6-confirmation-dialog">
+      <section className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} aria-label={title} aria-modal="true" role="dialog" data-kr-id={marker}>
         {/* Title and message: the error text replaces the description when an error is set */}
         <h2 className={STYLES.title}>{title}</h2>
         <p className={`${LAYOUT_STYLES.text} ${STYLES.text} ${error ? STYLES.textError : STYLES.textMuted}`}>{error || description}</p>

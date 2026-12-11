@@ -10,8 +10,11 @@
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { WorkstreamActivity } from '@krhomebase/contracts'
-import AiKeysCard from '@/features/ai-connector/components/AiKeysCard.client'
+import type { AiKey, WorkstreamActivity } from '@krhomebase/contracts'
+import AiKeysCard, { aiKeyLabelProblem, wipeClosedWords, wipeReachWords } from '@/features/ai-connector/components/AiKeysCard.client'
+import { AiKeysWalkthrough } from '@/features/ai-connector/components/AiKeysWalkthrough.client'
+import { AI_KEYS_WALKTHROUGH } from '@/features/ai-connector/aiKeysWalkthrough'
+import { clockWords, narrationSeconds, pickVoice, rankVoices, sentencesOf, stepAtTime, voiceLabel } from '@/components/narration/narrationText'
 import WorkstreamAiBadge from '@/features/communications/components/WorkstreamAiBadge.client'
 import { findPreferenceItem, preferenceTrail } from '@/features/preferences/preferencesNav'
 
@@ -30,6 +33,24 @@ describe('AI keys in User Settings', () => {
     expect(html).toContain('<option value="90" selected="">90 days</option>')
     expect(html).toMatch(/data-kr-action="ai-key-make" disabled=""/)
     expect(html).toContain('Reading your keys...')
+    expect(html).toContain('data-kr-element="ai-keys-help"')
+  })
+
+  it('says why Make key waits (web patch 702)', () => {
+    expect(aiKeyLabelProblem('')).toBe('Type a label of 2 to 24 characters to make a key.')
+    expect(aiKeyLabelProblem('A')).toContain('2 to 24')
+    expect(aiKeyLabelProblem('x'.repeat(25))).toBe('Keep the label to 24 characters.')
+    expect(aiKeyLabelProblem('Dan <GPT>')).toBe('The label may not hold < or >.')
+    expect(aiKeyLabelProblem("Dan's GPT")).toBeNull()
+  })
+
+  it('follows the key\'s removal window: 30 days, and 7 days after a revoke', () => {
+    const key = (change: Partial<AiKey>): AiKey => ({ id: 'aik_1', label: 'Test', hint: 'abcd', state: 'active', createdAt: '', expiresAt: '', revokedAt: null, revokedReason: null, lastUsedAt: null, entryCount: 2, entriesLastHour: 0, ownerUserId: 'usr_1', ownerName: 'Dan', wipeOpen: true, wipeSince: '', wipeClosesAt: null, ...change })
+    expect(wipeClosedWords(key({}))).toBeNull()
+    expect(wipeClosedWords(key({ entryCount: 0 }))).toBe('This key has made no entries.')
+    expect(wipeClosedWords(key({ state: 'revoked', wipeOpen: false }))).toContain('one at a time in the WorkStream')
+    expect(wipeReachWords(key({}))).toBe('Entries made in the last 30 days that nobody changed.')
+    expect(wipeReachWords(key({ state: 'revoked', wipeClosesAt: '2026-12-18T12:00:00.000Z' }))).toContain('Open until Dec 18, 2026 (7 days after the key stopped)')
   })
 })
 
@@ -45,5 +66,50 @@ describe('The AI badge on a WorkStream entry', () => {
   it('draws nothing for an entry a person wrote', () => {
     expect(renderToStaticMarkup(<WorkstreamAiBadge activity={entry(null)} />)).toBe('')
     expect(renderToStaticMarkup(<WorkstreamAiBadge activity={entry(undefined)} />)).toBe('')
+  })
+})
+
+describe('the AI keys walkthrough (web patch 702)', () => {
+  it('is read in under three minutes and cut into sentences', () => {
+    expect(AI_KEYS_WALKTHROUGH).toHaveLength(5)
+    expect(narrationSeconds(AI_KEYS_WALKTHROUGH)).toBeLessThan(180)
+    expect(sentencesOf('First. Then this? "Done."')).toEqual(['First.', 'Then this?', '"Done."'])
+  })
+
+  it('shows the time as minutes and seconds, and follows a recording by its step start seconds', () => {
+    expect(clockWords(151)).toBe('2:31')
+    const starts = [0, 24.1, 50.2, 71.9, 96.4]
+    expect([0, 24, 24.1, 60, 200].map((second) => stepAtTime(starts, second))).toEqual([0, 0, 1, 2, 4])
+  })
+
+  it('picks a natural English voice first', () => {
+    const voices = [
+      { name: 'Microsoft David', lang: 'en-US' },
+      { name: 'Google français', lang: 'fr-FR' },
+      { name: 'Microsoft Aria Online (Natural)', lang: 'en-US' },
+    ]
+    expect(pickVoice(voices)?.name).toBe('Microsoft Aria Online (Natural)')
+    expect(pickVoice([{ name: 'Google français', lang: 'fr-FR' }])).toBeNull()
+    // A chosen voice wins while the browser still has it.
+    expect(pickVoice(voices, 'Microsoft David')?.name).toBe('Microsoft David')
+    expect(pickVoice(voices, 'Gone')?.name).toBe('Microsoft Aria Online (Natural)')
+  })
+
+  it('lists English voices best first, with short names', () => {
+    const ranked = rankVoices([
+      { name: 'Microsoft Zira - English (United States)', lang: 'en-US' },
+      { name: 'Google UK English Female', lang: 'en-GB' },
+      { name: 'Microsoft Jenny Online (Natural) - English (United States)', lang: 'en-US' },
+      { name: 'Google Deutsch', lang: 'de-DE' },
+    ])
+    expect(ranked.map(voiceLabel)).toEqual(['Jenny (natural, US)', 'Google UK English Female', 'Zira (US)'])
+  })
+
+  it('draws every step with an arrow between them, and the player', () => {
+    const html = renderToStaticMarkup(<AiKeysWalkthrough onToggle={() => undefined} open origin="https://ai.krhomebase.com" />)
+    for (let n = 1; n <= 5; n += 1) expect(html).toContain(`data-kr-element="ai-keys-help-step-${n}"`)
+    expect(html).toContain('data-kr-element="ai-keys-narration"')
+    expect(html).toContain('data-kr-action="ai-keys-narration-speed-1.5"')
+    expect(html.match(/lg:-rotate-90/g)).toHaveLength(4)
   })
 })

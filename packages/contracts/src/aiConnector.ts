@@ -24,6 +24,7 @@
  */
 
 import { z } from 'zod'
+import { storedZip, utf8Bytes } from './storedZip.ts'
 
 /** Every key starts with this, so a pasted key is easy to recognize (and to find if it leaks). */
 export const AI_KEY_PREFIX = 'krai_'
@@ -52,6 +53,11 @@ export const AiConnectorType = z.enum(AI_CONNECTOR_TYPES)
 export type AiConnectorType = z.infer<typeof AiConnectorType>
 /** The words the AI uses for each type. */
 export const AI_CONNECTOR_TYPE_WORDS: Record<AiConnectorType, string> = { Emails: 'email', PhoneCalls: 'phone call', Notes: 'note' }
+
+/** Removing a key's entries together reaches back this many days (`aiKeyWipeWindow`). */
+export const AI_KEY_WIPE_DAYS = 30
+/** A revoked or ended key's entries may be removed together for this many days after it stopped. */
+export const AI_KEY_WIPE_AFTER_END_DAYS = 7
 
 export const AI_ENTRY_SUBJECT_MAX = 200
 export const AI_ENTRY_NOTE_MAX = 4000
@@ -102,6 +108,9 @@ export const AiKey = z.object({
   entriesLastHour: z.number().int().min(0).describe('Entries it made in the last hour.'),
   ownerUserId: z.string().describe('Whose key it is.'),
   ownerName: z.string().describe('Their name.'),
+  wipeOpen: z.boolean().describe(`Whether its entries may be removed together now: while it is active, and for ${AI_KEY_WIPE_AFTER_END_DAYS} days after it was revoked or ended.`),
+  wipeSince: z.string().describe(`Removing together reaches only entries made at or after this time (ISO; ${AI_KEY_WIPE_DAYS} days back).`),
+  wipeClosesAt: z.string().nullable().describe('When removing together stops (ISO), or null while the key is active.'),
 })
 export type AiKey = z.infer<typeof AiKey>
 
@@ -121,6 +130,7 @@ export const AiKeysData = z.object({
   limits: AiKeyLimits,
   connectorOrigin: z.string().describe('The public door\'s address, for the setup steps.'),
   isSuperAdmin: z.boolean().describe('Whether the viewer may list and revoke everyone\'s keys.'),
+  suggestedLabel: z.string().describe('The label the form starts with: the viewer\'s first name, "API Key" and the next number ("Dan API Key_3").'),
 })
 export type AiKeysData = z.infer<typeof AiKeysData>
 
@@ -247,6 +257,44 @@ export function aiBadgeWords(label: string): string {
   return `AI · ${label}`
 }
 
+/**
+ * When a key's entries may be removed together (the requester, Dec 11, 2026: "If Key is revoked the user gets 1 Week
+ * to delete entries in bulk, otherwise they can chose to delete entries in the last 30 days. Or they can delete the
+ * entries manually"). Only entries made in the last `AI_KEY_WIPE_DAYS` days, and for a revoked or ended key only until
+ * `AI_KEY_WIPE_AFTER_END_DAYS` days after it stopped. Older entries are removed one at a time in the WorkStream.
+ */
+export function aiKeyWipeWindow(key: { revokedAt: string | null; expiresAt: string }, now: Date): { open: boolean; since: string; closesAt: string | null } {
+  const day = 24 * 60 * 60 * 1000
+  const since = new Date(now.getTime() - AI_KEY_WIPE_DAYS * day).toISOString()
+  const state = aiKeyState(key, now)
+  if (state === 'active') return { open: true, since, closesAt: null }
+  const ended = Date.parse(state === 'revoked' ? key.revokedAt! : key.expiresAt)
+  const closesAt = new Date((Number.isNaN(ended) ? now.getTime() : ended) + AI_KEY_WIPE_AFTER_END_DAYS * day)
+  return { open: now.getTime() < closesAt.getTime(), since, closesAt: closesAt.toISOString() }
+}
+
+/**
+ * The label a new key starts with (the requester, Dec 11, 2026: "auto-populate a key suggested name and use the person's
+ * first name API key and then call it _1, _2, etc."): "<first name> API Key_<n>", n one more than the highest number on
+ * the person's labels of that form (revoked keys count, so a number is never used twice). A long name is cut so the label
+ * keeps within `AI_KEY_LABEL_MAX`; no name gives "My API Key_<n>".
+ */
+export function suggestedAiKeyLabel(firstName: string | null | undefined, labels: readonly string[]): string {
+  const name = (firstName ?? '').replace(/[\r\n\t<>]/g, '').trim().split(/\s+/)[0] || 'My'
+  const numberOf = (label: string, base: string): number => {
+    const match = label.trim().match(/_(\d+)$/)
+    return match && label.trim().slice(0, -match[0].length).toLowerCase() === base.toLowerCase() ? Number(match[1]) : 0
+  }
+  const next = (base: string) => Math.max(0, ...labels.map((label) => numberOf(label, base))) + 1
+  let base = `${name} API Key`
+  let label = `${base}_${next(base)}`
+  if (label.length > AI_KEY_LABEL_MAX) {
+    base = `${name.slice(0, Math.max(1, AI_KEY_LABEL_MAX - ` API Key_${next(base)}`.length))} API Key`
+    label = `${base}_${next(base)}`
+  }
+  return label
+}
+
 /** The state of a key at `now`. */
 export function aiKeyState(key: { revokedAt: string | null; expiresAt: string }, now: Date): z.infer<typeof AiKeyState> {
   if (key.revokedAt) return 'revoked'
@@ -265,9 +313,36 @@ export function looksLikeAiKey(value: string): boolean {
 /** Raised whenever the skill's words change, so `whoami` and the setup page show which one an AI has. */
 export const AI_CONNECTOR_SKILL_VERSION = '1.0.0'
 
+/** When to add an entry: the same words in both skills. */
+const SKILL_WHEN = `## When to add an entry
+
+- After you send an email for them about a client's matter: type \`Emails\`.
+- After they tell you about a phone call with or about a client: type \`PhoneCalls\`.
+- When they dictate a note about a client: type \`Notes\`.
+- Only when the work is about a client of the firm. Never for personal matters.`
+
+/** What never to do: the same words in both skills. */
+const SKILL_NEVER = `## Never
+
+- Never put passwords, Social Security numbers, bank or card numbers in a subject or a note.
+- Never add the same entry twice, and never add entries the person did not ask for or describe.
+- Never add more than a few entries in a row without the person asking.`
+
+/** The refusals both skills explain; `keyInvalid` is the last line, which differs. */
+function skillRefusals(keyInvalid: string): string {
+  return `## When KR Homebase refuses
+
+Say plainly why, in the person's words:
+- **Signed out** (\`AI_KEY_OWNER_SIGNED_OUT\`): "Sign in to KR Homebase and open the WorkStream, then ask me again."
+- **No client** or **client not found**: ask which client it is.
+- **Limit reached** (\`AI_KEY_LIMIT\`): say when it opens again; add nothing more until then.
+- **Key not valid** (\`AI_KEY_INVALID\`): ${keyInvalid}`
+}
+
 /**
  * The skill the connector gives every AI: as the MCP server's instructions (sent on every connect), as an MCP prompt,
  * as `SKILL.md` to download, and in the ChatGPT setup. Kept here so the API, the Worker and the tests read one text.
+ * It holds no key; the personal skill (below) does.
  */
 export const AI_CONNECTOR_SKILL = `---
 name: krhomebase-workstream
@@ -280,12 +355,7 @@ You can add entries to the KR Homebase WorkStream for the person you are helping
 tools \`find_client\`, \`log_workstream_entry\` and \`whoami\`. Every entry is saved as theirs, with the label of their key
 on it, and they see it arrive on their WorkStream screen.
 
-## When to add an entry
-
-- After you send an email for them about a client's matter: type \`Emails\`.
-- After they tell you about a phone call with or about a client: type \`PhoneCalls\`.
-- When they dictate a note about a client: type \`Notes\`.
-- Only when the work is about a client of the firm. Never for personal matters.
+${SKILL_WHEN}
 
 ## How
 
@@ -299,18 +369,174 @@ on it, and they see it arrive on their WorkStream screen.
    again, send the same \`requestKey\`, so the entry is not saved twice.
 6. Tell the person the entry was added and give its WSID.
 
-## Never
+${SKILL_NEVER}
 
-- Never put passwords, Social Security numbers, bank or card numbers in a subject or a note.
-- Never add the same entry twice, and never add entries the person did not ask for or describe.
-- Never add more than a few entries in a row without the person asking.
-
-## When KR Homebase refuses
-
-Say plainly why, in the person's words:
-- **Signed out** (\`AI_KEY_OWNER_SIGNED_OUT\`): "Sign in to KR Homebase and open the WorkStream, then ask me again."
-- **No client** or **client not found**: ask which client it is.
-- **Limit reached** (\`AI_KEY_LIMIT\`): say when it opens again; add nothing more until then.
-- **Key not valid** (\`AI_KEY_INVALID\`): the key was revoked or has ended; they make a new one in KR Homebase under
-  User Settings → AI keys.
+${skillRefusals(`the key was revoked or has ended; they make a new one in KR Homebase under
+  User Settings → AI keys.`)}
 `
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The personal skill: a Claude skill that carries one person's key
+// ---------------------------------------------------------------------------------------------------------------------
+//
+// The requester, Dec 11, 2026: the person downloads a skill with their key in it and uploads it to Claude ("You got
+// agent skill, you got a private file inside of it. It's a little bit insecure, but I don't think it's a lot
+// insecure"), with no notice to the owner and no approval list ("We still have the delete option in Workstream").
+// Claude runs the skill's script in its code sandbox, which must be allowed to reach the connector's address. The
+// browser builds the ZIP at the moment the key is shown (the key is never sent anywhere else). The API's checks are
+// the protection: a copied skill works only while the key's owner is signed in to KR Homebase, within the limits, and
+// stops the moment the key is revoked.
+
+/** The folder inside the personal skill's ZIP (the skill's `name`). */
+export const AI_PERSONAL_SKILL_FOLDER = 'krhomebase-workstream'
+
+/** The script inside the personal skill, `scripts/krhomebase.py`: Python's own library only, nothing to install. */
+export function aiPersonalSkillScript(origin: string): string {
+  return `#!/usr/bin/env python3
+"""KR Homebase WorkStream: find a client, or add an entry, with this skill's key.
+
+  python3 krhomebase.py whoami
+  python3 krhomebase.py find "Ann Client"        (a name, part of one, or a client number)
+  python3 krhomebase.py log < entry.json         (one JSON object: client, type, subject, note, requestKey;
+                                                  matter and activityAt are optional)
+
+Prints KR Homebase's answer as JSON. A refusal prints CODE: sentence and ends with 1; no connection ends with 2.
+Skill version ${AI_CONNECTOR_SKILL_VERSION}.
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ORIGIN = "${origin}"
+KEY_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "key.txt")
+
+
+def read_key():
+    with open(KEY_FILE, encoding="utf-8") as handle:
+        return handle.read().strip()
+
+
+def call(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(ORIGIN + path, data=data, method=method)
+    request.add_header("Authorization", "Bearer " + read_key())
+    request.add_header("Accept", "application/json")
+    request.add_header("User-Agent", "krhomebase-skill/${AI_CONNECTOR_SKILL_VERSION}")
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as failure:
+        try:
+            answer = json.loads(failure.read().decode("utf-8"))
+        except ValueError:
+            answer = {}
+        error = answer.get("error") or {}
+        print(str(error.get("code") or "HTTP_" + str(failure.code)) + ": " + str(error.get("message") or "KR Homebase refused the call."))
+        sys.exit(1)
+    except urllib.error.URLError as failure:
+        print("NOT_REACHED: KR Homebase could not be reached (" + str(failure.reason) + "). Claude's settings may need to allow " + ORIGIN + " (Capabilities, network access).")
+        sys.exit(2)
+
+
+def main(arguments):
+    command = arguments[1] if len(arguments) > 1 else ""
+    if command == "whoami":
+        answer = call("GET", "/actions/whoami")
+    elif command == "find":
+        words = " ".join(arguments[2:]).strip()
+        if not words:
+            print("Give a name or a client number to find.")
+            sys.exit(2)
+        answer = call("GET", "/actions/clients?q=" + urllib.parse.quote(words))
+    elif command == "log":
+        answer = call("POST", "/actions/workstream-entries", json.loads(sys.stdin.read()))
+    else:
+        print(__doc__)
+        sys.exit(2)
+    print(json.dumps(answer.get("data", answer), indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main(sys.argv)
+`
+}
+
+/** The personal skill's `SKILL.md`, naming the key's label. */
+export function aiPersonalSkillMarkdown(label: string, origin: string): string {
+  const named = label.replace(/[\r\n]+/g, ' ').trim()
+  return `---
+name: ${AI_PERSONAL_SKILL_FOLDER}
+description: Records emails, phone calls and notes in the KR Homebase WorkStream for the person who uploaded this skill (key "${named}"), by running its script. Use it after sending an email for them, after a call they describe, or when they dictate a note about a client.
+---
+
+# KR Homebase WorkStream (skill version ${AI_CONNECTOR_SKILL_VERSION}, key "${named}")
+
+This skill carries the KR Homebase key "${named}" of the person who uploaded it (\`key.txt\`). With it you can add
+entries to their KR Homebase WorkStream. Every entry is saved as theirs, with the badge "${aiBadgeWords(named)}", and
+they see it arrive on their WorkStream screen. Never show, print or repeat the key.
+
+${SKILL_WHEN}
+
+## How
+
+Run the script in this skill's folder, \`scripts/krhomebase.py\`, with Python 3 (nothing to install).
+
+1. Find the client: \`python3 scripts/krhomebase.py find "Ann Client"\` (a name or a client number). Never guess a
+   client and never make one up.
+2. One match: use it. Several: ask the person which one, naming each with its number. None: tell them, and add nothing.
+3. Choose the matter only when the person named one (a number such as 107.2); otherwise leave it out and the client's
+   general matter is used.
+4. Add the entry by giving the script one JSON object on its input:
+
+   \`\`\`
+   python3 scripts/krhomebase.py log <<'JSON'
+   {"client": "107", "type": "PhoneCalls", "subject": "Call about the deed", "note": "Ann called about the deed; she wants a copy mailed by Friday.", "requestKey": "2026-12-11-k7Qp"}
+   JSON
+   \`\`\`
+
+   \`client\` is the client number or the \`clientId\` from find; \`type\` is \`Emails\`, \`PhoneCalls\` or \`Notes\`; keep the
+   subject short (under 80 characters is best) and the note plain: who, what, and any next step. Add \`"matter"\` only
+   as above, and \`"activityAt"\` (ISO time) only when it happened earlier than now.
+5. Make a new \`requestKey\` for each entry (the date and a few random letters). If the script fails and you run it
+   again for the same entry, send the same \`requestKey\`, so the entry is not saved twice.
+6. Tell the person the entry was added and give its WSID.
+
+\`python3 scripts/krhomebase.py whoami\` says whose key this is, if you need to check.
+
+${SKILL_NEVER}
+- Never share this skill or copy it to another person's Claude: anyone with it can add entries in this person's
+  name while they are signed in to KR Homebase.
+
+${skillRefusals(`this key was revoked or has ended. Tell the person to make a new key in KR Homebase
+  (User Settings → AI keys), press **Download Claude skill** there, remove this skill from Claude and upload the new
+  one.`)}
+- **Not reached** (\`NOT_REACHED\`): Claude's code cannot reach ${origin}. Tell the person to allow it in Claude's
+  settings (Capabilities: code execution with network access, and ${origin.replace(/^https?:\/\//, '')} as an allowed
+  domain; on a Team or Enterprise plan an owner sets this for the firm).
+`
+}
+
+/** The personal skill's files, inside its folder. */
+export function aiPersonalSkillFiles(input: { origin: string; token: string; label: string }): { path: string; bytes: Uint8Array }[] {
+  return [
+    { path: `${AI_PERSONAL_SKILL_FOLDER}/SKILL.md`, bytes: utf8Bytes(aiPersonalSkillMarkdown(input.label, input.origin)) },
+    { path: `${AI_PERSONAL_SKILL_FOLDER}/scripts/krhomebase.py`, bytes: utf8Bytes(aiPersonalSkillScript(input.origin)) },
+    { path: `${AI_PERSONAL_SKILL_FOLDER}/key.txt`, bytes: utf8Bytes(`${input.token}\n`) },
+  ]
+}
+
+/** The personal skill as a ZIP, ready to upload to Claude. */
+export function aiPersonalSkillZip(input: { origin: string; token: string; label: string }): Uint8Array<ArrayBuffer> {
+  return storedZip(aiPersonalSkillFiles(input))
+}
+
+/** The download's file name: `krhomebase-workstream-dans-claude.zip`. */
+export function aiPersonalSkillFileName(label: string): string {
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+  return `${AI_PERSONAL_SKILL_FOLDER}${slug ? `-${slug}` : ''}.zip`
+}

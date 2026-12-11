@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.78</small><br>
-<small>Updated Dec 10, 2026 10:45pm</small>
+<small>Version 2.81</small><br>
+<small>Updated Dec 11, 2026 2:48am</small>
 
 ## Agent Guide Index
 
@@ -104,7 +104,7 @@ Before creating or modifying any `.tsx`, `.css`, or `.module.css` file:
 ## User-Response Dialog Standard
 
 - When application code asks the user to confirm, choose, acknowledge, or otherwise respond to a message, use a custom dialog component. Do not use browser-native `window.alert`, `window.confirm`, or `window.prompt` in `apps/web`.
-- The reusable confirmation dialog is `U6ConfirmationDialog` in `apps/web/components/dialogs/U6ConfirmationDialog.client.tsx` (`import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'`). The parent screen owns its state: `open`, `busy`, `error`, and the `onCancel`, `onConfirm` and optional `onSecondary` handlers. It shows the rainbow indicator from `apps/web/components/ui/RainbowBusySpinner.client.tsx` while busy. For a specialized interaction, use the owning component's own custom `role="dialog"` implementation.
+- The reusable confirmation dialog is `U6ConfirmationDialog` in `apps/web/components/dialogs/U6ConfirmationDialog.client.tsx` (`import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'`). The parent screen owns its state: `open`, `busy`, `error`, and the `onCancel`, `onConfirm` and optional `onSecondary` handlers. It shows the rainbow indicator from `apps/web/components/ui/RainbowBusySpinner.client.tsx` while busy. **A new use names its marker** with `krId` (the requester, Dec 11, 2026: the shared `u6-confirmation-dialog` "does not let us know where in the code this dialog is"): `krId="DeleteAIEntries"` gives `data-kr-id="u6-confirmation-dialog-DeleteAIEntries"`. Existing uses get one when their screen is next worked on. For a specialized interaction, use the owning component's own custom `role="dialog"` implementation.
 - Keep user actions explicit with labeled buttons and preserve busy and error states in the dialog.
 - Do not migrate unrelated native prompts opportunistically; report them, or migrate them when the owning workflow is requested.
 - **The standing order covers outside tools too.** A tool under `workers/` (and any tool built with the tool kit) never uses `alert`, `confirm` or `prompt` either; it draws its own `role="dialog"` (tool kit guide, `packages/tool-sdk/README.md` section 4, "What the frame allows").
@@ -199,7 +199,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 | 8793 | `apps/external-api` (wrangler dev) | `pnpm dev:external` | `pnpm stop:port:8793` |
 | 8794 | `apps/sandbox-api` (wrangler dev; the tool sandbox) | `pnpm dev:sandbox` | `pnpm stop:port:8794` |
 | 9346 | `sandbox-api` debugger | started with it | `pnpm stop:port:9346` |
-| 8795 | `apps/ai-connector` (wrangler dev; the AI connector; calls the deployed API, so live data) | `pnpm dev:ai-connector` | `pnpm stop:port:8795` |
+| 8795 | `apps/ai-connector` (wrangler dev; the AI connector; calls the deployed API, so live data; or, with `:local`, the API of `pnpm dev`, to test before a deploy) | `pnpm dev:ai-connector` or `pnpm dev:ai-connector:local` | `pnpm stop:port:8795` |
 | 9347 | `ai-connector` debugger | started with it | `pnpm stop:port:9347` |
 | 5174 | `workers/feedback-viewer` (vite dev; the Feedback Viewer tool page), or the built page with its image Worker (wrangler dev; shows the screenshots) | `pnpm dev:feedback-viewer`, or `pnpm dev:feedback-viewer:worker` | `pnpm stop:port:5174` |
 | 9342 | `external-api` debugger | started with it | `pnpm stop:port:9342` |
@@ -244,7 +244,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/21_WorkStream_WIP_Plan.md` is the plan for Work in Progress in the WorkStream: the note stays a note and its linked time entry is the WIP (stages W1 to W5, Dec 8, 2026; repository patch 147). Its section 5 holds the requester's answers and stage B (B002 and B003, Dec 9, 2026), built in repository patch 154, API patch 131 and web patch 697 with migration 154: one billing entry dialog with Tidy, the WIP and WIP+ buttons beside the WSID, and the WIP view.
 - `docs/22_Top_Bar_Timer_Plan.md` is the top bar timer (one control, saved on the server with its notes, auto-pause, turned into a time entry or a WorkStream entry; migration 149) and fresh data (the change feed's `workstream`, `tasks` and `users` areas), with the requester's decisions of Dec 9, 2026 (repository patch 149, API patch 126, web patch 692).
 - `docs/23_GPT_Failure_Tracking_Plan.md` is the plan for tracking AI requests that fail (the requester, Dec 10, 2026; repository patch 158, API patch 134, web patch 700, GPT migration GPT006): the GPT Worker checks each reply against the reply expected, retries once, keeps a failed reply with what was sent for 7 days, and writes the report; failures do not count toward the hourly limits (now 300); super admins see it in Firm Settings → Firm IT → GPT Performance Reports, with the Tidy test. Firm Settings now has two top tabs, Firm and Firm IT, each with a left nav.
-- `docs/24_AI_Connector_Plan.md` is the AI connector (the requester, Dec 10, 2026; repository patch 159, API patch 135, web patch 701, migration 159): each staff member makes AI keys (User Settings → AI keys) that let their own Claude (MCP) or ChatGPT (Actions) add Email, Phone call and Note entries to a client's WorkStream through `krhomebase-ai-connector` (`apps/ai-connector`, ai.krhomebase.com), only while they are signed in; entries carry the badge "AI · <label>"; limits, a runaway stop and a wipe with a report. OAuth sign-in (claude.ai and ChatGPT connector screens) is its open question.
+- `docs/24_AI_Connector_Plan.md` is the AI connector (the requester, Dec 10, 2026; repository patch 159, API patch 135, web patch 701, migration 159): each staff member makes AI keys (User Settings → AI keys) that let their own Claude (MCP) or ChatGPT (Actions) add Email, Phone call and Note entries to a client's WorkStream through `krhomebase-ai-connector` (`apps/ai-connector`, ai.krhomebase.com), only while they are signed in; entries carry the badge "AI · <label>"; limits, a runaway stop and a wipe with a report. Sign-in is the Bearer key only, no OAuth (the requester, Dec 10, 2026).
 - `docs/15_Trainer_Help_Tours_Plan.md` is the plan for help tours (a guided overlay, tested first on the Feedback window); stages 1 to 4 are built; the decisions are in its section 9.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.
@@ -289,11 +289,13 @@ pnpm dev:session      # session-worker on port 8792
 pnpm dev:external     # external-api on port 8793 (calls the deployed API)
 pnpm dev:sandbox      # the tool sandbox on port 8794 (sample data only; needs KR_TOOL_SANDBOX_SECRET from Write-DevVars.ps1)
 pnpm dev:ai-connector # the AI connector on port 8795 (calls the deployed API: live data)
+pnpm dev:ai-connector:local # the same port, joined to the API of pnpm dev (test before a deploy; still live data)
 pnpm dev:feedback-viewer  # the Feedback Viewer tool page on port 5174 (open it from a local KR Homebase menu)
 pnpm dev:feedback-viewer:worker  # the same port, built and run with its image Worker: shows the screenshots (no hot reload)
 pnpm check            # type check + all tests; must pass before the requester commits
 pnpm openapi          # rewrite apps/api/openapi/openapi.json after changing any route
 pnpm tool-calls       # then rewrite apps/api/openapi/tool-calls.json (the calls open to tools) and the tool kit's copy of the numbers; refuses while a change that could break a tool is not settled
+pnpm narrations:record  # record the spoken guides not recorded yet with OpenAI and upload them to R2 (packages/contracts/src/narrations/README.md); the requester runs it
 pnpm documents:css    # rewrite the PDF stylesheet (packages/documents/src/generated) after changing a document template
 pnpm build:web        # build the web app (apps/web)
 pnpm deploy:hot       # API and web as Worker versions, live at once (nobody else working); the requester runs it
@@ -348,6 +350,7 @@ pnpm listScripts      # show the root scripts
 | `dev:sandbox` | `apps/sandbox-api` | `wrangler dev --config kr-sandbox-api-wrangler.jsonc --port 8794 --inspector-port 9346` |
 | `deploy:sandbox` | `apps/sandbox-api` | `wrangler deploy --config kr-sandbox-api-wrangler.jsonc` |
 | `dev:ai-connector` | `apps/ai-connector` | `wrangler dev --config kr-ai-connector-wrangler.jsonc --port 8795 --inspector-port 9347` |
+| `dev:ai-connector:local` | `apps/ai-connector` | `wrangler dev --config kr-ai-connector-wrangler.local.jsonc --port 8795 --inspector-port 9347` (the API binding without `remote`, so it joins the API that `pnpm dev` runs; never deployed) |
 | `deploy:ai-connector` | `apps/ai-connector` | `wrangler deploy --config kr-ai-connector-wrangler.jsonc` |
 | `deploy:pay` | `workers/d1-workers/kr-pay-worker` | `wrangler deploy --config kr-pay-worker.jsonc` |
 | `dev:feedback-viewer` | `workers/feedback-viewer` | `vite dev --port 5174 --strictPort` |
@@ -361,6 +364,7 @@ pnpm listScripts      # show the root scripts
 | `release:tool-sdk` | root | `scripts/Release-ToolSdk.ps1`: builds the kit and release zip with the tools-only API reference (`scripts/write-tool-sdk-api-reference.mjs`), checks for secrets, and prints (does not run) R2 upload commands for `krhomebase-media-dev/tool-sdk/krhomebase-sdk-<version>.zip` and `tool-sdk/latest.json`; `-PublishTo <clone>` copies the release into the private GitHub repository clone (nothing committed) |
 | `openapi` | `apps/api` | `tsx scripts/write-openapi.ts` |
 | `tool-calls` | `apps/api` | `tsx scripts/write-tool-calls.ts` (writes `openapi/tool-calls.json`, and the kit's `tool-calls.json` and `src/calls.generated.ts`; repository patches 110 and 111) |
+| `narrations:record` | `apps/api` | `tsx scripts/record-narrations.ts` (API patch 136): reads each spoken guide whose current words are not in R2 with OpenAI's speech model (key file `KR_OPENAI_TTS_KEY_FILE`), joins the steps into one MP3 and uploads it with its step times to `krhomebase-media-dev/narrations/` (`--only`, `--force`, `--no-upload`) |
 | `documents:css` | `packages/documents` | `node scripts/write-document-css.mjs` |
 | `feedback:get` | root | `scripts/Get-Feedback.ps1 -Number <n>` (or `-Open`): read-only `wrangler d1 execute` SELECTs on `krhomebase` (config `apps/api/kr-api-wrangler.jsonc`), then writes `feedback-cache/FB-000n/FB-000n.md` (or `feedback-cache/index.md`) |
 | `dev:crud`, `dev:session` | `workers/d1-workers/...` | `wrangler dev` with that Worker's config |

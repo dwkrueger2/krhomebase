@@ -101,6 +101,7 @@ import EmployeeDocumentsCard from '@/features/employee-documents/components/Empl
 import { StripePaymentConfigurationPage } from '@/features/payment-providers/components/StripePaymentConfigurationPage.client'
 import { GptModelGatewayPage } from '@/features/gpt/components/GptModelGatewayPage.client'
 import GptPerformancePage from '@/features/gpt/components/GptPerformancePage.client'
+import SpokenGuidesPage from '@/features/narrations/components/SpokenGuidesPage.client'
 import { DataImportPage } from '@/features/data-import/components/DataImportPage.client'
 import SettingsPanel from '@/features/settings/components/SettingsPanel.client'
 import UserSettingsPanel from '@/features/settings/components/UserSettingsPanel.client'
@@ -213,6 +214,7 @@ export default async function HomePage() {
         stripePaymentConfiguration={isSuperAdmin ? <StripePaymentConfigurationPage /> : undefined}
         gptModelGateway={isSuperAdmin ? <GptModelGatewayPage /> : undefined}
         gptPerformance={isSuperAdmin ? <GptPerformancePage /> : undefined}
+        spokenGuides={isSuperAdmin ? <SpokenGuidesPage /> : undefined}
         dataManagement={isSuperAdmin ? <DataImportPage /> : undefined}
         itOverview={isSuperAdmin ? <ItOverviewPage web={readWebBuild()} /> : undefined}
       />

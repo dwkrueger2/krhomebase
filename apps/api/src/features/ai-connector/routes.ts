@@ -9,7 +9,8 @@
  *     POST   /v1/ai-keys                    makes a key and answers it once
  *     DELETE /v1/ai-keys/{keyId}            revokes it (its owner, or a super admin)
  *     GET    /v1/ai-keys/{keyId}/entries    the entries it made, with why a wipe would keep each
- *     POST   /v1/ai-keys/{keyId}/wipe       the report (confirm false), or removes the entries (confirm true)
+ *     POST   /v1/ai-keys/{keyId}/wipe       the report (confirm false), or removes the entries (confirm true): the last 30
+ *                                            days only, and a revoked or ended key only for 7 days after it stopped
  *
  *   Connector routes (`access: 'public'`: there is no session; the handler checks `x-kr-gateway: ai-connector`, which
  *   only the connector Worker `krhomebase-ai-connector` sets, and the bearer key, whose owner must be signed in now):
@@ -134,14 +135,15 @@ export const wipeAiKeyEntriesRoute = defineRoute({
   method: 'post',
   path: '/v1/ai-keys/{keyId}/wipe',
   feature: 'ai-connector',
-  summary: 'The wipe report of an AI connector key (confirm false), or removes its entries no person has changed (confirm true); changed entries are kept.',
+  summary: 'The wipe report of an AI connector key (confirm false), or removes its entries no person has changed (confirm true); changed entries are kept. Only entries of the last 30 days, and a revoked or ended key only for 7 days after it stopped.',
   access: STAFF,
-  errors: [UNAVAILABLE, 'AI_KEY_NOT_FOUND'],
+  errors: [UNAVAILABLE, 'AI_KEY_NOT_FOUND', 'AI_KEY_WIPE_CLOSED'],
   sideEffects: ['Writes workstream_activity (delete of the key\'s unchanged entries, with confirm)', 'Writes audit_log (resource workstream: DELETE per entry and AI_WIPE)'],
   request: { params: AiKeyParams, body: { content: json(AiKeyWipeBody), required: true } },
   responses: {
     200: { description: 'The entries removed (or that would be) and kept.', content: json(successEnvelope(AiKeyWipeData)) },
     404: notFoundBody,
+    409: { description: 'The key stopped more than 7 days ago (AI_KEY_WIPE_CLOSED).', content: json(ErrorEnvelope) },
     503: unavailableBody,
   },
 })

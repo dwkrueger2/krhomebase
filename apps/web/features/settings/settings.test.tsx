@@ -87,7 +87,7 @@ describe('Settings areas', () => {
   })
 
   it('shows Users and the IT pages of Firm Settings (Data Import last) to a super admin only', () => {
-    const superAdminPages = ['users', 'gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management']
+    const superAdminPages = ['users', 'gpt-model-gateway', 'gpt-performance', 'spoken-guides', 'stripe-payment-configuration', 'it-overview', 'data-management']
     // Billing Rates (FB-0008) is read by everyone and saved by a super admin.
     expect(visibleSettingsPages(FIRM_SETTINGS_PAGES, false).map((page) => page.id)).toEqual(['profile', 'employee-policies', 'billing-rates', 'employee-documents'])
     expect(visibleSettingsPages(FIRM_SETTINGS_PAGES, true).map((page) => page.id).slice(4)).toEqual(superAdminPages)
@@ -101,7 +101,7 @@ describe('Settings areas', () => {
     const superAdmin = visibleSettingsGroups(FIRM_SETTINGS_GROUPS, visibleSettingsPages(FIRM_SETTINGS_PAGES, true))
     expect(superAdmin.map((group) => [group.label, group.pages.map((page) => page.id)])).toEqual([
       ['Firm', ['profile', 'employee-policies', 'billing-rates', 'employee-documents', 'users']],
-      ['Firm IT', ['gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management']],
+      ['Firm IT', ['gpt-model-gateway', 'gpt-performance', 'spoken-guides', 'stripe-payment-configuration', 'it-overview', 'data-management']],
     ])
     // Anyone else: only the Firm group, with no Firm IT tab at all.
     expect(visibleSettingsGroups(FIRM_SETTINGS_GROUPS, visibleSettingsPages(FIRM_SETTINGS_PAGES, false)).map((group) => group.id)).toEqual(['firm'])
@@ -172,7 +172,7 @@ describe('Settings areas in the workspace', () => {
     const html = renderInWorkspace(<FirmSettingsPanel isSuperAdmin />, 'firm-settings', '?section=firm-settings&firmSettingsSection=stripe-dev-tests')
     expect(tabIds(html)).toEqual(['firm', 'firm-it'])
     expect(selectedTab(html)).toBe('firm-it')
-    expect(navIds(html)).toEqual(['gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management'])
+    expect(navIds(html)).toEqual(['gpt-model-gateway', 'gpt-performance', 'spoken-guides', 'stripe-payment-configuration', 'it-overview', 'data-management'])
     expect(chosenNavItem(html)).toBe('stripe-payment-configuration')
     expect(html).toContain('data-kr-element="settings-section-nav"')
   })

@@ -11,11 +11,25 @@
  * `U6ConfirmationDialog`: entries a person changed are kept) and **Revoke**. A super admin may list everyone's keys.
  * A key works only while its owner is signed in to KR Homebase.
  *
+ * **Download Claude skill** (the requester, Dec 11, 2026): while the new key is shown, the browser builds a Claude skill
+ * ZIP holding the key, the instructions and a small script (contracts `aiPersonalSkillZip`), for Claude in the browser
+ * or the Desktop app. The key goes only into that file; nothing is sent.
+ *
+ * **How to use, limits and markers** (the requester, Dec 11, 2026: "I don't like how the AI keys doesn't really give any
+ * instructions"; "If Key is revoked the user gets 1 Week to delete entries in bulk, otherwise they can chose to delete
+ * entries in the last 30 days"): `AiKeysWalkthrough` shows the steps above the form (open until the person has an active key), Make
+ * key says why it waits (no label yet, or every open key used), and **Entries** follows the key's wipe window from the
+ * API (`wipeOpen`, `wipeClosesAt`): older entries are removed one at a time in the WorkStream. The two confirmations
+ * carry their own markers, `u6-confirmation-dialog-RevokeAIKey` and `u6-confirmation-dialog-DeleteAIEntries`.
+ *
+ * **The suggested label** (the requester, Dec 11, 2026): the Label box starts with the API's `suggestedLabel`, the first
+ * name, "API Key" and the next number ("Dan API Key_3"), so Make key is ready at once; typing replaces it.
+ *
  * State: the list, the key just made (until the person closes it), and the open confirmation.
  */
 
-import { useCallback, useEffect, useState } from 'react'
-import { AI_KEY_DAYS, AI_KEY_DEFAULT_DAYS, AI_KEY_LABEL_MAX, aiBadgeWords, type AiKey, type AiKeyCreatedData, type AiKeysData, type AiKeyWipeData } from '@krhomebase/contracts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AI_KEY_DAYS, AI_KEY_DEFAULT_DAYS, AI_KEY_LABEL_MAX, AI_KEY_LABEL_MIN, AI_KEY_WIPE_AFTER_END_DAYS, AI_KEY_WIPE_DAYS, aiBadgeWords, aiPersonalSkillFileName, aiPersonalSkillZip, type AiKey, type AiKeyCreatedData, type AiKeysData, type AiKeyWipeData } from '@krhomebase/contracts'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -24,6 +38,7 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { L } from '@/lib/KRUtilities'
+import { AiKeysWalkthrough } from './AiKeysWalkthrough.client'
 import { AiConnectorApiError, createAiKey, fetchAiKeys, revokeAiKey, wipeAiKeyEntries } from '../api.client'
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -81,6 +96,28 @@ function stateWords(key: AiKey): string {
   return key.revokedReason === 'runaway' ? 'Stopped (too many refused calls)' : 'Revoked'
 }
 
+/** A label the API will take: 2 to 24 characters on one line, without < or > (contracts `AiKeyLabel`). */
+export function aiKeyLabelProblem(label: string): string | null {
+  const text = label.trim()
+  if (text.length < AI_KEY_LABEL_MIN) return `Type a label of ${AI_KEY_LABEL_MIN} to ${AI_KEY_LABEL_MAX} characters to make a key.`
+  if (text.length > AI_KEY_LABEL_MAX) return `Keep the label to ${AI_KEY_LABEL_MAX} characters.`
+  if (/[\r\n\t<>]/.test(text)) return 'The label may not hold < or >.'
+  return null
+}
+
+/** Why Entries cannot remove a key's entries together, or null when it can (the key's wipe window from the API). */
+export function wipeClosedWords(key: AiKey): string | null {
+  if (key.entryCount === 0) return 'This key has made no entries.'
+  if (!key.wipeOpen) return `This key stopped more than ${AI_KEY_WIPE_AFTER_END_DAYS} days ago. Remove its entries one at a time in the WorkStream.`
+  return null
+}
+
+/** What Entries reaches: the last 30 days, and for a stopped key until when. */
+export function wipeReachWords(key: AiKey): string {
+  const until = key.wipeClosesAt ? ` Open until ${dateWords(key.wipeClosesAt)} (${AI_KEY_WIPE_AFTER_END_DAYS} days after the key stopped).` : ''
+  return `Entries made in the last ${AI_KEY_WIPE_DAYS} days that nobody changed.${until}`
+}
+
 /** A failure as a sentence. */
 function sentence(caught: unknown, fallback: string): string {
   return caught instanceof AiConnectorApiError ? caught.message : fallback
@@ -109,7 +146,19 @@ function WipeReport({ report }: { report: AiKeyWipeData }) {
   )
 }
 
-/** The key just made: shown once, with the steps to connect it. */
+/** Saves the personal Claude skill for the key just made (built here; the key goes nowhere else). */
+function downloadClaudeSkill(created: AiKeyCreatedData, origin: string): void {
+  const zip = aiPersonalSkillZip({ origin, token: created.token, label: created.key.label })
+  const address = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }))
+  const link = document.createElement('a')
+  link.href = address
+  link.download = aiPersonalSkillFileName(created.key.label)
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(address), 1000)
+  L(`[AI_KEYS:121] personal skill downloaded key=${created.key.id}`)
+}
+
+/** The key just made: shown once, with the steps to connect it and the Claude skill to download. */
 function NewKeyNotice({ created, origin, onClose }: { created: AiKeyCreatedData; origin: string; onClose: () => void }) {
   return (
     <div className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} data-kr-element="ai-key-new" role="status">
@@ -120,7 +169,11 @@ function NewKeyNotice({ created, origin, onClose }: { created: AiKeyCreatedData;
       </div>
       <ol className={LAYOUT_STYLES.steps}>
         <li className={STYLES.step}>
-          <b>Claude:</b> add a custom connector with the address <span className={STYLES.code}>{origin}/mcp</span> and this key as the Bearer token.
+          <b>Claude (browser or Desktop app):</b> press <b>Download Claude skill</b>. In Claude, Settings → Capabilities: allow code execution to reach{' '}
+          <span className={STYLES.code}>{origin.replace(/^https?:\/\//, '')}</span>, then upload the ZIP under Skills. The file holds your key: keep it to yourself.
+        </li>
+        <li className={STYLES.step}>
+          <b>Claude Code:</b> <span className={STYLES.code}>claude mcp add --transport http krhomebase {origin}/mcp --header &quot;Authorization: Bearer &lt;your key&gt;&quot;</span>
         </li>
         <li className={STYLES.step}>
           <b>ChatGPT:</b> in a custom GPT, add an Action from <span className={STYLES.code}>{origin}/openapi.json</span>, with API key authentication (Bearer) and this key.
@@ -130,6 +183,9 @@ function NewKeyNotice({ created, origin, onClose }: { created: AiKeyCreatedData;
         </li>
       </ol>
       <div className={LAYOUT_STYLES.actions}>
+        <button className={STYLES.quiet} data-kr-action="ai-key-download-skill" onClick={() => downloadClaudeSkill(created, origin)} title="A Claude skill with this key in it, for Claude in the browser or the Desktop app" type="button">
+          Download Claude skill
+        </button>
         <button className={STYLES.quiet} data-kr-action="ai-key-new-close" onClick={onClose} type="button">
           I saved it
         </button>
@@ -144,6 +200,8 @@ export default function AiKeysCard() {
   const [everyone, setEveryone] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [label, setLabel] = useState('')
+  // True once the person typed in the Label box: the suggested label no longer replaces what they wrote.
+  const [labelEdited, setLabelEdited] = useState(false)
   const [days, setDays] = useState<number>(AI_KEY_DEFAULT_DAYS)
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -152,15 +210,29 @@ export default function AiKeysCard() {
   const [wiping, setWiping] = useState<{ key: AiKey; report: AiKeyWipeData | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | undefined>(undefined)
+  const [helpOpen, setHelpOpen] = useState<boolean | null>(null)
+  const loadSeq = useRef(0)
 
-  // A label typed and not made yet, or a key not yet copied, is work that leaving would lose.
-  useReportUnsavedChanges('ai-keys', label.trim().length > 0 || created !== null)
+  // A label typed and not made yet, or a key not yet copied, is work that leaving would lose. The suggested label alone
+  // is not: it is filled in by the card.
+  useReportUnsavedChanges('ai-keys', (labelEdited && label.trim() !== (data?.suggestedLabel ?? '') && label.trim().length > 0) || created !== null)
+
+  // The Label box starts with the suggested label ("Dan API Key_3"; the requester, Dec 11, 2026), and takes the next
+  // one after each key made, until the person types their own.
+  useEffect(() => {
+    if (!labelEdited && data?.suggestedLabel) setLabel(data.suggestedLabel)
+  }, [data?.suggestedLabel, labelEdited])
 
   const load = useCallback(async (all: boolean) => {
+    // Only the latest read is drawn: ticking Everyone's keys twice quickly must not leave the first answer on screen.
+    const seq = ++loadSeq.current
     try {
-      setData(await fetchAiKeys(all))
+      const read = await fetchAiKeys(all)
+      if (seq !== loadSeq.current) return
+      setData(read)
       setLoadError(null)
     } catch (caught) {
+      if (seq !== loadSeq.current) return
       L(`[AI_KEYS:153] list not read error=${caught instanceof Error ? caught.message : 'unknown'}`)
       setLoadError(sentence(caught, 'Your AI keys could not be read.'))
     }
@@ -177,6 +249,7 @@ export default function AiKeysCard() {
       const made = await createAiKey({ label: label.trim(), days: days as 30 | 90 | 180 })
       setCreated(made)
       setLabel('')
+      setLabelEdited(false)
       await load(everyone)
     } catch (caught) {
       L(`[AI_KEYS:171] make failed error=${caught instanceof Error ? caught.message : 'unknown'}`)
@@ -192,6 +265,8 @@ export default function AiKeysCard() {
     setDialogError(undefined)
     try {
       await revokeAiKey(revoking.id)
+      // The key just shown no longer works once revoked: its notice (and its skill download) goes too.
+      if (created?.key.id === revoking.id) setCreated(null)
       setRevoking(null)
       await load(everyone)
     } catch (caught) {
@@ -213,9 +288,11 @@ export default function AiKeysCard() {
   }
 
   async function confirmWipe(): Promise<void> {
-    if (!wiping?.report) return
-    if (!wiping.report.removed.length) {
+    if (!wiping) return
+    // The report could not be read (its error shows): the button reads Close and closes.
+    if (!wiping.report || !wiping.report.removed.length) {
       setWiping(null)
+      setDialogError(undefined)
       return
     }
     setBusy(true)
@@ -232,8 +309,15 @@ export default function AiKeysCard() {
     }
   }
 
-  const labelOk = label.trim().length >= 2 && label.trim().length <= AI_KEY_LABEL_MAX
+  const labelProblem = aiKeyLabelProblem(label)
   const origin = data?.connectorOrigin ?? 'https://ai.krhomebase.com'
+  // Open keys are counted only on the person's own list (Everyone's keys holds other people's).
+  const openKeys = !everyone && data ? data.keys.filter((key) => key.state === 'active').length : 0
+  const maxOpen = data?.limits.maxOpen ?? 5
+  const full = !everyone && openKeys >= maxOpen
+  const makeBlocked = full ? `You have ${maxOpen} keys open. Revoke one to make another.` : labelProblem
+  // Open until the person has a working key (a list of revoked keys alone still needs the steps).
+  const showHelp = helpOpen ?? (data !== null && !data.keys.some((key) => key.state === 'active'))
 
   return (
     <KRModuleCard
@@ -242,8 +326,9 @@ export default function AiKeysCard() {
       note="Keys let your own Claude or ChatGPT add Email, Phone call and Note entries to the WorkStream for you, while you are signed in."
       title="AI keys"
     >
-      {/* AI keys: make one, see it once, the list (web patch 701) */}
+      {/* AI keys: how to use them, make one, see it once, the list (web patches 701 and 702) */}
       <div className={LAYOUT_STYLES.body}>
+        <AiKeysWalkthrough onToggle={() => setHelpOpen(!showHelp)} open={showHelp} origin={origin} />
         <div className={LAYOUT_STYLES.group} data-kr-element="ai-key-make-row">
           <span className={LAYOUT_STYLES.row}>
             <label className={STYLES.label} htmlFor="ai-key-label">
@@ -252,7 +337,10 @@ export default function AiKeysCard() {
             <span aria-label="Keep the label short" className={STYLES.info} role="img" title={`Keep it short (${AI_KEY_LABEL_MAX} characters at most): it is shown on every entry the key makes, for example "${aiBadgeWords("Dan's GPT")}".`}>
               <KRHomebaseIcon className="h-[13px] w-[13px]" name="info" />
             </span>
-            <input className={STYLES.input} disabled={making} id="ai-key-label" maxLength={AI_KEY_LABEL_MAX} onChange={(event) => setLabel(event.target.value)} placeholder="Dan's GPT" value={label} />
+            <input className={STYLES.input} disabled={making} id="ai-key-label" maxLength={AI_KEY_LABEL_MAX} onChange={(event) => {
+                setLabel(event.target.value)
+                setLabelEdited(true)
+              }} placeholder="Type a short label" value={label} />
           </span>
           <span className={LAYOUT_STYLES.row}>
             <label className={STYLES.label} htmlFor="ai-key-days">
@@ -266,11 +354,13 @@ export default function AiKeysCard() {
               ))}
             </select>
           </span>
-          <button className={STYLES.make} data-kr-action="ai-key-make" disabled={!labelOk || making} onClick={() => void make()} type="button">
+          <button className={STYLES.make} data-kr-action="ai-key-make" disabled={makeBlocked !== null || making} onClick={() => void make()} title={makeBlocked ?? 'Make a key; it is shown once'} type="button">
             Make key
           </button>
           {making ? <RainbowBusySpinner busy hideWhenIdle={false} label="Making..." size={14} /> : null}
-          {label ? <span className={STYLES.hint}>Shown as {aiBadgeWords(label.trim() || '...')}</span> : null}
+          {label.trim() && !labelProblem ? <span className={STYLES.hint}>Shown as {aiBadgeWords(label.trim())}</span> : null}
+          {!making && makeBlocked ? <span className={STYLES.hint} data-kr-element="ai-key-make-blocked">{makeBlocked}</span> : null}
+          {!making && !makeBlocked && !full && data && !everyone ? <span className={STYLES.hint}>{openKeys} of {maxOpen} open</span> : null}
         </div>
         {error ? (
           <p className={STYLES.error} role="alert">
@@ -280,7 +370,7 @@ export default function AiKeysCard() {
         {created ? <NewKeyNotice created={created} onClose={() => setCreated(null)} origin={origin} /> : null}
 
         {data?.isSuperAdmin ? (
-          <label className={`${LAYOUT_STYLES.row} ${STYLES.label}`}>
+          <label className={`${LAYOUT_STYLES.row} ${STYLES.label}`} title="Super admins only: list every staff member's keys, to revoke one or remove its entries">
             <input checked={everyone} data-kr-action="ai-keys-everyone" onChange={(event) => setEveryone(event.target.checked)} type="checkbox" />
             Everyone&apos;s keys
           </label>
@@ -322,7 +412,7 @@ export default function AiKeysCard() {
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>{dateWords(key.state === 'revoked' ? key.revokedAt : key.expiresAt)}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>
                     <span className={LAYOUT_STYLES.actions}>
-                      <button className={STYLES.quiet} data-kr-action="ai-key-wipe" disabled={key.entryCount === 0} onClick={() => void openWipe(key)} title="See the entries this key made, and remove the ones no person changed" type="button">
+                      <button className={STYLES.quiet} data-kr-action="ai-key-wipe" disabled={wipeClosedWords(key) !== null} onClick={() => void openWipe(key)} title={wipeClosedWords(key) ?? `See the entries this key made, and remove them together. ${wipeReachWords(key)}`} type="button">
                         Entries
                       </button>
                       {key.state === 'active' ? (
@@ -343,7 +433,8 @@ export default function AiKeysCard() {
         busy={busy}
         busyLabel="Revoking..."
         confirmLabel="Revoke key"
-        description={revoking ? `${aiBadgeWords(revoking.label)} stops working at once. Its entries stay in the WorkStream.` : ''}
+        krId="RevokeAIKey"
+        description={revoking ? `${aiBadgeWords(revoking.label)} stops working at once. Its entries stay in the WorkStream; Entries can remove those nobody changed for ${AI_KEY_WIPE_AFTER_END_DAYS} days after this.` : ''}
         error={dialogError}
         onCancel={() => {
           setRevoking(null)
@@ -357,8 +448,9 @@ export default function AiKeysCard() {
         busy={busy || (wiping !== null && wiping.report === null && !dialogError)}
         busyLabel={wiping?.report ? 'Removing...' : 'Reading the entries...'}
         confirmLabel={wiping?.report?.removed.length ? 'Remove entries' : 'Close'}
-        description={wiping ? `The entries ${aiBadgeWords(wiping.key.label)} made. Removing cannot be undone; an entry a person edited, commented on, billed or gave a task stays.` : ''}
+        description={wiping ? `The entries ${aiBadgeWords(wiping.key.label)} made. ${wipeReachWords(wiping.key)} Removing cannot be undone; an entry a person edited, commented on, billed or gave a task stays, and older entries are removed one at a time in the WorkStream.` : ''}
         error={dialogError}
+        krId="DeleteAIEntries"
         onCancel={() => {
           setWiping(null)
           setDialogError(undefined)

@@ -5,6 +5,13 @@ import { U6ConfirmationDialog } from './U6ConfirmationDialog.client'
 const base = { title: 'Delete note', description: 'This cannot be undone.', confirmLabel: 'Delete', onCancel: vi.fn(), onConfirm: vi.fn() }
 
 describe('U6ConfirmationDialog', () => {
+  it('names its marker after krId, else keeps the shared one (web patch 702)', () => {
+    const named = renderToStaticMarkup(<U6ConfirmationDialog {...base} krId="DeleteAIEntries" open />)
+    expect(named).toContain('data-kr-id="u6-confirmation-dialog-DeleteAIEntries"')
+    expect(named).toContain('data-kr-id="u6-confirmation-dialog-backdrop-DeleteAIEntries"')
+    expect(renderToStaticMarkup(<U6ConfirmationDialog {...base} open />)).toContain('data-kr-id="u6-confirmation-dialog"')
+  })
+
   it('renders nothing when closed', () => {
     expect(renderToStaticMarkup(<U6ConfirmationDialog {...base} open={false} />)).toBe('')
   })

@@ -58,6 +58,9 @@ describe('pages and files', () => {
       expect(reply.status, path).toBe(200)
       expect(html).toContain(`claude mcp add --transport http krhomebase ${ORIGIN}/mcp`)
       expect(html).toContain(`${ORIGIN}/openapi.json`)
+      expect(html).toContain('Download Claude skill')
+      expect(html).toContain('<code>ai.krhomebase.com</code>')
+      expect(html).not.toContain('mcp-remote')
       expect(html).not.toContain('<script')
     }
   })
@@ -73,7 +76,7 @@ describe('pages and files', () => {
 
   it('serves the skill as text and as a ZIP holding its folder', async () => {
     const { env } = fakeEnv({})
-    expect(await (await call(env, 'GET', '/skill')).text()).toBe(AI_CONNECTOR_SKILL)
+    for (const path of ['/skill', '/skills', '/skill.md']) expect(await (await call(env, 'GET', path)).text(), path).toBe(AI_CONNECTOR_SKILL)
     const zip = new Uint8Array(await (await call(env, 'GET', '/skill.zip')).arrayBuffer())
     expect([...zip.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04])
     expect(new TextDecoder().decode(zip)).toContain(`${SKILL_FOLDER}/SKILL.md`)

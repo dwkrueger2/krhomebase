@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.29</small><br>
-<small>Updated Dec 10, 2026 10:45pm</small>
+<small>Version 2.31</small><br>
+<small>Updated Dec 11, 2026 2:48am</small>
 
 ## Purpose
 
@@ -425,8 +425,17 @@ Articles and answers (plan 10, stage 6; old `api/front-end-publishing` and its `
 - **The connector calls** are `access: 'public'` and checked in the handler: `x-kr-gateway: ai-connector` (403 `AI_CONNECTOR_ONLY`; only the connector Worker sets it, and the web app strips it), then the Bearer key (401 `AI_KEY_INVALID`), then the owner: an active staff user (403 `AI_KEY_OWNER_NOT_STAFF`) **signed in now** (403 `AI_KEY_OWNER_SIGNED_OUT`: an open `kr_session` seen within their idle limit, the rule of `scripts/activeSessions.ts`). `GET /v1/ai/connector` (whose key), `GET /v1/ai/clients?q=` (active clients by name or number with their open matters; a practice account only for its owner) and `POST /v1/ai/workstream-entries` (Emails, PhoneCalls or Notes on a client and matter, `.0` by default, as the owner, through `createActivity`; `requestKey` makes a retry return the first entry, `created: false`).
 - **Limits:** 20 entries an hour and 100 a day per key (429 `AI_KEY_LIMIT`); the 30th refused call in an hour revokes the key as `runaway` (audit `RUNAWAY_STOP`).
 - **Badge:** `ai_connector_entry` links an entry to its key; every WorkStream read joins it, so entries carry `aiKey` (so migration 159 goes before this API). The browser draws "AI · <label>".
-- **Wipe:** the report first; with `confirm` it deletes only entries nobody changed (not edited, no comments, no time entry, no task), each delete guarded so a change made meanwhile keeps the entry, then reports what was kept and why.
+- **Wipe:** the report first; with `confirm` it deletes only entries nobody changed (not edited, no comments, no time entry, no task), each delete guarded so a change made meanwhile keeps the entry, then reports what was kept and why. **Window (API patch 136, the requester, Dec 11, 2026):** only entries made in the last 30 days, and a revoked or ended key only until 7 days after it stopped (contracts `aiKeyWipeWindow`; 409 `AI_KEY_WIPE_CLOSED`); each listed key carries `wipeOpen`, `wipeSince` and `wipeClosesAt`. The list also answers `suggestedLabel` ("Dan API Key_3": the viewer's preferred or first name and one more than the highest number on their own labels; contracts `suggestedAiKeyLabel`).
 - **Tests:** `aiConnector.test.ts`; the contract test gives a public write route the test database so the write gate passes.
+
+## Spoken guides (narrations)
+
+`src/features/narrations/` (API patch 136, web patch 702; the requester, Dec 11, 2026; shapes and the guides' words in `packages/contracts/src/narrations.ts` and `src/narrations/`): help read aloud by a recorded OpenAI voice. Closed to tools; writes nothing.
+
+- **Routes:** `GET /v1/narrations/{narrationId}` (staff roles: the current version and its recording, or null), `GET /v1/narrations/{narrationId}/audio?version=` (staff roles: the MP3; only the current version is served, so old words are never played; 404 `NARRATION_NOT_RECORDED`) and `GET /v1/narrations` (super admin: every guide `current`, `outdated` or `missing`, for Firm IT → Spoken guides). 503 `NARRATIONS_UNAVAILABLE` without `DOCUMENTS` or when R2 cannot be read.
+- **The version** is worked out from the guide's model, voice, vibe and spoken words (`narrationVersion`); a facts file that does not parse or names another version counts as not recorded.
+- **Recording** is `pnpm narrations:record` (`scripts/record-narrations.ts`, run by the requester, never by a deploy): OpenAI's speech route for each step, joined by `scripts/narrationAudio.ts` (ID3 tags and Xing/Info headers dropped, exact length from the frames), then `narrations/<id>/<version>.mp3` and `.json` uploaded with wrangler, the MP3 first. The OpenAI key file is named by `--key-file` or `KR_OPENAI_TTS_KEY_FILE` and never printed.
+- **Tests:** `narrations.test.ts`, `test/narrationAudio.test.ts`.
 
 ## Outside tools
 

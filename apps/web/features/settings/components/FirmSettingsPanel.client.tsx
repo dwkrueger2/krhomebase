@@ -89,6 +89,8 @@ export interface FirmSettingsPanelProps {
   gptModelGateway?: ReactNode
   /** The GPT Performance Reports page (web patch 700, the gpt feature; super admin). */
   gptPerformance?: ReactNode
+  /** Spoken guides (web patch 702, the narrations feature; super admin). */
+  spokenGuides?: ReactNode
   /** The Stripe Payment Configuration page (stage 6; super admin). */
   stripePaymentConfiguration?: ReactNode
   /** The IT Overview page (the it feature; super admin). */
@@ -106,6 +108,7 @@ export default function FirmSettingsPanel({
   dataManagement,
   gptModelGateway,
   gptPerformance,
+  spokenGuides,
   stripePaymentConfiguration,
   itOverview,
 }: FirmSettingsPanelProps) {
@@ -160,6 +163,7 @@ export default function FirmSettingsPanel({
   if (dataManagement) builtPages['data-management'] = dataManagement
   if (gptModelGateway) builtPages['gpt-model-gateway'] = gptModelGateway
   if (gptPerformance) builtPages['gpt-performance'] = gptPerformance
+  if (spokenGuides) builtPages['spoken-guides'] = spokenGuides
   if (stripePaymentConfiguration) builtPages['stripe-payment-configuration'] = stripePaymentConfiguration
   if (itOverview) builtPages['it-overview'] = itOverview
   return (

@@ -87,6 +87,10 @@ export interface NewKey {
 export interface AiConnectorQueries {
   /** One person's keys (or everyone's with `userId` null), newest first, counted at `now`. */
   keys(userId: string | null, now: string): Promise<KeyRow[]>
+  /** The person's preferred or first name, for the suggested label; null when none is saved. */
+  firstName(userId: string): Promise<string | null>
+  /** Every label the person has used (revoked and ended keys too), for the suggested label's number. */
+  ownLabels(userId: string): Promise<string[]>
   /** One key by id, counted at `now`. */
   keyById(keyId: string, now: string): Promise<KeyRow | null>
   /** One key by the SHA-256 of the key, counted at `now`. */
@@ -184,6 +188,21 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
           .bind(now, hourAgo, dayAgo, userId)
           .all<KeyRow>()
         return result.results ?? []
+      }),
+
+    firstName: (userId) =>
+      run(async () => {
+        const row = await db
+          .prepare('SELECT i.preferred_name, i.first_name FROM user u LEFT JOIN individual i ON i.id = u.individual_id WHERE u.id = ?1 LIMIT 1')
+          .bind(userId)
+          .first<{ preferred_name: string | null; first_name: string | null }>()
+        return row?.preferred_name?.trim() || row?.first_name?.trim() || null
+      }),
+
+    ownLabels: (userId) =>
+      run(async () => {
+        const result = await db.prepare('SELECT label FROM ai_connector_key WHERE user_id = ?1').bind(userId).all<{ label: string }>()
+        return (result.results ?? []).map((row) => row.label)
       }),
 
     keyById: (keyId, now) =>

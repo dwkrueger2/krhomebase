@@ -41,6 +41,7 @@ export type FirmSettingsPageId =
   | 'data-management'
   | 'gpt-model-gateway'
   | 'gpt-performance'
+  | 'spoken-guides'
   | 'stripe-payment-configuration'
   | 'it-overview'
 
@@ -97,6 +98,8 @@ export const FIRM_SETTINGS_PAGES: readonly SettingsPageDefinition<FirmSettingsPa
   { id: 'gpt-model-gateway', label: 'GPT Model Gateway', description: 'Provider connections, readiness checks and token-usage reporting.', stage: null, superAdminOnly: true },
   // Web patch 700 (the requester, Dec 10, 2026): how each model answered in the last 7 days, and the failed replies kept.
   { id: 'gpt-performance', label: 'GPT Performance Reports', description: 'How each AI model answered in the last 7 days, the failed replies kept, and the Tidy test.', stage: null, superAdminOnly: true },
+  // Web patch 702 (the requester, Dec 11, 2026): the recorded AI voices of the spoken help guides, all in one place.
+  { id: 'spoken-guides', label: 'Spoken guides', description: 'The help read aloud by a recorded AI voice: each guide, its voice and whether its current words are recorded.', stage: null, superAdminOnly: true },
   { id: 'stripe-payment-configuration', label: 'Stripe Payment Configuration', description: 'Live and Sandbox Stripe keys (stored encrypted, write-only) and sandbox card/ACH tests.', stage: null, superAdminOnly: true },
   // The requester, Nov 18, 2026: read-only; the API refuses anyone but a super admin (the it feature).
   { id: 'it-overview', label: 'IT Overview', description: 'Live Worker versions, databases, buckets, migrations applied, data size, the architecture and the printable IT Report.', stage: null, superAdminOnly: true },
@@ -121,7 +124,7 @@ export interface SettingsPageGroup<T extends string = string> {
  */
 export const FIRM_SETTINGS_GROUPS: readonly SettingsPageGroup<FirmSettingsPageId>[] = [
   { id: 'firm', label: 'Firm', pageIds: ['profile', 'employee-policies', 'billing-rates', 'employee-documents', 'users', 'edit-user'] },
-  { id: 'firm-it', label: 'Firm IT', pageIds: ['gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management'] },
+  { id: 'firm-it', label: 'Firm IT', pageIds: ['gpt-model-gateway', 'gpt-performance', 'spoken-guides', 'stripe-payment-configuration', 'it-overview', 'data-management'] },
 ]
 
 /**

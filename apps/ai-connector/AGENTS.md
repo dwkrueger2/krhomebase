@@ -1,7 +1,7 @@
 # AI Connector Agent Guide
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 10, 2026 10:45pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 11, 2026 1:01am</small>
 
 ## Purpose
 
@@ -17,9 +17,9 @@ The root guides (`AGENTS.md` and `AGENTS_01` to `AGENTS_06`) apply. This folder 
 2. **Never forward cookies,** and never return a `Set-Cookie` header. Only the headers in `src/forward.ts` reach the API; adding one is a security change.
 3. **The gateway value** `ai-connector` (contracts `AI_CONNECTOR_GATEWAY`) is set only here. `apps/web/app/api/[...path]/route.ts` removes the gateway header from browser requests, and `krhomebase-external-api` sets its own value. Keep all three when changing one.
 4. **One set of calls.** MCP and the Actions offer the same three calls from `src/calls.ts`, with the contracts' shapes (`AiClientSearchQuery`, `AiEntryBody`). A new call is added there, to the API, and to the skill together.
-5. **The skill** is contracts `AI_CONNECTOR_SKILL`; raise `AI_CONNECTOR_SKILL_VERSION` whenever its words change. Never copy its text into this folder.
-6. **Sign-in is the Bearer key only.** OAuth (claude.ai and Claude Desktop's Connectors screen) is the open question in `docs/24_AI_Connector_Plan.md` section 5; do not build it without the requester.
-7. The configuration file is `kr-ai-connector-wrangler.jsonc`; every wrangler command names it with `--config`. Do not run `wrangler deploy`; give the command to the requester.
+5. **The skill** is contracts `AI_CONNECTOR_SKILL`; raise `AI_CONNECTOR_SKILL_VERSION` whenever its words change. Never copy its text into this folder. The personal Claude skill (its `SKILL.md`, the script `scripts/krhomebase.py` and `key.txt`; contracts `aiPersonalSkillFiles`) is built in the browser when a key is made, never here: this Worker never sees it. Its script calls `/actions/*`, so a change to an action's path or answer changes the script too.
+6. **Sign-in is the Bearer key only** (the requester, Dec 10, 2026: "Bearer keys only"; `docs/24_AI_Connector_Plan.md` section 5). Do not build OAuth (claude.ai, Claude Desktop's or ChatGPT's Connectors screens) unless the requester asks again.
+7. The configuration file is `kr-ai-connector-wrangler.jsonc`; every wrangler command names it with `--config`. `kr-ai-connector-wrangler.local.jsonc` is a copy for local tests only (its API binding has no `remote`, so it joins the API of `pnpm dev`); keep the two the same apart from that, and never deploy with it. Do not run `wrangler deploy`; give the command to the requester.
 
 ## Commands
 
@@ -27,6 +27,7 @@ The root guides (`AGENTS.md` and `AGENTS_01` to `AGENTS_06`) apply. This folder 
 $Repo = "D:\Repos\krhomebase"
 Set-Location $Repo
 pnpm dev:ai-connector       # wrangler dev on port 8795 (inspector 9347); calls the deployed API (live data)
+pnpm dev:ai-connector:local # the same, joined to the API of `pnpm dev` (kr-ai-connector-wrangler.local.jsonc): test before a deploy
 pnpm deploy:ai-connector    # the requester runs it, after the API that has the /v1/ai routes
 pnpm --dir apps/ai-connector run test
 ```
