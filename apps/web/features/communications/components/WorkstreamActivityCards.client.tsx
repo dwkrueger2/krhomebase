@@ -32,6 +32,7 @@ import type { LedgerActivityRow, LedgerRowPresentation } from '../workstreamLedg
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import { WorkstreamKindCell } from './WorkstreamTypeTags.client'
 import WorkstreamWipButton from './WorkstreamWipButton.client'
+import WorkstreamAiBadge from './WorkstreamAiBadge.client'
 
 export interface WorkstreamActivityCardsProps {
   row: LedgerActivityRow
@@ -118,6 +119,7 @@ export default function WorkstreamActivityCards({ expandedContent, onOpen, onSel
             <span className={LAYOUT_STYLES.content}>
               <span className={LAYOUT_STYLES.titleCell}>
                 <span className={`block ${STYLES.title}`}>{row.title}</span>
+                <WorkstreamAiBadge activity={row.activity} />
                 <WorkstreamCommentBadge count={commentCount} />
               </span>
               <span className={`${LAYOUT_STYLES.summary} ${STYLES.summary}`}>{row.summary}</span>
@@ -125,6 +127,7 @@ export default function WorkstreamActivityCards({ expandedContent, onOpen, onSel
           ) : (
             <span className={LAYOUT_STYLES.titleCell}>
               <span className={`${LAYOUT_STYLES.titleText} ${STYLES.title}`}>{row.title}</span>
+              <WorkstreamAiBadge activity={row.activity} />
               <WorkstreamCommentBadge count={commentCount} />
             </span>
           )}

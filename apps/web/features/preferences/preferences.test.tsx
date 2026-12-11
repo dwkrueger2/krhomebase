@@ -74,7 +74,7 @@ describe('Preferences nav (web patch 688)', () => {
     expect(new Set(ids).size).toBe(ids.length)
     const cards = preferenceItemsInOrder().flatMap((item) => item.cards)
     expect(new Set(cards).size).toBe(cards.length)
-    expect(cards).toHaveLength(12)
+    expect(cards).toHaveLength(13) // 13 since web patch 701 (AI keys)
   })
 
   it('has Timers with the open timers and Auto-pause (web patch 692), and shows an item asked for from elsewhere once', () => {

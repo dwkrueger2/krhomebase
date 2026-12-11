@@ -111,7 +111,9 @@ describe('every route', () => {
     // A write route reads the maintenance gate (unlocked here), and a route with a permission needs the person to
     // hold it, so those calls get a database with the whole schema and a role set granting that permission.
     const extra: Record<string, unknown> = {}
-    if (signedIn) {
+    // A public write route (the AI connector's, API patch 135) reads the maintenance gate too.
+    const publicWrite = !signedIn && methodOf(r.config) !== 'GET'
+    if (signedIn || publicWrite) {
       const { db, sqlite } = createTestD1({ fullSchema: true })
       const permission = r.meta.permission
       if (permission) {
@@ -131,7 +133,7 @@ describe('every route', () => {
         headers: { 'content-type': 'application/json', ...(signedIn ? SIGNED_IN_HEADERS : {}) },
         body: JSON.stringify(bad),
       },
-      signedIn ? signedInEnv(role, extra) : undefined,
+      signedIn ? signedInEnv(role, extra) : publicWrite ? (extra as never) : undefined,
     )
     expect(res.status).toBe(422)
     const body = ErrorEnvelope.parse(await res.json())

@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.77</small><br>
-<small>Updated Dec 10, 2026 9:31pm</small>
+<small>Version 2.78</small><br>
+<small>Updated Dec 10, 2026 10:45pm</small>
 
 ## Agent Guide Index
 
@@ -16,6 +16,7 @@
   - `apps/api/AGENTS.md` for routes, tests and API documentation.
   - `apps/external-api/AGENTS.md` for the public door for outside tool servers.
   - `apps/sandbox-api/AGENTS.md` for the tool sandbox (sample data for outside developers; no database).
+  - `apps/ai-connector/AGENTS.md` for the AI connector (a staff member's own Claude or ChatGPT adding WorkStream entries).
   - `apps/web/AGENTS.md` for screens.
   - `packages/contracts/AGENTS.md` for the zod descriptions shared by both.
   - `packages/tool-sdk/AGENTS.md` for the outside-tool kit (its `README.md` is the guide for outside developers).
@@ -144,6 +145,8 @@ apps/api/            API. Hono on a Cloudflare Worker (krhomebase-api). All busi
 apps/external-api/   krhomebase-external-api Worker: the public door for outside tool servers. Forwards to the API; no rules.
 apps/sandbox-api/    krhomebase-sandbox-api Worker: the tool sandbox. Answers every route open to outside tools with made-up sample
                      data (no database, no binding to the API), with a host page for frame tools. Held to the API by pnpm check.
+apps/ai-connector/   krhomebase-ai-connector Worker (ai.krhomebase.com, not deployed yet): the door for a staff member's own Claude (MCP)
+                     or ChatGPT (Actions) with their AI key. Forwards to the API; no rules (apps/ai-connector/AGENTS.md, docs/24).
 packages/contracts/  zod descriptions of every request, response and error. Shared by api, external-api and web.
 packages/tool-sdk/   Kit for outside tools (docs/05_Outside_Tools.md). Its README.md is the outside developers' guide. Its own version track;
                      released to the private GitHub repository dwkrueger2/krhomebase-sdk (pnpm release:tool-sdk).
@@ -168,6 +171,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `web` may import `contracts`, `tool-sdk` (the bridge protocol), `documents` and (later) `api-client`. It must not import from `apps/api`.
 - `api` may import `contracts` and `documents`. It must not import from `apps/web`.
 - `external-api` may import `contracts`. It must not import from either app.
+- `ai-connector` may import `contracts` and `zod`, and read `apps/api/package.json` (its version track); nothing else from the apps. Like `external-api`, it reaches `api` only through its `API` service binding and sets `x-kr-gateway: ai-connector`.
 - `web` reaches `apps/test` only through a lazy `@test/...` import behind `process.env.NODE_ENV === 'development'`, which the production build leaves out. `apps/test` may import `apps/web` (`@/...`) and what `web` may import; nothing else imports `apps/test`.
 - `sandbox-api` may import `contracts` and `zod`, and read `apps/api/package.json` (its version track); nothing else from the apps. Its tests read `apps/api/openapi/openapi.json`. It has no database, bucket, key store or service binding (`apps/sandbox-api/src/isolation.test.ts`).
 - `contracts` imports nothing from the apps and nothing but `zod`.
@@ -195,6 +199,8 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 | 8793 | `apps/external-api` (wrangler dev) | `pnpm dev:external` | `pnpm stop:port:8793` |
 | 8794 | `apps/sandbox-api` (wrangler dev; the tool sandbox) | `pnpm dev:sandbox` | `pnpm stop:port:8794` |
 | 9346 | `sandbox-api` debugger | started with it | `pnpm stop:port:9346` |
+| 8795 | `apps/ai-connector` (wrangler dev; the AI connector; calls the deployed API, so live data) | `pnpm dev:ai-connector` | `pnpm stop:port:8795` |
+| 9347 | `ai-connector` debugger | started with it | `pnpm stop:port:9347` |
 | 5174 | `workers/feedback-viewer` (vite dev; the Feedback Viewer tool page), or the built page with its image Worker (wrangler dev; shows the screenshots) | `pnpm dev:feedback-viewer`, or `pnpm dev:feedback-viewer:worker` | `pnpm stop:port:5174` |
 | 9342 | `external-api` debugger | started with it | `pnpm stop:port:9342` |
 | 9343 | Feedback Viewer image Worker debugger | started with `pnpm dev:feedback-viewer:worker` | `pnpm stop:port:9343` |
@@ -238,6 +244,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/21_WorkStream_WIP_Plan.md` is the plan for Work in Progress in the WorkStream: the note stays a note and its linked time entry is the WIP (stages W1 to W5, Dec 8, 2026; repository patch 147). Its section 5 holds the requester's answers and stage B (B002 and B003, Dec 9, 2026), built in repository patch 154, API patch 131 and web patch 697 with migration 154: one billing entry dialog with Tidy, the WIP and WIP+ buttons beside the WSID, and the WIP view.
 - `docs/22_Top_Bar_Timer_Plan.md` is the top bar timer (one control, saved on the server with its notes, auto-pause, turned into a time entry or a WorkStream entry; migration 149) and fresh data (the change feed's `workstream`, `tasks` and `users` areas), with the requester's decisions of Dec 9, 2026 (repository patch 149, API patch 126, web patch 692).
 - `docs/23_GPT_Failure_Tracking_Plan.md` is the plan for tracking AI requests that fail (the requester, Dec 10, 2026; repository patch 158, API patch 134, web patch 700, GPT migration GPT006): the GPT Worker checks each reply against the reply expected, retries once, keeps a failed reply with what was sent for 7 days, and writes the report; failures do not count toward the hourly limits (now 300); super admins see it in Firm Settings → Firm IT → GPT Performance Reports, with the Tidy test. Firm Settings now has two top tabs, Firm and Firm IT, each with a left nav.
+- `docs/24_AI_Connector_Plan.md` is the AI connector (the requester, Dec 10, 2026; repository patch 159, API patch 135, web patch 701, migration 159): each staff member makes AI keys (User Settings → AI keys) that let their own Claude (MCP) or ChatGPT (Actions) add Email, Phone call and Note entries to a client's WorkStream through `krhomebase-ai-connector` (`apps/ai-connector`, ai.krhomebase.com), only while they are signed in; entries carry the badge "AI · <label>"; limits, a runaway stop and a wipe with a report. OAuth sign-in (claude.ai and ChatGPT connector screens) is its open question.
 - `docs/15_Trainer_Help_Tours_Plan.md` is the plan for help tours (a guided overlay, tested first on the Feedback window); stages 1 to 4 are built; the decisions are in its section 9.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.
@@ -281,6 +288,7 @@ pnpm dev:crud         # crud-worker on port 8791 (optional local run; see worker
 pnpm dev:session      # session-worker on port 8792
 pnpm dev:external     # external-api on port 8793 (calls the deployed API)
 pnpm dev:sandbox      # the tool sandbox on port 8794 (sample data only; needs KR_TOOL_SANDBOX_SECRET from Write-DevVars.ps1)
+pnpm dev:ai-connector # the AI connector on port 8795 (calls the deployed API: live data)
 pnpm dev:feedback-viewer  # the Feedback Viewer tool page on port 5174 (open it from a local KR Homebase menu)
 pnpm dev:feedback-viewer:worker  # the same port, built and run with its image Worker: shows the screenshots (no hot reload)
 pnpm check            # type check + all tests; must pass before the requester commits
@@ -299,6 +307,7 @@ pnpm deploy:api       # the same as deploy:hot -Only api; the requester runs it
 pnpm deploy:web       # deploy the web Worker (apps/web); needs the cf sign-in
 pnpm deploy:external  # deploy the external-api Worker; the requester runs it, after deploy:api
 pnpm deploy:sandbox   # deploy krhomebase-sandbox-api (the tool sandbox); the requester runs it (apps/sandbox-api/AGENTS.md)
+pnpm deploy:ai-connector  # deploy krhomebase-ai-connector (ai.krhomebase.com); the requester runs it, after the API (apps/ai-connector/AGENTS.md)
 pnpm deploy:pay       # deploy kr-pay-worker-live (pay.krhomebase.com); the requester runs it (workers/d1-workers/kr-pay-worker/README.md)
 pnpm deploy:feedback-viewer  # build and deploy krhomebase-feedback-viewer (an outside tool on its workers.dev address); the requester runs it (workers/feedback-viewer/README.md)
 pnpm deploy:public-article  # deploy krhomebase-public-article-worker (the public site's article reader, bound to krhomebase); the requester runs it (workers/r2-workers/public-article-worker)
@@ -324,8 +333,8 @@ pnpm listScripts      # show the root scripts
 | `dev:branch2:api` | `apps/api` | `wrangler dev --port 8789 --inspector-port 9345 --var KR_APP_BASE_URL:http://localhost:3031` |
 | `dev:branch2:web` | `apps/web` | `vite dev --port 3031 --strictPort --mode branch2`; Vite embeds API port 8789 in the local Worker |
 | `build` | root | `build:web` |
-| `typecheck` | `packages/contracts`, `packages/tool-sdk`, `packages/documents`, `apps/api`, `apps/external-api`, `apps/sandbox-api`, `workers/feedback-viewer`, `apps/web` | `typecheck` in each, in that order, joined by `&&` |
-| `test` | `packages/contracts`, `packages/tool-sdk`, `packages/documents`, `apps/api`, `apps/external-api`, `apps/sandbox-api`, `workers/feedback-viewer`, `apps/web` | `test` in each, in that order, joined by `&&` |
+| `typecheck` | `packages/contracts`, `packages/tool-sdk`, `packages/documents`, `apps/api`, `apps/external-api`, `apps/sandbox-api`, `apps/ai-connector`, `workers/feedback-viewer`, `apps/web` | `typecheck` in each, in that order, joined by `&&` |
+| `test` | `packages/contracts`, `packages/tool-sdk`, `packages/documents`, `apps/api`, `apps/external-api`, `apps/sandbox-api`, `apps/ai-connector`, `workers/feedback-viewer`, `apps/web` | `test` in each, in that order, joined by `&&` |
 | `check` | root | `typecheck`, then `test` |
 | `types:cf` | `apps/api` | `wrangler types --config kr-api-wrangler.jsonc` |
 | `dev:api` | `apps/api` | `wrangler dev --port 8788 --inspector-port 9344` |
@@ -338,6 +347,8 @@ pnpm listScripts      # show the root scripts
 | `deploy:external` | `apps/external-api` | `wrangler deploy` |
 | `dev:sandbox` | `apps/sandbox-api` | `wrangler dev --config kr-sandbox-api-wrangler.jsonc --port 8794 --inspector-port 9346` |
 | `deploy:sandbox` | `apps/sandbox-api` | `wrangler deploy --config kr-sandbox-api-wrangler.jsonc` |
+| `dev:ai-connector` | `apps/ai-connector` | `wrangler dev --config kr-ai-connector-wrangler.jsonc --port 8795 --inspector-port 9347` |
+| `deploy:ai-connector` | `apps/ai-connector` | `wrangler deploy --config kr-ai-connector-wrangler.jsonc` |
 | `deploy:pay` | `workers/d1-workers/kr-pay-worker` | `wrangler deploy --config kr-pay-worker.jsonc` |
 | `dev:feedback-viewer` | `workers/feedback-viewer` | `vite dev --port 5174 --strictPort` |
 | `dev:feedback-viewer:worker` | `workers/feedback-viewer` | `vite build`, `scripts/allow-local-frame.mjs` (lets `localhost:3011` frame the local build: `dist/_headers` only), then `wrangler dev --config feedback-viewer.jsonc --port 5174 --inspector-port 9343` (the real screenshots bucket, `remote: true`; the ticket secret from `.dev.vars`, written by `Write-DevVars.ps1`) |

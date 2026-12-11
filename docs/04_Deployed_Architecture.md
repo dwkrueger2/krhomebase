@@ -1,7 +1,7 @@
 # Deployed Architecture
 
-<small>Version 4.2</small><br>
-<small>Updated Dec 3, 2026 5:08pm</small>
+<small>Version 4.3</small><br>
+<small>Updated Dec 10, 2026 10:45pm</small>
 
 **Status:** live since Nov 6, 2026. Read this file before any work that touches a Worker, a binding, a web address, a secret or a deploy command. Update it in the same change as any of those.
 
@@ -144,6 +144,7 @@ When an item goes live, move its line into sections 1 to 4.
 |---|---|---|
 | Cloudflare AI Gateway for `krhomebase-gpt-models-worker` | The Worker's side is live (sections 1 and 4), and the usage database has migrations GPT001 to GPT005. Not checked here: whether a gateway has been created in the Cloudflare dashboard. | The requester creates the gateway (for example `krhomebase`) if it is wanted, then records it here. |
 | Custom Domain for `krhomebase-external-api` | The Worker is deployed (Nov 9, 2026); no domain is recorded here. The `workspace_tool*` tables exist (checked Nov 13, 2026) and the tool routes are in the deployed API. | The requester chooses a domain, adds it in the dashboard, and records it in section 2. |
+| `krhomebase-ai-connector` (the AI connector: a staff member's own Claude or ChatGPT adds WorkStream entries with their AI key; repository patch 159, API patch 135; plan `docs/24_AI_Connector_Plan.md`) | Built in `apps/ai-connector` (configuration `kr-ai-connector-wrangler.jsonc`: service binding `API` to `krhomebase-api`, rate limit `AI_RATE_LIMITER` namespace 2002, `CF_VERSION_METADATA`; `workers_dev` off). Not deployed. It is in the IT Overview catalog (`packages/contracts/src/it.ts`) with health route `https://ai.krhomebase.com/health-check`, so until it is live that row says the route could not be read. Needs migration 159 and API patch 135 live first (the `/v1/ai` routes). | Migration 159, then `pnpm deploy:hotDelay3` (API 135, web 701), then `pnpm deploy:ai-connector`, then the requester adds the Custom Domain `ai.krhomebase.com` in the dashboard (Workers & Pages, `krhomebase-ai-connector`, Settings, Domains & Routes), and moves this line into sections 1, 2 and 4. |
 | The public site reading `krhomebase-public-article-worker` | The Worker is deployed (section 1). Not checked here: whether the public site's `KR_R2_PUBLIC_ARTICLE_WORKER_URL` points at it. Until it does, the public site reads the old `kr-r2-public-article-worker` (the old database), so nothing published from this app appears there. | The requester checks or changes the setting on the public site (`Readme-public-article-worker.md` in the Worker's folder), then records it in section 2. |
 
 ## 8. The IT Overview, and a health-check route on every new Worker

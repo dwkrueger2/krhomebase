@@ -15,6 +15,7 @@ import { clientLinkTitle } from '../communicationTypes'
 import type { LedgerActivityRow } from '../workstreamLedgerRows'
 import { WorkstreamTypeTags } from './WorkstreamTypeTags.client'
 import WorkstreamWipButton from './WorkstreamWipButton.client'
+import WorkstreamAiBadge from './WorkstreamAiBadge.client'
 
 /** Padding, spacing, display, and layout utilities. */
 const LAYOUT_STYLES = {
@@ -64,6 +65,8 @@ export default function WorkstreamContextLine({ className, onBeforeOpen, row, to
       <span>WSID {row.id}</span>
       {/* WIP (web patch 697): the billing entries made from this note */}
       <WorkstreamWipButton activity={activity} />
+      {/* AI connector badge (web patch 701) */}
+      <WorkstreamAiBadge activity={activity} />
       {activity.taskId ? (
         <>
           <span aria-hidden="true">·</span>

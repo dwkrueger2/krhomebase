@@ -24,12 +24,13 @@ export type PreferenceCardId =
   | 'task-settings'
   | 'task-defaults'
   | 'ai-model'
+  | 'ai-keys'
   | 'help-tours'
   | 'timer-notes'
   | 'timer-auto-pause'
 
 /** One item of the nav. */
-export type PreferenceNavItemId = 'theme' | 'my-colors' | 'start-and-sign-out' | 'workstream' | 'tasks' | 'timers' | 'ai-model' | 'help-tours'
+export type PreferenceNavItemId = 'theme' | 'my-colors' | 'start-and-sign-out' | 'workstream' | 'tasks' | 'timers' | 'ai-model' | 'ai-keys' | 'help-tours'
 
 /** One item of the nav: its words and the cards it shows. */
 export interface PreferenceNavItem {
@@ -70,6 +71,8 @@ export const PREFERENCE_NAV_GROUPS: readonly PreferenceNavGroup[] = [
       // Web patch 692 (the requester, Dec 9, 2026): "under the user settings, it could just be open timer notes".
       { id: 'timers', label: 'Timers', cards: ['timer-notes', 'timer-auto-pause'], hint: 'Your open timers with their notes, and when a running timer pauses by itself.' },
       { id: 'ai-model', label: 'AI model', cards: ['ai-model'], hint: 'Your own AI model, or the firm default.' },
+      // Web patch 701 (docs/24; the requester, Dec 10, 2026: "Every staff member should make the keys").
+      { id: 'ai-keys', label: 'AI keys', cards: ['ai-keys'], hint: 'Keys for your own Claude or ChatGPT to add WorkStream entries for you.' },
       { id: 'help-tours', label: 'Help tours', cards: ['help-tours'], hint: 'Help tours on or off, and each tour.' },
     ],
   },

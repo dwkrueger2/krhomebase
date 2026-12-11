@@ -1,0 +1,23 @@
+{
+  "name": "@krhomebase/ai-connector",
+  "private": true,
+  "type": "module",
+  "description": "krhomebase-ai-connector Worker (ai.krhomebase.com): the door for a staff member's own Claude (MCP) or ChatGPT (Actions). Forwards to the API; no rules. Part of the API version track (AGENTS_01).",
+  "scripts": {
+    "dev": "wrangler dev --config kr-ai-connector-wrangler.jsonc --port 8795 --inspector-port 9347",
+    "deploy": "wrangler deploy --config kr-ai-connector-wrangler.jsonc",
+    "typecheck": "wrangler types --config kr-ai-connector-wrangler.jsonc && tsc --noEmit",
+    "test": "vitest run",
+    "types:cf": "wrangler types --config kr-ai-connector-wrangler.jsonc"
+  },
+  "dependencies": {
+    "@krhomebase/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.156.2"
+  }
+}

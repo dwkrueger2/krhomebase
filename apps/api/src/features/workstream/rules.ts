@@ -240,6 +240,7 @@ export function serializeActivity(row: ActivityRow, tasks?: Task[]): WorkstreamA
     updatedAt: row.updated_at,
     commentCount: Number(row.comment_count ?? 0),
     ...linkedTimeEntries(row.time_entries_json),
+    aiKey: row.ai_key_id && row.ai_key_label && row.ai_key_owner_user_id ? { id: row.ai_key_id, label: row.ai_key_label, ownerUserId: row.ai_key_owner_user_id } : null,
   }
 }
 
@@ -454,8 +455,17 @@ async function makeTask(tasks: WorkstreamTaskPort | undefined, actor: Workstream
 /**
  * Creates one entry with every activity type given; the `wsid` is made here and tried again on a clash. With the
  * Task type, the task is made after the entry is saved (`makeTask`; a failure is `taskError`, the entry stands).
+ * `aiConnector` (docs/24, API patch 135): the AI connector key that is saving it and its request key, linked in the
+ * same batch; a request key already used throws `AiRequestKeyUsedError` (queries.ts).
  */
-export async function createActivity(q: WorkstreamQueries, actor: WorkstreamActor, body: WorkstreamCreateBody, now: string, tasks?: WorkstreamTaskPort): Promise<WorkstreamSavedData> {
+export async function createActivity(
+  q: WorkstreamQueries,
+  actor: WorkstreamActor,
+  body: WorkstreamCreateBody,
+  now: string,
+  tasks?: WorkstreamTaskPort,
+  aiConnector?: { keyId: string; requestKey: string },
+): Promise<WorkstreamSavedData> {
   let clientId: string | null = null
   let leadId: string | null = null
   let matterId: string | null = null
@@ -503,8 +513,9 @@ export async function createActivity(q: WorkstreamQueries, actor: WorkstreamActo
         assigneeLabel,
         performedByUserId: actor.userId,
         now,
+        ...(aiConnector ? { aiConnector } : {}),
       },
-      auditFor(actor, 'CREATE', { id, clientId }, { wsid, subgroup: types[0], subgroups: types, subject: body.title.trim(), leadId, matterId }),
+      auditFor(actor, 'CREATE', { id, clientId }, { wsid, subgroup: types[0], subgroups: types, subject: body.title.trim(), leadId, matterId, ...(aiConnector ? { aiConnectorKeyId: aiConnector.keyId } : {}) }),
     )
     if (!saved) continue
     if (!wantsTask) return getActivity(q, wsid, tasks)

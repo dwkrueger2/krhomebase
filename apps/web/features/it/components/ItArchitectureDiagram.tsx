@@ -35,7 +35,8 @@ export type ItDiagramTone = 'screen' | 'print'
 
 /** Where a Worker sits: its row and its place in the row, and who reaches it from the internet (row 2 only). */
 interface Place {
-  row: 'entry' | 'api' | 'inner'
+  /** `side`: in the API's row, right of the API box, with a level arrow into the API (web patch 701). */
+  row: 'entry' | 'api' | 'inner' | 'side'
   column: number
   /** The caller drawn above an entry Worker. */
   caller?: string
@@ -55,6 +56,9 @@ export const PLACES: Readonly<Record<string, Place>> = {
   'krhomebase-gpt-models-worker': { row: 'inner', column: 3 },
   // The tool sandbox has no binding to any other Worker: it stands alone, in the last inner place.
   'krhomebase-sandbox-api': { row: 'inner', column: 4 },
+  // The AI connector (web patch 701, docs/24): the entry row is full, so it stands right of the API box, and its
+  // callers are written inside its box.
+  'krhomebase-ai-connector': { row: 'side', column: 4, caller: 'Claude and ChatGPT' },
 }
 
 const VIEW = { width: 812, height: 396 }
@@ -76,7 +80,8 @@ interface Box {
 /** The box of a Worker. */
 function boxOf(place: Place): Box {
   if (place.row === 'api') return { x: API_BOX.x, y: ROW_Y.api, width: API_BOX.width, height: API_BOX.height }
-  return { x: place.column * (BOX.width + BOX.gap), y: place.row === 'entry' ? ROW_Y.entry : ROW_Y.inner, width: BOX.width, height: BOX.height }
+  const y = place.row === 'entry' ? ROW_Y.entry : place.row === 'side' ? ROW_Y.api : ROW_Y.inner
+  return { x: place.column * (BOX.width + BOX.gap), y, width: BOX.width, height: BOX.height }
 }
 
 /** A Worker's name on one line, or split at the hyphen nearest its middle when it is too long for its box. */
@@ -194,14 +199,20 @@ export default function ItArchitectureDiagram({ tone = 'screen' }: ItArchitectur
   // Arrows that share an end are spread along that edge of the box, in the order of the other end's column.
   const sorted = (list: DiagramEdge[], other: (edge: DiagramEdge) => string) => list.slice().sort((a, b) => boxOf(PLACES[other(a)] as Place).x - boxOf(PLACES[other(b)] as Place).x)
   const spread = (box: Box, index: number, count: number) => box.x + (box.width * (index + 1)) / (count + 1)
+  const isSide = (name: string) => PLACES[name]?.row === 'side'
   const lines = edges.map((edge) => {
     const from = boxOf(PLACES[edge.from] as Place)
     const to = boxOf(PLACES[edge.to] as Place)
+    // A side Worker's arrow runs level, from its left edge into the right edge of the box it calls.
+    if (isSide(edge.from)) {
+      const y = to.y + to.height / 2
+      return { edge, x1: from.x, y1: y, x2: to.x + to.width, y2: y, lineX2: to.x + to.width + 1, lineY2: y }
+    }
     const leaving = sorted(edges.filter((entry) => entry.from === edge.from), (entry) => entry.to)
-    const arriving = sorted(edges.filter((entry) => entry.to === edge.to), (entry) => entry.from)
+    const arriving = sorted(edges.filter((entry) => entry.to === edge.to && !isSide(entry.from)), (entry) => entry.from)
     const x1 = spread(from, leaving.indexOf(edge), leaving.length)
     const x2 = spread(to, arriving.indexOf(edge), arriving.length)
-    return { edge, x1, y1: from.y + from.height, x2, y2: to.y }
+    return { edge, x1, y1: from.y + from.height, x2, y2: to.y, lineX2: x2, lineY2: to.y - 1 }
   })
 
   return (
@@ -210,9 +221,9 @@ export default function ItArchitectureDiagram({ tone = 'screen' }: ItArchitectur
 
       {/* Service bindings: one arrow for each Worker-to-Worker binding of the catalog */}
       <g data-kr-element="it-diagram-bindings">
-        {lines.map(({ edge, x1, y1, x2, y2 }) => (
+        {lines.map(({ edge, x1, y1, x2, y2, lineX2, lineY2 }) => (
           <g data-kr-edge={`${edge.from}>${edge.to}`} key={`${edge.from}>${edge.to}`}>
-            <line className={colors.line} strokeWidth={1.2} x1={x1} x2={x2} y1={y1} y2={y2 - 1} />
+            <line className={colors.line} strokeWidth={1.2} x1={x1} x2={lineX2} y1={y1} y2={lineY2} />
             <polygon className={colors.head} points={arrowHead(x1, y1, x2, y2)} />
           </g>
         ))}
@@ -222,7 +233,7 @@ export default function ItArchitectureDiagram({ tone = 'screen' }: ItArchitectur
       <g data-kr-element="it-diagram-callers">
         {placed.map((worker) => {
           const place = PLACES[worker.name] as Place
-          if (!place.caller) return null
+          if (!place.caller || place.row === 'side') return null
           const box = boxOf(place)
           const center = box.x + box.width / 2
           const words = callerLines(place.caller)
@@ -250,7 +261,7 @@ export default function ItArchitectureDiagram({ tone = 'screen' }: ItArchitectur
           const isApi = place.row === 'api'
           const names = isApi ? [worker.name] : nameLines(worker.name)
           const center = box.x + box.width / 2
-          const details = isApi ? ['No public address · every business rule', 'The only code that reads and writes the firm database'] : addressLines(worker)
+          const details = isApi ? ['No public address · every business rule', 'The only code that reads and writes the firm database'] : place.row === 'side' && place.caller ? [...addressLines(worker), `From ${place.caller}`] : addressLines(worker)
           const firstLine = box.y + (names.length > 1 || details.length > 1 ? 16 : 26)
           return (
             <g data-kr-worker={worker.name} key={worker.name}>

@@ -17,6 +17,7 @@
  * | WorkStream | `WorkstreamPreferencesCard`, `WorkstreamTagPreferencesCard` |
  * | Tasks | `TaskPreferencesCard`, `TaskDefaultsCard` (new) |
  * | AI model | `AiModelPreferencesCard` |
+ * | AI keys | `AiKeysCard` (`features/ai-connector`, web patch 701) |
  * | Help tours | `TrainerPreferencesCard` |
  *
  * One item at a time. The cards report their drafts (`useReportUnsavedChanges`) to this page's own reporter, which
@@ -37,6 +38,7 @@ import AiModelPreferencesCard from './AiModelPreferencesCard.client'
 import PreferenceFieldsCard from './PreferenceFieldsCard.client'
 import PreferencesSectionNav from './PreferencesSectionNav.client'
 import TaskDefaultsCard from './TaskDefaultsCard.client'
+import AiKeysCard from '@/features/ai-connector/components/AiKeysCard.client'
 import TaskPreferencesCard from './TaskPreferencesCard.client'
 import TimerAutoPauseCard from './TimerAutoPauseCard.client'
 import ThemePreferencesCard from './ThemePreferencesCard.client'
@@ -92,6 +94,8 @@ function preferenceCard(id: PreferenceCardId): ReactNode {
       return <TaskDefaultsCard />
     case 'ai-model':
       return <AiModelPreferencesCard />
+    case 'ai-keys':
+      return <AiKeysCard />
     case 'help-tours':
       return <TrainerPreferencesCard />
     case 'timer-notes':

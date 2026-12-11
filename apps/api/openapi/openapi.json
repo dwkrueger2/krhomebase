@@ -53066,6 +53066,3229 @@
         }
       }
     },
+    "/v1/ai-keys": {
+      "get": {
+        "summary": "The signed-in person's AI connector keys (never the keys themselves); a super admin with all=true lists everyone's.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "A super admin: true lists everyone's keys."
+            },
+            "required": false,
+            "description": "A super admin: true lists everyone's keys.",
+            "name": "all",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, the limits and the connector address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "keys": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "Key id (`aik_<uuid>`), never the key itself."
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "The label drawn on its entries."
+                              },
+                              "hint": {
+                                "type": "string",
+                                "description": "The key's last four characters."
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "active",
+                                  "expired",
+                                  "revoked"
+                                ],
+                                "description": "active, expired or revoked."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When it was made (ISO time)."
+                              },
+                              "expiresAt": {
+                                "type": "string",
+                                "description": "When it stops working (ISO time)."
+                              },
+                              "revokedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "When it was revoked, or null."
+                              },
+                              "revokedReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "owner",
+                                  "super_admin",
+                                  "runaway",
+                                  null
+                                ],
+                                "description": "owner, super_admin or runaway (stopped for too many refused calls)."
+                              },
+                              "lastUsedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "When the AI last used it, or null."
+                              },
+                              "entryCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Entries it made that still exist."
+                              },
+                              "entriesLastHour": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Entries it made in the last hour."
+                              },
+                              "ownerUserId": {
+                                "type": "string",
+                                "description": "Whose key it is."
+                              },
+                              "ownerName": {
+                                "type": "string",
+                                "description": "Their name."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "hint",
+                              "state",
+                              "createdAt",
+                              "expiresAt",
+                              "revokedAt",
+                              "revokedReason",
+                              "lastUsedAt",
+                              "entryCount",
+                              "entriesLastHour",
+                              "ownerUserId",
+                              "ownerName"
+                            ]
+                          },
+                          "description": "The keys, newest first."
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "hourly": {
+                              "type": "integer",
+                              "description": "Entries a key may make in an hour."
+                            },
+                            "daily": {
+                              "type": "integer",
+                              "description": "Entries a key may make in a day."
+                            },
+                            "maxOpen": {
+                              "type": "integer",
+                              "description": "Open keys a person may hold."
+                            },
+                            "labelMax": {
+                              "type": "integer",
+                              "description": "The longest label."
+                            }
+                          },
+                          "required": [
+                            "hourly",
+                            "daily",
+                            "maxOpen",
+                            "labelMax"
+                          ]
+                        },
+                        "connectorOrigin": {
+                          "type": "string",
+                          "description": "The public door's address, for the setup steps."
+                        },
+                        "isSuperAdmin": {
+                          "type": "boolean",
+                          "description": "Whether the viewer may list and revoke everyone's keys."
+                        }
+                      },
+                      "required": [
+                        "keys",
+                        "limits",
+                        "connectorOrigin",
+                        "isSuperAdmin"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (insert); Writes audit_log (resource ai-connector, CREATE; the label, never the key).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_TOO_MANY, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 24,
+                    "pattern": "^[^\\r\\n\\t<>]+$",
+                    "description": "Shown on every entry the key makes, for example \"Dan's GPT\" (2 to 24 characters)."
+                  },
+                  "days": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "enum": [
+                          30
+                        ]
+                      },
+                      {
+                        "type": "number",
+                        "enum": [
+                          90
+                        ]
+                      },
+                      {
+                        "type": "number",
+                        "enum": [
+                          180
+                        ]
+                      }
+                    ],
+                    "description": "How long the key lasts: 30, 90 or 180 days (default 90)."
+                  }
+                },
+                "required": [
+                  "label"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key, with the key itself in token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "Key id (`aik_<uuid>`), never the key itself."
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "The label drawn on its entries."
+                            },
+                            "hint": {
+                              "type": "string",
+                              "description": "The key's last four characters."
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "active",
+                                "expired",
+                                "revoked"
+                              ],
+                              "description": "active, expired or revoked."
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "description": "When it was made (ISO time)."
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "description": "When it stops working (ISO time)."
+                            },
+                            "revokedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When it was revoked, or null."
+                            },
+                            "revokedReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "owner",
+                                "super_admin",
+                                "runaway",
+                                null
+                              ],
+                              "description": "owner, super_admin or runaway (stopped for too many refused calls)."
+                            },
+                            "lastUsedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the AI last used it, or null."
+                            },
+                            "entryCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made that still exist."
+                            },
+                            "entriesLastHour": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made in the last hour."
+                            },
+                            "ownerUserId": {
+                              "type": "string",
+                              "description": "Whose key it is."
+                            },
+                            "ownerName": {
+                              "type": "string",
+                              "description": "Their name."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label",
+                            "hint",
+                            "state",
+                            "createdAt",
+                            "expiresAt",
+                            "revokedAt",
+                            "revokedReason",
+                            "lastUsedAt",
+                            "entryCount",
+                            "entriesLastHour",
+                            "ownerUserId",
+                            "ownerName"
+                          ]
+                        },
+                        "token": {
+                          "type": "string",
+                          "description": "The key itself. Shown this once; KR Homebase keeps only its SHA-256."
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "token"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person already has the most open keys (AI_KEY_TOO_MANY).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai-keys/{keyId}": {
+      "delete": {
+        "summary": "Revokes an AI connector key: its owner, or a super admin for anyone. Its entries stay.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (revoked_at, revoked_reason); Writes audit_log (resource ai-connector, REVOKE).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Key id (`aik_<uuid>`)."
+            },
+            "required": true,
+            "description": "Key id (`aik_<uuid>`).",
+            "name": "keyId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "Key id (`aik_<uuid>`), never the key itself."
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "The label drawn on its entries."
+                            },
+                            "hint": {
+                              "type": "string",
+                              "description": "The key's last four characters."
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "active",
+                                "expired",
+                                "revoked"
+                              ],
+                              "description": "active, expired or revoked."
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "description": "When it was made (ISO time)."
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "description": "When it stops working (ISO time)."
+                            },
+                            "revokedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When it was revoked, or null."
+                            },
+                            "revokedReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "owner",
+                                "super_admin",
+                                "runaway",
+                                null
+                              ],
+                              "description": "owner, super_admin or runaway (stopped for too many refused calls)."
+                            },
+                            "lastUsedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the AI last used it, or null."
+                            },
+                            "entryCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made that still exist."
+                            },
+                            "entriesLastHour": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made in the last hour."
+                            },
+                            "ownerUserId": {
+                              "type": "string",
+                              "description": "Whose key it is."
+                            },
+                            "ownerName": {
+                              "type": "string",
+                              "description": "Their name."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label",
+                            "hint",
+                            "state",
+                            "createdAt",
+                            "expiresAt",
+                            "revokedAt",
+                            "revokedReason",
+                            "lastUsedAt",
+                            "entryCount",
+                            "entriesLastHour",
+                            "ownerUserId",
+                            "ownerName"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "key"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No key of yours has that id (AI_KEY_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai-keys/{keyId}/entries": {
+      "get": {
+        "summary": "The WorkStream entries an AI connector key made (newest first, at most 500), each with why a wipe would keep it.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Key id (`aik_<uuid>`)."
+            },
+            "required": true,
+            "description": "Key id (`aik_<uuid>`).",
+            "name": "keyId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key and its entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "Key id (`aik_<uuid>`), never the key itself."
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "The label drawn on its entries."
+                            },
+                            "hint": {
+                              "type": "string",
+                              "description": "The key's last four characters."
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "active",
+                                "expired",
+                                "revoked"
+                              ],
+                              "description": "active, expired or revoked."
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "description": "When it was made (ISO time)."
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "description": "When it stops working (ISO time)."
+                            },
+                            "revokedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When it was revoked, or null."
+                            },
+                            "revokedReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "owner",
+                                "super_admin",
+                                "runaway",
+                                null
+                              ],
+                              "description": "owner, super_admin or runaway (stopped for too many refused calls)."
+                            },
+                            "lastUsedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the AI last used it, or null."
+                            },
+                            "entryCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made that still exist."
+                            },
+                            "entriesLastHour": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made in the last hour."
+                            },
+                            "ownerUserId": {
+                              "type": "string",
+                              "description": "Whose key it is."
+                            },
+                            "ownerName": {
+                              "type": "string",
+                              "description": "Their name."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label",
+                            "hint",
+                            "state",
+                            "createdAt",
+                            "expiresAt",
+                            "revokedAt",
+                            "revokedReason",
+                            "lastUsedAt",
+                            "entryCount",
+                            "entriesLastHour",
+                            "ownerUserId",
+                            "ownerName"
+                          ]
+                        },
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "wsid": {
+                                "type": "string",
+                                "description": "The entry's WSID."
+                              },
+                              "clientNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Its client number."
+                              },
+                              "clientName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Its client's name."
+                              },
+                              "subgroup": {
+                                "type": "string",
+                                "description": "Its main type."
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "Its subject."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When the key made it (ISO time)."
+                              },
+                              "keptBecause": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "edited",
+                                    "comments",
+                                    "time-entry",
+                                    "task"
+                                  ]
+                                },
+                                "description": "Why a wipe keeps it: a person edited it, commented on it, made a time entry from it or gave it a task. Empty: a wipe removes it."
+                              }
+                            },
+                            "required": [
+                              "wsid",
+                              "clientNumber",
+                              "clientName",
+                              "subgroup",
+                              "title",
+                              "createdAt",
+                              "keptBecause"
+                            ]
+                          },
+                          "description": "Newest first, at most 500."
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "entries"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No key of yours has that id (AI_KEY_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai-keys/{keyId}/wipe": {
+      "post": {
+        "summary": "The wipe report of an AI connector key (confirm false), or removes its entries no person has changed (confirm true); changed entries are kept.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes workstream_activity (delete of the key's unchanged entries, with confirm); Writes audit_log (resource workstream: DELETE per entry and AI_WIPE).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Key id (`aik_<uuid>`)."
+            },
+            "required": true,
+            "description": "Key id (`aik_<uuid>`).",
+            "name": "keyId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "since": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time",
+                    "description": "Only entries the key made at or after this time (ISO); left out or null: all of them."
+                  },
+                  "confirm": {
+                    "type": "boolean",
+                    "description": "false: the report only. true: remove the entries the report says are removed."
+                  }
+                },
+                "required": [
+                  "confirm"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The entries removed (or that would be) and kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "confirmed": {
+                          "type": "boolean",
+                          "description": "Whether entries were removed (false: this is the report)."
+                        },
+                        "removed": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "wsid": {
+                                "type": "string",
+                                "description": "The entry's WSID."
+                              },
+                              "clientNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Its client number."
+                              },
+                              "clientName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Its client's name."
+                              },
+                              "subgroup": {
+                                "type": "string",
+                                "description": "Its main type."
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "Its subject."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When the key made it (ISO time)."
+                              },
+                              "keptBecause": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "edited",
+                                    "comments",
+                                    "time-entry",
+                                    "task"
+                                  ]
+                                },
+                                "description": "Why a wipe keeps it: a person edited it, commented on it, made a time entry from it or gave it a task. Empty: a wipe removes it."
+                              }
+                            },
+                            "required": [
+                              "wsid",
+                              "clientNumber",
+                              "clientName",
+                              "subgroup",
+                              "title",
+                              "createdAt",
+                              "keptBecause"
+                            ]
+                          },
+                          "description": "Entries removed, or that would be."
+                        },
+                        "kept": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "wsid": {
+                                "type": "string",
+                                "description": "The entry's WSID."
+                              },
+                              "clientNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Its client number."
+                              },
+                              "clientName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Its client's name."
+                              },
+                              "subgroup": {
+                                "type": "string",
+                                "description": "Its main type."
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "Its subject."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "description": "When the key made it (ISO time)."
+                              },
+                              "keptBecause": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "edited",
+                                    "comments",
+                                    "time-entry",
+                                    "task"
+                                  ]
+                                },
+                                "description": "Why a wipe keeps it: a person edited it, commented on it, made a time entry from it or gave it a task. Empty: a wipe removes it."
+                              }
+                            },
+                            "required": [
+                              "wsid",
+                              "clientNumber",
+                              "clientName",
+                              "subgroup",
+                              "title",
+                              "createdAt",
+                              "keptBecause"
+                            ]
+                          },
+                          "description": "Entries kept because a person changed them, with why."
+                        }
+                      },
+                      "required": [
+                        "confirmed",
+                        "removed",
+                        "kept"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No key of yours has that id (AI_KEY_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/connector": {
+      "get": {
+        "summary": "For the AI connector Worker only (x-kr-gateway: ai-connector, Authorization: Bearer <AI key>): whose key it is, its label, limits and the skill version.",
+        "description": "Public (no sign-in).\n\nSide effects: None (a refused call counts toward the key's runaway stop: ai_connector_key refusal_count).\n\nOutside tools: not allowed.\n\nError codes: AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "responses": {
+          "200": {
+            "description": "The key's owner and limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "person": {
+                          "type": "string",
+                          "description": "Whose key it is (their name)."
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "The key's label, drawn on its entries."
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "description": "When the key stops working."
+                        },
+                        "limits": {
+                          "type": "object",
+                          "properties": {
+                            "hourly": {
+                              "type": "integer",
+                              "description": "Entries a key may make in an hour."
+                            },
+                            "daily": {
+                              "type": "integer",
+                              "description": "Entries a key may make in a day."
+                            },
+                            "maxOpen": {
+                              "type": "integer",
+                              "description": "Open keys a person may hold."
+                            },
+                            "labelMax": {
+                              "type": "integer",
+                              "description": "The longest label."
+                            }
+                          },
+                          "required": [
+                            "hourly",
+                            "daily",
+                            "maxOpen",
+                            "labelMax"
+                          ]
+                        },
+                        "types": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "Emails",
+                              "PhoneCalls",
+                              "Notes"
+                            ]
+                          },
+                          "description": "The entry types the key may add."
+                        },
+                        "skillVersion": {
+                          "type": "string",
+                          "description": "The version of the skill the connector serves."
+                        }
+                      },
+                      "required": [
+                        "person",
+                        "label",
+                        "expiresAt",
+                        "limits",
+                        "types",
+                        "skillVersion"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or the key is unknown, revoked, stopped or ended (AI_KEY_INVALID).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not through the AI connector (AI_CONNECTOR_ONLY); the owner is not active staff (AI_KEY_OWNER_NOT_STAFF) or not signed in now (AI_KEY_OWNER_SIGNED_OUT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/clients": {
+      "get": {
+        "summary": "For the AI connector Worker only: up to 8 active clients by name or number, each with its open matters (numbers and titles only).",
+        "description": "Public (no sign-in).\n\nSide effects: None (a refused call counts toward the key's runaway stop: ai_connector_key refusal_count).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "A name (or part of one) or a client number."
+            },
+            "required": true,
+            "description": "A name (or part of one) or a client number.",
+            "name": "q",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The clients found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "matches": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "clientId": {
+                                "type": "string",
+                                "description": "Client account id; send it back with the entry."
+                              },
+                              "clientNumber": {
+                                "type": "string",
+                                "description": "Client number, for example 107."
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "The client's name."
+                              },
+                              "matters": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "matterId": {
+                                      "type": "string",
+                                      "description": "Matter id; send it back with the entry."
+                                    },
+                                    "matterNumber": {
+                                      "type": "string",
+                                      "description": "Matter number, for example 107.2."
+                                    },
+                                    "title": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Its title."
+                                    }
+                                  },
+                                  "required": [
+                                    "matterId",
+                                    "matterNumber",
+                                    "title"
+                                  ]
+                                },
+                                "description": "Its open matters (number and title), the general matter (.0) first."
+                              }
+                            },
+                            "required": [
+                              "clientId",
+                              "clientNumber",
+                              "name",
+                              "matters"
+                            ]
+                          },
+                          "description": "Up to 8 clients, best first. More than one: ask the person which."
+                        }
+                      },
+                      "required": [
+                        "matches"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or the key is unknown, revoked, stopped or ended (AI_KEY_INVALID).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not through the AI connector (AI_CONNECTOR_ONLY); the owner is not active staff (AI_KEY_OWNER_NOT_STAFF) or not signed in now (AI_KEY_OWNER_SIGNED_OUT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai/workstream-entries": {
+      "post": {
+        "summary": "For the AI connector Worker only: adds one Email, Phone call or Note entry for a client as the key's owner, with the key's label; a repeated request key answers the entry already saved.",
+        "description": "Public (no sign-in).\n\nSide effects: Writes workstream_activity and ai_connector_entry (insert, one batch); Writes audit_log (resource workstream, CREATE, naming the key); Writes ai_connector_key (last_used_at; refusal_count on a refusal, revoked at the runaway stop).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, AI_KEY_LIMIT, AI_ENTRY_TIME_INVALID, AI_CLIENT_NOT_FOUND, AI_MATTER_NOT_FOUND, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "The client: its id from find_client, or its client number. Required."
+                  },
+                  "matter": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "The matter: its id or number (107.2). Left out: the client's general matter (.0)."
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "Emails",
+                      "PhoneCalls",
+                      "Notes"
+                    ],
+                    "description": "Emails (an email sent or received), PhoneCalls or Notes."
+                  },
+                  "subject": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "A short subject line."
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "What happened, in plain text. No passwords or Social Security numbers."
+                  },
+                  "activityAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "When it happened (ISO time), not in the future and at most 7 days back. Left out: now."
+                  },
+                  "requestKey": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "A key the AI makes for this entry (letters, digits, - and _). Sent again with a retry, it answers the entry already saved."
+                  }
+                },
+                "required": [
+                  "client",
+                  "type",
+                  "subject",
+                  "note",
+                  "requestKey"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The entry saved (or saved before with the same request key).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "wsid": {
+                          "type": "string",
+                          "description": "The entry's WSID."
+                        },
+                        "created": {
+                          "type": "boolean",
+                          "description": "false: this request key was already used, and this is the entry it saved."
+                        },
+                        "clientNumber": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Its client number."
+                        },
+                        "clientName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Its client's name."
+                        },
+                        "matterNumber": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Its matter number."
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "The badge drawn on it."
+                        }
+                      },
+                      "required": [
+                        "wsid",
+                        "created",
+                        "clientNumber",
+                        "clientName",
+                        "matterNumber",
+                        "label"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or the key is unknown, revoked, stopped or ended (AI_KEY_INVALID).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not through the AI connector (AI_CONNECTOR_ONLY); the owner is not active staff (AI_KEY_OWNER_NOT_STAFF) or not signed in now (AI_KEY_OWNER_SIGNED_OUT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client (AI_CLIENT_NOT_FOUND) or matter (AI_MATTER_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The time is in the future or too far back (AI_ENTRY_TIME_INVALID), or the client has no .0 matter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The key reached its hourly or daily limit (AI_KEY_LIMIT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/themes": {
       "post": {
         "summary": "Creates a firm theme from a name, a description and its light and dark values (every value checked).",
@@ -92755,6 +95978,32 @@
                                   ]
                                 },
                                 "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
+                              },
+                              "aiKey": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The key's id."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "Its label (\"Dan's GPT\")."
+                                  },
+                                  "ownerUserId": {
+                                    "type": "string",
+                                    "description": "Whose key it is."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "ownerUserId"
+                                ],
+                                "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
                               }
                             },
                             "required": [
@@ -95249,6 +98498,32 @@
                                   ]
                                 },
                                 "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
+                              },
+                              "aiKey": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "The key's id."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "Its label (\"Dan's GPT\")."
+                                  },
+                                  "ownerUserId": {
+                                    "type": "string",
+                                    "description": "Whose key it is."
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "label",
+                                  "ownerUserId"
+                                ],
+                                "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
                               }
                             },
                             "required": [
@@ -96307,6 +99582,32 @@
                                 ]
                               },
                               "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
+                            },
+                            "aiKey": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "The key's id."
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "description": "Its label (\"Dan's GPT\")."
+                                },
+                                "ownerUserId": {
+                                  "type": "string",
+                                  "description": "Whose key it is."
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label",
+                                "ownerUserId"
+                              ],
+                              "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
                             }
                           },
                           "required": [
@@ -97238,6 +100539,32 @@
                                 ]
                               },
                               "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
+                            },
+                            "aiKey": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "The key's id."
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "description": "Its label (\"Dan's GPT\")."
+                                },
+                                "ownerUserId": {
+                                  "type": "string",
+                                  "description": "Whose key it is."
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label",
+                                "ownerUserId"
+                              ],
+                              "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
                             }
                           },
                           "required": [
@@ -98270,6 +101597,32 @@
                                 ]
                               },
                               "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
+                            },
+                            "aiKey": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "The key's id."
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "description": "Its label (\"Dan's GPT\")."
+                                },
+                                "ownerUserId": {
+                                  "type": "string",
+                                  "description": "Whose key it is."
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label",
+                                "ownerUserId"
+                              ],
+                              "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
                             }
                           },
                           "required": [
@@ -99548,6 +102901,32 @@
                                 ]
                               },
                               "description": "The time entries made from this entry (its WIP; docs/21 stage B, API patch 131), oldest first; left out by older servers, which means none."
+                            },
+                            "aiKey": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "description": "The key's id."
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "description": "Its label (\"Dan's GPT\")."
+                                },
+                                "ownerUserId": {
+                                  "type": "string",
+                                  "description": "Whose key it is."
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label",
+                                "ownerUserId"
+                              ],
+                              "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
                             }
                           },
                           "required": [

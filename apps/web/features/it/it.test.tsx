@@ -152,7 +152,7 @@ describe('ItArchitectureDiagram', () => {
     const edges = diagramEdges()
     const expected = IT_WORKERS.flatMap((worker) => worker.bindings.filter((binding) => binding.kind === 'worker').map((binding) => `${worker.name}>${binding.target}`))
     expect(edges.map((edge) => `${edge.from}>${edge.to}`).sort()).toEqual(expected.sort())
-    expect(expected).toHaveLength(7)
+    expect(expected).toHaveLength(8) // 8 since web patch 701 (the AI connector)
 
     const html = renderToStaticMarkup(<ItArchitectureDiagram />)
     for (const edge of expected) expect(html).toContain(`data-kr-edge="${edge.replace('>', '&gt;')}"`)

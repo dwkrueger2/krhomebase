@@ -9,11 +9,12 @@ import { describe, expect, it } from 'vitest'
 import { formatItVersion, IT_BUCKETS, IT_DATABASES, IT_KEY_STORES, IT_WORKERS, itBoundBy } from './it.ts'
 
 describe('IT catalog', () => {
-  it('names the ten deployed Workers and the tool sandbox (listed before its first deploy), each once', () => {
+  it('names the ten deployed Workers, the tool sandbox and the AI connector (both listed before their first deploy), each once', () => {
     const names = IT_WORKERS.map((worker) => worker.name)
-    expect(names).toHaveLength(11)
-    expect(new Set(names).size).toBe(11)
+    expect(names).toHaveLength(12)
+    expect(new Set(names).size).toBe(12)
     expect(names).toContain('krhomebase-sandbox-api')
+    expect(names).toContain('krhomebase-ai-connector')
   })
 
   it('points every binding at something the catalog lists', () => {
@@ -52,6 +53,7 @@ describe('IT catalog', () => {
       { worker: 'krhomebase-web', binding: 'API' },
       { worker: 'kr-pay-worker-live', binding: 'KR_HOMEBASE_API' },
       { worker: 'krhomebase-external-api', binding: 'API' },
+      { worker: 'krhomebase-ai-connector', binding: 'API' },
     ])
   })
 })

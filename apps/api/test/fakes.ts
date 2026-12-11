@@ -77,6 +77,8 @@ export const MEMBER_ROLE_EMPLOYEE_MIGRATION = join(MIGRATIONS, 'Migration_Patch1
 export const TIME_ENTRY_WORKSTREAM_MIGRATION = join(MIGRATIONS, 'Migration_Patch154_12_09_time_entry_workstream_link.sql')
 /** Migration 155: `client.is_practice` and `client.practice_owner_user_id` (practice accounts, API patch 132); its account inserts find no users here and add nothing. Built with fullSchema until Schema 9.0 is regenerated with it. */
 export const PRACTICE_ACCOUNTS_MIGRATION = join(MIGRATIONS, 'Migration_Patch155_12_09_practice_accounts.sql')
+/** Migration 159: `ai_connector_key` and `ai_connector_entry`, the AI connector keys (API patch 135). Built with fullSchema until Schema 9.0 is regenerated with it. */
+export const AI_CONNECTOR_MIGRATION = join(MIGRATIONS, 'Migration_Patch159_12_10_ai_connector.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -289,6 +291,9 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     // Migration 155, the same way: skipped once client already has the column.
     const hasPractice = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('client') WHERE name = 'is_practice'").get() as { n: number }
     if (!hasPractice.n) sqlite.exec(withoutOpeningLogRow(readFileSync(PRACTICE_ACCOUNTS_MIGRATION, 'utf8')))
+    // Migration 159, the same way: skipped once ai_connector_key exists.
+    const hasAiKeys = sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE name = 'ai_connector_key'").get() as { n: number }
+    if (!hasAiKeys.n) sqlite.exec(withoutOpeningLogRow(readFileSync(AI_CONNECTOR_MIGRATION, 'utf8')))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))

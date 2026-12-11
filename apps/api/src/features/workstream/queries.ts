@@ -83,6 +83,10 @@ export interface ActivityRow {
    * `{ id, bcid, hours, amount, billingStatus, invoiceId }`, oldest first; null or `[]` when none.
    */
   time_entries_json?: string | null
+  /** The AI connector key that made the entry (docs/24, migration 159), or null. */
+  ai_key_id?: string | null
+  ai_key_label?: string | null
+  ai_key_owner_user_id?: string | null
 }
 
 /** One comment with its writer's name pieces (API patch 63). */
@@ -194,6 +198,8 @@ export interface ActivityInsert {
   assigneeLabel: string | null
   performedByUserId: string
   now: string
+  /** Docs/24: the AI connector key that made the entry and its request key, written in the same batch (migration 159). */
+  aiConnector?: { keyId: string; requestKey: string }
 }
 
 /** The columns a change sets (every one is written; `rules.ts` fills unchanged ones from the current row). */
@@ -305,13 +311,25 @@ const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_
                  'amount', CASE WHEN te.billing_mode LIKE 'flat_fee%' THEN COALESCE(NULLIF(te.amount_inc_tax, 0), te.amount_ex_tax, 0)
                                 ELSE COALESCE(NULLIF(te.amount_inc_tax, 0), NULLIF(te.amount_ex_tax, 0), te.hours * te.rate, 0) END,
                  'billingStatus', te.billing_status, 'invoiceId', te.invoice_id))
-          FROM (SELECT * FROM time_entry WHERE workstream_activity_id = w.id ORDER BY created_at, id) te) AS time_entries_json
+          FROM (SELECT * FROM time_entry WHERE workstream_activity_id = w.id ORDER BY created_at, id) te) AS time_entries_json,
+       -- Docs/24: the AI connector key that made the entry (migration 159), for its badge.
+       ak.id AS ai_key_id, ak.label AS ai_key_label, ak.user_id AS ai_key_owner_user_id
   FROM workstream_activity w
+  LEFT JOIN ai_connector_entry ae ON ae.activity_id = w.id
+  LEFT JOIN ai_connector_key ak ON ak.id = ae.key_id
   LEFT JOIN client c ON c.id = w.client_id
   LEFT JOIN lead l ON l.id = w.lead_id
   LEFT JOIN matter m ON m.id = w.matter_id
   LEFT JOIN user pu ON pu.id = w.performed_by_user_id
   LEFT JOIN individual pi ON pi.id = pu.individual_id`
+
+/** Thrown when an AI connector key already saved an entry with this request key (docs/24). */
+export class AiRequestKeyUsedError extends Error {
+  constructor() {
+    super('AI_REQUEST_KEY_USED')
+    this.name = 'AiRequestKeyUsedError'
+  }
+}
 
 export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
   async function run<T>(work: () => Promise<T>): Promise<T> {
@@ -457,12 +475,21 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
               row.now,
             ),
           ...typeStatements(row.id, row.extraSubgroups, row.now),
+          ...(row.aiConnector
+            ? [
+                db
+                  .prepare('INSERT INTO ai_connector_entry (activity_id, key_id, request_key, created_at) VALUES (?1, ?2, ?3, ?4)')
+                  .bind(row.id, row.aiConnector.keyId, row.aiConnector.requestKey, row.now),
+              ]
+            : []),
           auditStatement(db, audit),
         ])
         return true
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         if (/UNIQUE constraint failed: workstream_activity\.wsid/i.test(message)) return false
+        // Docs/24: the AI already saved an entry with this request key (a retry); the caller answers that entry.
+        if (/UNIQUE constraint failed: ai_connector_entry\.key_id/i.test(message)) throw new AiRequestKeyUsedError()
         throw new WorkstreamUnavailableError(error)
       }
     },

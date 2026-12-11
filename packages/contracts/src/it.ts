@@ -238,6 +238,22 @@ export const IT_WORKERS: readonly ItCatalogWorker[] = [
     versionNote: null,
     bindings: [{ binding: 'CF_VERSION_METADATA', kind: 'version', target: 'its deployed version' }],
   },
+  {
+    // The AI connector (repository patch 159, API patch 135; docs/24_AI_Connector_Plan.md). Listed before its first deploy.
+    name: 'krhomebase-ai-connector',
+    role: 'The door for a staff member\'s own Claude or ChatGPT (MCP and Actions). Forwards to the API; no rules.',
+    folder: 'apps/ai-connector',
+    configFile: 'apps/ai-connector/kr-ai-connector-wrangler.jsonc',
+    publicAddress: 'ai.krhomebase.com',
+    versionSource: 'health-route',
+    healthUrl: 'https://ai.krhomebase.com/health-check',
+    versionNote: null,
+    bindings: [
+      { binding: 'API', kind: 'worker', target: 'krhomebase-api' },
+      { binding: 'AI_RATE_LIMITER', kind: 'rate-limit', target: 'a rate limit for AI connector calls' },
+      { binding: 'CF_VERSION_METADATA', kind: 'version', target: 'its deployed version' },
+    ],
+  },
 ]
 
 /** One D1 database the system uses. */
