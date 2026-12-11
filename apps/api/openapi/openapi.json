@@ -9455,6 +9455,13 @@
                                 "type": "boolean",
                                 "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
                               },
+                              "clientPracticeOwnerUserId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The staff member (user id) a practice account belongs to, or null (API patch 133; docs/19 section 8): the contact card shows each person's own practice account and a practice account's owner. Optional so a browser can read an older API."
+                              },
                               "linkedUserId": {
                                 "type": [
                                   "string",
@@ -11544,6 +11551,13 @@
                                 "type": "boolean",
                                 "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
                               },
+                              "clientPracticeOwnerUserId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The staff member (user id) a practice account belongs to, or null (API patch 133; docs/19 section 8): the contact card shows each person's own practice account and a practice account's owner. Optional so a browser can read an older API."
+                              },
                               "linkedUserId": {
                                 "type": [
                                   "string",
@@ -13163,6 +13177,13 @@
                               "type": "boolean",
                               "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
                             },
+                            "clientPracticeOwnerUserId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The staff member (user id) a practice account belongs to, or null (API patch 133; docs/19 section 8): the contact card shows each person's own practice account and a practice account's owner. Optional so a browser can read an older API."
+                            },
                             "linkedUserId": {
                               "type": [
                                 "string",
@@ -14582,6 +14603,13 @@
                             "clientIsPractice": {
                               "type": "boolean",
                               "description": "The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API."
+                            },
+                            "clientPracticeOwnerUserId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The staff member (user id) a practice account belongs to, or null (API patch 133; docs/19 section 8): the contact card shows each person's own practice account and a practice account's owner. Optional so a browser can read an older API."
                             },
                             "linkedUserId": {
                               "type": [
@@ -83644,6 +83672,1213 @@
         }
       }
     },
+    "/v1/gpt/outcomes": {
+      "get": {
+        "summary": "How AI requests ended over the last 1 to 7 days (GPT Performance Reports): per model, requests, failures by outcome and what they cost, and the newest 100 failures. Optionally one model by its GPT code.",
+        "description": "Roles: super_admin.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, GPT_CONNECTION_NOT_FOUND, INTERNAL_ERROR.",
+        "tags": [
+          "gpt"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7,
+              "default": 7,
+              "description": "How many days back, 1 to 7."
+            },
+            "required": false,
+            "description": "How many days back, 1 to 7.",
+            "name": "days",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z0-9]{7}$",
+              "description": "One model only, by its GPT code."
+            },
+            "required": false,
+            "description": "One model only, by its GPT code.",
+            "name": "gptCode",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 7,
+                          "description": "How many days back."
+                        },
+                        "since": {
+                          "type": "string",
+                          "description": "The start of the period."
+                        },
+                        "keepDays": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "How long failed replies are kept."
+                        },
+                        "models": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "gptCode": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The model's GPT code, or null for a connection since deleted."
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "The model, as the gateway names it."
+                              },
+                              "connectionId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The connection id."
+                              },
+                              "requests": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Requests in the period."
+                              },
+                              "failures": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Requests that did not end in success."
+                              },
+                              "byOutcome": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "description": "Requests by outcome."
+                              },
+                              "failedTokens": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Tokens spent on failed requests."
+                              },
+                              "failedCost": {
+                                "type": "number",
+                                "minimum": 0,
+                                "description": "Dollars spent on failed requests, from the saved rates."
+                              },
+                              "totalCost": {
+                                "type": "number",
+                                "minimum": 0,
+                                "description": "Dollars spent in all."
+                              },
+                              "lastFailureAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "When the latest failure was."
+                              }
+                            },
+                            "required": [
+                              "gptCode",
+                              "name",
+                              "connectionId",
+                              "requests",
+                              "failures",
+                              "byOutcome",
+                              "failedTokens",
+                              "failedCost",
+                              "totalCost",
+                              "lastFailureAt"
+                            ]
+                          },
+                          "description": "Each model that was asked in the period, most failures first."
+                        },
+                        "failures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "requestId": {
+                                "type": "string",
+                                "description": "The request id (opens the kept reply)."
+                              },
+                              "requestedAt": {
+                                "type": "string",
+                                "description": "When it was asked."
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "description": "What it was for (workstream-note-cleanup, billing-note-suggestion, contact-text-reading)."
+                              },
+                              "modelName": {
+                                "type": "string",
+                                "description": "The model id."
+                              },
+                              "gptCode": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The model's GPT code, when the connection still exists."
+                              },
+                              "outcome": {
+                                "type": "string",
+                                "enum": [
+                                  "success",
+                                  "cut_off",
+                                  "empty",
+                                  "not_json",
+                                  "schema_mismatch",
+                                  "refused",
+                                  "provider_error",
+                                  "timeout"
+                                ],
+                                "description": "How the request ended."
+                              },
+                              "detail": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "attempts": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "outcome": {
+                                          "type": "string",
+                                          "enum": [
+                                            "success",
+                                            "cut_off",
+                                            "empty",
+                                            "not_json",
+                                            "schema_mismatch",
+                                            "refused",
+                                            "provider_error",
+                                            "timeout"
+                                          ],
+                                          "description": "How the request ended."
+                                        },
+                                        "finishReason": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "description": "Why the provider stopped, in its own words (STOP, MAX_TOKENS, length), when it said."
+                                        },
+                                        "outputTokens": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Tokens written."
+                                        },
+                                        "thoughtsTokens": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Tokens a thinking model spent thinking, when the provider reports them apart."
+                                        },
+                                        "maxOutputTokens": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "The output limit of this try."
+                                        },
+                                        "replyChars": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "description": "Characters of the reply."
+                                        },
+                                        "structured": {
+                                          "type": "string",
+                                          "enum": [
+                                            "on",
+                                            "off",
+                                            "refused"
+                                          ],
+                                          "description": "Whether the provider was asked for structured output, or refused it."
+                                        },
+                                        "latencyMs": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "description": "Milliseconds this try took."
+                                        },
+                                        "code": {
+                                          "type": "string",
+                                          "description": "The provider failure code, for provider_error and timeout."
+                                        }
+                                      },
+                                      "required": [
+                                        "outcome",
+                                        "finishReason",
+                                        "outputTokens",
+                                        "thoughtsTokens",
+                                        "maxOutputTokens",
+                                        "replyChars",
+                                        "structured",
+                                        "latencyMs"
+                                      ]
+                                    },
+                                    "description": "Each try, in order (at most three: a structured-output refusal and one retry)."
+                                  },
+                                  "schema": {
+                                    "type": "string",
+                                    "description": "The expected reply checked against, by name."
+                                  },
+                                  "replyChars": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Characters of the last reply."
+                                  },
+                                  "startsWithBrace": {
+                                    "type": "boolean",
+                                    "description": "Whether the last reply began with {."
+                                  },
+                                  "codeFence": {
+                                    "type": "boolean",
+                                    "description": "Whether the last reply was wrapped in a ``` block."
+                                  },
+                                  "mismatches": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "path": {
+                                          "type": "string",
+                                          "description": "Where, for example $.mentions[2].kind."
+                                        },
+                                        "problem": {
+                                          "type": "string",
+                                          "enum": [
+                                            "missing",
+                                            "type",
+                                            "enum",
+                                            "too_many",
+                                            "too_long"
+                                          ],
+                                          "description": "What is wrong."
+                                        },
+                                        "expected": {
+                                          "type": "string",
+                                          "description": "What the schema asks for."
+                                        },
+                                        "found": {
+                                          "type": "string",
+                                          "description": "What the reply had (a short picture, never more than 40 characters)."
+                                        },
+                                        "fatal": {
+                                          "type": "boolean",
+                                          "description": "True when KR Homebase could not use the reply because of it."
+                                        }
+                                      },
+                                      "required": [
+                                        "path",
+                                        "problem",
+                                        "expected",
+                                        "found",
+                                        "fatal"
+                                      ]
+                                    },
+                                    "description": "What did not match (at most 20)."
+                                  },
+                                  "refusal": {
+                                    "type": "object",
+                                    "properties": {
+                                      "code": {
+                                        "type": "string",
+                                        "description": "The stable code."
+                                      },
+                                      "reason": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "description": "Why, in words."
+                                      }
+                                    },
+                                    "required": [
+                                      "code",
+                                      "reason"
+                                    ],
+                                    "description": "KR Homebase's own refusal of a readable reply."
+                                  }
+                                },
+                                "required": [
+                                  "attempts"
+                                ],
+                                "description": "The facts kept on the usage row (null on rows written before GPT006)."
+                              },
+                              "totalTokens": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Tokens used (both tries)."
+                              },
+                              "totalCost": {
+                                "type": "number",
+                                "minimum": 0,
+                                "description": "Dollars spent."
+                              },
+                              "requestedByEmail": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Who asked."
+                              },
+                              "kept": {
+                                "type": "boolean",
+                                "description": "Whether the reply and messages are still kept (7 days)."
+                              }
+                            },
+                            "required": [
+                              "requestId",
+                              "requestedAt",
+                              "purpose",
+                              "modelName",
+                              "gptCode",
+                              "outcome",
+                              "detail",
+                              "totalTokens",
+                              "totalCost",
+                              "requestedByEmail",
+                              "kept"
+                            ]
+                          },
+                          "description": "The newest failures (at most 100)."
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "since",
+                        "keepDays",
+                        "models",
+                        "failures"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No model connection with that id (GPT_CONNECTION_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Worker refused or failed the command (GPT_WORKER_REQUEST_FAILED; the Worker's code in details.workerError).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The GPT models Worker cannot be reached or is not set up (GPT_GATEWAY_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/gpt/outcomes/{requestId}": {
+      "get": {
+        "summary": "One failed AI request kept 7 days: the reply exactly as written, the messages sent, the expected schema and what did not match. It may hold client text: super admin only.",
+        "description": "Roles: super_admin.\n\nSide effects: None.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, GPT_GATEWAY_UNAVAILABLE, GPT_WORKER_REQUEST_FAILED, INTERNAL_ERROR.",
+        "tags": [
+          "gpt"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "The request id from the report."
+            },
+            "required": true,
+            "description": "The request id from the report.",
+            "name": "requestId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The kept request, or request null when it is not kept (any more).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "request": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "requestId": {
+                              "type": "string",
+                              "description": "The request id."
+                            },
+                            "purpose": {
+                              "type": "string",
+                              "description": "What it was for."
+                            },
+                            "modelName": {
+                              "type": "string",
+                              "description": "The model id."
+                            },
+                            "gptCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The model's GPT code, when the connection still exists."
+                            },
+                            "outcome": {
+                              "type": "string",
+                              "enum": [
+                                "success",
+                                "cut_off",
+                                "empty",
+                                "not_json",
+                                "schema_mismatch",
+                                "refused",
+                                "provider_error",
+                                "timeout"
+                              ],
+                              "description": "How the request ended."
+                            },
+                            "replyText": {
+                              "type": "string",
+                              "description": "The reply exactly as written (at most 20,000 characters kept)."
+                            },
+                            "sent": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "role": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "user",
+                                      "assistant"
+                                    ],
+                                    "description": "Who the message is from."
+                                  },
+                                  "content": {
+                                    "type": "string",
+                                    "description": "Its text."
+                                  }
+                                },
+                                "required": [
+                                  "role",
+                                  "content"
+                                ]
+                              },
+                              "description": "The messages sent (at most 60,000 characters kept)."
+                            },
+                            "schema": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "description": "Its name."
+                                },
+                                "schema": {
+                                  "type": "object",
+                                  "additionalProperties": {},
+                                  "description": "The JSON Schema."
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "schema"
+                              ],
+                              "description": "The expected reply, or null."
+                            },
+                            "mismatches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "path": {
+                                    "type": "string",
+                                    "description": "Where, for example $.mentions[2].kind."
+                                  },
+                                  "problem": {
+                                    "type": "string",
+                                    "enum": [
+                                      "missing",
+                                      "type",
+                                      "enum",
+                                      "too_many",
+                                      "too_long"
+                                    ],
+                                    "description": "What is wrong."
+                                  },
+                                  "expected": {
+                                    "type": "string",
+                                    "description": "What the schema asks for."
+                                  },
+                                  "found": {
+                                    "type": "string",
+                                    "description": "What the reply had (a short picture, never more than 40 characters)."
+                                  },
+                                  "fatal": {
+                                    "type": "boolean",
+                                    "description": "True when KR Homebase could not use the reply because of it."
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "problem",
+                                  "expected",
+                                  "found",
+                                  "fatal"
+                                ]
+                              },
+                              "description": "What did not match."
+                            },
+                            "refusal": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string",
+                                  "description": "The stable code."
+                                },
+                                "reason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "Why, in words."
+                                }
+                              },
+                              "required": [
+                                "code"
+                              ],
+                              "description": "The provider's failure, or KR Homebase's refusal."
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "description": "When it was kept."
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "description": "When it is deleted."
+                            }
+                          },
+                          "required": [
+                            "requestId",
+                            "purpose",
+                            "modelName",
+                            "gptCode",
+                            "outcome",
+                            "replyText",
+                            "sent",
+                            "schema",
+                            "mismatches",
+                            "refusal",
+                            "createdAt",
+                            "expiresAt"
+                          ],
+                          "description": "The kept request, or null when it was not kept or is older than 7 days."
+                        }
+                      },
+                      "required": [
+                        "request"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Worker refused or failed the command (GPT_WORKER_REQUEST_FAILED; the Worker's code in details.workerError).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The GPT models Worker cannot be reached or is not set up (GPT_GATEWAY_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/gpt/connections": {
       "post": {
         "summary": "Adds a model connection (connection type, provider and exact model id); it starts as State: Unconfigured.",
@@ -100153,7 +101388,7 @@
                             "hourlyLimit": {
                               "type": "integer",
                               "minimum": 1,
-                              "maximum": 200,
+                              "maximum": 1000,
                               "description": "Most suggestions one person may ask for in an hour."
                             }
                           },
@@ -100419,7 +101654,7 @@
                       "hourlyLimit": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 200,
+                        "maximum": 1000,
                         "description": "Most suggestions one person may ask for in an hour."
                       }
                     },
@@ -100475,7 +101710,7 @@
                             "hourlyLimit": {
                               "type": "integer",
                               "minimum": 1,
-                              "maximum": 200,
+                              "maximum": 1000,
                               "description": "Most suggestions one person may ask for in an hour."
                             }
                           },
@@ -101977,7 +103212,7 @@
                             "hourlyLimit": {
                               "type": "integer",
                               "minimum": 1,
-                              "maximum": 200,
+                              "maximum": 1000,
                               "description": "Most texts one person may have read in an hour."
                             }
                           },
@@ -102202,7 +103437,7 @@
                       "hourlyLimit": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 200,
+                        "maximum": 1000,
                         "description": "Most texts one person may have read in an hour."
                       }
                     },
@@ -102247,7 +103482,7 @@
                             "hourlyLimit": {
                               "type": "integer",
                               "minimum": 1,
-                              "maximum": 200,
+                              "maximum": 1000,
                               "description": "Most texts one person may have read in an hour."
                             }
                           },
@@ -103982,7 +105217,7 @@
                             "hourlyLimit": {
                               "type": "integer",
                               "minimum": 1,
-                              "maximum": 300,
+                              "maximum": 1000,
                               "description": "Most notes one person may have tidied in an hour."
                             }
                           },
@@ -104241,7 +105476,7 @@
                       "hourlyLimit": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 300,
+                        "maximum": 1000,
                         "description": "Most notes one person may have tidied in an hour."
                       }
                     },
@@ -104290,7 +105525,7 @@
                             "hourlyLimit": {
                               "type": "integer",
                               "minimum": 1,
-                              "maximum": 300,
+                              "maximum": 1000,
                               "description": "Most notes one person may have tidied in an hour."
                             }
                           },
@@ -105023,6 +106258,649 @@
           },
           "502": {
             "description": "The model failed, or its answer could not be read or did not match the note (NOTE_CLEANUP_MODEL_FAILED, NOTE_CLEANUP_REPLY_UNREADABLE, NOTE_CLEANUP_REPLY_REFUSED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The settings or the AI model cannot be reached right now (NOTE_CLEANUP_UNAVAILABLE, NOTE_CLEANUP_MODEL_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/firm/note-cleanup/test": {
+      "post": {
+        "summary": "Sends a sample note to a chosen AI model (or the firm default) with the built-in Tidy instructions, with no retry, and answers the reply as written, read and checked, its outcome, what was sent, tokens, cost and times. Reads no client records.",
+        "description": "Roles: super_admin.\n\nSide effects: Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, NOTE_CLEANUP_NUMBER_NOT_COVERED, NOTE_CLEANUP_NO_MODEL, NOTE_CLEANUP_MODEL_FAILED, NOTE_CLEANUP_MODEL_UNAVAILABLE, NOTE_CLEANUP_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "note-cleanup"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "gptCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[A-Z0-9]{7}$",
+                    "description": "The GPT code of the model to test, or null for the firm default."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000,
+                    "description": "The note to send (the sample, as edited). Plain text; tokens such as ⟦1⟧ may be typed."
+                  }
+                },
+                "required": [
+                  "gptCode",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The reply as written and read, the outcome, what was sent, tokens, cost and times.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "result": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "note": {
+                              "type": "string",
+                              "description": "The tidied note."
+                            },
+                            "mentions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80,
+                                    "description": "The words as they are in the tidied note."
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "client",
+                                      "matter",
+                                      "person",
+                                      "lead",
+                                      "business"
+                                    ],
+                                    "description": "What the model takes it to be (a hint for ordering matches only)."
+                                  },
+                                  "hint": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "description": "Its role in the note in a few words (\"caller about the funding\"), or empty."
+                                  },
+                                  "variants": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    "maxItems": 3,
+                                    "description": "Other spellings to try (\"Robert Smith\" for \"Bob Smith\")."
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "kind",
+                                  "hint",
+                                  "variants"
+                                ]
+                              },
+                              "description": "Names or numbers that could be tagged."
+                            },
+                            "tasks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "description": "A short task title; it may hold a token of the note."
+                                  },
+                                  "who": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "description": "The staff member named to do it, as written, or empty."
+                                  },
+                                  "when": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "description": "The deadline as written (\"by Friday\"), or empty."
+                                  },
+                                  "why": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "description": "The words of the tidied note it comes from."
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "who",
+                                  "when",
+                                  "why"
+                                ]
+                              },
+                              "description": "Tasks the note implies."
+                            }
+                          },
+                          "required": [
+                            "note",
+                            "mentions",
+                            "tasks"
+                          ],
+                          "description": "The reply as read, or null when it could not be read."
+                        },
+                        "problem": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Why Tidy's own check would refuse the tidied note (a token lost, a number made up), or null."
+                        },
+                        "replyText": {
+                          "type": "string",
+                          "description": "The model's reply exactly as written."
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "enum": [
+                            "success",
+                            "cut_off",
+                            "empty",
+                            "not_json",
+                            "schema_mismatch",
+                            "refused",
+                            "provider_error",
+                            "timeout"
+                          ],
+                          "description": "How the request ended."
+                        },
+                        "finishReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Why the provider stopped, when it said."
+                        },
+                        "mismatches": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "description": "Where, for example $.mentions[2].kind."
+                              },
+                              "problem": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "type",
+                                  "enum",
+                                  "too_many",
+                                  "too_long"
+                                ],
+                                "description": "What is wrong."
+                              },
+                              "expected": {
+                                "type": "string",
+                                "description": "What the schema asks for."
+                              },
+                              "found": {
+                                "type": "string",
+                                "description": "What the reply had (a short picture, never more than 40 characters)."
+                              },
+                              "fatal": {
+                                "type": "boolean",
+                                "description": "True when KR Homebase could not use the reply because of it."
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "problem",
+                              "expected",
+                              "found",
+                              "fatal"
+                            ]
+                          },
+                          "description": "What did not match the expected reply."
+                        },
+                        "model": {
+                          "type": "object",
+                          "properties": {
+                            "gptCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The GPT code of the model used."
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "Its name."
+                            }
+                          },
+                          "required": [
+                            "gptCode",
+                            "name"
+                          ],
+                          "description": "The model that answered."
+                        },
+                        "route": {
+                          "type": "string",
+                          "description": "How the request went: direct, gateway-endpoint, ai-binding or ai-binding-gateway."
+                        },
+                        "messages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "role": {
+                                "type": "string",
+                                "enum": [
+                                  "system",
+                                  "user",
+                                  "assistant"
+                                ],
+                                "description": "Who the message is from: the instructions, the person, or an earlier model reply."
+                              },
+                              "content": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60000,
+                                "description": "The message text."
+                              }
+                            },
+                            "required": [
+                              "role",
+                              "content"
+                            ]
+                          },
+                          "description": "The messages sent to the model."
+                        },
+                        "inputTokens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Tokens read."
+                        },
+                        "outputTokens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Tokens written."
+                        },
+                        "totalTokens": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Tokens used."
+                        },
+                        "totalCost": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "Cost in dollars, from the model's saved rates."
+                        },
+                        "modelMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Milliseconds the model took, as the GPT Worker measured it."
+                        },
+                        "elapsedMs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Milliseconds the whole test took in the API."
+                        }
+                      },
+                      "required": [
+                        "result",
+                        "problem",
+                        "replyText",
+                        "outcome",
+                        "finishReason",
+                        "mismatches",
+                        "model",
+                        "route",
+                        "messages",
+                        "inputTokens",
+                        "outputTokens",
+                        "totalTokens",
+                        "totalCost",
+                        "modelMs",
+                        "elapsedMs"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The model chosen no longer exists, or no firm default is set (NOTE_CLEANUP_NO_MODEL).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The note holds a number written like a Social Security number (NOTE_CLEANUP_NUMBER_NOT_COVERED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The model failed (NOTE_CLEANUP_MODEL_FAILED).",
             "content": {
               "application/json": {
                 "schema": {

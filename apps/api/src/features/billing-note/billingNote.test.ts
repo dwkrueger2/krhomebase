@@ -180,7 +180,7 @@ describe('GET /v1/gpt/models', () => {
 describe('firm settings and the instructions file', () => {
   it('reads the defaults before anything is saved', async () => {
     const read = await data(await call('GET', '/v1/firm/billing-note-ai', undefined, 'staff'), BillingNoteAiData)
-    expect(read).toEqual({ settings: { enabled: true, pastEntries: 20, hourlyLimit: 30 }, instructions: { exists: false, markdown: '', updatedAt: null, updatedByName: null }, canEdit: false })
+    expect(read).toEqual({ settings: { enabled: true, pastEntries: 20, hourlyLimit: 300 }, instructions: { exists: false, markdown: '', updatedAt: null, updatedByName: null }, canEdit: false })
   })
 
   it('lets a super admin change the settings and upload the instructions, keeping the earlier file', async () => {
@@ -247,7 +247,10 @@ describe('POST /v1/workstream/billing-note-suggestion', () => {
     expect((await refusal(await call('POST', '/v1/workstream/billing-note-suggestion', body({ matterId: 'm-lee-0' }), 'staff'), 422)).code).toBe('BILLING_NOTE_MATTER_NOT_FOR_CLIENT')
     providerText = 'I cannot help with that.'
     expect((await refusal(await call('POST', '/v1/workstream/billing-note-suggestion', body(), 'staff'), 502)).code).toBe('BILLING_NOTE_REPLY_UNREADABLE')
+    // API patch 134: the unreadable reply above is marked failed and does not count, so one more suggestion is allowed.
     await call('PUT', '/v1/firm/billing-note-ai', { settings: { enabled: true, pastEntries: 20, hourlyLimit: 1 } })
+    providerText = JSON.stringify({ description: 'Call.', hours: null })
+    expect((await call('POST', '/v1/workstream/billing-note-suggestion', body(), 'staff')).status).toBe(200)
     expect((await refusal(await call('POST', '/v1/workstream/billing-note-suggestion', body(), 'staff'), 429)).code).toBe('BILLING_NOTE_LIMIT')
     await call('PUT', '/v1/firm/billing-note-ai', { settings: { enabled: false, pastEntries: 20, hourlyLimit: 30 } })
     expect((await refusal(await call('POST', '/v1/workstream/billing-note-suggestion', body(), 'staff'), 409)).code).toBe('BILLING_NOTE_AI_OFF')
@@ -327,9 +330,9 @@ describe('POST /v1/firm/billing-note-ai/test', () => {
 
 describe('rules', () => {
   it('reads the settings field by field', () => {
-    expect(readBillingNoteSettings(null)).toEqual({ enabled: true, pastEntries: 20, hourlyLimit: 30 })
+    expect(readBillingNoteSettings(null)).toEqual({ enabled: true, pastEntries: 20, hourlyLimit: 300 })
     expect(readBillingNoteSettings('{"enabled":false,"pastEntries":99,"hourlyLimit":5}')).toEqual({ enabled: false, pastEntries: 20, hourlyLimit: 5 })
-    expect(readBillingNoteSettings('not json')).toEqual({ enabled: true, pastEntries: 20, hourlyLimit: 30 })
+    expect(readBillingNoteSettings('not json')).toEqual({ enabled: true, pastEntries: 20, hourlyLimit: 300 })
   })
 
   it('turns a stored note into plain text', () => {

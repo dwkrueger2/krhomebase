@@ -6,7 +6,8 @@
  * - **Settings:** the `lookup` settings row `lk_kr_note_cleanup` (category `kr_note_cleanup`, value `note_cleanup`,
  *   label `Note Cleanup AI`, sort order 42); `description` holds `{ schema, enabled, hourlyLimit }`.
  *   See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
- * - **The hourly limit** counts the person's own `audit_log` rows of action `NOTE_CLEANUP`.
+ * - **The hourly limit** counts the person's own `audit_log` rows of action `NOTE_CLEANUP`, except those marked
+ *   `failed` (API patch 134: a reply that could not be used does not count).
  */
 
 import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
@@ -14,8 +15,10 @@ import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
 export const NOTE_CLEANUP_LOOKUP_ID = 'lk_kr_note_cleanup'
 const NOTE_CLEANUP_CATEGORY = 'kr_note_cleanup'
 
-/** The audit action each tidy writes (and the hourly limit counts). */
+/** The audit action each tidy writes (and the hourly limit counts, leaving out failed ones: API patch 134). */
 export const NOTE_CLEANUP_ACTION = 'NOTE_CLEANUP'
+/** The audit action of the super admin's Tidy test (API patch 134; resource `firm_details`, not counted). */
+export const NOTE_CLEANUP_TEST_ACTION = 'NOTE_CLEANUP_TEST'
 
 export class NoteCleanupUnavailableError extends Error {
   constructor(cause: unknown) {
@@ -29,7 +32,7 @@ export interface NoteCleanupQueries {
   settingsRow(): Promise<string | null>
   /** Saves the settings JSON with its audit row (one batch). */
   saveSettings(json: string, now: string, audit: AuditEntry): Promise<void>
-  /** How many notes the person had tidied since a time. */
+  /** How many notes the person had tidied since a time (failed tidies left out). */
   cleanupsSince(userId: string, since: string): Promise<number>
   /** Writes one audit row. */
   audit(entry: AuditEntry): Promise<void>
@@ -69,7 +72,9 @@ export function createNoteCleanupQueries(db: D1Database): NoteCleanupQueries {
     cleanupsSince: (userId, since) =>
       guard(async () => {
         const row = await db
-          .prepare("SELECT COUNT(*) AS total FROM audit_log WHERE actor_user_id = ?1 AND resource = 'workstream' AND action = ?2 AND created_at >= ?3")
+          .prepare(
+            "SELECT COUNT(*) AS total FROM audit_log WHERE actor_user_id = ?1 AND resource = 'workstream' AND action = ?2 AND created_at >= ?3 AND json_extract(COALESCE(new_json, '{}'), '$.failed') IS NULL",
+          )
           .bind(userId, NOTE_CLEANUP_ACTION, since)
           .first<{ total: number }>()
         return Number(row?.total ?? 0)

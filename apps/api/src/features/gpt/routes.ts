@@ -14,6 +14,8 @@
  *   PUT    /v1/gpt/default                     make a connection the firm default model, or clear it (new, API patch 71)
  *   GET    /v1/gpt/usage                       the token usage report          (old action report-usage)
  *   GET    /v1/gpt/models                      the models a person may choose (new, API patch 72; every staff role)
+ *   GET    /v1/gpt/outcomes                    how requests ended, per model, 1 to 7 days (new, API patch 134)
+ *   GET    /v1/gpt/outcomes/{requestId}        one failed request kept 7 days (new, API patch 134)
  *
  * Every call goes to the GPT models Worker through `queries.ts` (service binding `GPT_WORKER`). A missing binding or
  * secret, or a Worker that cannot be reached, answers 503 `GPT_GATEWAY_UNAVAILABLE` ("GPT Model Gateway cannot be
@@ -34,7 +36,11 @@ import {
   GptCredentialSavedData,
   GptDefaultBody,
   GptDefaultSavedData,
+  GptFailedRequestData,
+  GptFailedRequestParams,
   GptGatewayData,
+  GptOutcomesData,
+  GptOutcomesQuery,
   GptModelChoicesData,
   GptReadinessBody,
   GptReadinessData,
@@ -54,7 +60,7 @@ import type { AppEnv } from '../../platform/types.ts'
 import { gptQueriesFor, type GptQueries } from './queries.ts'
 import { WORKSTREAM_ROLES } from '../workstream/rules.ts'
 import { diagnoseGptFailure, type GptAttempt } from './diagnosis.ts'
-import { checkReadiness, deleteConnection, GPT_READINESS_PROMPT, GptError, loadGateway, loadModelChoices, loadUsage, removeCredential, saveConnection, saveCredential, saveSettings, setDefaultConnection, type GptActor } from './rules.ts'
+import { checkReadiness, deleteConnection, GPT_READINESS_PROMPT, GptError, loadFailedRequest, loadGateway, loadModelChoices, loadOutcomes, loadUsage, removeCredential, saveConnection, saveCredential, saveSettings, setDefaultConnection, type GptActor } from './rules.ts'
 
 const json = <T,>(schema: T) => ({ 'application/json': { schema } })
 const SUPER_ADMIN = { roles: ['super_admin'] } as const
@@ -206,6 +212,30 @@ export const gptModelsRoute = defineRoute({
   responses: { 200: { description: 'The models, the firm default first.', content: json(successEnvelope(GptModelChoicesData)) }, 502: failed502, 503: unavailable503 },
 })
 
+export const gptOutcomesRoute = defineRoute({
+  method: 'get',
+  path: '/v1/gpt/outcomes',
+  feature: 'gpt',
+  summary: 'How AI requests ended over the last 1 to 7 days (GPT Performance Reports): per model, requests, failures by outcome and what they cost, and the newest 100 failures. Optionally one model by its GPT code.',
+  access: SUPER_ADMIN,
+  errors: [...COMMON_ERRORS, 'GPT_CONNECTION_NOT_FOUND'],
+  sideEffects: ['None'],
+  request: { query: GptOutcomesQuery },
+  responses: { 200: { description: 'The report.', content: json(successEnvelope(GptOutcomesData)) }, 404: notFound404, 502: failed502, 503: unavailable503 },
+})
+
+export const gptFailedRequestRoute = defineRoute({
+  method: 'get',
+  path: '/v1/gpt/outcomes/{requestId}',
+  feature: 'gpt',
+  summary: 'One failed AI request kept 7 days: the reply exactly as written, the messages sent, the expected schema and what did not match. It may hold client text: super admin only.',
+  access: SUPER_ADMIN,
+  errors: [...COMMON_ERRORS],
+  sideEffects: ['None'],
+  request: { params: GptFailedRequestParams },
+  responses: { 200: { description: 'The kept request, or request null when it is not kept (any more).', content: json(successEnvelope(GptFailedRequestData)) }, 502: failed502, 503: unavailable503 },
+})
+
 /**
  * Maps a refusal or an unusable Worker to its reply; anything else is thrown on. `attempt` (the readiness check, super
  * admin) adds the diagnosis (`diagnosis.ts`) to the details.
@@ -254,11 +284,13 @@ function handle<T>(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRout
   }) as any)
 }
 
-/** Registers the eleven GPT Model Gateway routes. Call from `src/app.ts`. */
+/** Registers the thirteen GPT Model Gateway routes. Call from `src/app.ts`. */
 export function registerGpt(app: OpenAPIHono<AppEnv>) {
   handle(app, gptGatewayRoute, 'gateway', (q, actor) => loadGateway(q, actor))
   handle(app, gptModelsRoute, 'models', (q, actor) => loadModelChoices(q, actor))
   handle(app, gptUsageRoute, 'usage', (q, actor, c) => loadUsage(q, actor, valid<GptUsageQuery>(c, 'query').limit))
+  handle(app, gptOutcomesRoute, 'outcomes', (q, actor, c) => loadOutcomes(q, actor, valid<GptOutcomesQuery>(c, 'query')))
+  handle(app, gptFailedRequestRoute, 'failed_request', (q, actor, c) => loadFailedRequest(q, actor, valid<GptFailedRequestParams>(c, 'param').requestId))
   handle(app, gptConnectionCreateRoute, 'connection_create', (q, actor, c) => saveConnection(q, actor, valid<GptConnectionBody>(c, 'json')))
   handle(app, gptConnectionUpdateRoute, 'connection_update', (q, actor, c) => saveConnection(q, actor, valid<GptConnectionBody>(c, 'json'), valid<GptConnectionParams>(c, 'param').connectionId))
   handle(app, gptConnectionDeleteRoute, 'connection_delete', (q, actor, c) => deleteConnection(q, actor, valid<GptConnectionParams>(c, 'param').connectionId))

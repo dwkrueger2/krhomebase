@@ -21,6 +21,9 @@
  *
  * Dec 1, 2026 (API patch 67, the AI Gateway step): the `GENERATE` command, with `purpose`, `messages` and `metadata`.
  * Application features use it only through `gptGenerate.ts`.
+ *
+ * Dec 10, 2026 (API patch 134; repository patch 158): GENERATE carries `expect`, `deadlineMs` and `retry`, and three
+ * commands read and mark how requests ended: `REPORT_OUTCOME`, `REPORT_OUTCOMES` and `READ_FAILED_REPLY`.
  */
 
 /** The bindings this client reads. Not in the generated `Env` until `pnpm types:cf` runs after the binding is added. */
@@ -39,7 +42,7 @@ export interface GptWorkerClientConfig {
 }
 
 /** Commands the Worker understands (`workers/gpt-workers/gpt-models-worker.ts`, `COMMAND_ACTIONS`). */
-export type GptWorkerAction = 'READINESS' | 'GENERATE' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REMOVE_CREDENTIAL' | 'SET_DEFAULT_CONNECTION' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION'
+export type GptWorkerAction = 'READINESS' | 'GENERATE' | 'SAVE_SETTINGS' | 'SAVE_CREDENTIAL' | 'REMOVE_CREDENTIAL' | 'SET_DEFAULT_CONNECTION' | 'REPORT_USAGE' | 'SAVE_MODEL_CONNECTION' | 'DELETE_MODEL_CONNECTION' | 'REPORT_OUTCOME' | 'REPORT_OUTCOMES' | 'READ_FAILED_REPLY'
 
 /** One command. The Worker checks the same shape and limits again. */
 export interface GptWorkerCommand {
@@ -82,6 +85,22 @@ export interface GptWorkerCommand {
   isDefault?: boolean
   requestedBy?: { userId?: string; email?: string }
   limit?: number
+  /** GENERATE and REPORT_OUTCOME (API patch 134): the reply the feature expects, `{ name, schema }`. */
+  expect?: { name: string; schema: Record<string, unknown> }
+  /** GENERATE: milliseconds the API will wait; the Worker retries only with time left and stops a provider call at it. */
+  deadlineMs?: number
+  /** GENERATE: false turns the Worker's one retry off (the super admin's tests want the first answer). */
+  retry?: boolean
+  /** REPORT_OUTCOME: the API's own refusal of a reply the Worker could read. */
+  refusal?: { code: string; reason?: string | null }
+  /** REPORT_OUTCOME: the refused reply, kept 7 days with the messages. */
+  replyText?: string
+  /** REPORT_OUTCOMES: how many days back (1 to 7). */
+  days?: number
+  /** REPORT_OUTCOMES: one connection only. */
+  connectionId?: string
+  /** READ_FAILED_REPLY: the request whose kept reply is read. */
+  targetRequestId?: string
 }
 
 export const GPT_WORKER_TIMEOUT_MS = 30_000

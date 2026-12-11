@@ -18,6 +18,12 @@
  *
  * Nothing is created or changed in contacts. The test (super admin) sends an editable made-up sample to a chosen model; it
  * does not count toward the limit.
+ *
+ * API patch 134 (plan `docs/23_GPT_Failure_Tracking_Plan.md`; the requester, Dec 10, 2026): the GPT Worker checks the
+ * reply against `CONTACT_READING_REPLY_SCHEMA` and tries once more when it cannot be used. The answer is read before the
+ * audit row (step 4) is written; a reply that could not be read is marked `failed` there and the hourly limit leaves it
+ * out. A reply the Worker called a success but step 5 could not read is reported back (`reportRefusal`). Its sentence
+ * follows the Worker's outcome (`gptUnusableReplyMessage`).
  */
 
 import {
@@ -28,10 +34,11 @@ import {
   type ContactReadingTestBody,
   type ContactReadingTestData,
   type GptChatMessage,
+  gptUnusableReplyMessage,
   type GptModelChoicesData,
   type GptModelConnection,
 } from '@krhomebase/contracts'
-import type { GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
+import type { GptGenerateConnection, GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { coveredText, readContactReply } from './grounding.ts'
 import { CONTACT_READING_TEST_ACTION, CONTACT_TEXT_READ_ACTION, type ContactReadingQueries } from './queries.ts'
@@ -115,6 +122,8 @@ export interface ContactReadingDeps {
   generate(request: GptGenerateRequest): Promise<GptGenerateResult>
   personalModelCode: string | null
   now: Date
+  /** Tells the GPT Worker this feature refused a reply it called a success (API patch 134; `reportGptRefusal`). */
+  reportRefusal?(refusal: { code: string; reason: string | null; replyText: string; messages: GptChatMessage[]; connection: GptGenerateConnection }): Promise<void>
 }
 
 const NO_LONGER = 'That model is not on the GPT Model Gateway any more.'
@@ -145,7 +154,9 @@ export async function readContactTextWithAi(deps: ContactReadingDeps, actor: Con
   if (!connection) throw new ContactReadingError('CONTACT_READING_NO_MODEL', 409, 'The chosen AI model no longer exists. Choose another in User Settings → Preferences.')
 
   const sent = coveredText(text)
-  const result = await deps.generate(requestOf(connection, 'krhomebase/contacts/read-text', buildContactReadingMessages(sent), { gptCode: choice.model.gptCode, characters: sent.length }, actor))
+  const request = requestOf(connection, 'krhomebase/contacts/read-text', buildContactReadingMessages(sent), { gptCode: choice.model.gptCode, characters: sent.length }, actor)
+  const result = await deps.generate(request)
+  const reading = readContactReply(result.text, sent)
   await queries.audit({
     requestId: actor.requestId,
     actorUserId: actor.userId,
@@ -155,12 +166,19 @@ export async function readContactTextWithAi(deps: ContactReadingDeps, actor: Con
     action: CONTACT_TEXT_READ_ACTION,
     targetTable: 'gpt_model_connection',
     targetId: choice.model.gptCode,
-    newJson: { gptCode: choice.model.gptCode, characters: sent.length, totalTokens: result.usage.totalTokens },
+    newJson: {
+      gptCode: choice.model.gptCode,
+      characters: sent.length,
+      totalTokens: result.usage.totalTokens,
+      ...(result.attempts > 1 ? { attempts: result.attempts } : {}),
+      ...(reading ? {} : { failed: 'CONTACT_READING_REPLY_UNREADABLE', outcome: result.outcome }),
+    },
   })
-
-  const reading = readContactReply(result.text, sent)
   if (!reading) {
-    throw new ContactReadingError('CONTACT_READING_REPLY_UNREADABLE', 502, result.text.trim() ? 'The AI model did not answer in the expected form. Try again, or choose another model.' : 'The AI model returned no text. Try again, or choose another model.')
+    if (result.outcome === 'success') {
+      await deps.reportRefusal?.({ code: 'CONTACT_READING_REPLY_UNREADABLE', reason: 'The reply held no readable JSON object.', replyText: result.text, messages: request.messages, connection: request.connection })
+    }
+    throw new ContactReadingError('CONTACT_READING_REPLY_UNREADABLE', 502, gptUnusableReplyMessage(result.outcome === 'success' ? 'not_json' : result.outcome, Boolean(result.text.trim())))
   }
   return { ...reading, model: { gptCode: choice.model.gptCode, name: choice.model.name }, totalTokens: result.usage.totalTokens, totalCost: result.cost.total, modelMs: Math.round(result.latencyMs) }
 }

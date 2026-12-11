@@ -20,9 +20,11 @@ import UserSettingsPanel from '@/features/settings/components/UserSettingsPanel.
 import {
   APPLICATION_SETTINGS_PAGES,
   FIRM_SETTINGS_ALIASES,
+  FIRM_SETTINGS_GROUPS,
   FIRM_SETTINGS_PAGES,
   SETTINGS_IT_CARDS,
   USER_SETTINGS_PAGES,
+  visibleSettingsGroups,
   visibleSettingsPages,
 } from '@/features/settings/settingsAreas'
 
@@ -36,6 +38,16 @@ function renderInWorkspace(element: ReactElement, sectionId: SectionPlace['secti
 /** The ids of the tabs in a rendered tab strip, in order. */
 function tabIds(html: string): string[] {
   return [...html.matchAll(/data-kr-element-menu-item="([^"]+)"/g)].map((match) => match[1]!)
+}
+
+/** The ids of a group's left nav items, in order (web patch 700). */
+function navIds(html: string): string[] {
+  return [...html.matchAll(/data-kr-element="settings-nav-item-([^"]+)"/g)].map((match) => match[1]!)
+}
+
+/** The id of the chosen left nav item. */
+function chosenNavItem(html: string): string | undefined {
+  return html.match(/aria-current="page"[^>]*data-kr-element="settings-nav-item-([^"]+)"/)?.[1]
 }
 
 /** The id of the selected tab. */
@@ -74,17 +86,32 @@ describe('Settings areas', () => {
     expect(FIRM_SETTINGS_ALIASES['stripe-dev-tests']).toBe('stripe-payment-configuration')
   })
 
-  it('shows Users and the IT pages of Firm Settings (IT Overview last) to a super admin only', () => {
-    const superAdminPages = ['users', 'data-management', 'gpt-model-gateway', 'stripe-payment-configuration', 'it-overview']
+  it('shows Users and the IT pages of Firm Settings (Data Import last) to a super admin only', () => {
+    const superAdminPages = ['users', 'gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management']
     // Billing Rates (FB-0008) is read by everyone and saved by a super admin.
     expect(visibleSettingsPages(FIRM_SETTINGS_PAGES, false).map((page) => page.id)).toEqual(['profile', 'employee-policies', 'billing-rates', 'employee-documents'])
     expect(visibleSettingsPages(FIRM_SETTINGS_PAGES, true).map((page) => page.id).slice(4)).toEqual(superAdminPages)
   })
 
-  it('keeps the old ids of the three IT cards, with the IT Overview card after them', () => {
+  it('groups Firm Settings into Firm and Firm IT, every page in exactly one group (web patch 700)', () => {
+    const grouped = FIRM_SETTINGS_GROUPS.flatMap((group) => group.pageIds)
+    expect(new Set(grouped).size).toBe(grouped.length)
+    for (const page of FIRM_SETTINGS_PAGES) expect(grouped).toContain(page.id)
+    expect(grouped).toContain('edit-user')
+    const superAdmin = visibleSettingsGroups(FIRM_SETTINGS_GROUPS, visibleSettingsPages(FIRM_SETTINGS_PAGES, true))
+    expect(superAdmin.map((group) => [group.label, group.pages.map((page) => page.id)])).toEqual([
+      ['Firm', ['profile', 'employee-policies', 'billing-rates', 'employee-documents', 'users']],
+      ['Firm IT', ['gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management']],
+    ])
+    // Anyone else: only the Firm group, with no Firm IT tab at all.
+    expect(visibleSettingsGroups(FIRM_SETTINGS_GROUPS, visibleSettingsPages(FIRM_SETTINGS_PAGES, false)).map((group) => group.id)).toEqual(['firm'])
+  })
+
+  it('keeps the old ids of the three IT cards, with GPT Performance Reports and IT Overview after them', () => {
     expect(SETTINGS_IT_CARDS.map((card) => card.krId)).toEqual([
       'FirmSettingsMenu-option-data-management',
       'firm-settings-gpt-model-gateway-card',
+      'firm-settings-gpt-performance-card',
       'firm-settings-stripe-payment-configuration-card',
       'firm-settings-it-overview-card',
     ])
@@ -141,15 +168,32 @@ describe('Settings areas in the workspace', () => {
     expect(timeCard).toContain('data-kr-id="employee-file-stand-in"')
   })
 
-  it('opens the page named in the address, reading the old Stripe alias', () => {
+  it('opens the page named in the address inside its group, reading the old Stripe alias', () => {
     const html = renderInWorkspace(<FirmSettingsPanel isSuperAdmin />, 'firm-settings', '?section=firm-settings&firmSettingsSection=stripe-dev-tests')
-    expect(selectedTab(html)).toBe('stripe-payment-configuration')
+    expect(tabIds(html)).toEqual(['firm', 'firm-it'])
+    expect(selectedTab(html)).toBe('firm-it')
+    expect(navIds(html)).toEqual(['gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management'])
+    expect(chosenNavItem(html)).toBe('stripe-payment-configuration')
+    expect(html).toContain('data-kr-element="settings-section-nav"')
+  })
+
+  it('draws the GPT Performance Reports page it was given in Firm IT (web patch 700)', () => {
+    const html = renderInWorkspace(
+      <FirmSettingsPanel gptPerformance={<p data-kr-id="gpt-performance-stand-in">report</p>} isSuperAdmin />,
+      'firm-settings',
+      '?firmSettingsSection=gpt-performance',
+    )
+    expect(selectedTab(html)).toBe('firm-it')
+    expect(chosenNavItem(html)).toBe('gpt-performance')
+    expect(html).toContain('data-kr-id="gpt-performance-stand-in"')
   })
 
   it('falls back to the first page when the address names a page this person may not see', () => {
     const html = renderInWorkspace(<FirmSettingsPanel />, 'firm-settings', '?firmSettingsSection=stripe-payment-configuration')
-    expect(tabIds(html)).toEqual(['profile', 'employee-policies', 'billing-rates', 'employee-documents'])
-    expect(selectedTab(html)).toBe('profile')
+    expect(tabIds(html)).toEqual(['firm'])
+    expect(navIds(html)).toEqual(['profile', 'employee-policies', 'billing-rates', 'employee-documents'])
+    expect(selectedTab(html)).toBe('firm')
+    expect(chosenNavItem(html)).toBe('profile')
   })
 
   it('draws the finished Outside Tools page for a super admin, and a notice for anyone else', () => {
@@ -173,6 +217,7 @@ describe('Settings areas in the workspace', () => {
         <FirmSettingsPanel />
       </SectionPlaceContext.Provider>,
     )
-    expect(selectedTab(html)).toBe('profile')
+    expect(selectedTab(html)).toBe('firm')
+    expect(chosenNavItem(html)).toBe('profile')
   })
 })

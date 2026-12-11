@@ -6,6 +6,7 @@
  *   GET  /v1/firm/note-cleanup        the settings (every staff role)
  *   PUT  /v1/firm/note-cleanup        change them (super admin)
  *   POST /v1/workstream/note-cleanup  tidy one note (every staff role)
+ *   POST /v1/firm/note-cleanup/test   test a model on a sample note (super admin; API patch 134)
  *
  * The model is reached only through `platform/gptGenerate.ts`. Outside tools: closed. The note and the answer are never
  * logged, audited or stored.
@@ -13,15 +14,18 @@
  * API patch 123 (stage V3b): the GET and PUT also carry the firm's own instructions file (part 2, Markdown in R2 through
  * `platform/aiInstructions.ts`, name `workstream-note`), as the AI billing note's settings do; the tidy adds it after
  * the built-in instructions.
+ *
+ * API patch 134 (plan `docs/23_GPT_Failure_Tracking_Plan.md`): a reply the GPT Worker read as usable but Tidy's own
+ * check refused is reported back to the Worker (`reportGptRefusal`, in the background), and the super admin's test.
  */
 
-import { ErrorEnvelope, NoteCleanupBody, NoteCleanupData, NoteCleanupSettingsData, NoteCleanupUpdateBody, successEnvelope } from '@krhomebase/contracts'
+import { ErrorEnvelope, NoteCleanupBody, NoteCleanupData, NoteCleanupSettingsData, NoteCleanupTestBody, NoteCleanupTestData, NoteCleanupUpdateBody, successEnvelope } from '@krhomebase/contracts'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
 import { aiInstructionKey, aiInstructionStorageFor, AiInstructionStorageError } from '../../platform/aiInstructions.ts'
 import { defineRoute } from '../../platform/defineRoute.ts'
 import { failure } from '../../platform/envelope.ts'
-import { generateGptText } from '../../platform/gptGenerate.ts'
+import { generateGptText, reportGptRefusal } from '../../platform/gptGenerate.ts'
 import { gptWorkerConfigFrom, GptWorkerCommandError, GptWorkerUnavailableError } from '../../platform/gptWorkerClient.ts'
 import { logLine } from '../../platform/log.ts'
 import type { AppEnv } from '../../platform/types.ts'
@@ -31,7 +35,7 @@ import { preferenceQueriesFor } from '../preferences/queries.ts'
 import { loadPreferences } from '../preferences/rules.ts'
 import { WORKSTREAM_ROLES } from '../workstream/rules.ts'
 import { NOTE_CLEANUP_LOOKUP_ID, noteCleanupQueriesFor, NoteCleanupUnavailableError } from './queries.ts'
-import { NOTE_CLEANUP_TIMEOUT_MS, NoteCleanupError, noteCleanupSettingsJson, readNoteCleanupSettings, tidyNoteWithAi, type NoteCleanupActor } from './rules.ts'
+import { NOTE_CLEANUP_TIMEOUT_MS, NoteCleanupError, noteCleanupSettingsJson, readNoteCleanupSettings, testNoteCleanup, tidyNoteWithAi, type NoteCleanupActor } from './rules.ts'
 
 const json = <T,>(schema: T) => ({ 'application/json': { schema } })
 const errorBody = (description: string) => ({ description, content: json(ErrorEnvelope) })
@@ -77,6 +81,24 @@ export const tidyNoteRoute = defineRoute({
     422: errorBody('The note holds a number written like a Social Security number that is not a token (NOTE_CLEANUP_NUMBER_NOT_COVERED).'),
     429: errorBody("The person reached the firm's hourly limit (NOTE_CLEANUP_LIMIT)."),
     502: errorBody('The model failed, or its answer could not be read or did not match the note (NOTE_CLEANUP_MODEL_FAILED, NOTE_CLEANUP_REPLY_UNREADABLE, NOTE_CLEANUP_REPLY_REFUSED).'),
+    503: unavailable503,
+  },
+})
+
+export const testNoteCleanupRoute = defineRoute({
+  method: 'post',
+  path: '/v1/firm/note-cleanup/test',
+  feature: 'note-cleanup',
+  summary: 'Sends a sample note to a chosen AI model (or the firm default) with the built-in Tidy instructions, with no retry, and answers the reply as written, read and checked, its outcome, what was sent, tokens, cost and times. Reads no client records.',
+  access: SUPER_ADMIN,
+  errors: ['NOTE_CLEANUP_NUMBER_NOT_COVERED', 'NOTE_CLEANUP_NO_MODEL', 'NOTE_CLEANUP_MODEL_FAILED', 'NOTE_CLEANUP_MODEL_UNAVAILABLE', 'NOTE_CLEANUP_UNAVAILABLE'],
+  sideEffects: ['Calls the GPT models Worker (service binding GPT_WORKER; writes its usage row)', 'Writes audit_log'],
+  request: { body: { content: json(NoteCleanupTestBody), required: true } },
+  responses: {
+    200: { description: 'The reply as written and read, the outcome, what was sent, tokens, cost and times.', content: json(successEnvelope(NoteCleanupTestData)) },
+    409: errorBody('The model chosen no longer exists, or no firm default is set (NOTE_CLEANUP_NO_MODEL).'),
+    422: errorBody('The note holds a number written like a Social Security number (NOTE_CLEANUP_NUMBER_NOT_COVERED).'),
+    502: errorBody('The model failed (NOTE_CLEANUP_MODEL_FAILED).'),
     503: unavailable503,
   },
 })
@@ -194,6 +216,15 @@ export function registerNoteCleanup(app: OpenAPIHono<AppEnv>) {
           listModels: () => loadModelChoices(gpt, actor),
           connectionByCode: (code) => loadConnectionByCode(gpt, actor, code),
           generate: (request) => generateGptText({ ...config, timeoutMs: NOTE_CLEANUP_TIMEOUT_MS }, request),
+          // Sent in the background (API patch 134): the person's refusal answer does not wait for it.
+          reportRefusal: async (refusal) => {
+            const report = reportGptRefusal(config, { requestId: actor.requestId, purpose: 'workstream-note-cleanup', moduleName: 'krhomebase/workstream/note-cleanup', ...refusal })
+            try {
+              c.executionCtx.waitUntil(report)
+            } catch {
+              await report
+            }
+          },
           personalModelCode,
           now: new Date(),
           readInstructions: () => instructionStorageOf(c)?.read('workstream-note') ?? Promise.resolve(null),
@@ -203,6 +234,33 @@ export function registerNoteCleanup(app: OpenAPIHono<AppEnv>) {
         text,
       )
       logLine('NOTE_CLEANUP:tidy:done', actor.requestId, { gptCode: data.model.gptCode, totalTokens: data.totalTokens, mentions: data.mentions.length, tasks: data.tasks.length, firmInstructions: data.firmInstructions })
+      return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
+    } catch (error) {
+      return noteCleanupFailure(c, error)
+    }
+  }) as any)
+
+  app.openapi(testNoteCleanupRoute, (async (c: Context<AppEnv>) => {
+    const actor = actorOf(c)
+    try {
+      const body = (c.req as any).valid('json') as NoteCleanupTestBody
+      const queries = queriesOf(c)
+      const gpt = gptQueriesFor(c.env as any)
+      const config = gptWorkerConfigFrom(c.env as any)
+      if (!gpt || !config) throw new GptWorkerUnavailableError('GPT_WORKER binding or KR_GPT_WORKER_SECRET missing')
+      logLine('NOTE_CLEANUP:test:start', actor.requestId, { gptCode: body.gptCode ?? 'default', characters: body.text.length })
+      const data = await testNoteCleanup(
+        {
+          listModels: () => loadModelChoices(gpt, actor),
+          connectionByCode: (code) => loadConnectionByCode(gpt, actor, code),
+          generate: (request) => generateGptText({ ...config, timeoutMs: NOTE_CLEANUP_TIMEOUT_MS }, request),
+          audit: (entry) => queries.audit(entry),
+          clock: () => Date.now(),
+        },
+        actor,
+        { gptCode: body.gptCode ?? undefined, text: body.text },
+      )
+      logLine('NOTE_CLEANUP:test:done', actor.requestId, { gptCode: data.model.gptCode, outcome: data.outcome, totalTokens: data.totalTokens })
       return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
     } catch (error) {
       return noteCleanupFailure(c, error)

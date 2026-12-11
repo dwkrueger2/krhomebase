@@ -1,7 +1,7 @@
 # Bulk Billing Entry
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 3, 2026 3:17pm</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 10, 2026 12:28pm</small>
 
 A KR Homebase outside tool. It reads a JSON file of Time & Fees entries, checks it, and saves the entries to one client, one at a time.
 
@@ -11,7 +11,7 @@ It is built as an outside developer would build it: only with the released tool 
 
 **Wizard tab,** six steps with a colorful progress bar:
 
-1. **Download:** `01 Billing Instructions for the GPT.md`, `02 JSON Example.json`, `03 Client Package - <number> <name>.md` (matters, staff codes, rates).
+1. **Download:** `01 Billing Instructions for the GPT.md`, `02 JSON Example.json`, `03 Client Package - <number> <name>.md` (matters, staff codes with each person's usual rate, and the firm's rate table).
 2. **Ask the GPT:** the message to paste.
 3. **Upload:** the JSON file, dropped, chosen or pasted.
 4. **Validate:** checks it, matches it to the client, shows errors and warnings, and a list to copy for the GPT.
@@ -23,7 +23,9 @@ It is built as an outside developer would build it: only with the released tool 
 ## Rules it keeps
 
 - Only **Delay Bill**, **Bill Next Invoice** and **Not Billable**. Never Billed, never invoices, payments or trust. KR Homebase refuses those too.
-- A no-charge call or text (0 hours, 0.00) may be **Delay Bill**, so it waits for the client's invoice at $0.00, or **Not Billable**. Never Bill Next Invoice. The GPT is told to use Delay Bill.
+- A no-charge call or text (0 hours, 0.00) may be **Delay Bill**, so it waits for the client's invoice at $0.00, or **Not Billable**. Never Bill Next Invoice. The GPT is told to use Delay Bill for them, unless the notes say otherwise.
+- Any other entry whose notes do not say when to bill it is **Bill Next Invoice** (the requester, Dec 10, 2026; it was Delay Bill until patch 8).
+- **Rates** (the requester, Dec 10, 2026; patch 9): the GPT writes a rate for every `Time` entry: the notes' dollar rate, else a rate class the notes name, else the person's usual rate. For a person with no rate assigned it asks, showing the firm's rate table. A file without a rate is still accepted (KR Homebase's usual rate is used, with a warning), and a rate that matches no firm rate class is a warning, not a refusal. KR Homebase has no client-specific rates.
 - It makes only the calls on its list (`calls` in `src/tool.ts`, served at `/tool-calls.json`).
 - The file stays in the browser page. KR Homebase gets each entry, the file's name and its fingerprint (SHA-256). The file is not kept anywhere.
 - Every entry has its own key, so a retry can never save it twice.

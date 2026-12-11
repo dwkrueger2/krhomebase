@@ -18,7 +18,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { DatabaseSync } from 'node:sqlite'
-import { ErrorEnvelope, GptConnectionDeletedData, GptConnectionSavedData, GptCredentialRemovedData, GptCredentialSavedData, GptDefaultSavedData, GptGatewayData, GptReadinessData, GptSettingsSavedData, GptUsageData } from '@krhomebase/contracts'
+import { ErrorEnvelope, GptConnectionDeletedData, GptConnectionSavedData, GptCredentialRemovedData, GptCredentialSavedData, GptDefaultSavedData, GptFailedRequestData, GptGatewayData, GptOutcomesData, GptReadinessData, GptSettingsSavedData, GptUsageData } from '@krhomebase/contracts'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../app.ts'
 import { toBase64 } from '../../platform/crypto.ts'
@@ -423,6 +423,8 @@ describe('GENERATE (repository patch 82, API patch 67)', () => {
       metadata: { clientId: 'cl-90', workstreamMonths: 3, pastBilling: true },
       maxOutputTokens: 300,
       requestedBy: { userId: 'user-test-1' },
+      // Plain text on purpose: no expected reply (API patch 134), so the Worker does not ask again for JSON.
+      expect: null,
     })
     expect(result).toMatchObject({ text: 'Drafted note.', route: 'ai-binding-gateway', gatewayId: 'krhomebase', usage: { totalTokens: 46 } })
     expect(calls[0]!.inputs).toMatchObject({ max_tokens: 300, temperature: 0.6 })
@@ -513,11 +515,11 @@ describe('GPT usage migration log (repository patch 84)', () => {
   it('records every migration, and a second run of any of them fails and changes nothing', () => {
     // The test database has every migration applied (beforeEach), as the live one does.
     const ids = () => (gptDb.sqlite.prepare('SELECT id FROM kr_schema_migration ORDER BY id').all() as { id: string }[]).map((row) => row.id)
-    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004', 'GPT005'])
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004', 'GPT005', 'GPT006'])
     expect(() => gptDb.sqlite.exec(readFileSync(GPT_LOG_MIGRATION, 'utf8'))).toThrow(/already exists/)
     expect(() => gptDb.sqlite.exec(readFileSync(GPT_METADATA_MIGRATION, 'utf8'))).toThrow(/duplicate column/)
     expect(() => gptDb.sqlite.exec(readFileSync(join(GPT_MIGRATIONS, 'Migration_GPT004_12_01_connection_code_default.sql'), 'utf8'))).toThrow(/UNIQUE constraint failed: kr_schema_migration.id/)
-    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004', 'GPT005'])
+    expect(ids()).toEqual(['GPT001', 'GPT002', 'GPT003', 'GPT004', 'GPT005', 'GPT006'])
   })
 
   it('refuses an id or file name outside the numbering', () => {
@@ -625,5 +627,141 @@ describe('connection codes and the firm default (API patch 71)', () => {
     const body = { model: { provider: 'gemini', model: 'gemini-3.7-flash', krGptConnectionId: 'kr-gpt-missing' }, isDefault: true }
     expect((await refusal(await call('PUT', '/v1/gpt/default', body), 404)).code).toBe('GPT_CONNECTION_NOT_FOUND')
     expect((await refusal(await call('PUT', '/v1/gpt/default', body, { role: 'admin' }), 403)).code).toBe('FORBIDDEN')
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// How a request ended (repository patch 158, API patch 134, migration GPT006; plan docs/23_GPT_Failure_Tracking_Plan.md):
+// the expected reply, one retry, the outcome on the usage row, failed replies kept 7 days, the report and the refusal.
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('request outcomes (repository patch 158, API patch 134)', () => {
+  /** The AI binding answering from a list, one reply per call (the last one again when the list runs out). */
+  function queuedAi(replies: unknown[]): AiCall[] {
+    const calls: AiCall[] = []
+    workerEnv.AI = {
+      run: async (model: string, inputs: Record<string, unknown>, options?: Record<string, unknown>) => {
+        calls.push({ model, inputs, options })
+        const reply = replies.length > 1 ? replies.shift() : replies[0]
+        if (reply instanceof Error) throw reply
+        return reply
+      },
+    }
+    return calls
+  }
+  const usage = { prompt_tokens: 40, completion_tokens: 6, total_tokens: 46 }
+  const tidy = (connection: { krGptConnectionId: string; credentialName: string }, extra: Record<string, unknown> = {}) => ({
+    requestId: 'req-outcome-1',
+    purpose: 'workstream-note-cleanup' as const,
+    moduleName: 'krhomebase/workstream/note-cleanup',
+    connection: { connection: 'cloudflare-ai-gateway' as const, model: workersAiModel, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName },
+    messages: [{ role: 'system' as const, content: 'Tidy the note.' }, { role: 'user' as const, content: 'called ann about the deed' }],
+    maxOutputTokens: 300,
+    ...extra,
+  })
+  const kept = () => gptDb.sqlite.prepare('SELECT * FROM gpt_failed_reply ORDER BY created_at').all() as Record<string, unknown>[]
+
+  it('asks for structured output with the expected reply, and records a usable answer as success with nothing kept', async () => {
+    const calls = queuedAi([{ response: { note: 'Called Ann about the deed.', mentions: [] }, usage }])
+    const connection = await addGateway()
+    const { generateGptText } = await import('../../platform/gptGenerate.ts')
+    const result = await generateGptText(workerConfig(), tidy(connection))
+    expect(result).toMatchObject({ outcome: 'success', attempts: 1, mismatches: [] })
+    expect(JSON.parse(result.text)).toMatchObject({ note: 'Called Ann about the deed.' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.inputs.response_format).toMatchObject({ type: 'json_schema', json_schema: { required: ['note'] } })
+    const row = usageRow()
+    expect(row.response_status).toBe('success')
+    expect(JSON.parse(row.outcome_detail as string)).toMatchObject({ schema: 'note_cleanup', attempts: [{ outcome: 'success', structured: 'on' }] })
+    expect(kept()).toHaveLength(0)
+  })
+
+  it('tries once more after a cut-off answer with double the output limit, and adds both tries on one usage row', async () => {
+    const calls = queuedAi([
+      { response: '{"note": "Called Ann ab', usage, choices: [{ finish_reason: 'length' }] },
+      { response: { note: 'Called Ann about the deed.' }, usage },
+    ])
+    const connection = await addGateway()
+    const { generateGptText } = await import('../../platform/gptGenerate.ts')
+    const result = await generateGptText(workerConfig(), tidy(connection))
+    expect(result).toMatchObject({ outcome: 'success', attempts: 2, usage: { totalTokens: 92 } })
+    expect(calls.map((call) => call.inputs.max_tokens)).toEqual([300, 600])
+    const rows = gptDb.sqlite.prepare('SELECT response_status, total_tokens, outcome_detail FROM gpt_usage').all() as Record<string, unknown>[]
+    expect(rows).toHaveLength(1)
+    expect(JSON.parse(rows[0]!.outcome_detail as string).attempts.map((attempt: { outcome: string }) => attempt.outcome)).toEqual(['cut_off', 'success'])
+  })
+
+  it('keeps a reply that is still unusable after the retry, with the messages, the schema and what did not match', async () => {
+    queuedAi([{ response: { mentions: 'none' }, usage }])
+    const connection = await addGateway()
+    const { generateGptText } = await import('../../platform/gptGenerate.ts')
+    const result = await generateGptText(workerConfig(), tidy(connection))
+    expect(result.outcome).toBe('schema_mismatch')
+    expect(result.attempts).toBe(2)
+    expect(result.mismatches).toEqual(expect.arrayContaining([expect.objectContaining({ path: '$.note', problem: 'missing', fatal: true }), expect.objectContaining({ path: '$.mentions', problem: 'type', fatal: false })]))
+    expect(usageRow().response_status).toBe('schema_mismatch')
+    const [reply] = kept()
+    expect(reply).toMatchObject({ request_id: 'req-outcome-1', outcome: 'schema_mismatch', purpose: 'workstream-note-cleanup', reply_text: '{"mentions":"none"}' })
+    expect(JSON.parse(reply!.sent_json as string)[1]).toEqual({ role: 'user', content: 'called ann about the deed' })
+    expect(JSON.parse(reply!.schema_json as string).name).toBe('note_cleanup')
+    expect(String(reply!.expires_at) > String(reply!.created_at)).toBe(true)
+  })
+
+  it('does not retry when asked not to, and asks once more without structured output when the provider refuses it', async () => {
+    const connection = await addGateway()
+    const { generateGptText } = await import('../../platform/gptGenerate.ts')
+    let calls = queuedAi([{ response: 'Not JSON at all.', usage }])
+    expect(await generateGptText(workerConfig(), tidy(connection, { retry: false }))).toMatchObject({ outcome: 'not_json', attempts: 1 })
+    expect(calls).toHaveLength(1)
+    calls = queuedAi([new Error('response_format is not supported'), { response: '{"note": "Called Ann."}', usage }])
+    const result = await generateGptText(workerConfig(), tidy(connection, { requestId: 'req-outcome-2' }))
+    expect(result).toMatchObject({ outcome: 'success', attempts: 2 })
+    expect(calls[0]!.inputs.response_format).toBeDefined()
+    expect(calls[1]!.inputs.response_format).toBeUndefined()
+    expect(JSON.parse(usageRow().outcome_detail as string).attempts.map((attempt: { structured: string }) => attempt.structured)).toEqual(['on', 'refused'])
+  })
+
+  it('writes a usage row for a provider failure, keeps what was sent, and still answers the code', async () => {
+    queuedAi([new Error('the model is down')])
+    const connection = await addGateway()
+    const { generateGptText } = await import('../../platform/gptGenerate.ts')
+    await expect(generateGptText(workerConfig(), tidy(connection, { expect: null }))).rejects.toMatchObject({ code: 'PROVIDER_AI_BINDING_FAILED' })
+    expect(usageRow()).toMatchObject({ request_id: 'req-outcome-1', response_status: 'provider_error', total_tokens: 0 })
+    expect(kept()[0]).toMatchObject({ outcome: 'provider_error', reply_text: '' })
+  })
+
+  it("marks a reply the feature refused, keeps it, and reports it to a super admin only (the report and the kept reply)", async () => {
+    queuedAi([{ response: { note: 'Called Ann about the deed at 12 Main St.' }, usage }])
+    const connection = await addGateway()
+    const { generateGptText, reportGptRefusal } = await import('../../platform/gptGenerate.ts')
+    const request = tidy(connection)
+    const result = await generateGptText(workerConfig(), request)
+    expect(result.outcome).toBe('success')
+    await reportGptRefusal(workerConfig(), { requestId: request.requestId, purpose: request.purpose, moduleName: request.moduleName, connection: request.connection, code: 'NOTE_CLEANUP_REPLY_REFUSED', reason: 'It added an address.', replyText: result.text, messages: request.messages })
+    expect(usageRow().response_status).toBe('refused')
+    expect(JSON.parse(usageRow().outcome_detail as string).refusal).toEqual({ code: 'NOTE_CLEANUP_REPLY_REFUSED', reason: 'It added an address.' })
+
+    const report = await data(await call('GET', '/v1/gpt/outcomes?days=7'), GptOutcomesData)
+    expect(report.models).toEqual([expect.objectContaining({ gptCode: connection.gptCode, requests: 1, failures: 1, byOutcome: { refused: 1 } })])
+    expect(report.failures[0]).toMatchObject({ requestId: 'req-outcome-1', outcome: 'refused', gptCode: connection.gptCode, kept: true })
+    const one = await data(await call('GET', `/v1/gpt/outcomes?gptCode=${connection.gptCode}`), GptOutcomesData)
+    expect(one.failures).toHaveLength(1)
+    expect((await refusal(await call('GET', '/v1/gpt/outcomes?gptCode=ZZZZ999'), 404)).code).toBe('GPT_CONNECTION_NOT_FOUND')
+
+    const detail = await data(await call('GET', '/v1/gpt/outcomes/req-outcome-1'), GptFailedRequestData)
+    expect(detail.request).toMatchObject({ outcome: 'refused', replyText: result.text, refusal: { code: 'NOTE_CLEANUP_REPLY_REFUSED' }, schema: { name: 'note_cleanup' } })
+    expect(detail.request!.sent).toHaveLength(2)
+    expect((await data(await call('GET', '/v1/gpt/outcomes/req-none'), GptFailedRequestData)).request).toBeNull()
+    expect((await refusal(await call('GET', '/v1/gpt/outcomes', undefined, { role: 'staff' }), 403)).code).toBe('FORBIDDEN')
+    expect((await refusal(await call('GET', '/v1/gpt/outcomes/req-outcome-1', undefined, { role: 'staff' }), 403)).code).toBe('FORBIDDEN')
+  })
+
+  it('deletes kept replies older than 7 days, and keeps at most 500', async () => {
+    queuedAi([{ response: 'Not JSON.', usage }])
+    const connection = await addGateway()
+    gptDb.sqlite.prepare(`INSERT INTO gpt_failed_reply (request_id, application_id, purpose, model_name, outcome, reply_text, sent_json, mismatches_json, created_at, expires_at) VALUES ('old', 'krhomebase', 'workstream-note-cleanup', 'm', 'not_json', 'x', '[]', '[]', '2026-11-01T00:00:00.000Z', '2026-11-08T00:00:00.000Z')`).run()
+    const { generateGptText } = await import('../../platform/gptGenerate.ts')
+    await generateGptText(workerConfig(), tidy(connection, { retry: false }))
+    expect(kept().map((row) => row.request_id)).toEqual(['req-outcome-1'])
   })
 })

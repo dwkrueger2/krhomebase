@@ -186,7 +186,7 @@ export default function NoteCleanupCard() {
               </label>
               <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`} title="Most notes one person may have tidied in an hour">
                 Limit an hour
-                <input className={STYLES.number} disabled={busy} max={300} min={1} onChange={(event) => setDraft((current) => ({ ...current, hourlyLimit: Math.min(300, Math.max(1, Math.round(Number(event.target.value) || 0))) }))} readOnly={!canEdit} type="number" value={draft.hourlyLimit} />
+                <input className={STYLES.number} disabled={busy} max={1000} min={1} onChange={(event) => setDraft((current) => ({ ...current, hourlyLimit: Math.min(1000, Math.max(1, Math.round(Number(event.target.value) || 0))) }))} readOnly={!canEdit} type="number" value={draft.hourlyLimit} />
               </label>
             </div>
 

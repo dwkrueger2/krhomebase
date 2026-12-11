@@ -219,6 +219,7 @@ const contactFields = {
   clientType: z.string().nullable(),
   clientStatus: z.string().nullable(),
   clientIsPractice: z.boolean().optional().describe('The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API.'),
+  clientPracticeOwnerUserId: z.string().nullable().optional().describe("The staff member (user id) a practice account belongs to, or null (API patch 133; docs/19 section 8): the contact card shows each person's own practice account and a practice account's owner. Optional so a browser can read an older API."),
   linkedUserId: z.string().nullable().describe('The login account linked to this person, when exactly one exists.'),
   isCurrentUser: z.boolean(),
   canEditLoginEmail: z.boolean(),

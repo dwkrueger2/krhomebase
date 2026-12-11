@@ -29,6 +29,7 @@
  *
  * Web patch 607: "Set as default" under Enabled (`GptDefaultSwitch`), and the GPT code line in the header.
  * Web patch 608: Close at the top right (`EditorCloseButton`).
+ * Web patch 700: Report beside Close (`GptReportButton`): the model's 7-day failures, opening GPT Performance Reports.
  */
 
 import { useState } from 'react'
@@ -37,6 +38,7 @@ import { DENSE_LAYOUT_STYLES as LAYOUT_STYLES, DENSE_STYLES as STYLES, DenseEdit
 import { GptDefaultSwitch, GptEditorIdLines, GptEnabledSwitch, GptReadinessPanel, type GptEditorProps } from '@/features/gpt/components/GptEditorParts.client'
 import { LAYOUT_STYLES as HEADER_LAYOUT, STYLES as HEADER_STYLES } from '@/features/gpt/components/gptPanelStyles'
 import { numericInput } from '@/features/gpt/gptGatewayRows'
+import GptReportButton from '@/features/gpt/components/GptReportButton.client'
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 const KEY_NOTE = 'Key text is read in the browser and sent only through the encrypted save path.'
@@ -116,6 +118,8 @@ export default function GptGeminiEditorV2(props: GptEditorProps) {
         <div className={LAYOUT_STYLES.headerSide}>
           {/* Web patch 608: Close, at the top right. */}
           {props.onClose ? <EditorCloseButton onClose={props.onClose} /> : null}
+          {/* Web patch 700: Report, this model's 7-day failures, opening GPT Performance Reports. */}
+          <GptReportButton gptCode={model.gptCode} />
           <GptEnabledSwitch settings={settings} updateSetting={updateSetting} />
           {props.updateDefault ? <GptDefaultSwitch isDefault={props.isDefault === true} updateDefault={props.updateDefault} /> : null}
         </div>

@@ -1,7 +1,7 @@
 # Practice Accounts ("Santa Claus"): Plan
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 9, 2026 9:48pm</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 10, 2026 7:53am</small>
 
 **Status:** stages 1 to 6 built (repository patch 155, API patch 132, web patch 698, migration 155), except Reset practice account and the parts listed in section 8 as not done. Section 1.1 adds the requester's words of Dec 9, 2026; section 7.1 holds the answers; section 8 says what was built.
 
@@ -166,5 +166,7 @@ Repository patch 155, API patch 132, web patch 698, migration 155 (`docs/Schema_
 - **Lists and figures (stage 4):** the firm feed leaves practice entries out unless More filters, **Practice accounts**, is on (`practice=true`); a practice client's WorkStream tab hides its entries until then and says so in its band. The firm-wide WIP view and the next real client number leave practice accounts out.
 - **Making one (stage 5):** `POST /v1/users/{userId}/practice-account` (super admin) makes the person, the client account (next free number 901 to 999, 409 `PRACTICE_NUMBERS_FULL`), its `.0` matter and the owner, named "Reindeer First Clause". The user card (Edit Employee, Edit User) shows the account or **Make practice account**; Add user offers it after a user is made. Invoices are numbered P1, P2, ... (`VALIDATION_INVOICE_NUMBER_PRACTICE` for a typed firm number).
 - **Training (stage 6):** the help document, and a **Practice accounts** step in the Workstream feed tour (its version unchanged, so people who saw the tour are not shown it again).
+
+**Where each person finds theirs (API patch 133, web patch 699; the requester, Dec 10, 2026: "Where does the employee see their related practice client that's been assigned to them?"):** the contact list carries `clientPracticeOwnerUserId`, and the contact card's left column ends, at its bottom, with `ContactPracticeAccount`: on a staff member's contact their practice account (pill, number link, name) or "None yet"; on a practice account's contact "Practice account of" its owner. So each person sees theirs on User Settings → Employee File. The Billing band names the owner ("Belongs to DWK1 - ...").
 
 **Not done:** Reset practice account (4.7, not asked for); a practice switch in the Tasks list; a test that fails when a new cross-client report forgets the practice filter (stage 4); Santa Clause keeps his name (not "Santa Marcus Clause"); the Schema 9.0 pages are regenerated after the migration is applied.

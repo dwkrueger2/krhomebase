@@ -152,6 +152,13 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
         findings.push({ level: 'warning', row: entry.row, field: 'rate', message: `No rate in the file. Using ${person.label}'s usual rate: ${usual.label}, ${usual.rate.toFixed(2)}.` })
       } else error('rate', `No rate in the file, and ${person.label} has no usual rate.`)
     }
+    // A rate the file gives that is neither the person's usual rate nor any firm rate class is likely a mistake, but
+    // the notes may set it on purpose: a warning, not a refusal (tool patch 9, Dec 10, 2026).
+    const classes = record.rateClasses ?? []
+    if (entry.rate !== null && entry.kind === 'Time' && entry.hours > 0 && person && classes.length && !classes.some((item) => cents(item.rate) === cents(entry.rate!))) {
+      const usual = classes.find((item) => item.id === person.defaultRateClassId)
+      findings.push({ level: 'warning', row: entry.row, field: 'rate', message: `Rate ${entry.rate.toFixed(2)} matches no firm rate class. ${usual ? `${person.label}'s usual rate is ${usual.label}, ${usual.rate.toFixed(2)}.` : `${person.label} has no usual rate.`} Check that the notes set this rate.` })
+    }
     const amount = entry.kind === 'Time' ? cents(entry.hours * (rate ?? 0)) / 100 : (entry.amount ?? 0)
     if (entry.kind === 'Time' && entry.amount !== null && Math.abs(cents(entry.amount) - cents(amount)) > 1) error('amount', `Must be hours times rate: ${amount.toFixed(2)}.`)
     if (failed || !matter || !person) return null

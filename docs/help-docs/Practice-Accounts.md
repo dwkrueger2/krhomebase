@@ -1,7 +1,7 @@
 # Your Practice Account
 
 <small>Version 1.1.5</small><br>
-<small>Updated Dec 9, 2026 9:48pm</small>
+<small>Updated Dec 10, 2026 7:53am</small>
 
 Every staff member has a practice account: a client account of their own for trying every screen of KR Homebase without touching a real client. Santa Clause (client 304) is Marcus's; the rest are numbered from 901 and named for the reindeer, with your own first name in the middle (for example "Rudolph Daniel Clause"). The design and the decisions behind it are in `docs/19_Practice_Accounts_Plan.md`.
 
@@ -13,7 +13,9 @@ Every staff member has a practice account: a client account of their own for try
 
 ## 2. Find your practice account
 
-- Your Employee card (Firm Settings → Users, your row) shows **Practice account** with its number and name. A super admin can make one there with **Make practice account** for anyone who has none; Add user offers it for a new person too.
+- **Your own contact card** shows it at the bottom of its left column: **Practice account**, the striped pill, its number (a link that opens it) and its name. Open it from User Settings → Employee File, or by searching your own name. If it says "None yet", ask a super admin.
+- **A practice account's card** says whose it is ("Practice account of" and the staff member, a link), and Billing's striped band names the owner too.
+- A super admin also sees it on the Employee card (Firm Settings → Users, the person's row), and makes one there with **Make practice account** for anyone who has none; Add user offers it for a new person too.
 - Everyone can open everyone's practice account. Training often uses another person's.
 
 ## 3. What you can do on it

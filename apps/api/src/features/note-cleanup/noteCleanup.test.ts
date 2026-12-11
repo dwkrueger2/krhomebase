@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import type { GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import type { NoteCleanupQueries } from './queries.ts'
-import { buildNoteCleanupMessages, holdsUncoveredSsn, NOTE_CLEANUP_FIRM_HEADING, NOTE_CLEANUP_FRAME, NoteCleanupError, readNoteCleanupReply, readNoteCleanupSettings, tidyNoteWithAi, type NoteCleanupDeps } from './rules.ts'
+import { buildNoteCleanupMessages, holdsUncoveredSsn, NOTE_CLEANUP_FIRM_HEADING, NOTE_CLEANUP_FRAME, NoteCleanupError, readNoteCleanupReply, readNoteCleanupSettings, testNoteCleanup, tidyNoteWithAi, type NoteCleanupDeps } from './rules.ts'
 
 const NOTE = 'um so I called ⟦1⟧ about the the trust and uh she said she would send the draft by Friday'
 const TIDY = { note: 'Called ⟦1⟧ about the trust. She will send the draft by Friday.', mentions: [{ text: 'the trust', kind: 'matter', hint: '', variants: [] }], tasks: [] }
@@ -36,7 +36,7 @@ function deps(over: { settings?: string | null; used?: number; reply?: string; m
       audits.push(entry)
     },
   }
-  const result = (text: string): GptGenerateResult => ({ text, provider: 'gemini', model: 'test-model', latencyMs: 812.4, route: 'direct', gatewayId: null, usage: { inputTokens: 400, cachedTokens: 0, outputTokens: 120, totalTokens: 520 }, cost: { input: 0.0003, cached: 0, output: 0.0004, total: 0.0007 } })
+  const result = (text: string): GptGenerateResult => ({ text, provider: 'gemini', model: 'test-model', latencyMs: 812.4, route: 'direct', gatewayId: null, usage: { inputTokens: 400, cachedTokens: 0, outputTokens: 120, totalTokens: 520 }, cost: { input: 0.0003, cached: 0, output: 0.0004, total: 0.0007 }, outcome: 'success', attempts: 1, finishReason: 'STOP', mismatches: [] })
   const value: NoteCleanupDeps = {
     queries,
     listModels: async () => ({ models: over.models ?? [MODEL], firmDefaultCode: 'ABC1234' }),
@@ -68,9 +68,9 @@ async function refusal(work: Promise<unknown>): Promise<NoteCleanupError> {
 
 describe('settings', () => {
   it('reads defaults when there is no row or a bad one', () => {
-    expect(readNoteCleanupSettings(null)).toEqual({ enabled: true, hourlyLimit: 60 })
-    expect(readNoteCleanupSettings('not json')).toEqual({ enabled: true, hourlyLimit: 60 })
-    expect(readNoteCleanupSettings('{"enabled":false,"hourlyLimit":0}')).toEqual({ enabled: false, hourlyLimit: 60 })
+    expect(readNoteCleanupSettings(null)).toEqual({ enabled: true, hourlyLimit: 300 })
+    expect(readNoteCleanupSettings('not json')).toEqual({ enabled: true, hourlyLimit: 300 })
+    expect(readNoteCleanupSettings('{"enabled":false,"hourlyLimit":0}')).toEqual({ enabled: false, hourlyLimit: 300 })
   })
 })
 
@@ -207,6 +207,33 @@ describe('tidyNoteWithAi', () => {
     const error = await refusal(tidyNoteWithAi(value, ACTOR, NOTE))
     expect([error.code, error.status]).toEqual(['NOTE_CLEANUP_REPLY_UNREADABLE', 502])
     expect(audits).toHaveLength(1)
+    // API patch 134: the row is marked failed, so the hourly limit leaves it out.
+    expect(audits[0]!.newJson).toMatchObject({ failed: 'NOTE_CLEANUP_REPLY_UNREADABLE', outcome: 'success' })
+  })
+
+  it('says the output limit was reached when the GPT Worker found the reply cut off (API patch 134)', async () => {
+    const { value } = deps({ reply: '{"note": "Called' })
+    value.generate = async () => ({ text: '{"note": "Called', provider: 'gemini', model: 'test-model', latencyMs: 9, route: 'direct', gatewayId: null, usage: { inputTokens: 1, cachedTokens: 0, outputTokens: 1, totalTokens: 2 }, cost: { input: 0, cached: 0, output: 0, total: 0 }, outcome: 'cut_off', attempts: 2, finishReason: 'MAX_TOKENS', mismatches: [] })
+    const reported: unknown[] = []
+    value.reportRefusal = async (refusal) => {
+      reported.push(refusal)
+    }
+    const error = await refusal(tidyNoteWithAi(value, ACTOR, NOTE))
+    expect(error.message).toMatch(/output limit/)
+    // The Worker already recorded the failure; only a reply it called a success is reported back.
+    expect(reported).toHaveLength(0)
+  })
+
+  it('reports a refused reply back to the GPT Worker, with the reply and what was sent (API patch 134)', async () => {
+    const reply = JSON.stringify({ note: 'Called her about the trust. She will send the draft by Friday.', mentions: [] })
+    const { value, audits, sent } = deps({ reply })
+    const reported: { code: string; replyText: string; messages: unknown[] }[] = []
+    value.reportRefusal = async (refusal) => {
+      reported.push(refusal)
+    }
+    expect((await refusal(tidyNoteWithAi(value, ACTOR, NOTE))).code).toBe('NOTE_CLEANUP_REPLY_REFUSED')
+    expect(reported).toEqual([expect.objectContaining({ code: 'NOTE_CLEANUP_REPLY_REFUSED', replyText: reply, messages: sent[0]!.messages })])
+    expect(audits[0]!.newJson).toMatchObject({ failed: 'NOTE_CLEANUP_REPLY_REFUSED' })
   })
 
   it('refuses a reply that lost a token or made up a number (NOTE_CLEANUP_REPLY_REFUSED)', async () => {
@@ -215,5 +242,29 @@ describe('tidyNoteWithAi', () => {
     const madeUp = deps({ reply: JSON.stringify({ note: 'Called ⟦1⟧ about the trust. She will send the draft by Friday at 3.', mentions: [] }) })
     const error = await refusal(tidyNoteWithAi(madeUp.value, ACTOR, NOTE))
     expect(error.reason).toMatch(/number/)
+  })
+})
+
+describe('testNoteCleanup (API patch 134)', () => {
+  const testDeps = (reply: string) => {
+    const { value, sent } = deps({ reply })
+    const audits: AuditEntry[] = []
+    return { sent, audits, value: { listModels: value.listModels, connectionByCode: value.connectionByCode, generate: value.generate, audit: async (entry: AuditEntry) => void audits.push(entry), clock: () => 1000 } }
+  }
+
+  it('sends the sample with the built-in instructions only, no retry, and answers the reply read and checked', async () => {
+    const { value, sent, audits } = testDeps(JSON.stringify(TIDY))
+    const data = await testNoteCleanup(value, ACTOR, { text: NOTE })
+    expect(sent[0]).toMatchObject({ retry: false, moduleName: 'krhomebase/firm-settings/note-cleanup-test' })
+    expect(sent[0]!.messages).toEqual(buildNoteCleanupMessages(NOTE))
+    expect(data).toMatchObject({ result: { note: TIDY.note }, problem: null, outcome: 'success', model: { gptCode: 'ABC1234' } })
+    expect(audits[0]).toMatchObject({ resource: 'firm_details', action: 'NOTE_CLEANUP_TEST', targetId: 'ABC1234' })
+  })
+
+  it('answers an unreadable or refused reply instead of refusing, and refuses an unknown model', async () => {
+    expect(await testNoteCleanup(testDeps('Sure!').value, ACTOR, { text: NOTE })).toMatchObject({ result: null, replyText: 'Sure!' })
+    const lost = await testNoteCleanup(testDeps(JSON.stringify({ note: 'Called her about the trust.', mentions: [] })).value, ACTOR, { text: NOTE })
+    expect(lost.problem).toBeTruthy()
+    expect((await refusal(testNoteCleanup(testDeps('x').value, ACTOR, { gptCode: 'ZZZ9999', text: NOTE }))).code).toBe('NOTE_CLEANUP_NO_MODEL')
   })
 })

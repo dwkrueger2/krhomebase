@@ -42,7 +42,7 @@ export interface FileEntry {
   description: string
   kind: EntryKind
   hours: number
-  /** Null: use the staff member's usual rate from KR Homebase. */
+  /** Null: use the staff member's usual rate from KR Homebase. Since tool patch 9 the GPT writes the rate; null stays for older files and no-charge entries. */
   rate: number | null
   /** Null: work it out from hours and rate (Time only). */
   amount: number | null

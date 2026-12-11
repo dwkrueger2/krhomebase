@@ -44,6 +44,10 @@
  *   number ("Executor 091", "Spouse 291"; a joint account's people and an estate's Executor), so both numbers show,
  *   and "Deceased <date>" once a date of death is saved. **People** beside the client pill and the pencil on a
  *   membership pill open `ClientAccountPeopleDialog` (read only without `onEdit`).
+ *
+ * Dec 10, 2026 (web patch 699, API patch 133; the requester: "underneath of The social security number but put it at
+ *   the bottom"): `ContactPracticeAccount` closes the left column, at its bottom: a staff member's own practice account,
+ *   or a practice account's owner.
  */
 
 import { websiteAddress, websiteLabel } from '@krhomebase/contracts'
@@ -59,6 +63,7 @@ import ContactRelatedEntities from './ContactRelatedEntities.client'
 import ContactTaxIdLine from './ContactTaxIdLine.client'
 import { relatedContactLabel, useRelatedContactHover } from './RelatedContactHover.client'
 import { PracticePill } from '@/components/ui/PracticeMark.client'
+import ContactPracticeAccount from './ContactPracticeAccount.client'
 
 const LAYOUT_STYLES = {
   contactIcon: 'inline-flex size-[15px] shrink-0 items-center justify-center',
@@ -429,6 +434,8 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenBilling,
             ) : null}
           </div>
         </div>
+        {/* Practice account (web patch 699): at the bottom of this column, apart from the SSN and the billing button */}
+        <ContactPracticeAccount contact={contact} />
       </div>
 
       {/* Relationships: associated matters and related contacts */}

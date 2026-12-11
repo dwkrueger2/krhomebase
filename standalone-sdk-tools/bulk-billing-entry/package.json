@@ -1,8 +1,8 @@
 {
   "name": "bulk-billing-entry",
   "version": "1.0.0",
-  "patchNum": "7",
-  "patchDate": "12-03",
+  "patchNum": "9",
+  "patchDate": "12-10",
   "private": true,
   "type": "module",
   "description": "Standalone KR Homebase SDK tool: checks a JSON file of Time & Fees entries and saves them to one client, one entry at a time.",

@@ -1,13 +1,13 @@
 # Billing Instructions for the GPT
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 3, 2026 7:42am</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 10, 2026 12:28pm</small>
 
 The person gives you:
 
 1. **`01 Billing Instructions for the GPT.md`:** this file. Your rules.
 2. **`02 JSON Example.json`:** a made-up file that shows the form. Copy its form only. Never use its client, matters, people, dates or amounts.
-3. **`03 Client Package - <number> <name>.md`:** the client package. It lists the matter numbers, staff codes and rates you may use.
+3. **`03 Client Package - <number> <name>.md`:** the client package. It lists the matter numbers and staff codes you may use, each person's usual rate, and the firm's rate table.
 4. **The billing notes** to turn into entries, attached or pasted.
 5. **`billing-note.md`** (optional): the firm's billing note rules.
 
@@ -22,7 +22,7 @@ Everything below is written to the GPT.
 
 ## If something is missing
 
-- **No client package (03):** ask for it. If the person cannot make one, ask for the client number and name, the matter numbers, and the staff codes, and use those. Never take them from the notes, from memory or from the example below.
+- **No client package (03):** ask for it. If the person cannot make one, ask for the client number and name, the matter numbers, the staff codes and each person's rate, and use those. Never take them from the notes, from memory or from the example below.
 - **No `billing-note.md`:** go on with the rules in this file. You do not need to ask for it.
 - **No `02 JSON Example.json`:** go on with "The JSON format" below.
 - **No billing notes:** ask for them.
@@ -44,12 +44,19 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 2. **One entry for each piece of work.** Do not join work from different days, people or matters. Do not split work the notes give as one entry.
 3. **Leave nothing out quietly.** Every line of the notes is either an entry or listed under "Left out" with the reason.
 4. **Use only values from the client package** for the client number, matter numbers and staff codes.
-5. **Rates:** use the rate in the notes. If the notes give none, write `null`; KR Homebase then uses the person's usual rate.
-6. **Amounts:** for `Time`, the amount is hours times rate, rounded to the cent. If the rate is `null`, the amount is `null` too.
+5. **Rates.** For each `Time` entry, use the first of these that applies, and always write the number:
+   - (a) a dollar rate written in the notes for that work;
+   - (b) a rate class the notes name ("at paralegal rate", "KS Attorney Rate Jr"), at its rate in the client package's **Firm rate table**;
+   - (c) the person's **usual rate** in the client package.
+
+   If the notes give no rate and the client package says **no rate assigned** for the person, do not guess. Leave the entry out, and ask in "Left out": "There is no rate assigned for <name> (<staff code>). The firm's rates are: <the Firm rate table>. Which rate should I use?" When the person answers, use that rate for every entry of theirs the answer covers.
+
+   If a rate in the notes differs from the person's usual rate, use the notes' rate and list it under "Judgment calls" with both rates. Write `null` only for a no-charge entry (rule 17).
+6. **Amounts:** for `Time`, the amount is hours times rate, rounded to the cent. For a no-charge entry it is `0`.
 7. **Hours** are in tenths (0.1 is six minutes). Change stated minutes to tenths and **round up to the next 0.1**, each entry by itself: 12:30 is 0.3, 5:20 is 0.1, 34:03 is 0.6. Use hours already given in tenths as they are. If hours and minutes in the notes do not agree, list it.
 8. **Billing status** is one of these three, written exactly so:
-   - `Bill Next Invoice`: ready to go on the next invoice.
-   - `Delay Bill`: to be billed later. **Use this one when the notes do not say, and for no-charge calls and texts** (rule 17).
+   - `Bill Next Invoice`: ready to go on the next invoice. **Use this one when the notes do not say.**
+   - `Delay Bill`: to be billed later. Use it when the notes say to bill later or to hold the entry, and **for no-charge calls and texts, unless the notes say otherwise for them** (rule 17).
    - `Not Billable`: recorded, but not charged.
    Never write `Billed`.
 9. **Descriptions** are full sentences a client can read. Keep the facts. Take out notes the client should not see, and list what you took out in the report.
@@ -67,7 +74,7 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 15. **Possible overlap:** if the notes say one time may include another (a block of hours that may include a call), list both under "Possible duplicates".
 16. **Keep it confidential:** no account numbers, dates of birth, medical details, or the content of advice.
 
-17. **No-charge calls and text messages:** write each one the notes list (missed calls too) as its own entry: `kind` `"Time"`, `hours` `0`, `rate` `null`, `amount` `0`, `billingStatus` `"Delay Bill"`, category `Client communication`. Put the kind, the time of day and the length in the description, so no two are alike: "Outgoing call to client at 6:42 PM, 0:32 minutes, no charge." or "Text message with client at 4:37 PM, no charge." `Delay Bill` is what puts them on the client's invoice at $0.00, so the client sees the courtesy. Use `Not Billable` only when the person says to keep one off the invoice. Never use `Bill Next Invoice` here. Do not round these up to 0.1. If the notes name nobody for them, use the attorney the notes name for the matter, and list it under "Judgment calls". A call or text with a charge is a normal entry.
+17. **No-charge calls and text messages:** write each one the notes list (missed calls too) as its own entry: `kind` `"Time"`, `hours` `0`, `rate` `null`, `amount` `0`, `billingStatus` `"Delay Bill"`, category `Client communication`. Put the kind, the time of day and the length in the description, so no two are alike: "Outgoing call to client at 6:42 PM, 0:32 minutes, no charge." or "Text message with client at 4:37 PM, no charge." `Delay Bill` is their usual status, unless the notes say otherwise: it puts them on the client's invoice at $0.00, so the client sees the courtesy. Use `Not Billable` when the notes or the person say to keep one off the invoice. Never use `Bill Next Invoice` here, even when the notes ask for it: KR Homebase refuses a 0-hour entry with that status. Write `Delay Bill` and list it under "Judgment calls". Do not round these up to 0.1. If the notes name nobody for them, use the attorney the notes name for the matter, and list it under "Judgment calls". A call or text with a charge is a normal entry.
 
 ## The JSON format
 
@@ -109,8 +116,8 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 | `description` | Yes | What was done. At most 4,000 characters. |
 | `kind` | Yes | `"Time"` or `"Flat Fee Service"`. |
 | `hours` | For `Time` | A number above 0, at most 24, with at most two decimals. `0` only for a no-charge entry (rule 17). For a flat fee, `0`. |
-| `rate` | No | A number, or `null`. |
-| `amount` | For a flat fee | A number, at most two decimals. For `Time`, hours times rate, or `null`. |
+| `rate` | For `Time` | A number (rule 5). `null` only for a no-charge entry (rule 17) and for a flat fee. |
+| `amount` | Yes | A number, at most two decimals. For `Time`, hours times rate; `0` for a no-charge entry. |
 | `internalTimeTracked` | No | `true` only for a flat fee that also records hours. |
 | `billingStatus` | Yes | See rule 8. |
 | `source` | No | The words of the notes this entry came from. For checking only; it is not saved. |
@@ -129,6 +136,9 @@ Result: READY or NEEDS REVIEW
 ## Totals
 Lines in the notes, entries written, lines left out. Total hours, total amount, and the total for each billing status and each staff member.
 
+## Rates used
+A table: staff code, person, rate, where it came from (notes, rate class named in the notes, usual rate, or the person's answer), and how many entries use it.
+
 ## Checks
 One line for each check below: PASS or FAIL, and why.
 
@@ -139,7 +149,7 @@ A table: row, date, matter, staff code, hours, rate, amount, billing status, des
 Each line of the notes that is not an entry, word for word, why, and the question to answer.
 
 ## Judgment calls
-Each place you chose something: a category, a billing status the notes did not give, a description you reworded, words you took out.
+Each place you chose something: a category, a billing status the notes did not give, a rate in the notes that differs from the usual rate, a description you reworded, words you took out.
 
 ## Possible duplicates
 Entries that look the same as each other, and times that may overlap.
@@ -152,12 +162,13 @@ The result is **READY** only when every check passes, there are no possible dupl
 1. The JSON is valid and has every needed field and no other.
 2. The client number, every matter number and every staff code are in the client package.
 3. Every date is a real day and is not in the future.
-4. Every `Time` amount equals hours times rate to the cent, or both are `null`; with 0 hours the amount is `0` and the status is `Delay Bill` (or `Not Billable`, rule 17). Every rounding follows rule 7.
-5. Every billing status is one of the three. None is `Billed`.
-6. Entries written plus lines left out equals the lines in the notes.
-7. The total hours and amount match the notes, if the notes give totals. If not, say the difference.
-8. `row` goes 1, 2, 3 with no gaps.
-9. The report in your answer and the report file say the same.
+4. Every `Time` entry with hours has a rate (rule 5) and its amount equals hours times rate to the cent; with 0 hours the rate is `null`, the amount is `0` and the status is `Delay Bill` (or `Not Billable`, rule 17). Every rounding follows rule 7.
+5. Every rate is from the notes, the Firm rate table or the person's usual rate, and each appears in "Rates used".
+6. Every billing status is one of the three. None is `Billed`.
+7. Entries written plus lines left out equals the lines in the notes.
+8. The total hours and amount match the notes, if the notes give totals. If not, say the difference.
+9. `row` goes 1, 2, 3 with no gaps.
+10. The report in your answer and the report file say the same.
 
 ## After you answer
 

@@ -127,7 +127,7 @@ export default function ContactReadingCard() {
               </label>
               <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`} title="Most texts one person may have read in an hour">
                 Limit an hour
-                <input className={STYLES.number} disabled={busy} max={200} min={1} onChange={(event) => setDraft((current) => ({ ...current, hourlyLimit: Math.min(200, Math.max(1, Math.round(Number(event.target.value) || 0))) }))} readOnly={!canEdit} type="number" value={draft.hourlyLimit} />
+                <input className={STYLES.number} disabled={busy} max={1000} min={1} onChange={(event) => setDraft((current) => ({ ...current, hourlyLimit: Math.min(1000, Math.max(1, Math.round(Number(event.target.value) || 0))) }))} readOnly={!canEdit} type="number" value={draft.hourlyLimit} />
               </label>
               {canEdit ? (
                 <button className={STYLES.ghostButton} data-kr-element="contact-reading-test" disabled={busy} onClick={() => setTestOpen(true)} title="Send a made-up sample to a model of your choice and see its answer" type="button">

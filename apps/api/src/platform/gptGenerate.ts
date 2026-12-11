@@ -19,10 +19,19 @@
  *    before sending throws `GptWorkerCommandError` too, with a `GENERATE_` code.
  *
  * Never log the messages: they hold client notes.
+ *
+ * Dec 10, 2026 (API patch 134; plan `docs/23_GPT_Failure_Tracking_Plan.md`, stage G2; the requester): every request
+ * carries its purpose's expected reply (`GPT_EXPECTED_REPLIES`, contracts `gptOutcomes.ts`) unless it gives its own,
+ * and `deadlineMs`, the time the caller will wait (the client's timeout less two seconds), so the Worker can ask for
+ * structured output, check the reply, try once more and record how the request ended. The result carries that
+ * `outcome`. When a feature's own reader then refuses a reply the Worker called a success, the feature calls
+ * `reportGptRefusal`, so the usage row says `refused` and the reply is kept 7 days with what was sent. That call never
+ * fails the request: a report that cannot be sent is logged with its code only.
  */
 
-import { GPT_GENERATE_PURPOSES, type GptChatMessage, type GptConnectionType, type GptGeneratePurpose, type GptProvider } from '@krhomebase/contracts'
-import { callGptWorker, GptWorkerCommandError, type GptWorkerClientConfig } from './gptWorkerClient.ts'
+import { GPT_EXPECTED_REPLIES, GPT_GENERATE_PURPOSES, GPT_OUTCOMES, type GptChatMessage, type GptConnectionType, type GptExpectedReply, type GptGeneratePurpose, type GptOutcome, type GptProvider, type GptSchemaMismatch } from '@krhomebase/contracts'
+import { logLine } from './log.ts'
+import { callGptWorker, GPT_WORKER_TIMEOUT_MS, GptWorkerCommandError, type GptWorkerClientConfig } from './gptWorkerClient.ts'
 
 /** The KR Homebase application id in the GPT usage database. */
 const APPLICATION_ID = 'krhomebase'
@@ -50,6 +59,10 @@ export interface GptGenerateRequest {
   /** A lower output limit for this feature; the saved setting applies when left out. */
   maxOutputTokens?: number
   requestedBy?: { userId?: string; email?: string }
+  /** The reply expected (API patch 134); left out, the purpose's own (`GPT_EXPECTED_REPLIES`); null sends none. */
+  expect?: GptExpectedReply | null
+  /** False asks the Worker for the first answer only, with no retry (the super admin's tests). */
+  retry?: boolean
 }
 
 export interface GptGenerateResult {
@@ -63,6 +76,14 @@ export interface GptGenerateResult {
   gatewayId: string | null
   usage: { inputTokens: number; cachedTokens: number; outputTokens: number; totalTokens: number }
   cost: { input: number; cached: number; output: number; total: number }
+  /** How the request ended, as the Worker judged it (API patch 134); `success` from an older Worker. */
+  outcome: GptOutcome
+  /** Tries the Worker made (1, or 2 after a retry). */
+  attempts: number
+  /** Why the provider stopped, when it said. */
+  finishReason: string | null
+  /** What did not match the expected reply. */
+  mismatches: GptSchemaMismatch[]
 }
 
 /** The Worker's provider adapter for a connection type, or null for one it cannot call (Anthropic-Claude, Other). */
@@ -105,6 +126,8 @@ export async function generateGptText(config: GptWorkerClientConfig, request: Gp
   const problem = generateRequestProblem(request)
   if (problem) throw new GptWorkerCommandError(problem)
   const provider = gptProviderOf(request.connection.connection)!
+  const expect = request.expect === undefined ? GPT_EXPECTED_REPLIES[request.purpose] : request.expect
+  const deadlineMs = Math.max(5_000, (config.timeoutMs ?? GPT_WORKER_TIMEOUT_MS) - 2_000)
   const reply = await callGptWorker(config, {
     requestId: request.requestId,
     action: 'GENERATE',
@@ -118,6 +141,9 @@ export async function generateGptText(config: GptWorkerClientConfig, request: Gp
     messages: request.messages.map((message) => ({ role: message.role, content: message.content })),
     ...(request.metadata ? { metadata: request.metadata } : {}),
     ...(request.requestedBy ? { requestedBy: request.requestedBy } : {}),
+    ...(expect ? { expect } : {}),
+    deadlineMs,
+    ...(request.retry === false ? { retry: false } : {}),
   })
   const usage = record(reply.usage)
   const cost = record(reply.cost)
@@ -130,5 +156,50 @@ export async function generateGptText(config: GptWorkerClientConfig, request: Gp
     gatewayId: typeof reply.gatewayId === 'string' ? reply.gatewayId : null,
     usage: { inputTokens: count(usage.inputTokens), cachedTokens: count(usage.cachedTokens), outputTokens: count(usage.outputTokens), totalTokens: count(usage.totalTokens) },
     cost: { input: count(cost.input), cached: count(cost.cached), output: count(cost.output), total: count(cost.total) },
+    outcome: (GPT_OUTCOMES as readonly string[]).includes(String(reply.outcome)) ? (reply.outcome as GptOutcome) : 'success',
+    attempts: Math.max(1, Math.round(count(reply.attempts))),
+    finishReason: typeof reply.finishReason === 'string' ? reply.finishReason : null,
+    mismatches: Array.isArray(reply.mismatches) ? (reply.mismatches as GptSchemaMismatch[]) : [],
+  }
+}
+
+/** A feature's refusal of a reply, as sent back to the Worker (API patch 134). */
+export interface GptRefusalReport {
+  requestId: string
+  purpose: GptGeneratePurpose
+  moduleName: string
+  connection: GptGenerateConnection
+  /** The feature's stable code, for example `NOTE_CLEANUP_REPLY_REFUSED`. */
+  code: string
+  /** Why, in a short sentence (never note text). */
+  reason?: string | null
+  /** The reply refused and the messages sent: kept 7 days in the GPT usage database for the super admin's report. */
+  replyText: string
+  messages: GptChatMessage[]
+  expect?: GptExpectedReply | null
+}
+
+/**
+ * Tells the Worker that a feature refused a reply the Worker called a success (API patch 134; see the file comment):
+ * the usage row becomes `refused`, and the reply is kept 7 days with what was sent. Never throws.
+ */
+export async function reportGptRefusal(config: GptWorkerClientConfig, report: GptRefusalReport): Promise<void> {
+  const provider = gptProviderOf(report.connection.connection)
+  const expect = report.expect === undefined ? GPT_EXPECTED_REPLIES[report.purpose] : report.expect
+  try {
+    await callGptWorker(config, {
+      requestId: report.requestId,
+      action: 'REPORT_OUTCOME',
+      moduleName: report.moduleName,
+      applicationId: APPLICATION_ID,
+      ...(provider ? { model: { provider, model: report.connection.model, krGptConnectionId: report.connection.krGptConnectionId } } : {}),
+      purpose: report.purpose,
+      refusal: { code: report.code, reason: report.reason ? report.reason.slice(0, 300) : null },
+      replyText: report.replyText,
+      messages: report.messages.map((message) => ({ role: message.role, content: message.content })),
+      ...(expect ? { expect } : {}),
+    })
+  } catch (error) {
+    logLine('GPT_GENERATE:refusal_not_reported', report.requestId, { error: error instanceof GptWorkerCommandError ? error.code : error instanceof Error ? error.name : 'unknown' })
   }
 }

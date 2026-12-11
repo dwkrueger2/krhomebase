@@ -241,7 +241,7 @@ export default function BillingNoteAiCard() {
               </label>
               <label className={`${LAYOUT_STYLES.field} ${STYLES.label}`} title="Most suggestions one person may ask for in an hour">
                 Limit an hour
-                <input className={STYLES.number} disabled={busy} max={200} min={1} onChange={(event) => setDraft((current) => ({ ...current, hourlyLimit: whole(event.target.value, 1, 200) }))} readOnly={!canEdit} type="number" value={draft.hourlyLimit} />
+                <input className={STYLES.number} disabled={busy} max={1000} min={1} onChange={(event) => setDraft((current) => ({ ...current, hourlyLimit: whole(event.target.value, 1, 1000) }))} readOnly={!canEdit} type="number" value={draft.hourlyLimit} />
               </label>
             </div>
 

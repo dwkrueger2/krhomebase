@@ -31,6 +31,16 @@ import {
   GptCredentialStatus,
   GptReadinessData,
   GptSavedSettings,
+  GPT_FAILED_REPLY_KEEP_DAYS,
+  GPT_OUTCOMES,
+  GptFailedRequest,
+  GptOutcomeDetail,
+  GptOutcomeFailure,
+  GptOutcomeModel,
+  type GptFailedRequestData,
+  type GptOutcome,
+  type GptOutcomesData,
+  type GptOutcomesQuery,
   type GptConnectionBody,
   type GptConnectionDeletedData,
   type GptConnectionSavedData,
@@ -403,4 +413,106 @@ export async function saveCredential(q: GptQueries, actor: GptActor, body: GptCr
   if (!credential) throw new GptError('GPT_CREDENTIAL_NOT_SAVED', 'The key was not saved.', 422)
   await q.audit({ requestId: actor.requestId, actorUserId: actor.userId || null, actorEmail: actor.email, actorRole: actor.role, resource: 'gpt', action: 'UPDATE', targetTable: 'gpt_llm_credential', targetId: `${credential.provider}:${credential.llmModel}:${credential.credential}`, newJson: { hasKey: credential.hasKey, isKeyEncrypted: credential.isKeyEncrypted } })
   return { credential }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GPT Performance Reports (API patch 134; plan docs/23_GPT_Failure_Tracking_Plan.md; the requester, Dec 10, 2026:
+// "the GPT worker should probably have an ability to respond and generate the report"). Super admin only. The Worker
+// works the figures out (REPORT_OUTCOMES, READ_FAILED_REPLY); here they are given each model's GPT code and checked
+// against the contract. A row that does not fit is left out, never fatal. Writes nothing.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The GPT code of each connection, by the connection id the usage rows carry. */
+async function gptCodesByConnection(q: GptQueries, actor: GptActor): Promise<Map<string, { gptCode: string | null; name: string }>> {
+  const gateway = toGateway(await q.command({ ...base(actor), action: 'REPORT_USAGE', limit: 1 }))
+  const codes = new Map<string, { gptCode: string | null; name: string }>()
+  for (const connection of gateway.connections) {
+    const value = { gptCode: connection.gptCode ?? null, name: `${GPT_CONNECTION_LABELS[connection.connection]} · ${connection.model}` }
+    codes.set(connection.krGptConnectionId, value)
+    codes.set(connection.id, value)
+  }
+  return codes
+}
+
+/** The outcome word a row carries, or `success` for an older or unknown one. */
+const outcomeOf = (value: unknown): GptOutcome => ((GPT_OUTCOMES as readonly string[]).includes(String(value)) ? (value as GptOutcome) : 'success')
+
+/**
+ * The report of how requests ended (`GET /v1/gpt/outcomes`): per model, the last 1 to 7 days, and the newest failures.
+ * `gptCode` narrows it to one model (the Report button on a model editor).
+ */
+export async function loadOutcomes(q: GptQueries, actor: GptActor, query: GptOutcomesQuery): Promise<GptOutcomesData> {
+  const codes = await gptCodesByConnection(q, actor)
+  let connectionId: string | undefined
+  if (query.gptCode) {
+    connectionId = [...codes.entries()].find(([, value]) => value.gptCode === query.gptCode)?.[0]
+    if (!connectionId) throw new GptError('GPT_CONNECTION_NOT_FOUND', 'No model has that GPT code.', 404)
+  }
+  const raw = await q.command<Raw>({ ...base(actor), action: 'REPORT_OUTCOMES', days: query.days, ...(connectionId ? { connectionId } : {}) })
+  const known = (id: unknown) => (typeof id === 'string' ? codes.get(id) ?? null : null)
+  const models = (Array.isArray(raw.models) ? raw.models : []).flatMap((row: unknown) => {
+    if (!isRecord(row)) return []
+    const connection = known(row.connectionId)
+    const parsed = GptOutcomeModel.safeParse({
+      gptCode: connection?.gptCode ?? null,
+      name: connection?.name ?? `${text(row.modelProvider)} · ${text(row.modelName)} (deleted)`,
+      connectionId: typeof row.connectionId === 'string' ? row.connectionId : null,
+      requests: count(row.requests),
+      failures: count(row.failures),
+      byOutcome: isRecord(row.byOutcome) ? Object.fromEntries(Object.entries(row.byOutcome).map(([key, value]) => [key, count(value)])) : {},
+      failedTokens: count(row.failedTokens),
+      failedCost: money(row.failedCost),
+      totalCost: money(row.totalCost),
+      lastFailureAt: typeof row.lastFailureAt === 'string' ? row.lastFailureAt : null,
+    })
+    return parsed.success ? [parsed.data] : []
+  })
+  const failures = (Array.isArray(raw.failures) ? raw.failures : []).flatMap((row: unknown) => {
+    if (!isRecord(row)) return []
+    const detail = GptOutcomeDetail.safeParse(row.detail)
+    const parsed = GptOutcomeFailure.safeParse({
+      requestId: text(row.requestId),
+      requestedAt: text(row.requestedAt),
+      purpose: text(row.purpose),
+      modelName: text(row.modelName),
+      gptCode: known(row.connectionId)?.gptCode ?? null,
+      outcome: outcomeOf(row.outcome),
+      detail: detail.success ? detail.data : null,
+      totalTokens: count(row.totalTokens),
+      totalCost: money(row.totalCost),
+      requestedByEmail: typeof row.requestedByEmail === 'string' ? row.requestedByEmail : null,
+      kept: row.kept === true,
+    })
+    return parsed.success ? [parsed.data] : []
+  })
+  return {
+    days: Math.min(Math.max(count(raw.days) || query.days, 1), GPT_FAILED_REPLY_KEEP_DAYS),
+    since: text(raw.since),
+    keepDays: count(raw.keepDays) || GPT_FAILED_REPLY_KEEP_DAYS,
+    models,
+    failures,
+  }
+}
+
+/** One kept failed request (`GET /v1/gpt/outcomes/{requestId}`), or `request: null` when it is not kept (any more). */
+export async function loadFailedRequest(q: GptQueries, actor: GptActor, requestId: string): Promise<GptFailedRequestData> {
+  const raw = await q.command<Raw>({ ...base(actor), action: 'READ_FAILED_REPLY', targetRequestId: requestId })
+  if (raw.found !== true || !isRecord(raw.reply)) return { request: null }
+  const reply = raw.reply
+  const codes = await gptCodesByConnection(q, actor)
+  const parsed = GptFailedRequest.safeParse({
+    requestId: text(reply.requestId),
+    purpose: text(reply.purpose),
+    modelName: text(reply.modelName),
+    gptCode: typeof reply.connectionId === 'string' ? codes.get(reply.connectionId)?.gptCode ?? null : null,
+    outcome: outcomeOf(reply.outcome),
+    replyText: typeof reply.replyText === 'string' ? reply.replyText : '',
+    sent: Array.isArray(reply.sent) ? reply.sent : [],
+    schema: isRecord(reply.schema) ? reply.schema : null,
+    mismatches: Array.isArray(reply.mismatches) ? reply.mismatches : [],
+    refusal: isRecord(reply.refusal) ? reply.refusal : null,
+    createdAt: text(reply.createdAt),
+    expiresAt: text(reply.expiresAt),
+  })
+  return { request: parsed.success ? parsed.data : null }
 }

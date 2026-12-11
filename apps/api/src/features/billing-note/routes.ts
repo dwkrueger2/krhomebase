@@ -32,7 +32,7 @@ import { aiInstructionKey, aiInstructionStorageFor, AiInstructionStorageError } 
 import { defineRoute } from '../../platform/defineRoute.ts'
 import { failure } from '../../platform/envelope.ts'
 import { diagnoseGptFailure, type GptAttempt } from '../gpt/diagnosis.ts'
-import { generateGptText } from '../../platform/gptGenerate.ts'
+import { generateGptText, reportGptRefusal } from '../../platform/gptGenerate.ts'
 import { gptWorkerConfigFrom, GptWorkerCommandError, GptWorkerUnavailableError } from '../../platform/gptWorkerClient.ts'
 import { logLine } from '../../platform/log.ts'
 import type { AppEnv } from '../../platform/types.ts'
@@ -216,6 +216,15 @@ export function registerBillingNote(app: OpenAPIHono<AppEnv>) {
           listModels: () => loadModelChoices(gpt, gptActor),
           connectionByCode: (code) => loadConnectionByCode(gpt, gptActor, code),
           generate: (request) => generateGptText({ ...config, timeoutMs: BILLING_NOTE_TIMEOUT_MS }, request),
+          // API patch 134: a reply the GPT Worker read as usable but this feature could not, reported in the background.
+          reportRefusal: async (refusal) => {
+            const report = reportGptRefusal(config, { requestId, purpose: 'billing-note-suggestion', moduleName: 'krhomebase/workstream/billing-note', ...refusal })
+            try {
+              c.executionCtx.waitUntil(report)
+            } catch {
+              await report
+            }
+          },
           personalModelCode,
           now: new Date(),
         },

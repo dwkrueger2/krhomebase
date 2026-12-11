@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.76</small><br>
-<small>Updated Dec 10, 2026 7:39am</small>
+<small>Version 2.77</small><br>
+<small>Updated Dec 10, 2026 9:31pm</small>
 
 ## Agent Guide Index
 
@@ -237,6 +237,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/20_Voice_Notes_Plan.md` is the plan for dictation in the note editor (`RichNoteEditor`, so every composer): the browser's speech recognition on the computer only, never a server (the requester, Dec 7, 2026), chips from spoken codes, and one Tidy with AI call per note. Stages V1 to V5; stage V1 (the microphone, web patches 683 and 684) and stage V3 (Tidy with AI, the wand: API patch 122, web patch 685, repository patch 144) are built. Stage V3b (probable chips matched in the browser, Approve auto chips, the tag rematch, the firm's own instructions) is built (API patch 123, web patch 687, repository patch 146). Stage V3d (suggested tasks; their defaults become a user setting, with the User Settings section nav mocked up at `/test/user-settings`) is planned with the requester's answers of Dec 8, 2026; its Task defaults are built as a user setting, with the User Settings section nav (API patch 124, web patch 688); open questions in its section 8.
 - `docs/21_WorkStream_WIP_Plan.md` is the plan for Work in Progress in the WorkStream: the note stays a note and its linked time entry is the WIP (stages W1 to W5, Dec 8, 2026; repository patch 147). Its section 5 holds the requester's answers and stage B (B002 and B003, Dec 9, 2026), built in repository patch 154, API patch 131 and web patch 697 with migration 154: one billing entry dialog with Tidy, the WIP and WIP+ buttons beside the WSID, and the WIP view.
 - `docs/22_Top_Bar_Timer_Plan.md` is the top bar timer (one control, saved on the server with its notes, auto-pause, turned into a time entry or a WorkStream entry; migration 149) and fresh data (the change feed's `workstream`, `tasks` and `users` areas), with the requester's decisions of Dec 9, 2026 (repository patch 149, API patch 126, web patch 692).
+- `docs/23_GPT_Failure_Tracking_Plan.md` is the plan for tracking AI requests that fail (the requester, Dec 10, 2026; repository patch 158, API patch 134, web patch 700, GPT migration GPT006): the GPT Worker checks each reply against the reply expected, retries once, keeps a failed reply with what was sent for 7 days, and writes the report; failures do not count toward the hourly limits (now 300); super admins see it in Firm Settings → Firm IT → GPT Performance Reports, with the Tidy test. Firm Settings now has two top tabs, Firm and Firm IT, each with a left nav.
 - `docs/15_Trainer_Help_Tours_Plan.md` is the plan for help tours (a guided overlay, tested first on the Feedback window); stages 1 to 4 are built; the decisions are in its section 9.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.

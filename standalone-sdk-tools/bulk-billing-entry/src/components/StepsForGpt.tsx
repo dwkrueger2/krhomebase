@@ -93,7 +93,7 @@ export function StepDownload({ host, sandbox, prep, onPrep, next }: { host: Tool
     {
       number: 3,
       fileName: clientFile(prep.record),
-      words: "One client's matter numbers, staff codes and rates. Make a new one for each client.",
+      words: "One client's matter numbers, staff codes, usual rates and the firm's rate table. Make a new one for each client.",
       shown: prep.record && {
         title: clientFile(prep.record),
         fileName: clientFile(prep.record),

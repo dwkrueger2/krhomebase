@@ -22,7 +22,7 @@ export function gptMessage(record: ClientRecord | null): string {
     'I attached these files:',
     `- ${INSTRUCTIONS_FILE}: your rules. Follow them exactly.`,
     `- ${EXAMPLE_FILE}: shows the form of the JSON. Copy its form only. Never use its client, dates, people or amounts.`,
-    `- ${clientFile(record)}: the only client number, matter numbers, staff codes and rates you may use.`,
+    `- ${clientFile(record)}: the only client number, matter numbers and staff codes you may use, each person's usual rate, and the firm's rate table.`,
     '',
     'My billing notes are attached, or pasted at the end of this message.',
     '',

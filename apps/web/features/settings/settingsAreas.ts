@@ -40,6 +40,7 @@ export type FirmSettingsPageId =
   | 'edit-user'
   | 'data-management'
   | 'gpt-model-gateway'
+  | 'gpt-performance'
   | 'stripe-payment-configuration'
   | 'it-overview'
 
@@ -82,7 +83,10 @@ export const APPLICATION_SETTINGS_PAGES: readonly SettingsPageDefinition<Applica
   { id: 'site-feedback', label: 'Web Site Feedback', description: 'Review feedback sent from the public site and from KR Homebase.', stage: null },
 ]
 
-/** Firm Settings pages, in tab order: the ordinary pages first, then Users and the IT pages (super admin). */
+/**
+ * Firm Settings pages, in nav order (web patch 700, the requester, Dec 10, 2026): the Firm group's pages, then the
+ * Firm IT group's (super admin), with Data Import last. `FIRM_SETTINGS_GROUPS` puts them under the two top tabs.
+ */
 export const FIRM_SETTINGS_PAGES: readonly SettingsPageDefinition<FirmSettingsPageId>[] = [
   { id: 'profile', label: 'Firm Profile', description: 'Firm identity, contact details, offices and matter numbering.', stage: null },
   { id: 'employee-policies', label: 'Employee Policies', description: 'Clock edit windows, PTO accrual, holiday pay and the holiday calendar.', stage: null },
@@ -90,12 +94,55 @@ export const FIRM_SETTINGS_PAGES: readonly SettingsPageDefinition<FirmSettingsPa
   { id: 'billing-rates', label: 'Billing Rates', description: 'Hourly rate classes; each person\'s default (set on Users) fills their new time entries.', stage: null },
   { id: 'employee-documents', label: 'Employee Documents', description: 'Private HR files for each employee (moved here from Application Settings).', stage: null },
   { id: 'users', label: 'Users', description: 'Who may sign in, their status, role sets, invitations and employee files (moved here from Application Settings).', stage: null, superAdminOnly: true },
-  { id: 'data-management', label: 'Data Import', description: 'Controlled data preparation and bulk contact staging.', stage: null, superAdminOnly: true },
   { id: 'gpt-model-gateway', label: 'GPT Model Gateway', description: 'Provider connections, readiness checks and token-usage reporting.', stage: null, superAdminOnly: true },
+  // Web patch 700 (the requester, Dec 10, 2026): how each model answered in the last 7 days, and the failed replies kept.
+  { id: 'gpt-performance', label: 'GPT Performance Reports', description: 'How each AI model answered in the last 7 days, the failed replies kept, and the Tidy test.', stage: null, superAdminOnly: true },
   { id: 'stripe-payment-configuration', label: 'Stripe Payment Configuration', description: 'Live and Sandbox Stripe keys (stored encrypted, write-only) and sandbox card/ACH tests.', stage: null, superAdminOnly: true },
   // The requester, Nov 18, 2026: read-only; the API refuses anyone but a super admin (the it feature).
   { id: 'it-overview', label: 'IT Overview', description: 'Live Worker versions, databases, buckets, migrations applied, data size, the architecture and the printable IT Report.', stage: null, superAdminOnly: true },
+  // Last on purpose (the requester, Dec 10, 2026): it changes data in bulk.
+  { id: 'data-management', label: 'Data Import', description: 'Controlled data preparation and bulk contact staging.', stage: null, superAdminOnly: true },
 ]
+
+/** A top tab of an area that holds several pages, chosen in a left nav under it (web patch 700). */
+export interface SettingsPageGroup<T extends string = string> {
+  /** The tab id (`data-kr-element-menu-item`). */
+  id: string
+  /** Words on the tab. */
+  label: string
+  /** The group's pages, in nav order. A page the viewer cannot see, or one not open (Edit User), is left out. */
+  pageIds: readonly T[]
+}
+
+/**
+ * The two top tabs of Firm Settings (web patch 700; the requester, Dec 10, 2026: "limited the number of tabs across
+ * the top, and then provided the left navigator bar", as User Settings → Preferences does). The address still names
+ * the page (`?firmSettingsSection=`), so old links open the page inside its group.
+ */
+export const FIRM_SETTINGS_GROUPS: readonly SettingsPageGroup<FirmSettingsPageId>[] = [
+  { id: 'firm', label: 'Firm', pageIds: ['profile', 'employee-policies', 'billing-rates', 'employee-documents', 'users', 'edit-user'] },
+  { id: 'firm-it', label: 'Firm IT', pageIds: ['gpt-model-gateway', 'gpt-performance', 'stripe-payment-configuration', 'it-overview', 'data-management'] },
+]
+
+/**
+ * The groups one viewer sees, each with its visible pages in group order.
+ *
+ * @param groups - An area's groups.
+ * @param pages - The pages this viewer sees (with any page the area opened, such as Edit User).
+ * @returns The groups that hold at least one of those pages; a page in no group is left out.
+ */
+export function visibleSettingsGroups<T extends string>(
+  groups: readonly SettingsPageGroup<T>[],
+  pages: readonly SettingsPageDefinition<T>[],
+): { id: string; label: string; pages: SettingsPageDefinition<T>[] }[] {
+  return groups
+    .map((group) => ({
+      id: group.id,
+      label: group.label,
+      pages: group.pageIds.map((id) => pages.find((page) => page.id === id)).filter((page): page is SettingsPageDefinition<T> => Boolean(page)),
+    }))
+    .filter((group) => group.pages.length > 0)
+}
 
 /**
  * The Firm Settings tab that opens beside Users when a user's pencil is clicked; its label is "Edit Employee" or
@@ -178,6 +225,7 @@ export const SETTINGS_AREA_CARDS: readonly SettingsChoiceDefinition[] = [
  * card styles: Data Import has the orange outline and badge; GPT Model Gateway and Stripe Payment Configuration are
  * solid orange. Old texts kept, except the GPT card, which no longer says "implemented" (it is not ported yet).
  * IT Overview (the requester, Nov 18, 2026) is new: it only reads, so it takes the outline style, as Data Import does.
+ * GPT Performance Reports (web patch 700, the requester, Dec 10, 2026) follows the GPT card; it only reads, so it takes the outline style too.
  */
 export const SETTINGS_IT_CARDS: readonly SettingsChoiceDefinition[] = [
   {
@@ -198,6 +246,17 @@ export const SETTINGS_IT_CARDS: readonly SettingsChoiceDefinition[] = [
     variant: 'it-solid',
     sectionId: 'firm-settings',
     subPage: 'gpt-model-gateway',
+    superAdminOnly: true,
+  },
+  {
+    krId: 'firm-settings-gpt-performance-card',
+    icon: 'R',
+    title: 'GPT Performance Reports',
+    description: 'How each AI model answered in the last 7 days, the failed replies kept for review, and the Tidy test.',
+    variant: 'it-outline',
+    sectionId: 'firm-settings',
+    subPage: 'gpt-performance',
+    action: 'open-gpt-performance',
     superAdminOnly: true,
   },
   {

@@ -215,6 +215,7 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     clientType: typeof row.clientType === 'string' ? row.clientType : typeof row.client_type === 'string' ? row.client_type : null,
     clientStatus: typeof row.clientStatus === 'string' ? row.clientStatus : typeof row.client_status === 'string' ? row.client_status : null,
     clientIsPractice: row.clientIsPractice === true, // Changed: web patch 698 (practice accounts, API patch 132).
+    clientPracticeOwnerUserId: typeof row.clientPracticeOwnerUserId === 'string' ? row.clientPracticeOwnerUserId : null, // Changed: web patch 699 (API patch 133).
     createdAt: String(row.createdAt ?? row.created_at ?? new Date().toISOString()),
     updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : typeof row.updated_at === 'string' ? row.updated_at : null,
     detailsLoaded: true,
@@ -306,6 +307,7 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     clientType: contact.clientType ?? null,
     clientStatus: contact.clientStatus,
     clientIsPractice: contact.clientIsPractice === true, // Changed: web patch 698.
+    clientPracticeOwnerUserId: contact.clientPracticeOwnerUserId ?? null, // Changed: web patch 699.
     pointOfContact: contact.pointOfContact ?? null,
     registeredAgent: contact.registeredAgent ?? null,
     relatedContacts: contact.relatedContacts,
@@ -361,6 +363,7 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     clientType: element.clientType,
     clientStatus: element.clientStatus,
     clientIsPractice: element.clientIsPractice === true, // Changed: web patch 698.
+    clientPracticeOwnerUserId: element.clientPracticeOwnerUserId ?? null, // Changed: web patch 699 (absent in older caches).
     createdAt: element.createdAt,
     updatedAt: element.updatedAt,
     detailsLoaded: false,
@@ -458,7 +461,7 @@ export function cacheLacksTaxIdDigits(cached: ClientDataCollection<ClientContact
  * no photo and no matters; it is reloaded in full once.
  */
 export function cacheLacksNewFields(cached: ClientDataCollection<ClientContactElement>): boolean {
-  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element) || !('otherPhones' in element) || !('emailSecondary' in element) || !('otherEmails' in element) || !('clientIsPractice' in element))
+  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element) || !('otherPhones' in element) || !('emailSecondary' in element) || !('otherEmails' in element) || !('clientIsPractice' in element) || !('clientPracticeOwnerUserId' in element))
 }
 
 /** Reconciles changed contacts from the server while retaining unchanged encrypted elements locally. */

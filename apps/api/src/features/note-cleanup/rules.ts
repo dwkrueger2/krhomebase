@@ -25,10 +25,22 @@
  *    (logged), and the tidy goes on with part 1.
  *  - Each mention carries a `hint` and `variants`; a variant holding a token, a number or an address the note did not
  *    have is dropped. Up to three `tasks` (stage V3d's suggestions); one that fails `noteCleanupTaskProblem` is dropped.
+ *
+ * API patch 134 (plan `docs/23_GPT_Failure_Tracking_Plan.md`; the requester, Dec 10, 2026):
+ *  - The GPT Worker checks the reply against `NOTE_CLEANUP_REPLY_SCHEMA` and tries once more when it is not usable.
+ *  - The audit row (step 5) is written after the answer is read, with `failed` (the refusal's code) and `outcome` when
+ *    it could not be used. A failed tidy does not count toward the hourly limit (the requester: "failure should not
+ *    count towards the hourly limit"); the count leaves those rows out.
+ *  - A reply the Worker called a success but step 6 refused is reported back (`reportRefusal`), so the GPT usage row
+ *    says `refused` and the reply is kept 7 days for the super admin's report.
+ *  - An unreadable reply's sentence follows the Worker's outcome (`gptUnusableReplyMessage`): a cut-off reply says so.
+ *  - `testNoteCleanup`: the super admin's test (GPT Performance Reports), on a chosen model, with an editable sample.
  */
 
 import {
   chooseGptModel,
+  gptUnusableReplyMessage,
+  NOTE_CLEANUP_TEST_SAMPLE_NOTE,
   NOTE_CLEANUP_MAX_TASKS,
   NOTE_CLEANUP_MAX_VARIANTS,
   NOTE_CLEANUP_MENTION_HINT_MAX_CHARS,
@@ -51,10 +63,11 @@ import {
   type NoteCleanupData,
   type NoteCleanupMention,
   type NoteCleanupMentionKind,
+  type NoteCleanupTestData,
 } from '@krhomebase/contracts'
 import type { AiInstructionFile } from '../../platform/aiInstructions.ts'
-import type { GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
-import { NOTE_CLEANUP_ACTION, type NoteCleanupQueries } from './queries.ts'
+import type { GptGenerateConnection, GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
+import { NOTE_CLEANUP_ACTION, NOTE_CLEANUP_TEST_ACTION, type NoteCleanupQueries } from './queries.ts'
 
 /** Output tokens a tidy may use; a thinking model counts its thinking in it. */
 export const NOTE_CLEANUP_MAX_OUTPUT_TOKENS = 2048
@@ -222,6 +235,8 @@ export interface NoteCleanupDeps {
   readInstructions(): Promise<AiInstructionFile | null>
   /** Logs a part 2 that could not be read (the tidy goes on without it). */
   onInstructionsUnreadable?(error: unknown): void
+  /** Tells the GPT Worker this feature refused a reply it called a success (API patch 134; `reportGptRefusal`). */
+  reportRefusal?(refusal: { code: string; reason: string | null; replyText: string; messages: GptChatMessage[]; connection: GptGenerateConnection }): Promise<void>
 }
 
 /** Tidies one note (the steps in the file comment). */
@@ -247,16 +262,27 @@ export async function tidyNoteWithAi(deps: NoteCleanupDeps, actor: NoteCleanupAc
   } catch (error) {
     deps.onInstructionsUnreadable?.(error)
   }
+  const messages = buildNoteCleanupMessages(text, firmMarkdown)
+  const gptConnection = { connection: connection.connection, model: connection.model, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName }
   const result = await deps.generate({
     requestId: actor.requestId,
     purpose: 'workstream-note-cleanup',
     moduleName: 'krhomebase/workstream/note-cleanup',
-    connection: { connection: connection.connection, model: connection.model, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName },
-    messages: buildNoteCleanupMessages(text, firmMarkdown),
+    connection: gptConnection,
+    messages,
     maxOutputTokens: NOTE_CLEANUP_MAX_OUTPUT_TOKENS,
     metadata: { gptCode: choice.model.gptCode, characters: text.length, marks, firmInstructions: firmMarkdown !== null },
     requestedBy: { userId: actor.userId, ...(actor.email ? { email: actor.email } : {}) },
   })
+
+  // The answer is read before the audit row is written, so a failed tidy is marked and not counted (API patch 134).
+  const read = readNoteCleanupReply(result.text, text)
+  const problem = read ? noteCleanupProblem(text, read.note) : null
+  const failure = !read
+    ? new NoteCleanupError('NOTE_CLEANUP_REPLY_UNREADABLE', 502, gptUnusableReplyMessage(result.outcome, Boolean(result.text.trim())))
+    : problem
+      ? new NoteCleanupError('NOTE_CLEANUP_REPLY_REFUSED', 502, `${problem} Your note was not changed. Try again, or choose another model.`, problem)
+      : null
   await queries.audit({
     requestId: actor.requestId,
     actorUserId: actor.userId,
@@ -266,14 +292,87 @@ export async function tidyNoteWithAi(deps: NoteCleanupDeps, actor: NoteCleanupAc
     action: NOTE_CLEANUP_ACTION,
     targetTable: 'gpt_model_connection',
     targetId: choice.model.gptCode,
-    newJson: { gptCode: choice.model.gptCode, characters: text.length, marks, firmInstructions: firmMarkdown !== null, totalTokens: result.usage.totalTokens },
+    newJson: {
+      gptCode: choice.model.gptCode,
+      characters: text.length,
+      marks,
+      firmInstructions: firmMarkdown !== null,
+      totalTokens: result.usage.totalTokens,
+      ...(result.attempts > 1 ? { attempts: result.attempts } : {}),
+      ...(failure ? { failed: failure.code, outcome: result.outcome } : {}),
+    },
   })
-
-  const read = readNoteCleanupReply(result.text, text)
-  if (!read) {
-    throw new NoteCleanupError('NOTE_CLEANUP_REPLY_UNREADABLE', 502, result.text.trim() ? 'The AI model did not answer in the expected form. Try again, or choose another model.' : 'The AI model returned no text. Try again, or choose another model.')
+  if (failure) {
+    // The Worker read the reply as usable, but this feature's own check refused it: the usage row says so (API patch 134).
+    if (result.outcome === 'success') await deps.reportRefusal?.({ code: failure.code, reason: failure.reason, replyText: result.text, messages, connection: gptConnection })
+    throw failure
   }
-  const problem = noteCleanupProblem(text, read.note)
-  if (problem) throw new NoteCleanupError('NOTE_CLEANUP_REPLY_REFUSED', 502, `${problem} Your note was not changed. Try again, or choose another model.`, problem)
-  return { ...read, firmInstructions: firmMarkdown !== null, model: { gptCode: choice.model.gptCode, name: choice.model.name }, totalTokens: result.usage.totalTokens, totalCost: result.cost.total, modelMs: Math.round(result.latencyMs) }
+  return { ...read!, firmInstructions: firmMarkdown !== null, model: { gptCode: choice.model.gptCode, name: choice.model.name }, totalTokens: result.usage.totalTokens, totalCost: result.cost.total, modelMs: Math.round(result.latencyMs) }
+}
+
+/** What a test needs (API patch 134): the model list, its connection, the model, the audit row and a clock. */
+export interface NoteCleanupTestDeps extends Pick<NoteCleanupDeps, 'listModels' | 'connectionByCode' | 'generate'> {
+  audit(entry: Parameters<NoteCleanupQueries['audit']>[0]): Promise<void>
+  /** Milliseconds, for the elapsed time (Date.now). */
+  clock(): number
+}
+
+/**
+ * The super admin's test of Tidy with AI (API patch 134; the requester, Dec 10, 2026: "I do like the idea of a tidy
+ * test page"): an editable sample note (`NOTE_CLEANUP_TEST_SAMPLE_NOTE`, made up) sent to a chosen model, or the firm
+ * default, with the built-in instructions only; no client's records. The Worker tries once (no retry), so the first
+ * answer is shown as written, read, and checked; a reply that cannot be used is answered, not refused. One audit row
+ * (resource `firm_details`, `NOTE_CLEANUP_TEST`), not counted by the hourly limit.
+ */
+export async function testNoteCleanup(deps: NoteCleanupTestDeps, actor: NoteCleanupActor, body: { gptCode?: string | undefined; text: string }): Promise<NoteCleanupTestData> {
+  const started = deps.clock()
+  const { models } = await deps.listModels()
+  const chosen = body.gptCode ? models.find((model) => model.gptCode === body.gptCode) : models.find((model) => model.isDefault)
+  if (!chosen) throw new NoteCleanupError('NOTE_CLEANUP_NO_MODEL', 409, body.gptCode ? 'The chosen AI model no longer exists.' : 'No firm default model is set. Choose one on the GPT Model Gateway, or pick a model here.')
+  if (!chosen.usable) throw new NoteCleanupError('NOTE_CLEANUP_NO_MODEL', 409, `KR Homebase cannot call ${chosen.name} (only Gemini, OpenAI and Cloudflare AI Gateway connections).`)
+  const connection = await deps.connectionByCode(chosen.gptCode)
+  if (!connection) throw new NoteCleanupError('NOTE_CLEANUP_NO_MODEL', 409, 'The chosen AI model no longer exists.')
+  const text = body.text.trim() || NOTE_CLEANUP_TEST_SAMPLE_NOTE
+  if (holdsUncoveredSsn(text)) throw new NoteCleanupError('NOTE_CLEANUP_NUMBER_NOT_COVERED', 422, 'The note holds a number written like a Social Security number. Nothing was sent.')
+  const messages = buildNoteCleanupMessages(text)
+  const result = await deps.generate({
+    requestId: actor.requestId,
+    purpose: 'workstream-note-cleanup',
+    moduleName: 'krhomebase/firm-settings/note-cleanup-test',
+    connection: { connection: connection.connection, model: connection.model, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName },
+    messages,
+    maxOutputTokens: NOTE_CLEANUP_MAX_OUTPUT_TOKENS,
+    metadata: { test: true, gptCode: chosen.gptCode, characters: text.length },
+    requestedBy: { userId: actor.userId, ...(actor.email ? { email: actor.email } : {}) },
+    retry: false,
+  })
+  await deps.audit({
+    requestId: actor.requestId,
+    actorUserId: actor.userId,
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    resource: 'firm_details',
+    action: NOTE_CLEANUP_TEST_ACTION,
+    targetTable: 'gpt_model_connection',
+    targetId: chosen.gptCode,
+    newJson: { gptCode: chosen.gptCode, characters: text.length, totalTokens: result.usage.totalTokens, outcome: result.outcome },
+  })
+  const read = readNoteCleanupReply(result.text, text)
+  return {
+    result: read ? { note: read.note, mentions: read.mentions, tasks: read.tasks } : null,
+    problem: read ? noteCleanupProblem(text, read.note) : null,
+    replyText: result.text,
+    outcome: result.outcome,
+    finishReason: result.finishReason,
+    mismatches: result.mismatches,
+    model: { gptCode: chosen.gptCode, name: chosen.name },
+    route: result.route,
+    messages,
+    inputTokens: result.usage.inputTokens,
+    outputTokens: result.usage.outputTokens,
+    totalTokens: result.usage.totalTokens,
+    totalCost: result.cost.total,
+    modelMs: Math.round(result.latencyMs),
+    elapsedMs: Math.max(0, Math.round(deps.clock() - started)),
+  }
 }

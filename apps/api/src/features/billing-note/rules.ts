@@ -29,6 +29,11 @@
  * against the output limit, so 1,024 tokens could leave no room for the answer; both calls now allow
  * `BILLING_NOTE_MAX_OUTPUT_TOKENS`, and the routes wait `BILLING_NOTE_TIMEOUT_MS` for the GPT Worker (the client's
  * default is 30 seconds).
+ *
+ * API patch 134 (plan `docs/23_GPT_Failure_Tracking_Plan.md`; the requester, Dec 10, 2026): the GPT Worker checks the
+ * reply against `BILLING_NOTE_REPLY_SCHEMA` and tries once more when it cannot be used. The reply is read before the
+ * audit row is written; a reply that could not be read is marked `failed` there and the hourly limit leaves it out
+ * (the requester: "failure should not count towards the hourly limit"). Its sentence follows the Worker's outcome.
  */
 
 import {
@@ -44,12 +49,14 @@ import {
   type BillingNoteTestBody,
   type BillingNoteTestData,
   type GptChatMessage,
+  gptUnusableReplyMessage,
+  type GptOutcome,
   type GptModelChoicesData,
   type GptModelConnection,
   type WorkstreamSubgroup,
 } from '@krhomebase/contracts'
 import type { AiInstructionFile } from '../../platform/aiInstructions.ts'
-import type { GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
+import type { GptGenerateConnection, GptGenerateRequest, GptGenerateResult } from '../../platform/gptGenerate.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { BILLING_NOTE_SUGGEST_ACTION, BILLING_NOTE_TEST_ACTION, type BillingNoteQueries, type PastTimeEntry, type PastWorkstreamNote } from './queries.ts'
 
@@ -58,11 +65,12 @@ export const BILLING_NOTE_MAX_OUTPUT_TOKENS = 4096
 /** How long the routes wait for the GPT Worker's answer (milliseconds). */
 export const BILLING_NOTE_TIMEOUT_MS = 90_000
 
-/** The refusal for a reply with no readable JSON; an empty reply says so, since it usually means the output limit was spent thinking. */
-function unreadableReply(text: string): BillingNoteError {
-  return text.trim()
-    ? new BillingNoteError('BILLING_NOTE_REPLY_UNREADABLE', 502, 'The AI model did not answer in the expected form. Try again, or choose another model.')
-    : new BillingNoteError('BILLING_NOTE_REPLY_UNREADABLE', 502, 'The AI model returned no text (a thinking model may have used its whole output limit). Try again, or lower its thinking level on the GPT Model Gateway.')
+/**
+ * The refusal for a reply with no readable JSON. Since API patch 134 the sentence follows the GPT Worker's outcome
+ * (`gptUnusableReplyMessage`): a cut-off reply and an empty reply each say so.
+ */
+function unreadableReply(text: string, outcome: GptOutcome = 'not_json'): BillingNoteError {
+  return new BillingNoteError('BILLING_NOTE_REPLY_UNREADABLE', 502, gptUnusableReplyMessage(outcome, Boolean(text.trim())))
 }
 
 /** A refusal with its stable code and HTTP status. */
@@ -239,6 +247,8 @@ export interface BillingNoteDeps {
   generate(request: GptGenerateRequest): Promise<GptGenerateResult>
   personalModelCode: string | null
   now: Date
+  /** Tells the GPT Worker this feature refused a reply it called a success (API patch 134; `reportGptRefusal`). */
+  reportRefusal?(refusal: { code: string; reason: string | null; replyText: string; messages: GptChatMessage[]; connection: GptGenerateConnection }): Promise<void>
 }
 
 /** Asks the model for one billing note suggestion (the steps in the file comment). */
@@ -269,11 +279,12 @@ export async function suggestBillingNote(deps: BillingNoteDeps, actor: BillingNo
   ])
   const prompt = buildBillingNoteMessages({ instructions: instructions?.markdown ?? null, client, matter, body, pastEntries, workstreamNotes })
 
+  const gptConnection = { connection: connection.connection, model: connection.model, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName }
   const result = await deps.generate({
     requestId: actor.requestId,
     purpose: 'billing-note-suggestion',
     moduleName: 'krhomebase/workstream/billing-note',
-    connection: { connection: connection.connection, model: connection.model, krGptConnectionId: connection.krGptConnectionId, credentialName: connection.credentialName },
+    connection: gptConnection,
     messages: prompt.messages,
     maxOutputTokens: BILLING_NOTE_MAX_OUTPUT_TOKENS,
     metadata: {
@@ -289,6 +300,7 @@ export async function suggestBillingNote(deps: BillingNoteDeps, actor: BillingNo
     requestedBy: { userId: actor.userId, ...(actor.email ? { email: actor.email } : {}) },
   })
 
+  const suggestion = parseBillingNoteReply(result.text)
   const audit: AuditEntry = {
     requestId: actor.requestId,
     actorUserId: actor.userId,
@@ -299,12 +311,24 @@ export async function suggestBillingNote(deps: BillingNoteDeps, actor: BillingNo
     targetTable: 'client',
     targetId: client.id,
     clientId: client.id,
-    newJson: { matterId: matter?.id ?? null, gptCode: choice.model.gptCode, context: body.context, sent: prompt.sent, totalTokens: result.usage.totalTokens },
+    newJson: {
+      matterId: matter?.id ?? null,
+      gptCode: choice.model.gptCode,
+      context: body.context,
+      sent: prompt.sent,
+      totalTokens: result.usage.totalTokens,
+      ...(result.attempts > 1 ? { attempts: result.attempts } : {}),
+      // API patch 134: a reply that could not be read is marked, and the hourly limit leaves it out.
+      ...(suggestion ? {} : { failed: 'BILLING_NOTE_REPLY_UNREADABLE', outcome: result.outcome }),
+    },
   }
   await queries.audit(audit)
-
-  const suggestion = parseBillingNoteReply(result.text)
-  if (!suggestion) throw unreadableReply(result.text)
+  if (!suggestion) {
+    if (result.outcome === 'success') {
+      await deps.reportRefusal?.({ code: 'BILLING_NOTE_REPLY_UNREADABLE', reason: 'The reply had no readable description.', replyText: result.text, messages: prompt.messages, connection: gptConnection })
+    }
+    throw unreadableReply(result.text, result.outcome === 'success' ? 'not_json' : result.outcome)
+  }
   return {
     ...suggestion,
     model: { gptCode: choice.model.gptCode, name: choice.model.name },

@@ -22,7 +22,13 @@
  * the browser back on the page's entry and asks the same "Leave without saving?". Discard changes goes where Back or
  * Forward asked; Cancel stays on the page with its draft.
  *
- * @param props - The area's marker, accessible name, visible pages, old address aliases and its finished pages.
+ * Groups (web patch 700; the requester, Dec 10, 2026): an area with many pages may pass `groups`. The tab strip then
+ * shows one tab per group (Firm Settings: Firm and Firm IT), and the chosen group's card is `SettingsSectionNav` on
+ * the left (184px; a select on a phone) beside the chosen page, as User Settings → Preferences is laid out. The address
+ * still names the page, so a page's old link opens its group with the page chosen; a group's tab opens the page last
+ * shown in it, else its first. A page in no group is not shown when groups are given.
+ *
+ * @param props - The area's marker, accessible name, visible pages, groups, old address aliases and its finished pages.
  * @returns The tab strip and the open page (`data-kr-id="<krId>"`).
  */
 
@@ -32,11 +38,16 @@ import { useSectionSubPage, type SectionLeaveConfirm } from '@/components/shell/
 import MenuStyleOne from '@/components/ui/MenuStyleOne.client'
 import { UnsavedChangesContext, type UnsavedChangesReporter } from '@/components/ui/unsavedChanges.client'
 import SettingsPagePlaceholder from '@/features/settings/components/SettingsPagePlaceholder.client'
-import type { SettingsPageDefinition } from '@/features/settings/settingsAreas'
+import SettingsSectionNav from '@/features/settings/components/SettingsSectionNav.client'
+import { visibleSettingsGroups, type SettingsPageDefinition, type SettingsPageGroup } from '@/features/settings/settingsAreas'
 
 const LAYOUT_STYLES = {
   // The 36px right padding keeps the end of the tab strip clear of the workspace's pop-out button (as Contact Detail does).
   panel: 'p-[8px] pr-[36px] min-w-0',
+  // A group's card: the nav column and the page from 768px; one column (select above) on a phone (Preferences' layout).
+  group: 'gap-[8px] grid grid-cols-1 md:grid-cols-[184px_minmax(0,1fr)] items-start',
+  groupNav: 'gap-[6px] grid min-w-0',
+  groupPage: 'min-w-0',
 } as const
 
 export interface SettingsAreaFrameProps<T extends string> {
@@ -46,6 +57,8 @@ export interface SettingsAreaFrameProps<T extends string> {
   ariaLabel: string
   /** The pages this viewer sees, in tab order. */
   pages: readonly SettingsPageDefinition<T>[]
+  /** Groups of pages, one top tab each, with a left nav of their pages (web patch 700). Left out: one tab per page. */
+  groups?: readonly SettingsPageGroup<T>[]
   /** Old address values that now mean another page. */
   aliases?: Readonly<Record<string, T>>
   /** Finished pages, by page id. A page missing here shows its placeholder. */
@@ -54,7 +67,7 @@ export interface SettingsAreaFrameProps<T extends string> {
   focusPage?: { id: T; nonce: number } | null
 }
 
-export default function SettingsAreaFrame<T extends string>({ krId, ariaLabel, pages, aliases, builtPages, focusPage }: SettingsAreaFrameProps<T>) {
+export default function SettingsAreaFrame<T extends string>({ krId, ariaLabel, pages, groups, aliases, builtPages, focusPage }: SettingsAreaFrameProps<T>) {
   const unsavedRef = useRef(new Set<string>())
   // The move waiting for "Leave without saving?": another tab chosen here, or a browser Back or Forward.
   const [pendingLeave, setPendingLeave] = useState<{ run: () => void } | null>(null)
@@ -92,13 +105,46 @@ export default function SettingsAreaFrame<T extends string>({ krId, ariaLabel, p
     else setActivePageId(pageId)
   }
 
-  const items = pages.map((page) => ({
-    id: page.id,
-    label: page.label,
-    card: builtPages?.[page.id] ?? (
+  /** A page's card: the built page, or its placeholder. */
+  function pageCard(page: SettingsPageDefinition<T>): ReactNode {
+    return builtPages?.[page.id] ?? (
       <SettingsPagePlaceholder description={page.description} krId={`${krId}-${page.id}`} label={page.label} stage={page.stage ?? 'a later stage'} />
-    ),
-  }))
+    )
+  }
+
+  // Groups: the page last shown in each group, so its tab opens there again.
+  const lastInGroup = useRef(new Map<string, T>())
+  const shownGroups = useMemo(() => (groups ? visibleSettingsGroups(groups, pages) : null), [groups, pages])
+  const activeGroup = shownGroups?.find((group) => group.pages.some((page) => page.id === activePageId)) ?? shownGroups?.[0]
+  if (activeGroup && activePageId && activeGroup.pages.some((page) => page.id === activePageId)) lastInGroup.current.set(activeGroup.id, activePageId)
+
+  const items = shownGroups
+    ? shownGroups.map((group) => {
+        const chosen = group.pages.find((page) => page.id === activePageId) ?? group.pages[0]!
+        return {
+          id: group.id,
+          label: group.label,
+          card:
+            group.id === activeGroup?.id ? (
+              <div className={LAYOUT_STYLES.group} data-kr-element={`${krId}-group-${group.id}`}>
+                <div className={LAYOUT_STYLES.groupNav}>
+                  <SettingsSectionNav chosenId={chosen.id} groupLabel={group.label} onChoose={choosePage} pages={group.pages} />
+                </div>
+                <div className={LAYOUT_STYLES.groupPage}>{pageCard(chosen)}</div>
+              </div>
+            ) : null,
+        }
+      })
+    : pages.map((page) => ({ id: page.id, label: page.label, card: pageCard(page) }))
+
+  /** A tab: a page, or a group (its last page shown, else its first). */
+  function chooseTab(itemId: string) {
+    const group = shownGroups?.find((candidate) => candidate.id === itemId)
+    if (!group) return choosePage(itemId as T)
+    if (group.id === activeGroup?.id) return
+    const remembered = lastInGroup.current.get(group.id)
+    choosePage(remembered && group.pages.some((page) => page.id === remembered) ? remembered : group.pages[0]!.id)
+  }
 
   return (
     <div className={LAYOUT_STYLES.panel} data-kr-id={krId}>
@@ -107,8 +153,8 @@ export default function SettingsAreaFrame<T extends string>({ krId, ariaLabel, p
         <MenuStyleOne
           props={{
             items,
-            activeItemId: activePageId,
-            onActiveItemChange: (itemId) => choosePage(itemId as T),
+            activeItemId: activeGroup?.id ?? activePageId,
+            onActiveItemChange: chooseTab,
             ariaLabel,
             idPrefix: krId,
             menuKrId: `${krId}-tabs`,

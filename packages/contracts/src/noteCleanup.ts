@@ -78,10 +78,10 @@ export function noteCleanupWordCount(text: string): number {
 /** The firm's settings (lookup row `lk_kr_note_cleanup`). */
 export const NoteCleanupSettings = z.object({
   enabled: z.boolean().describe('Whether people may use Tidy with AI.'),
-  hourlyLimit: z.number().int().min(1).max(300).describe('Most notes one person may have tidied in an hour.'),
+  hourlyLimit: z.number().int().min(1).max(1000).describe('Most notes one person may have tidied in an hour.'),
 })
 export type NoteCleanupSettings = z.infer<typeof NoteCleanupSettings>
-export const DEFAULT_NOTE_CLEANUP_SETTINGS: NoteCleanupSettings = { enabled: true, hourlyLimit: 60 }
+export const DEFAULT_NOTE_CLEANUP_SETTINGS: NoteCleanupSettings = { enabled: true, hourlyLimit: 300 }
 
 /** The firm's instructions file (part 2) as stored; never anything else from the bucket. */
 export const NoteCleanupInstructions = z.object({
@@ -191,3 +191,13 @@ export function noteCleanupProblem(sent: string, tidied: string): string | null 
   if (after < Math.floor(before * 0.4) || after > Math.ceil(before * 1.3) + 5) return 'The answer was much shorter or longer than the note.'
   return null
 }
+
+/**
+ * The made-up note the super admin's Tidy test starts with (API patch 134; GPT Performance Reports); it may be edited.
+ * Dictation style, with a misheard word, a name to tag, a task and a deadline: what Tidy is for. Nobody real.
+ */
+export const NOTE_CLEANUP_TEST_SAMPLE_NOTE = [
+  'called jordan sample this morning about the trust funding um he says the deed to the lake house is still with the title company',
+  'he wants us to check with riley at sample title and get the recorded copy by friday',
+  'also he asked if his daughter can be the successor trustee instead of his brother so we should re draft the amendment',
+].join(' ')

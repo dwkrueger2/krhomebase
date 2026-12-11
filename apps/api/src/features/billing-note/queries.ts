@@ -167,7 +167,10 @@ export function createBillingNoteQueries(db: D1Database): BillingNoteQueries {
     suggestionsSince: (userId, since) =>
       guard(async () => {
         const row = await db
-          .prepare("SELECT COUNT(*) AS total FROM audit_log WHERE actor_user_id = ?1 AND resource = 'workstream' AND action = ?2 AND created_at >= ?3")
+          .prepare(
+            // API patch 134: a suggestion whose reply could not be read is marked `failed` and not counted.
+            "SELECT COUNT(*) AS total FROM audit_log WHERE actor_user_id = ?1 AND resource = 'workstream' AND action = ?2 AND created_at >= ?3 AND json_extract(COALESCE(new_json, '{}'), '$.failed') IS NULL",
+          )
           .bind(userId, BILLING_NOTE_SUGGEST_ACTION, since)
           .first<{ total: number }>()
         return Number(row?.total ?? 0)

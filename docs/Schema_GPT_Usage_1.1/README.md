@@ -1,6 +1,6 @@
 # KR GPT Usage Database Schema 1.1
-<small>Version 1.4</small><br>
-<small>Updated Dec 7, 2026 2:11am</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 10, 2026 9:31pm</small>
 
 A separate Cloudflare D1 database for the KR Homebase GPT Gateway. The gateway Worker (apps/shared/gpt-workers/gpt-models-worker.ts) owns provider calls, credential access, token and cost accounting, and model-connection storage for the krhomebase application. Homebase never sees a provider key: the Super Admin screen sends an encrypted credential envelope, and reports return only whether a key exists. Scope: development prototype.
 
@@ -37,6 +37,7 @@ pnpm.cmd exec wrangler d1 execute krhomebase_gpt_usage_dev --remote --config wor
 | `migrations/Migration_GPT003_12_01_migration_log.sql` | Creates `kr_schema_migration` and records GPT001 to GPT003 (repository patch 84). Fails if applied twice. | Written Dec 1, 2026; for the requester to apply. |
 | `migrations/Migration_GPT004_12_01_connection_code_default.sql` | `gpt_model_connection.gpt_code` (seven capital letters and digits, like a WSID; unique per application) and `is_default` (the firm default model; one per application, partial unique index). Repository patch 86. | Written Dec 1, 2026; for the requester to apply before the GPT Worker of repository patch 86. |
 | `migrations/Migration_GPT005_12_01_connection_settings.sql` | `gpt_model_connection.settings_json`: each model connection keeps its own approved settings (temperature, system instruction, token rates), so saving a second model no longer replaces the first's; the settings saved last are copied onto their model. `gpt_approved_application` stays (the settings saved last). Repository patch 87. | Written Dec 1, 2026; for the requester to apply, before or after the GPT Worker of repository patch 87. |
+| `migrations/Migration_GPT006_12_10_request_outcomes.sql` | `gpt_usage.outcome_detail` (JSON: each try's outcome, finish reason and tokens, and the mismatches; never text), the index `idx_gpt_usage_status_requested`, and the table `gpt_failed_reply` (a failed request's reply and the messages sent, kept 7 days, at most 500 rows). Repository patch 158, plan `docs/23_GPT_Failure_Tracking_Plan.md`. The table pages and `Schema_GPT_Usage_1.1.sql` do not show them yet. | Written Dec 10, 2026; for the requester to apply before the GPT Worker of repository patch 158. |
 
 ## Confirm against the live database (read-only)
 

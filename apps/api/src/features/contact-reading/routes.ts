@@ -17,7 +17,7 @@ import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
 import { defineRoute } from '../../platform/defineRoute.ts'
 import { failure } from '../../platform/envelope.ts'
-import { generateGptText } from '../../platform/gptGenerate.ts'
+import { generateGptText, reportGptRefusal } from '../../platform/gptGenerate.ts'
 import { gptWorkerConfigFrom, GptWorkerCommandError, GptWorkerUnavailableError } from '../../platform/gptWorkerClient.ts'
 import { logLine } from '../../platform/log.ts'
 import type { AppEnv } from '../../platform/types.ts'
@@ -143,6 +143,15 @@ function modelsOf(c: Context<AppEnv>, actor: ContactReadingActor) {
     listModels: () => loadModelChoices(gpt, actor),
     connectionByCode: (code: string) => loadConnectionByCode(gpt, actor, code),
     generate: (request: Parameters<typeof generateGptText>[1]) => generateGptText({ ...config, timeoutMs: CONTACT_READING_TIMEOUT_MS }, request),
+    // API patch 134: a reply the GPT Worker read as usable but this feature could not, reported in the background.
+    reportRefusal: async (refusal: Omit<Parameters<typeof reportGptRefusal>[1], 'requestId' | 'purpose' | 'moduleName'>) => {
+      const report = reportGptRefusal(config, { requestId: actor.requestId, purpose: 'contact-text-reading', moduleName: 'krhomebase/contacts/read-text', ...refusal })
+      try {
+        c.executionCtx.waitUntil(report)
+      } catch {
+        await report
+      }
+    },
   }
 }
 

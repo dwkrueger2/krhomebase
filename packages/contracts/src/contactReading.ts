@@ -37,10 +37,10 @@ export type ContactReadingPhoneKind = (typeof CONTACT_READING_PHONE_KINDS)[numbe
 /** The firm's settings (lookup row `lk_kr_contact_reading`). */
 export const ContactReadingSettings = z.object({
   enabled: z.boolean().describe('Whether people may use Read with AI.'),
-  hourlyLimit: z.number().int().min(1).max(200).describe('Most texts one person may have read in an hour.'),
+  hourlyLimit: z.number().int().min(1).max(1000).describe('Most texts one person may have read in an hour.'),
 })
 export type ContactReadingSettings = z.infer<typeof ContactReadingSettings>
-export const DEFAULT_CONTACT_READING_SETTINGS: ContactReadingSettings = { enabled: true, hourlyLimit: 30 }
+export const DEFAULT_CONTACT_READING_SETTINGS: ContactReadingSettings = { enabled: true, hourlyLimit: 300 }
 
 export const ContactReadingSettingsData = z.object({
   settings: ContactReadingSettings,

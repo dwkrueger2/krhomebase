@@ -169,6 +169,7 @@ export interface ClientContactElement extends ClientDataElement {
   readonly otherEmails?: ReadonlyArray<{ readonly id?: string; readonly email: string }>
   /** The client account is a practice account (web patch 698; docs/19). Absent from an older cache. */
   readonly clientIsPractice?: boolean
+  readonly clientPracticeOwnerUserId?: string | null
   readonly status: string
   readonly isMinor: boolean
   readonly isAttorney: boolean

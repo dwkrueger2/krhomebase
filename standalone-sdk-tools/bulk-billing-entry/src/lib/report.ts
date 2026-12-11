@@ -54,9 +54,17 @@ export function checkReport(fileName: string, findings: readonly Finding[], tota
   ].join('\n')
 }
 
-/** What the GPT needs to know about one client, as Markdown: matter numbers, staff codes, rates and categories. */
-export function referenceSheet(record: ClientRecord): string {
+/**
+ * What the GPT needs to know about one client, as Markdown: matter numbers, staff codes with their usual rates, the
+ * firm's rate table and the categories. KR Homebase has no rates for one client: a rate is a firm rate class, and each
+ * person may have a usual class (tool patch 9, Dec 10, 2026).
+ *
+ * @param record - The client's record from KR Homebase.
+ * @param when - When the package is made; rates can change after it.
+ */
+export function referenceSheet(record: ClientRecord, when: Date = new Date()): string {
   const rateOf = (id: string | null | undefined) => record.rateClasses?.find((item) => item.id === id)
+  const classes = record.rateClasses ?? []
   return [
     `# Client package: client ${record.client.clientNumber} ${cell(record.client.displayName)}`,
     '',
@@ -64,6 +72,7 @@ export function referenceSheet(record: ClientRecord): string {
     '',
     `- Client number: ${record.client.clientNumber}`,
     `- Client name: ${record.client.displayName}`,
+    `- Package made: ${when.toLocaleString()}. The rates are the firm's on that day.`,
     '',
     '## Matters',
     '',
@@ -73,12 +82,22 @@ export function referenceSheet(record: ClientRecord): string {
     '',
     '## Staff codes and usual rates',
     '',
-    '| Staff code | Person | Usual rate |',
-    '|---|---|---|',
+    'A person\'s usual rate is the one to use when the notes give no rate (rule 5). "No rate assigned": ask which rate to use.',
+    '',
+    '| Staff code | Person | Usual rate | Rate class |',
+    '|---|---|---:|---|',
     ...record.staffOptions.filter((item) => item.staffCode).map((item) => {
       const rate = rateOf(item.defaultRateClassId)
-      return `| ${item.staffCode} | ${cell(item.label.replace(/^.* - /, ''))} | ${rate ? `${rate.rate.toFixed(2)} (${cell(rate.label)})` : 'none set'} |`
+      return `| ${item.staffCode} | ${cell(item.label.replace(/^.* - /, ''))} | ${rate ? rate.rate.toFixed(2) : 'no rate assigned'} | ${rate ? cell(rate.label) : ''} |`
     }),
+    '',
+    '## Firm rate table',
+    '',
+    'Every rate class the firm offers, in dollars an hour. Use one when the notes name it ("at paralegal rate"), and show this table when you ask which rate to use.',
+    '',
+    ...(classes.length
+      ? ['| Rate class | Rate |', '|---|---:|', ...classes.map((item) => `| ${cell(item.label)} | ${item.rate.toFixed(2)} |`)]
+      : ['KR Homebase gave no rate classes. Ask the person for every rate the notes do not give.']),
     '',
     '## Activity categories',
     '',

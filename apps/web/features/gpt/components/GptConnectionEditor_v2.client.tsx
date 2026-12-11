@@ -39,6 +39,7 @@
  *
  * Web patch 607: "Set as default" under Enabled (`GptDefaultSwitch`), and the GPT code line in the header.
  * Web patch 608: Close at the top right (`EditorCloseButton`).
+ * Web patch 700: Report beside Close (`GptReportButton`): the model's 7-day failures, opening GPT Performance Reports.
  */
 
 import { useState, type ReactNode } from 'react'
@@ -49,6 +50,7 @@ import GptGatewayInfoDialog from '@/features/gpt/components/GptGatewayInfoDialog
 import GptInfoTip from '@/features/gpt/components/GptInfoTip.client'
 import { LAYOUT_STYLES as HEADER_LAYOUT, STYLES as HEADER_STYLES } from '@/features/gpt/components/gptPanelStyles'
 import { numericInput } from '@/features/gpt/gptGatewayRows'
+import GptReportButton from '@/features/gpt/components/GptReportButton.client'
 
 export interface GptConnectionEditorV2Props extends GptEditorProps {
   /** Which provider this editor configures (old M1 / M2 wrappers). */
@@ -267,6 +269,8 @@ export default function GptConnectionEditorV2(props: GptConnectionEditorV2Props)
         <div className={LAYOUT_STYLES.headerSide}>
           {/* Web patch 608: Close, at the top right. */}
           {props.onClose ? <EditorCloseButton onClose={props.onClose} /> : null}
+          {/* Web patch 700: Report, this model's 7-day failures, opening GPT Performance Reports. */}
+          <GptReportButton gptCode={model.gptCode} />
           <GptEnabledSwitch settings={settings} updateSetting={updateSetting} />
           {props.updateDefault ? <GptDefaultSwitch isDefault={props.isDefault === true} updateDefault={props.updateDefault} /> : null}
           {isGateway ? (

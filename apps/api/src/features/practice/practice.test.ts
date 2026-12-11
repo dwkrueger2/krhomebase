@@ -143,6 +143,13 @@ describe("a user's practice account", () => {
     expect(list.users.find((user) => user.id === 'user-admin')?.practiceAccount).toMatchObject({ clientId: 'cl-santa', clientNumber: '304' })
     expect(list.users.find((user) => user.id === 'user-bo')?.practiceAccount).toBeNull()
   })
+
+  it('names its owner on the contact list, so the card can show whose it is (API patch 133)', async () => {
+    const made = UserPracticeAccountData.parse(await dataOf(await send('POST', '/v1/users/user-ann/practice-account', {})))
+    const contacts = await dataOf<{ contacts: Array<{ id: string; clientId: string | null; clientIsPractice?: boolean; clientPracticeOwnerUserId?: string | null }> }>(await send('GET', '/v1/contacts'))
+    expect(contacts.contacts.find((row) => row.id === made.contactId)).toMatchObject({ clientId: made.clientId, clientIsPractice: true, clientPracticeOwnerUserId: 'user-ann' })
+    expect(contacts.contacts.filter((row) => !row.clientIsPractice).every((row) => (row.clientPracticeOwnerUserId ?? null) === null)).toBe(true)
+  })
 })
 
 describe('WorkStream on a practice account', () => {

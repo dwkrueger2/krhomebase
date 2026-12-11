@@ -134,7 +134,10 @@ describe('POST /v1/contacts/read-text', () => {
     await oneModel()
     providerText = 'I cannot help.'
     expect((await refusal(await read(), 502)).code).toBe('CONTACT_READING_REPLY_UNREADABLE')
+    // API patch 134: the unreadable reply above is marked failed and does not count, so one more reading is allowed.
     await call('PUT', '/v1/firm/contact-reading', { settings: { enabled: true, hourlyLimit: 1 } })
+    providerText = JSON.stringify(ANSWER)
+    expect((await read()).status).toBe(200)
     expect((await refusal(await read(), 429)).code).toBe('CONTACT_READING_LIMIT')
     await call('PUT', '/v1/firm/contact-reading', { settings: { enabled: false, hourlyLimit: 30 } })
     const calls = providerBodies.length
@@ -158,10 +161,10 @@ describe('POST /v1/contacts/read-text', () => {
 
 describe('firm settings and the test', () => {
   it('reads the defaults, and lets only a super admin change them', async () => {
-    expect(await data(await call('GET', '/v1/firm/contact-reading', undefined, 'staff'), ContactReadingSettingsData)).toEqual({ settings: { enabled: true, hourlyLimit: 30 }, canEdit: false })
+    expect(await data(await call('GET', '/v1/firm/contact-reading', undefined, 'staff'), ContactReadingSettingsData)).toEqual({ settings: { enabled: true, hourlyLimit: 300 }, canEdit: false })
     expect((await refusal(await call('PUT', '/v1/firm/contact-reading', { settings: { enabled: false, hourlyLimit: 5 } }, 'staff'), 403)).code).toBe('FORBIDDEN')
     expect(await data(await call('PUT', '/v1/firm/contact-reading', { settings: { enabled: false, hourlyLimit: 5 } }), ContactReadingSettingsData)).toEqual({ settings: { enabled: false, hourlyLimit: 5 }, canEdit: true })
-    expect(readContactReadingSettings('{"hourlyLimit": 900}')).toEqual({ enabled: true, hourlyLimit: 30 })
+    expect(readContactReadingSettings('{"hourlyLimit": 1001}')).toEqual({ enabled: true, hourlyLimit: 300 })
   })
 
   it('tries a sample on the firm default, and does not count toward the limit', async () => {

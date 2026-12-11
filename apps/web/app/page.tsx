@@ -17,7 +17,8 @@
  * and Employee Policies pages, the employee-documents feature's `EmployeeDocumentsCard` (whose documents each person
  * sees is the API's scoped grant) (stage 5; only a super admin may change them, which the API enforces), and for a super
  * admin the payment-providers feature's `StripePaymentConfigurationPage` (stage 6), the gpt feature's
- * `GptModelGatewayPage` (stage 7) and the data-import feature's `DataImportPage` (stage 8).
+ * `GptModelGatewayPage` (stage 7), its `GptPerformancePage` (GPT Performance Reports, web patch 700) and the data-import
+ * feature's `DataImportPage` (stage 8).
  * Users moved to Firm Settings (Nov 12, 2026, D7): for a super admin, the users feature's `UsersAndInvitesPage` is the
  * Users page and `UserEditPage` the Edit Employee / Edit User tab, given the contacts feature's `PersonSummaryCard`
  * and an `EmployeeDocumentsCard` in employee mode as elements (they read whose records from the page's context).
@@ -99,6 +100,7 @@ import FirmProfileCard from '@/features/firm/components/FirmProfileCard.client'
 import EmployeeDocumentsCard from '@/features/employee-documents/components/EmployeeDocumentsCard.client'
 import { StripePaymentConfigurationPage } from '@/features/payment-providers/components/StripePaymentConfigurationPage.client'
 import { GptModelGatewayPage } from '@/features/gpt/components/GptModelGatewayPage.client'
+import GptPerformancePage from '@/features/gpt/components/GptPerformancePage.client'
 import { DataImportPage } from '@/features/data-import/components/DataImportPage.client'
 import SettingsPanel from '@/features/settings/components/SettingsPanel.client'
 import UserSettingsPanel from '@/features/settings/components/UserSettingsPanel.client'
@@ -210,6 +212,7 @@ export default async function HomePage() {
         userEdit={isSuperAdmin ? <UserEditPage employeeDocuments={<EmployeeDocumentsCard mode="employee" />} personSummary={<PersonSummaryCard />} /> : undefined}
         stripePaymentConfiguration={isSuperAdmin ? <StripePaymentConfigurationPage /> : undefined}
         gptModelGateway={isSuperAdmin ? <GptModelGatewayPage /> : undefined}
+        gptPerformance={isSuperAdmin ? <GptPerformancePage /> : undefined}
         dataManagement={isSuperAdmin ? <DataImportPage /> : undefined}
         itOverview={isSuperAdmin ? <ItOverviewPage web={readWebBuild()} /> : undefined}
       />

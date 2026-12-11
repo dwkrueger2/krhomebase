@@ -14,6 +14,9 @@
  *   PUT    /api/v1/gpt/default                     make a connection the firm default model, or clear it (web patch 607)
  *   GET    /api/v1/gpt/usage                       the usage report
  *   GET    /api/v1/gpt/models                      the models a person may choose (web patch 609; every staff role)
+ *   GET    /api/v1/gpt/outcomes                    how each model answered, 1 to 7 days, and the failures (web patch 700)
+ *   GET    /api/v1/gpt/outcomes/{requestId}        one failed request kept 7 days: the reply and what was sent (web patch 700)
+ *   POST   /api/v1/firm/note-cleanup/test          the Tidy test on GPT Performance Reports (web patch 700)
  *
  * Replaces the old `fetch` calls to `/krhomebase/api/kr-gpt` inside `GptModelsPanel` and `GptModelConnectionsCard`.
  * Replies are checked against the shared contract; a failure throws `GptApiError` with a plain sentence. The key
@@ -27,11 +30,14 @@ import {
   GptCredentialRemovedData,
   GptCredentialSavedData,
   GptDefaultSavedData,
+  GptFailedRequestData,
   GptGatewayData,
   GptModelChoicesData,
+  GptOutcomesData,
   GptReadinessData,
   GptSettingsSavedData,
   GptUsageData,
+  NoteCleanupTestData,
   successEnvelope,
   type GptConnectionBody,
   type GptCredentialBody,
@@ -40,6 +46,7 @@ import {
   type GptDiagnosis,
   type GptReadinessBody,
   type GptSettingsBody,
+  type NoteCleanupTestBody,
 } from '@krhomebase/contracts'
 import type { z } from 'zod'
 import { readDiagnosis } from '@/features/gpt/gptDiagnosis'
@@ -76,6 +83,8 @@ const ERROR_SENTENCES: Record<string, string> = {
   MAINTENANCE_LOCKED: 'Changes are paused for maintenance. Try again later.',
   UNAUTHENTICATED: 'Your session has ended. Sign in again.',
   FORBIDDEN: 'Only a super admin may use the GPT Model Gateway.',
+  NOTE_CLEANUP_NO_MODEL: 'No AI model can be used: choose a firm default in GPT Model Gateway.',
+  NOTE_CLEANUP_MODEL_FAILED: 'The model did not answer. The reason is in the report.',
   VALIDATION_FAILED: 'One of the values was not accepted.',
 }
 
@@ -145,3 +154,13 @@ export const removeGptCredential = (body: GptCredentialRemoveBody) => send(GptCr
 export const setGptDefault = (body: GptDefaultBody) => send(GptDefaultSavedData, 'PUT', `${base}/default`, body)
 /** The AI models a person may choose (web patch 609; every staff role): codes and names, never keys or settings. */
 export const fetchGptModels = () => send(GptModelChoicesData, 'GET', `${base}/models`)
+
+/** How each model answered in the last `days` (1 to 7), optionally one model by its GPT code (web patch 700). */
+export const fetchGptOutcomes = (days = 7, gptCode?: string | null) =>
+  send(GptOutcomesData, 'GET', `${base}/outcomes?days=${days}${gptCode ? `&gptCode=${encodeURIComponent(gptCode)}` : ''}`)
+
+/** One failed request kept for 7 days: the reply as written and what was sent (web patch 700; super admin). */
+export const fetchGptFailedRequest = (requestId: string) => send(GptFailedRequestData, 'GET', `${base}/outcomes/${encodeURIComponent(requestId)}`)
+
+/** The Tidy test: one note sent to a chosen model, or the firm default, with the firm's instructions (web patch 700). */
+export const testNoteCleanup = (body: NoteCleanupTestBody) => send(NoteCleanupTestData, 'POST', '/api/v1/firm/note-cleanup/test', body)

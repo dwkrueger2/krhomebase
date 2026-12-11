@@ -20,6 +20,12 @@
  * tab beside Users (`EDIT_USER_PAGE`), drawn by the `userEdit` page, and shows it. Closing it removes the tab and
  * returns to Users. The open user is remembered for this browser tab (`sessionStorage`), so a refresh keeps the tab.
  *
+ * Two groups (web patch 700; the requester, Dec 10, 2026): the pages no longer stand in one long tab strip. The strip
+ * has two tabs (`FIRM_SETTINGS_GROUPS`), **Firm** (Firm Profile, Employee Policies, Billing Rates, Employee
+ * Documents, Users and the Edit tab) and **Firm IT** (super admin: GPT Model Gateway, GPT Performance Reports, Stripe
+ * Payment Configuration, IT Overview, and Data Import last), each with a left nav of its pages. GPT Performance
+ * Reports (`gpt-performance`, the gpt feature) is new with it.
+ *
  * @param props - Whether the signed-in person is a super admin, and the built pages.
  * @returns The Firm Settings area (`data-kr-id="FirmSettingsPanel"`).
  */
@@ -27,7 +33,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { EditTargetContext, type EditTargetControls } from '@/components/ui/editTarget.client'
 import SettingsAreaFrame from '@/features/settings/components/SettingsAreaFrame.client'
-import { EDIT_USER_PAGE, FIRM_SETTINGS_ALIASES, FIRM_SETTINGS_PAGES, visibleSettingsPages, type FirmSettingsPageId } from '@/features/settings/settingsAreas'
+import {
+  EDIT_USER_PAGE,
+  FIRM_SETTINGS_ALIASES,
+  FIRM_SETTINGS_GROUPS,
+  FIRM_SETTINGS_PAGES,
+  visibleSettingsPages,
+  type FirmSettingsPageId,
+} from '@/features/settings/settingsAreas'
 
 /** The user open in the Edit tab: the list row's key (user id, or `invite:<id>`) and the tab's words. */
 export interface EditUserTarget {
@@ -74,6 +87,8 @@ export interface FirmSettingsPanelProps {
   dataManagement?: ReactNode
   /** The GPT Model Gateway page (stage 7; super admin). */
   gptModelGateway?: ReactNode
+  /** The GPT Performance Reports page (web patch 700, the gpt feature; super admin). */
+  gptPerformance?: ReactNode
   /** The Stripe Payment Configuration page (stage 6; super admin). */
   stripePaymentConfiguration?: ReactNode
   /** The IT Overview page (the it feature; super admin). */
@@ -90,6 +105,7 @@ export default function FirmSettingsPanel({
   userEdit,
   dataManagement,
   gptModelGateway,
+  gptPerformance,
   stripePaymentConfiguration,
   itOverview,
 }: FirmSettingsPanelProps) {
@@ -143,11 +159,20 @@ export default function FirmSettingsPanel({
   if (editTarget && userEdit) builtPages['edit-user'] = userEdit
   if (dataManagement) builtPages['data-management'] = dataManagement
   if (gptModelGateway) builtPages['gpt-model-gateway'] = gptModelGateway
+  if (gptPerformance) builtPages['gpt-performance'] = gptPerformance
   if (stripePaymentConfiguration) builtPages['stripe-payment-configuration'] = stripePaymentConfiguration
   if (itOverview) builtPages['it-overview'] = itOverview
   return (
     <EditTargetContext.Provider value={controls}>
-      <SettingsAreaFrame aliases={FIRM_SETTINGS_ALIASES} ariaLabel="Firm Settings pages" builtPages={builtPages} focusPage={focusPage} krId="FirmSettingsPanel" pages={pages} />
+      <SettingsAreaFrame
+        aliases={FIRM_SETTINGS_ALIASES}
+        ariaLabel="Firm Settings groups"
+        builtPages={builtPages}
+        focusPage={focusPage}
+        groups={FIRM_SETTINGS_GROUPS}
+        krId="FirmSettingsPanel"
+        pages={pages}
+      />
     </EditTargetContext.Provider>
   )
 }

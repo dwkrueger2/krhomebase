@@ -41,10 +41,10 @@ export const BILLING_NOTE_TEXT_MAX_CHARS = 20_000
 export const BillingNoteAiSettings = z.object({
   enabled: z.boolean().describe('Whether staff may ask for billing note suggestions.'),
   pastEntries: z.number().int().min(0).max(50).describe("How many of the client's latest time entries are sent when Past billing is on."),
-  hourlyLimit: z.number().int().min(1).max(200).describe('Most suggestions one person may ask for in an hour.'),
+  hourlyLimit: z.number().int().min(1).max(1000).describe('Most suggestions one person may ask for in an hour.'),
 })
 export type BillingNoteAiSettings = z.infer<typeof BillingNoteAiSettings>
-export const DEFAULT_BILLING_NOTE_AI_SETTINGS: BillingNoteAiSettings = { enabled: true, pastEntries: 20, hourlyLimit: 30 }
+export const DEFAULT_BILLING_NOTE_AI_SETTINGS: BillingNoteAiSettings = { enabled: true, pastEntries: 20, hourlyLimit: 300 }
 
 /** The GPT instructions file as stored (never anything else from the bucket). */
 export const BillingNoteInstructions = z.object({

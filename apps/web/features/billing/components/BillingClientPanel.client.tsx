@@ -112,6 +112,16 @@ export function noBillingRecordsText(displayName: string | null | undefined): st
   return `No billing records are available for ${displayName?.trim() || 'this client'}.`
 }
 
+/**
+ * "Belongs to DWK1 - Daniel Krueger. " for a practice account's band (web patch 699; API patch 133), read from the
+ * record's staff list; empty when it has no owner or the owner is not on the list.
+ */
+export function practiceOwnerWords(billing: Pick<BillingRecord, 'client' | 'staffOptions'>): string {
+  const ownerId = billing.client.practiceOwnerUserId ?? null
+  const owner = ownerId ? billing.staffOptions.find((option) => option.id === ownerId) : undefined
+  return owner ? `Belongs to ${owner.label}. ` : ''
+}
+
 export default function BillingClientPanel() {
   const scope = useOpenItem()
   const navigation = useShellNavigation()
@@ -518,9 +528,11 @@ export default function BillingClientPanel() {
       {!loading && billing && menuProps ? (
         <BillingClientLinkContext.Provider value={openClientContact}>
           <BillingPracticeContext.Provider value={billing.client.isPractice === true}>
-            {/* Practice accounts (docs/19, 4.3; web patch 698): the band above the tabs, on every tab. */}
+            {/* Practice accounts (docs/19, 4.3; web patch 698): the band above the tabs, on every tab; web patch 699 names its owner. */}
             {billing.client.isPractice ? (
-              <PracticeBand element="billing-practice-band">Emails go only to staff. Card payments use the Stripe sandbox (choose a test card). Left out of the firm&apos;s reports.</PracticeBand>
+              <PracticeBand element="billing-practice-band">
+                {practiceOwnerWords(billing)}Emails go only to staff. Card payments use the Stripe sandbox (choose a test card). Left out of the firm&apos;s reports.
+              </PracticeBand>
             ) : null}
             <MenuStyleOne key={billing.client.id} props={menuProps} />
           </BillingPracticeContext.Provider>
