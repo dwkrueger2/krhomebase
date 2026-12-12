@@ -14,6 +14,7 @@
  *     GET    /v1/ai-keys                       the person's keys (a super admin: everyone's, `all=true`)
  *     POST   /v1/ai-keys                       makes a key; answers it once
  *     DELETE /v1/ai-keys/{keyId}               revokes a key (its owner or a super admin)
+ *     POST   /v1/ai-keys/{keyId}/skill-download  notes the version of the Claude skill just downloaded (its owner)
  *     GET    /v1/ai-keys/{keyId}/entries       the entries the key made, and which a person has changed since
  *     POST   /v1/ai-keys/{keyId}/wipe          the report (`confirm: false`), or removes the entries (`confirm: true`)
  *
@@ -40,8 +41,10 @@ export const AI_KEY_LABEL_MAX = 24
 /** How long a new key lasts, in days. */
 export const AI_KEY_DAYS = [30, 90, 180] as const
 export const AI_KEY_DEFAULT_DAYS = 90
-/** Open keys a person may hold at once. */
+/** Open keys a person may hold at once (a key being replaced by Update skill is not counted). */
 export const AI_KEY_MAX_OPEN = 5
+/** After Update skill, the older key works until the new one is first used, and at most this many days. */
+export const AI_KEY_REPLACE_DAYS = 7
 /** Entries a key may make in an hour and in a day. */
 export const AI_KEY_HOURLY_LIMIT = 20
 export const AI_KEY_DAILY_LIMIT = 100
@@ -66,6 +69,11 @@ export const AI_ENTRY_NOTE_MAX = 4000
 export const AI_ENTRY_MAX_DAYS_BACK = 7
 /** Clients answered by one search. */
 export const AI_CLIENT_SEARCH_MAX = 8
+
+/** What calls the connector with a key: the downloaded Claude skill, MCP (Claude Code), or Actions (ChatGPT). */
+export const AI_KEY_APPS = ['skill', 'mcp', 'actions'] as const
+export const AiKeyApp = z.enum(AI_KEY_APPS)
+export type AiKeyApp = z.infer<typeof AiKeyApp>
 
 /** Why a key is no longer usable. */
 export const AI_KEY_REVOKED_REASONS = ['owner', 'super_admin', 'runaway'] as const
@@ -104,7 +112,11 @@ export const AiKey = z.object({
   expiresAt: z.string().describe('When it stops working (ISO time).'),
   revokedAt: z.string().nullable().describe('When it was revoked, or null.'),
   revokedReason: AiKeyRevokedReason.nullable().describe('owner, super_admin or runaway (stopped for too many refused calls).'),
-  lastUsedAt: z.string().nullable().describe('When the AI last used it, or null.'),
+  lastUsedAt: z.string().nullable().describe('When the AI last used it (any call it was allowed), or null.'),
+  skillDownloaded: z.string().nullable().describe('The version of the Claude skill downloaded with it, or null.'),
+  lastApp: AiKeyApp.nullable().describe('What last used it: skill (the downloaded Claude skill), mcp (Claude Code) or actions (ChatGPT); null when not known yet.'),
+  lastSkillVersion: z.string().nullable().describe('The version the downloaded skill reported on its last call, or null.'),
+  replacedBy: z.string().nullable().describe('The id of the key made to replace it (Update skill), or null. While it is active it works until that key is first used.'),
   entryCount: z.number().int().min(0).describe('Entries it made that still exist.'),
   entriesLastHour: z.number().int().min(0).describe('Entries it made in the last hour.'),
   ownerUserId: z.string().describe('Whose key it is.'),
@@ -141,6 +153,13 @@ export const CreateAiKeyBody = z.object({
     .union([z.literal(30), z.literal(90), z.literal(180)])
     .optional()
     .describe(`How long the key lasts: 30, 90 or 180 days (default ${AI_KEY_DEFAULT_DAYS}).`),
+  replaces: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe(`Update skill: the id of the person's own active key this one replaces. That key works until the new one is first used, and at most ${AI_KEY_REPLACE_DAYS} days.`),
 })
 export type CreateAiKeyBody = z.infer<typeof CreateAiKeyBody>
 
@@ -153,6 +172,17 @@ export type AiKeyCreatedData = z.infer<typeof AiKeyCreatedData>
 export const AiKeyParams = z.object({ keyId: z.string().trim().min(1).max(80).describe('Key id (`aik_<uuid>`).') })
 
 export const AiKeyRevokedData = z.object({ key: AiKey })
+
+/** The browser built and saved the Claude skill for a key. */
+export const AiKeySkillDownloadBody = z.object({
+  skillVersion: z
+    .string()
+    .regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/, 'A version such as 1.1.1.')
+    .describe('The version of the skill in the downloaded file.'),
+})
+export type AiKeySkillDownloadBody = z.infer<typeof AiKeySkillDownloadBody>
+
+export const AiKeySkillDownloadData = z.object({ key: AiKey })
 
 /** One entry a key made. */
 export const AiKeyEntry = z.object({
@@ -319,29 +349,39 @@ export function looksLikeAiKey(value: string): boolean {
 /**
  * Raised whenever the skill's words change, so `whoami` and the setup page show which one an AI has, and a downloaded
  * skill that is older is told so (`aiSkillNotice`). 1.1.0 (Dec 11, 2026): links, codes and the entry's address.
+ * 1.1.1 (Dec 12, 2026): the sample entry holds a link, the script says what a refused entry got wrong, and an old skill
+ * is updated with Update skill.
  */
-export const AI_CONNECTOR_SKILL_VERSION = '1.1.0'
+export const AI_CONNECTOR_SKILL_VERSION = '1.1.1'
 
 /** The header the connector Worker sets with the version of a downloaded skill (read from the script's User-Agent). */
 export const AI_SKILL_VERSION_HEADER = 'x-kr-skill-version'
+
+/** The header the connector Worker sets with what called it (`AiKeyApp`). */
+export const AI_APP_HEADER = 'x-kr-ai-app'
 
 /** The version in a downloaded skill's User-Agent (`krhomebase-skill/1.0.0`), or null for any other caller. */
 export function aiSkillVersionOf(userAgent: string | null | undefined): string | null {
   return /\bkrhomebase-skill\/(\d{1,4}\.\d{1,4}\.\d{1,4})\b/.exec(userAgent ?? '')?.[1] ?? null
 }
 
-/**
- * What the AI tells the person when their downloaded skill is older than the current one, or undefined. A skill holds
- * its key, which KR Homebase shows only once, so the new skill comes with a new key. Claude by MCP reads the current
- * words at every connection and sends no version.
- */
-export function aiSkillNotice(version: string | null | undefined): string | undefined {
-  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) return undefined
+/** Whether a downloaded skill's version is older than the current one; false for anything that is not a version. */
+export function aiSkillIsOlder(version: string | null | undefined): boolean {
+  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) return false
   const have = version.split('.').map(Number)
   const current = AI_CONNECTOR_SKILL_VERSION.split('.').map(Number)
   const at = have.findIndex((part, index) => part !== current[index])
-  if (at < 0 || have[at]! > current[at]!) return undefined
-  return `Tell the person: your KR Homebase skill is version ${version}, and the current one is ${AI_CONNECTOR_SKILL_VERSION}. This one still works. To update it, make a new key in KR Homebase (User Settings, AI keys), press Download Claude skill, and upload it to Claude in place of this one.`
+  return at >= 0 && have[at]! < current[at]!
+}
+
+/**
+ * What the AI tells the person when their downloaded skill is older than the current one, or undefined. A skill holds
+ * its key, which KR Homebase shows only once, so the new skill comes with a new key (Update skill makes both). Claude by
+ * MCP reads the current words at every connection and sends no version.
+ */
+export function aiSkillNotice(version: string | null | undefined): string | undefined {
+  if (!aiSkillIsOlder(version)) return undefined
+  return `Tell the person: your KR Homebase skill is version ${version}, and the current one is ${AI_CONNECTOR_SKILL_VERSION}. This one still works. To update it, open KR Homebase (User Settings, AI keys), press Update skill beside this key, and upload the new file to Claude in place of this one.`
 }
 
 /** When to add an entry: the same words in both skills. */
@@ -485,6 +525,11 @@ def call(method, path, body=None):
             answer = {}
         error = answer.get("error") or {}
         print(str(error.get("code") or "HTTP_" + str(failure.code)) + ": " + str(error.get("message") or "KR Homebase refused the call."))
+        # What each field got wrong, when KR Homebase says (VALIDATION_FAILED).
+        details = error.get("details")
+        for issue in (details if isinstance(details, list) else [])[:5]:
+            if isinstance(issue, dict) and issue.get("message"):
+                print("- " + (".".join(str(part) for part in issue.get("path") or []) or "entry") + ": " + str(issue["message"]))
         sys.exit(1)
     except urllib.error.URLError as failure:
         print("NOT_REACHED: KR Homebase could not be reached (" + str(failure.reason) + "). Claude's settings may need to allow " + ORIGIN + " (Capabilities, network access).")
@@ -543,13 +588,14 @@ Run the script in this skill's folder, \`scripts/krhomebase.py\`, with Python 3 
 
    \`\`\`
    python3 scripts/krhomebase.py log <<'JSON'
-   {"client": "107", "type": "PhoneCalls", "subject": "Call about the deed", "note": "Ann called about the deed; she wants a copy mailed by Friday.", "requestKey": "2026-12-11-k7Qp"}
+   {"client": "107", "type": "PhoneCalls", "subject": "Call about the deed", "note": "Ann called about the deed; she wants a copy mailed by Friday.", "links": [{"address": "https://drive.google.com/file/d/abc/view", "label": "Signed deed"}], "requestKey": "2026-12-11-k7Qp"}
    JSON
    \`\`\`
 
    \`client\` is the client number or the \`clientId\` from find; \`type\` is \`Emails\`, \`PhoneCalls\` or \`Notes\`; keep the
    subject short (under 80 characters is best) and the note plain: who, what, and any next step. Add \`"matter"\` only
-   as above, and \`"activityAt"\` (ISO time) only when it happened earlier than now.
+   as above, \`"activityAt"\` (ISO time) only when it happened earlier than now, and \`"links"\` only for real addresses
+   (below); leave them out otherwise.
 5. Make a new \`requestKey\` for each entry (the date and a few random letters). If the script fails and you run it
    again for the same entry, send the same \`requestKey\`, so the entry is not saved twice.
 
@@ -563,7 +609,9 @@ ${SKILL_NEVER}
 
 ${skillRefusals(`this key was revoked or has ended. Tell the person to make a new key in KR Homebase
   (User Settings → AI keys), press **Download Claude skill** there, remove this skill from Claude and upload the new
-  one.`)}
+  one. If they updated the skill already, this is the old copy: they remove it from Claude and keep the new one.
+- **Entry not understood** (\`VALIDATION_FAILED\`): the lines under it name each field and what is wrong. Correct it and
+  send it again with the same \`requestKey\`; nothing was saved.`)}
 - **Not reached** (\`NOT_REACHED\`): Claude's code cannot reach ${origin}. Tell the person to allow it in Claude's
   settings (Capabilities: code execution with network access, and ${origin.replace(/^https?:\/\//, '')} as an allowed
   domain; on a Team or Enterprise plan an owner sets this for the firm).

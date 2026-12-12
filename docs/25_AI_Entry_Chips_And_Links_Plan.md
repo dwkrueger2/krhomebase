@@ -1,9 +1,9 @@
 # AI Entry Chips and Links Plan: Codes, Safe Links, the Entry's Address and Skill Versions
 
-<small>Version 1.3</small><br>
-<small>Updated Dec 11, 2026 2:18pm</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 12, 2026 11:26am</small>
 
-Repository patch 161, API patch 137, web patch 703, migration 161. **Built** (not deployed): links and their check, the Client and Matter chips, the entry's address, the out-of-date notice and skill 1.1.0 (section 11 marks each stage). Sections 2 to 6 are the plan as written before it was built; section 7 is what was built. It is kept up to date as the plan develops (the requester, Dec 11, 2026: "keep updated as we keep developing the plan").
+Repository patch 161, API patch 137, web patch 703, migration 161. **Built and deployed** (Dec 11, 2026): links and their check, the Client and Matter chips, the entry's address, the out-of-date notice and skill 1.1.0 (section 11 marks each stage). Sections 2 to 6 are the plan as written before it was built; section 7 is what was built. It is kept up to date as the plan develops (the requester, Dec 11, 2026: "keep updated as we keep developing the plan").
 
 ## 1. What was asked
 
@@ -146,7 +146,7 @@ The requester, Dec 11, 2026: "we probably need to tell the user that the skill t
 3. **The answer says so.** Every connector answer to an older skill carries, inside `data` (the 1.0.0 script prints only `data`), a field `skillNotice`: "Your KR Homebase skill is version 1.0.0; 1.1.0 is current. Download it again: KR Homebase, User Settings, AI keys, Download Claude skill; then replace it in Claude." The skill's words tell the AI to pass the notice on to the person, once a conversation.
 4. **The notice reaches 1.0.0 skills first.** This part is built before anything else changes, so that every person holding a 1.0.0 skill is told when 1.1.0 arrives. A 1.0.0 skill was never told about `skillNotice`, but it prints the whole answer, so the AI sees the sentence.
 5. **Old skills keep working** unless the change list marks a version as one that must stop (for example a change that would make an old skill save wrong data). Then the connector refuses it with `AI_SKILL_OUTDATED` and the same sentence.
-6. **AI keys screen.** Each key shows the skill version it last used, marked "out of date" when older. This needs a column on `ai_connector_key` (a migration); it is optional and may come later.
+6. **AI keys screen.** Each key shows the skill version it last used, marked "update available" when older. **Built** in repository patch 162 (migration 162), with **Update skill**: a new key and the current skill in one step (`docs/24_AI_Connector_Plan.md`, section 4.8). Skill 1.1.1: the sample entry holds a link, the script prints what a refused entry got wrong (`VALIDATION_FAILED` details), and the notice names Update skill.
 
 ## 10. Where the links show
 
@@ -163,13 +163,13 @@ Built in `AiEntryLinks.client.tsx`. The links sit directly under the note, befor
 
 ## 11. Stages
 
-1. **Skill versions** (section 9): **built** for the downloaded skill. The connector reads the version from the script's User-Agent and hands it to the API (`x-kr-skill-version`); whoami and a saved entry answer `skillNotice` to an older one. A downloaded skill holds its key, which is shown only once, so updating means making a new key and downloading its skill. Not built: the change list, the fingerprint test, the notice on `find_client`, a version from ChatGPT. The Gmail link forms are not tested by hand.
+1. **Skill versions** (section 9): **built** for the downloaded skill. The connector reads the version from the script's User-Agent and hands it to the API (`x-kr-skill-version`); whoami and a saved entry answer `skillNotice` to an older one. A downloaded skill holds its key, which is shown only once, so updating means a new key; **Update skill** makes both (patch 162). Not built: the change list, the fingerprint test, the notice on `find_client`, a version from ChatGPT. The Gmail link forms are not tested by hand.
 2. **The entry's address** (section 8): **built**: `/?go=workstream&goId=`, and `openUrl` in the answer. Not built: `go=task`, and sign-in returning to the address (a key works only while its owner is signed in, so the person normally is).
 3. **Contracts for codes and links:** **built** (`aiEntryLinks.ts`, its tests from the table in section 5).
 4. **API:** **built**: `AI_LINK_NOT_ALLOWED`; the links saved in `ai_connector_entry.links_json` (migration 161) and read as `aiLinks`; Client and Matter codes that exist become chips (`noteHtml`); WS, Task and Lead codes were already drawn as links in every note, without a look-up.
 5. **Connector and skill 1.1.0:** **built**: `links` on the MCP call and the Actions schema, and the new words.
 6. **Web:** **built**: the link count and the wired list with Copy (section 10). Drive and Docs still borrow the `note` icon.
-7. **Later, optional:** look-up calls (`recent_entries`, `find_tasks`, `find_lead`; section 4.2), contact codes, the AI keys screen's skill version (section 9, item 6), changing an entry's links by hand.
+7. **Later, optional:** look-up calls (`recent_entries`, `find_tasks`, `find_lead`; section 4.2), contact codes, changing an entry's links by hand.
 
 Separate from this plan: whether `cleanNoteHtml` should keep `file:` links in notes written by staff.
 

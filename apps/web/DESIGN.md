@@ -186,8 +186,8 @@ components:
 
 # Design System: KR Homebase
 
-<small>Version 1.27</small><br>
-<small>Updated Dec 4, 2026 11:34pm</small>
+<small>Version 1.28</small><br>
+<small>Updated Dec 12, 2026 11:26am</small>
 
 This file records the visual system that is already in the code (`apps/web/styles/theme.css`, the component `STYLES` maps) and in the old app's reference pages (`/tests/krh/u/default-theme`, `/tests/krh/u5`, `/tests/krh/u1`). The YAML block above must stay at the very top of the file for design tools to read it, so this file's title and version sit below it. Product facts are in `PRODUCT.md`. Layout rules for code (widths, spacing, corners, label placement) are binding in `apps/web/AGENTS.md`; this file describes them and does not override them.
 
@@ -405,7 +405,7 @@ The dense record table used by Contacts and Billing (`components/tables/KRLedger
 `U6ConfirmationDialog`: up to 440px wide, 4px corners, 10px padding, Dialog shadow over a 40% Midnight Navy backdrop. The title is Bigger text. While busy, it shows the rainbow spinner. Never use the browser's own alert, confirm or prompt. A decision dialog is less dense than the frame (the requester, D2): its buttons may be about 32px to 34px tall; a dialog full of fields follows the Density Contract.
 
 ### Rainbow busy spinner
-`RainbowBusySpinner` is the only busy signal: a spinning gradient ring, on its own or with a short label. It is the one place the full spectrum appears.
+`RainbowBusySpinner` is the only busy signal: a spinning gradient ring, on its own or with a short label. It is the one place the full spectrum appears, with one exception the requester asked for (Dec 12, 2026, web patch 704): the 3px rainbow border of **Download Claude skill** in the new AI key's notice (`features/ai-connector/components/AiKeysCard.client.tsx`), a Signal Orange button for a file that can be had only then. No other button takes it without the requester's word.
 
 ## Feature variations
 A few features depart from this system on purpose. Each departure is listed here, and its full description (what it keeps, what differs, its states) lives in that feature's surface brief in `.impeccable/surfaces/`. A design check that flags one of these inside its own feature is not a defect. A feature that departs from the system adds one line here and gets its own brief.

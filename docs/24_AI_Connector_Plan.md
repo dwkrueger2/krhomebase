@@ -1,9 +1,9 @@
 # AI Connector Plan: WorkStream Entries from Claude and ChatGPT
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 11, 2026 1:47am</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 12, 2026 11:26am</small>
 
-Repository patch 159, API patch 135, web patch 701, migration 159. In progress.
+Repository patch 159, API patch 135, web patch 701, migration 159. Built and deployed. The Skill column and Update skill: repository patch 162, API patch 138, web patch 704, migration 162 (section 4.8).
 
 ## 1. What was asked
 
@@ -92,6 +92,16 @@ The key travels only in the `Authorization` header, never in an address. Develop
 
 Two texts, kept in the repository (contracts `aiConnector.ts`), sharing their rules: the connector skill (`AI_CONNECTOR_SKILL`, no key; the MCP server's instructions, `/skill`, the ChatGPT Instructions) and the personal skill (`aiPersonalSkillMarkdown`, with its script and key; decision 6). Both say when to log (after an email is sent, a call is made, a note is dictated for a client), always find the client first and ask when more than one matches, never invent a client, keep the subject short, never put Social Security numbers or passwords in a note, and say plainly when KR Homebase refused (signed out, limit, no client).
 
+### 4.8 The Skill column and Update skill (Dec 12, 2026)
+
+The requester, Dec 12, 2026: "go ahead and build the Update skill button and Skill column." Asked before it: show the version of the download in the list, whether a key may be shown twice, whether one package for each AI is practical, and whether use is tracked.
+
+1. **A key is still shown once.** Showing it again would mean keeping every staff member's key in a form that can be read back. The key is readable in its own skill file, but that is one person's copy; the database holds only hashes.
+2. **Update skill** (the person's own active keys, never another's, not even for a super admin) makes a new key with the same label and downloads the current skill with it, in one step: for a newer skill or a lost file. It is `POST /v1/ai-keys` with `replaces`. The older key works until the new one is first used, which revokes it (audit action `REPLACED`), and at most `AI_KEY_REPLACE_DAYS` (7) days. A key being replaced is not counted among the 5 open; all open keys together stay within 10. When the new key is revoked before it is used, the older one may be updated again; its sooner end stays.
+3. **What is saved** (migration 162, `ai_connector_key`): `skill_downloaded` (the version of the file, noted by `POST /v1/ai-keys/{keyId}/skill-download` when the browser saves it), `last_app` (`skill`, `mcp` or `actions`) and `last_skill_version` on every allowed call, and `replaced_by_key_id`. `last_used_at` is now any allowed call, not only a saved entry. The connector Worker says what called with `x-kr-ai-app`, worked out from the path and the script's User-Agent.
+4. **The Skill column** shows what last used the key: the skill's version ("1.0.0 · update available" when older), Claude Code or ChatGPT; before the first use, the downloaded version ("1.1.1 · not used yet"). A key used before this reads "Not known yet" until its next use.
+5. **One key for each AI** is advice, not enforced: KR Homebase cannot tell a copied file from the first one (decision 7).
+
 ## 5. OAuth: decided, Bearer keys only
 
 **Decision (the requester, Dec 10, 2026): "Bearer keys only."** OAuth sign-in is not built. The paragraph below records why it was asked.
@@ -107,5 +117,6 @@ Two texts, kept in the repository (contracts `aiConnector.ts`), sharing their ru
 | 3 | Limits and runaway stop | Built |
 | 4 | Wipe with a report | Built |
 | 5 | AI badge on entries | Built |
-| 6 | `krhomebase-ai-connector` Worker, MCP, ChatGPT actions, the skill | Built; not deployed (the requester adds the Custom Domain after the first deploy) |
+| 6 | `krhomebase-ai-connector` Worker, MCP, ChatGPT actions, the skill | Built and deployed (ai.krhomebase.com, Dec 11, 2026) |
+| 6a | The Skill column and Update skill (section 4.8) | Built (repository patch 162, API patch 138, web patch 704, migration 162); not deployed |
 | 7 | OAuth sign-in for claude.ai and ChatGPT connectors | Not built: Bearer keys only (the requester, Dec 10, 2026; section 5) |

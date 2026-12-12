@@ -25,11 +25,21 @@
  * **The suggested label** (the requester, Dec 11, 2026): the Label box starts with the API's `suggestedLabel`, the first
  * name, "API Key" and the next number ("Dan API Key_3"), so Make key is ready at once; typing replaces it.
  *
+ * **The Skill column and Update skill** (web patch 704, API patch 138, migration 162; the requester, Dec 12, 2026): the
+ * column shows what last used the key, the downloaded skill with its version, Claude Code or ChatGPT, or the version
+ * downloaded and not used yet (`aiKeySkill`). A key is never shown twice, so **Update skill** makes a new key with the
+ * same label and downloads the current skill with it; the older key works until the new one is first used, and at most
+ * `AI_KEY_REPLACE_DAYS` days. It is on the person's own active keys only, and Signal Orange when the skill is out of date.
+ *
+ * **Buttons that look like buttons** (the requester, Dec 12, 2026: the new key's two buttons "do not show the user that
+ * they are clickable"): Download Claude skill is Signal Orange with a download icon and a rainbow border, I saved it is
+ * the standard Ledger Slate, and every button here changes under the pointer (DESIGN.md, Buttons, Hover).
+ *
  * State: the list, the key just made (until the person closes it), and the open confirmation.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AI_KEY_DAYS, AI_KEY_DEFAULT_DAYS, AI_KEY_LABEL_MAX, AI_KEY_LABEL_MIN, AI_KEY_WIPE_AFTER_END_DAYS, AI_KEY_WIPE_DAYS, aiBadgeWords, aiPersonalSkillFileName, aiPersonalSkillZip, type AiKey, type AiKeyCreatedData, type AiKeysData, type AiKeyWipeData } from '@krhomebase/contracts'
+import { AI_CONNECTOR_SKILL_VERSION, AI_KEY_DAYS, AI_KEY_DEFAULT_DAYS, AI_KEY_LABEL_MAX, AI_KEY_LABEL_MIN, AI_KEY_REPLACE_DAYS, AI_KEY_WIPE_AFTER_END_DAYS, AI_KEY_WIPE_DAYS, aiBadgeWords, aiPersonalSkillFileName, aiPersonalSkillZip, aiSkillIsOlder, type AiKey, type AiKeyCreatedData, type AiKeysData, type AiKeyWipeData } from '@krhomebase/contracts'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -39,7 +49,7 @@ import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { L } from '@/lib/KRUtilities'
 import { AiKeysWalkthrough } from './AiKeysWalkthrough.client'
-import { AiConnectorApiError, createAiKey, fetchAiKeys, revokeAiKey, wipeAiKeyEntries } from '../api.client'
+import { AiConnectorApiError, createAiKey, fetchAiKeys, noteAiSkillDownload, revokeAiKey, wipeAiKeyEntries } from '../api.client'
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
@@ -47,9 +57,17 @@ const STYLES = {
   input: 'px-[3px] py-[2px] h-[22px] w-[180px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12.5px] text-(color:--kr-theme-text) outline-none focus:border-(--kr-theme-brand-primary-active) disabled:opacity-60',
   select: 'px-[2px] py-[2px] h-[22px] rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-[12.5px] text-(color:--kr-theme-text) disabled:opacity-60',
   info: 'inline-flex h-[16px] w-[16px] cursor-help items-center justify-center text-(color:--kr-theme-text-muted) hover:text-(color:--kr-theme-text)',
-  make: 'min-h-[24px] px-[8px] py-[2px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[12px] font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-[0.56]',
-  quiet: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[12px] font-semibold text-(color:--kr-theme-text) disabled:cursor-not-allowed disabled:opacity-[0.56]',
-  danger: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-danger) bg-transparent text-[12px] font-semibold text-(color:--kr-theme-danger) disabled:cursor-not-allowed disabled:opacity-[0.56]',
+  make: 'min-h-[24px] px-[8px] py-[2px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[12px] font-extrabold text-white transition-[filter,box-shadow] duration-100 enabled:hover:shadow-[0_1px_2px_rgb(0_0_0_/_0.35)] enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-[0.56]',
+  // Signal Orange inside a rainbow border (the requester, Dec 12, 2026): two backgrounds, the button's color up to its
+  // padding and the spectrum of the busy spinner under its clear 3px border.
+  download:
+    'min-h-[28px] px-[8px] py-[2px] cursor-pointer whitespace-nowrap rounded-[3px] border-[3px] border-transparent [background:linear-gradient(var(--kr-theme-orange),var(--kr-theme-orange))_padding-box,linear-gradient(90deg,#ff0000,#ff9900,#ffff00,#00cc00,#0066ff,#6600cc)_border-box] text-[12px] font-extrabold text-white transition-[filter,box-shadow] duration-100 hover:shadow-[0_1px_3px_rgb(0_0_0_/_0.4)] hover:brightness-110',
+  primary:
+    'min-h-[28px] px-[10px] py-[2px] cursor-pointer whitespace-nowrap rounded-[3px] border border-(--kr-theme-button-primary-background) bg-(--kr-theme-button-primary-background) text-[12px] font-extrabold text-(color:--kr-theme-text-inverse) transition-colors duration-100 hover:bg-(--kr-theme-button-primary-hover-background)',
+  update:
+    'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[12px] font-[700] text-white transition-[filter,box-shadow] duration-100 enabled:hover:shadow-[0_1px_2px_rgb(0_0_0_/_0.35)] enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-[0.56]',
+  quiet: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[12px] font-semibold text-(color:--kr-theme-text) transition-colors duration-100 enabled:hover:border-(--kr-theme-button-primary-background) enabled:hover:bg-(--kr-theme-muted-surface) disabled:cursor-not-allowed disabled:opacity-[0.56]',
+  danger: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-danger) bg-transparent text-[12px] font-semibold text-(color:--kr-theme-danger) transition-colors duration-100 enabled:hover:bg-(--kr-theme-danger) enabled:hover:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-[0.56]',
   hint: 'm-0 text-[11px] text-(color:--kr-theme-text-muted)',
   error: 'm-0 text-[12px] font-[600] text-(color:--kr-theme-danger)',
   notice: 'rounded-[3px] border border-(--kr-theme-orange) bg-(--kr-theme-muted-surface) text-[12px] text-(color:--kr-theme-text)',
@@ -65,6 +83,8 @@ const STYLES = {
   badge: 'rounded-[3px] border border-(--kr-theme-accent2) text-[11px] font-[700] text-(color:--kr-theme-accent2)',
   stateActive: 'font-[700] text-(color:--kr-theme-success)',
   stateOther: 'font-[700] text-(color:--kr-theme-text-muted)',
+  skill: 'cursor-help whitespace-nowrap tabular-nums',
+  skillOlder: 'font-[700] text-(color:--kr-theme-orange)',
   list: 'm-0 max-h-[180px] overflow-auto text-[12px] leading-tight',
 } as const
 
@@ -78,6 +98,8 @@ const LAYOUT_STYLES = {
   steps: 'm-0 pl-[16px] gap-[2px] grid',
   cell: 'px-[3px] py-[1px]',
   actions: 'gap-x-[3px] flex justify-end',
+  noticeActions: 'gap-x-[6px] flex flex-wrap items-center justify-end',
+  download: 'gap-x-[4px] inline-flex items-center justify-center',
   badge: 'px-[3px] py-[0px]',
   list: 'pl-[16px] mt-[4px]',
 } as const
@@ -90,10 +112,43 @@ function dateWords(iso: string | null): string {
 }
 
 /** The state as words. */
-function stateWords(key: AiKey): string {
-  if (key.state === 'active') return 'Active'
+export function stateWords(key: AiKey): string {
+  if (key.state === 'active') return key.replacedBy ? 'Active until the new one is used' : 'Active'
+  if (key.replacedBy) return 'Replaced'
   if (key.state === 'expired') return 'Ended'
   return key.revokedReason === 'runaway' ? 'Stopped (too many refused calls)' : 'Revoked'
+}
+
+/**
+ * The Skill column of a key: its words, whether its skill is out of date, and the tip.
+ *
+ * What last used the key wins over what was downloaded, because it is what the person's AI really holds. A key that is
+ * stopped or being replaced is never "out of date": there is nothing left to update.
+ */
+export function aiKeySkill(key: AiKey): { words: string; older: boolean; tip: string } {
+  const updatable = key.state === 'active' && !key.replacedBy
+  if (key.lastApp === 'mcp') return { words: 'Claude Code', older: false, tip: 'Last used by Claude Code, which reads the current instructions each time it connects. There is no file to update.' }
+  if (key.lastApp === 'actions') return { words: 'ChatGPT', older: false, tip: 'Last used by ChatGPT. There is no file to update; a custom GPT keeps the instructions pasted into it.' }
+  const version = key.lastApp === 'skill' ? key.lastSkillVersion : key.skillDownloaded
+  if (!version) return key.lastUsedAt ? { words: 'Not known yet', older: false, tip: 'Shows after the key is next used.' } : { words: 'Not used yet', older: false, tip: 'Nothing has used this key, and its Claude skill was not downloaded.' }
+  const older = updatable && aiSkillIsOlder(version)
+  const used = key.lastApp === 'skill'
+  return {
+    words: `${version}${used ? '' : ' · not used yet'}${older ? ' · update available' : ''}`,
+    older,
+    tip: `${used ? `The Claude skill that last used this key is version ${version}.` : `Claude skill ${version} was downloaded with this key and has not been used yet.`}${older ? ` The current one is ${AI_CONNECTOR_SKILL_VERSION}.` : ''}`,
+  }
+}
+
+/** Whether a key offers Update skill: active, not being replaced already, and not used by an AI that holds no file. */
+export function canUpdateSkill(key: AiKey): boolean {
+  return key.state === 'active' && !key.replacedBy && key.lastApp !== 'mcp' && key.lastApp !== 'actions'
+}
+
+/** The days a replacement starts with: the length the older key was made with, or the default. */
+export function replacementDays(key: AiKey): number {
+  const days = Math.round((Date.parse(key.expiresAt) - Date.parse(key.createdAt)) / 86_400_000)
+  return (AI_KEY_DAYS as readonly number[]).includes(days) ? days : AI_KEY_DEFAULT_DAYS
 }
 
 /** A label the API will take: 2 to 24 characters on one line, without < or > (contracts `AiKeyLabel`). */
@@ -146,8 +201,14 @@ function WipeReport({ report }: { report: AiKeyWipeData }) {
   )
 }
 
-/** Saves the personal Claude skill for the key just made (built here; the key goes nowhere else). */
-function downloadClaudeSkill(created: AiKeyCreatedData, origin: string): void {
+/**
+ * Saves the personal Claude skill for the key just made (built here; the key goes nowhere else), and notes its version for
+ * the Skill column.
+ *
+ * @param onNoted - Called when the version is saved, to read the list again. A failure to save it is logged only: the
+ *   person has their file.
+ */
+function downloadClaudeSkill(created: AiKeyCreatedData, origin: string, onNoted: () => void): void {
   const zip = aiPersonalSkillZip({ origin, token: created.token, label: created.key.label })
   const address = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }))
   const link = document.createElement('a')
@@ -155,19 +216,31 @@ function downloadClaudeSkill(created: AiKeyCreatedData, origin: string): void {
   link.download = aiPersonalSkillFileName(created.key.label)
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(address), 1000)
-  L(`[AI_KEYS:121] personal skill downloaded key=${created.key.id}`)
+  L(`[AI_KEYS:219] personal skill downloaded key=${created.key.id} version=${AI_CONNECTOR_SKILL_VERSION}`)
+  noteAiSkillDownload(created.key.id, AI_CONNECTOR_SKILL_VERSION).then(onNoted, (caught: unknown) => L(`[AI_KEYS:220] download not noted key=${created.key.id} error=${caught instanceof Error ? caught.message : 'unknown'}`))
 }
 
-/** The key just made: shown once, with the steps to connect it and the Claude skill to download. */
-function NewKeyNotice({ created, origin, onClose }: { created: AiKeyCreatedData; origin: string; onClose: () => void }) {
+/**
+ * The key just made: shown once, with the steps to connect it and the Claude skill to download. After Update skill
+ * (`updated`) the file was downloaded already, so the first step is to put it in the old one's place.
+ */
+export function NewKeyNotice({ created, updated, origin, onClose, onDownload }: { created: AiKeyCreatedData; updated: boolean; origin: string; onClose: () => void; onDownload: () => void }) {
   return (
     <div className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} data-kr-element="ai-key-new" role="status">
-      <p className={STYLES.noticeTitle}>Your key for {created.key.label}. Copy it now: it is shown only this once.</p>
+      <p className={STYLES.noticeTitle}>
+        {updated ? `Skill ${AI_CONNECTOR_SKILL_VERSION} for ${created.key.label} was downloaded, with a new key. The key is shown only this once.` : `Your key for ${created.key.label}. Copy it now: it is shown only this once.`}
+      </p>
       <div className={LAYOUT_STYLES.tokenRow}>
         <input aria-label="The new AI key" className={STYLES.token} readOnly value={created.token} onFocus={(event) => event.currentTarget.select()} />
         <KRCopyButton label="Copy key" value={created.token} />
       </div>
       <ol className={LAYOUT_STYLES.steps}>
+        {updated ? (
+          <li className={STYLES.step} data-kr-element="ai-key-update-step">
+            <b>Finish the update:</b> in Claude, under Skills, remove the old <span className={STYLES.code}>krhomebase-workstream</span> skill and upload the new ZIP. The old key stops when the new one is first used, or after{' '}
+            {AI_KEY_REPLACE_DAYS} days.
+          </li>
+        ) : null}
         <li className={STYLES.step}>
           <b>Claude (browser or Desktop app):</b> press <b>Download Claude skill</b>. In Claude, Settings → Capabilities: allow code execution to reach{' '}
           <span className={STYLES.code}>{origin.replace(/^https?:\/\//, '')}</span>, then upload the ZIP under Skills. The file holds your key: keep it to yourself.
@@ -182,11 +255,13 @@ function NewKeyNotice({ created, origin, onClose }: { created: AiKeyCreatedData;
           The setup page and the skill are at <span className={STYLES.code}>{origin}/connector</span>. The key works only while you are signed in to KR Homebase.
         </li>
       </ol>
-      <div className={LAYOUT_STYLES.actions}>
-        <button className={STYLES.quiet} data-kr-action="ai-key-download-skill" onClick={() => downloadClaudeSkill(created, origin)} title="A Claude skill with this key in it, for Claude in the browser or the Desktop app" type="button">
+      {/* The new key's two buttons: get the file (the brightest), then close the notice */}
+      <div className={LAYOUT_STYLES.noticeActions}>
+        <button className={`${LAYOUT_STYLES.download} ${STYLES.download}`} data-kr-action="ai-key-download-skill" onClick={onDownload} title="A Claude skill with this key in it, for Claude in the browser or the Desktop app" type="button">
+          <KRHomebaseIcon className="h-[14px] w-[14px]" name="download" />
           Download Claude skill
         </button>
-        <button className={STYLES.quiet} data-kr-action="ai-key-new-close" onClick={onClose} type="button">
+        <button className={STYLES.primary} data-kr-action="ai-key-new-close" onClick={onClose} type="button">
           I saved it
         </button>
       </div>
@@ -206,6 +281,9 @@ export default function AiKeysCard() {
   const [making, setMaking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<AiKeyCreatedData | null>(null)
+  // Whether the key just made came from Update skill (its notice says how to finish the update).
+  const [updated, setUpdated] = useState(false)
+  const [updating, setUpdating] = useState<{ key: AiKey; days: number } | null>(null)
   const [revoking, setRevoking] = useState<AiKey | null>(null)
   const [wiping, setWiping] = useState<{ key: AiKey; report: AiKeyWipeData | null } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -233,7 +311,7 @@ export default function AiKeysCard() {
       setLoadError(null)
     } catch (caught) {
       if (seq !== loadSeq.current) return
-      L(`[AI_KEYS:153] list not read error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      L(`[AI_KEYS:314] list not read error=${caught instanceof Error ? caught.message : 'unknown'}`)
       setLoadError(sentence(caught, 'Your AI keys could not be read.'))
     }
   }, [])
@@ -248,14 +326,35 @@ export default function AiKeysCard() {
     try {
       const made = await createAiKey({ label: label.trim(), days: days as 30 | 90 | 180 })
       setCreated(made)
+      setUpdated(false)
       setLabel('')
       setLabelEdited(false)
       await load(everyone)
     } catch (caught) {
-      L(`[AI_KEYS:171] make failed error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      L(`[AI_KEYS:334] make failed error=${caught instanceof Error ? caught.message : 'unknown'}`)
       setError(sentence(caught, 'The key was not made. Try again.'))
     } finally {
       setMaking(false)
+    }
+  }
+
+  /** Update skill, confirmed: a new key in place of the older one, and the current skill downloaded with it. */
+  async function confirmUpdate(): Promise<void> {
+    if (!updating) return
+    setBusy(true)
+    setDialogError(undefined)
+    try {
+      const made = await createAiKey({ label: updating.key.label, days: updating.days as 30 | 90 | 180, replaces: updating.key.id })
+      setCreated(made)
+      setUpdated(true)
+      setUpdating(null)
+      downloadClaudeSkill(made, origin, () => void load(everyone))
+      await load(everyone)
+    } catch (caught) {
+      L(`[AI_KEYS:354] update failed key=${updating.key.id} error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      setDialogError(sentence(caught, 'The skill was not updated. Try again.'))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -311,8 +410,8 @@ export default function AiKeysCard() {
 
   const labelProblem = aiKeyLabelProblem(label)
   const origin = data?.connectorOrigin ?? 'https://ai.krhomebase.com'
-  // Open keys are counted only on the person's own list (Everyone's keys holds other people's).
-  const openKeys = !everyone && data ? data.keys.filter((key) => key.state === 'active').length : 0
+  // Open keys are counted only on the person's own list (Everyone's keys holds other people's); one being replaced is not.
+  const openKeys = !everyone && data ? data.keys.filter((key) => key.state === 'active' && !key.replacedBy).length : 0
   const maxOpen = data?.limits.maxOpen ?? 5
   const full = !everyone && openKeys >= maxOpen
   const makeBlocked = full ? `You have ${maxOpen} keys open. Revoke one to make another.` : labelProblem
@@ -367,7 +466,7 @@ export default function AiKeysCard() {
             {error}
           </p>
         ) : null}
-        {created ? <NewKeyNotice created={created} onClose={() => setCreated(null)} origin={origin} /> : null}
+        {created ? <NewKeyNotice created={created} onClose={() => setCreated(null)} onDownload={() => downloadClaudeSkill(created, origin, () => void load(everyone))} origin={origin} updated={updated} /> : null}
 
         {data?.isSuperAdmin ? (
           <label className={`${LAYOUT_STYLES.row} ${STYLES.label}`} title="Super admins only: list every staff member's keys, to revoke one or remove its entries">
@@ -392,6 +491,7 @@ export default function AiKeysCard() {
                 {everyone ? <th className={`${LAYOUT_STYLES.cell} ${STYLES.th}`}>Owner</th> : null}
                 <th className={`${LAYOUT_STYLES.cell} ${STYLES.th}`}>Key</th>
                 <th className={`${LAYOUT_STYLES.cell} ${STYLES.th}`}>State</th>
+                <th className={`${LAYOUT_STYLES.cell} ${STYLES.th}`}>Skill</th>
                 <th className={`${LAYOUT_STYLES.cell} ${STYLES.thNumber}`}>Entries</th>
                 <th className={`${LAYOUT_STYLES.cell} ${STYLES.th}`}>Last used</th>
                 <th className={`${LAYOUT_STYLES.cell} ${STYLES.th}`}>Ends</th>
@@ -407,11 +507,32 @@ export default function AiKeysCard() {
                   {everyone ? <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>{key.ownerName}</td> : null}
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td} ${STYLES.code}`}>…{key.hint}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td} ${key.state === 'active' ? STYLES.stateActive : STYLES.stateOther}`}>{stateWords(key)}</td>
+                  <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>
+                    <span className={`${STYLES.skill} ${aiKeySkill(key).older ? STYLES.skillOlder : ''}`} data-kr-element="ai-key-skill" title={aiKeySkill(key).tip}>
+                      {aiKeySkill(key).words}
+                    </span>
+                  </td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.tdNumber}`}>{key.entryCount}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>{dateWords(key.lastUsedAt)}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>{dateWords(key.state === 'revoked' ? key.revokedAt : key.expiresAt)}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>
                     <span className={LAYOUT_STYLES.actions}>
+                      {/* The person's own keys only: the new key comes back in this answer */}
+                      {!everyone && canUpdateSkill(key) ? (
+                        <button
+                          className={aiKeySkill(key).older ? STYLES.update : STYLES.quiet}
+                          data-kr-action="ai-key-update-skill"
+                          disabled={created !== null}
+                          onClick={() => {
+                            setDialogError(undefined)
+                            setUpdating({ key, days: replacementDays(key) })
+                          }}
+                          title={created ? 'Press I saved it on the new key first.' : `Downloads Claude skill ${AI_CONNECTOR_SKILL_VERSION} with a new key in place of this one. Use it for a newer skill, or when you lost the file.`}
+                          type="button"
+                        >
+                          Update skill
+                        </button>
+                      ) : null}
                       <button className={STYLES.quiet} data-kr-action="ai-key-wipe" disabled={wipeClosedWords(key) !== null} onClick={() => void openWipe(key)} title={wipeClosedWords(key) ?? `See the entries this key made, and remove them together. ${wipeReachWords(key)}`} type="button">
                         Entries
                       </button>
@@ -429,6 +550,37 @@ export default function AiKeysCard() {
         )}
       </div>
 
+      {/* Update skill: what happens to the older key, and how long the new one lasts */}
+      <U6ConfirmationDialog
+        busy={busy}
+        busyLabel="Making the new skill..."
+        confirmLabel="Update skill"
+        description={updating ? `This downloads Claude skill ${AI_CONNECTOR_SKILL_VERSION} for ${aiBadgeWords(updating.key.label)} with a new key. Upload it to Claude in place of the old one. The old key works until the new one is first used, and at most ${AI_KEY_REPLACE_DAYS} days. Its entries stay in the WorkStream.` : ''}
+        error={dialogError}
+        krId="UpdateAISkill"
+        onCancel={() => {
+          setUpdating(null)
+          setDialogError(undefined)
+        }}
+        onConfirm={() => void confirmUpdate()}
+        open={updating !== null}
+        title="Update this skill?"
+      >
+        {updating ? (
+          <span className={LAYOUT_STYLES.row} data-kr-element="ai-key-update-days-row">
+            <label className={STYLES.label} htmlFor="ai-key-update-days">
+              New key lasts
+            </label>
+            <select className={STYLES.select} disabled={busy} id="ai-key-update-days" onChange={(event) => setUpdating({ key: updating.key, days: Number(event.target.value) })} value={updating.days}>
+              {AI_KEY_DAYS.map((count) => (
+                <option key={count} value={count}>
+                  {count} days
+                </option>
+              ))}
+            </select>
+          </span>
+        ) : null}
+      </U6ConfirmationDialog>
       <U6ConfirmationDialog
         busy={busy}
         busyLabel="Revoking..."

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AI_CONNECTOR_SKILL,
   AI_PERSONAL_SKILL_FOLDER,
+  AiEntryBody,
   aiPersonalSkillFileName,
   aiPersonalSkillFiles,
   aiPersonalSkillMarkdown,
@@ -57,6 +58,13 @@ describe('the personal skill', () => {
     const script = aiPersonalSkillScript(ORIGIN)
     expect(script).toContain(`ORIGIN = "${ORIGIN}"`)
     for (const path of ['/actions/whoami', '/actions/clients?q=', '/actions/workstream-entries']) expect(script).toContain(path)
+  })
+
+  it('shows a link in the sample entry, and prints what a refused entry got wrong (1.1.1)', () => {
+    const sample = /log <<'JSON'\n\s*(\{.*\})\n/.exec(aiPersonalSkillMarkdown('Dan', ORIGIN))?.[1]
+    expect(AiEntryBody.parse(JSON.parse(sample!)).links).toHaveLength(1)
+    expect(aiPersonalSkillMarkdown('Dan', ORIGIN)).toContain('VALIDATION_FAILED')
+    expect(aiPersonalSkillScript(ORIGIN)).toContain('error.get("details")')
   })
 
   it('zips the three files', () => {

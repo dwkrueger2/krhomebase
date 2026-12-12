@@ -22,6 +22,14 @@
  * entries that still exist. Every refusal after the key is known counts toward the runaway stop: the
  * `AI_KEY_RUNAWAY_REFUSALS`th in an hour revokes the key (reason `runaway`).
  *
+ * **Update skill** (`createKey` with `replaces`; the requester, Dec 12, 2026). A key cannot be shown twice, so a skill is
+ * updated with a new key of the same label. The older key works until the new one is first used (`recordCall` then revokes
+ * it), and at most `AI_KEY_REPLACE_DAYS` days. Only the key's owner may do this, never a super admin: the answer holds a
+ * working key in the owner's name. While it is being replaced, a key is not counted among the open ones.
+ *
+ * **Who uses a key** (`recordCall`). Every call that passes the checks saves when, which app (`AI_APP_HEADER`, set by the
+ * connector Worker) and the version of a downloaded skill, for the Skill column. A failure to save it never stops the call.
+ *
  * **Wipe** (`wipeEntries`). The report lists the key's entries: those a person changed since (edited, commented, a time
  * entry or a task made from it) are kept, and the rest are removed when confirmed, each with its own `workstream`
  * audit row (so open screens refresh through the change feed) and one `AI_WIPE` row. The delete checks the same rule
@@ -43,7 +51,9 @@ import {
   AI_KEY_LABEL_MAX,
   AI_KEY_MAX_OPEN,
   AI_KEY_PREFIX,
+  AI_KEY_REPLACE_DAYS,
   AI_KEY_RUNAWAY_REFUSALS,
+  AiKeyApp,
   aiKeyState,
   aiKeyWipeWindow,
   aiNoteCodeKey,
@@ -72,6 +82,7 @@ import {
   type WorkstreamSavedData,
 } from '@krhomebase/contracts'
 import { sha256Hex } from '../../platform/crypto.ts'
+import { logLine } from '../../platform/log.ts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { personName, WORKSTREAM_ROLES, type WorkstreamActor } from '../workstream/rules.ts'
 import type { AiConnectorQueries, KeyEntryRow, KeyRow, OwnerSessionRow } from './queries.ts'
@@ -133,6 +144,10 @@ export function serializeKey(row: KeyRow, now: Date): AiKey {
     revokedAt: row.revoked_at,
     revokedReason: reason === 'owner' || reason === 'super_admin' || reason === 'runaway' ? reason : null,
     lastUsedAt: row.last_used_at,
+    skillDownloaded: row.skill_downloaded,
+    lastApp: AiKeyApp.safeParse(row.last_app).data ?? null,
+    lastSkillVersion: row.last_skill_version,
+    replacedBy: row.replaced_by,
     entryCount: Number(row.entry_count ?? 0),
     entriesLastHour: Number(row.entries_last_hour ?? 0),
     ownerUserId: row.user_id,
@@ -220,10 +235,27 @@ function keyAudit(actor: KeyActor, action: string, keyId: string, newJson: unkno
   return { requestId: actor.requestId, actorUserId: actor.userId, actorEmail: actor.email, actorRole: actor.role, resource: 'ai-connector', action, targetTable: 'ai_connector_key', targetId: keyId, newJson }
 }
 
+/**
+ * The key an Update skill replaces: the person's own (never another's, even for a super admin), still active, and not
+ * being replaced already.
+ */
+async function keyToReplace(q: AiConnectorQueries, actor: KeyActor, keyId: string, now: Date): Promise<KeyRow> {
+  const row = await q.keyById(keyId, now.toISOString())
+  if (!row || row.user_id !== actor.userId) throw new AiConnectorError('AI_KEY_NOT_FOUND', 404, 'No key of yours has that id.')
+  if (aiKeyState({ revokedAt: row.revoked_at, expiresAt: row.expires_at }, now) !== 'active') {
+    throw new AiConnectorError('AI_KEY_NOT_ACTIVE', 409, 'This key no longer works, so it cannot be updated. Make a new key instead.')
+  }
+  if (row.replaced_by) throw new AiConnectorError('AI_KEY_REPLACED', 409, 'This key is already being replaced by a newer one. Use Update skill on the newer key.')
+  return row
+}
+
 export async function createKey(q: AiConnectorQueries, actor: KeyActor, body: CreateAiKeyBody, now: Date): Promise<AiKeyCreatedData> {
   const at = now.toISOString()
-  if ((await q.openKeyCount(actor.userId, at)) >= AI_KEY_MAX_OPEN) {
-    throw new AiConnectorError('AI_KEY_TOO_MANY', 409, `You already have ${AI_KEY_MAX_OPEN} keys open. Revoke one first.`)
+  const replaced = body.replaces ? await keyToReplace(q, actor, body.replaces, now) : null
+  const { open, beingReplaced } = await q.openKeyCount(actor.userId, at)
+  // Replacing a key adds none to the person's own count; twice the limit in all bounds updates pressed again and again.
+  if (replaced ? open >= AI_KEY_MAX_OPEN * 2 : open - beingReplaced >= AI_KEY_MAX_OPEN) {
+    throw new AiConnectorError('AI_KEY_TOO_MANY', 409, `You already have ${replaced ? open : AI_KEY_MAX_OPEN} keys open${replaced ? ', counting those being replaced' : ''}. Revoke one first.`)
   }
   const token = makeKeyToken()
   const id = `aik_${crypto.randomUUID()}`
@@ -231,8 +263,17 @@ export async function createKey(q: AiConnectorQueries, actor: KeyActor, body: Cr
   const expiresAt = new Date(now.getTime() + days * DAY_MS).toISOString()
   const label = body.label.trim()
   await q.insertKey(
-    { id, userId: actor.userId, label, tokenHash: await sha256Hex(token), tokenHint: token.slice(-4), createdAt: at, expiresAt },
-    keyAudit(actor, 'CREATE', id, { label, days, expiresAt }),
+    {
+      id,
+      userId: actor.userId,
+      label,
+      tokenHash: await sha256Hex(token),
+      tokenHint: token.slice(-4),
+      createdAt: at,
+      expiresAt,
+      replaces: replaced ? { keyId: replaced.id, endsAt: new Date(now.getTime() + AI_KEY_REPLACE_DAYS * DAY_MS).toISOString() } : null,
+    },
+    keyAudit(actor, 'CREATE', id, { label, days, expiresAt, ...(replaced ? { replaces: replaced.id } : {}) }),
   )
   const row = await q.keyById(id, at)
   if (!row) throw new AiConnectorError('AI_KEY_NOT_FOUND', 404, 'The key was saved but could not be read back. Refresh the list.')
@@ -252,6 +293,14 @@ export async function revokeKey(q: AiConnectorQueries, actor: KeyActor, keyId: s
   await q.revokeKey(keyId, reason, now.toISOString(), keyAudit(actor, 'REVOKE', keyId, { reason, ownerUserId: row.user_id }))
   const after = await q.keyById(keyId, now.toISOString())
   return { key: serializeKey(after ?? row, now) }
+}
+
+/** Notes the version of the Claude skill the owner's browser just saved with the key (the Skill column). */
+export async function recordSkillDownload(q: AiConnectorQueries, actor: KeyActor, keyId: string, skillVersion: string, now: Date): Promise<{ key: AiKey }> {
+  const row = await q.keyById(keyId, now.toISOString())
+  if (!row || row.user_id !== actor.userId) throw new AiConnectorError('AI_KEY_NOT_FOUND', 404, 'No key of yours has that id.')
+  await q.recordSkillDownload(keyId, skillVersion, keyAudit(actor, 'SKILL_DOWNLOAD', keyId, { skillVersion }))
+  return { key: serializeKey({ ...row, skill_downloaded: skillVersion }, now) }
 }
 
 /** Why a wipe keeps an entry; empty: it is removed. */
@@ -317,6 +366,9 @@ export async function authenticateKey(q: AiConnectorQueries, gatewayHeader: stri
   const key = await q.keyByHash(await sha256Hex(token), now.toISOString())
   if (!key) throw new AiConnectorError('AI_KEY_INVALID', 401, 'This AI key is not known. Make a new one in KR Homebase under User Settings → AI keys.')
   const state = aiKeyState({ revokedAt: key.revoked_at, expiresAt: key.expires_at }, now)
+  if (state !== 'active' && key.replaced_by) {
+    throw new AiConnectorError('AI_KEY_INVALID', 401, 'This AI key was replaced by a newer one (Update skill). Remove this older copy from your AI and use the newer one.', { state })
+  }
   if (state !== 'active') {
     const why = state === 'expired' ? 'has ended' : key.revoked_reason === 'runaway' ? 'was stopped after too many refused calls' : 'was revoked'
     throw new AiConnectorError('AI_KEY_INVALID', 401, `This AI key ${why}. Make a new one in KR Homebase under User Settings → AI keys.`, { state })
@@ -350,6 +402,26 @@ export async function refuse(q: AiConnectorQueries, key: KeyRow, now: Date, requ
     newJson: { refusals: count, lastCode: error.code },
   })
   return new AiConnectorError('AI_KEY_INVALID', 401, `This AI key was stopped after ${count} refused calls in an hour. Make a new one in KR Homebase under User Settings → AI keys.`, { state: 'revoked', lastCode: error.code })
+}
+
+/**
+ * Saves one allowed call of a key: when, by what, and a downloaded skill's version; and revokes the keys it replaces, now
+ * that this one works. Never throws: the Skill column is not worth refusing a call for, and the next call tries again.
+ *
+ * @param app - `AI_APP_HEADER` as sent. A connector deployed before it existed sends none: a skill's version still tells.
+ * @param skillVersion - `AI_SKILL_VERSION_HEADER` as sent.
+ */
+export async function recordCall(q: AiConnectorQueries, caller: ConnectorCaller, app: string | null, skillVersion: string | null, now: Date): Promise<void> {
+  const { key, owner } = caller
+  const at = now.toISOString()
+  try {
+    await q.recordUse(key.id, at, AiKeyApp.safeParse(app).data ?? (skillVersion ? 'skill' : null), skillVersion)
+    for (const olderId of await q.olderOpenKeys(key.id)) {
+      await q.retireKey(olderId, key.id, at, keyAudit({ userId: key.user_id, email: key.owner_email, role: key.owner_role, requestId: owner.requestId }, 'REPLACED', olderId, { replacedBy: key.id }))
+    }
+  } catch (caught) {
+    logLine('AI_CONNECTOR:use_not_saved', owner.requestId, { keyId: key.id, reason: caught instanceof Error ? caught.message.slice(0, 80) : 'unknown' })
+  }
 }
 
 export function whoAmI(caller: ConnectorCaller, skillVersion: string | null): AiConnectorWhoData {
@@ -451,7 +523,6 @@ export async function addEntry(q: AiConnectorQueries, caller: ConnectorCaller, b
   const chips = await noteChips(q, key.user_id, note)
   try {
     const saved = await create(owner, { subgroup: body.type, clientId: client.id, matterId, title: body.subject.trim(), note, noteHtml: chips.size ? aiNoteHtml(note, chips) : undefined, activityAt }, { keyId: key.id, requestKey: body.requestKey, links: checked.links })
-    await q.touchKey(key.id, now.toISOString())
     return answer({ wsid: saved.activity.wsid, created: true, clientNumber: saved.activity.clientNumber, clientName: saved.activity.clientDisplayName, matterNumber: saved.activity.matterNumber, linkCount: checked.links.length })
   } catch (error) {
     // The same request key saved by a call running beside this one: answer that entry.

@@ -53165,7 +53165,41 @@
                                   "string",
                                   "null"
                                 ],
-                                "description": "When the AI last used it, or null."
+                                "description": "When the AI last used it (any call it was allowed), or null."
+                              },
+                              "skillDownloaded": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The version of the Claude skill downloaded with it, or null."
+                              },
+                              "lastApp": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "skill",
+                                  "mcp",
+                                  "actions",
+                                  null
+                                ],
+                                "description": "What last used it: skill (the downloaded Claude skill), mcp (Claude Code) or actions (ChatGPT); null when not known yet."
+                              },
+                              "lastSkillVersion": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The version the downloaded skill reported on its last call, or null."
+                              },
+                              "replacedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The id of the key made to replace it (Update skill), or null. While it is active it works until that key is first used."
                               },
                               "entryCount": {
                                 "type": "integer",
@@ -53211,6 +53245,10 @@
                               "revokedAt",
                               "revokedReason",
                               "lastUsedAt",
+                              "skillDownloaded",
+                              "lastApp",
+                              "lastSkillVersion",
+                              "replacedBy",
                               "entryCount",
                               "entriesLastHour",
                               "ownerUserId",
@@ -53452,7 +53490,7 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {
@@ -53496,8 +53534,8 @@
         }
       },
       "post": {
-        "summary": "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (insert); Writes audit_log (resource ai-connector, CREATE; the label, never the key).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_TOO_MANY, INTERNAL_ERROR.",
+        "summary": "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept. With replaces (Update skill), it replaces one of the person's own active keys, which works until the new one is first used, at most 7 days.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (insert; with replaces, the older key's expires_at); Writes audit_log (resource ai-connector, CREATE; the label, never the key).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_TOO_MANY, AI_KEY_NOT_FOUND, AI_KEY_NOT_ACTIVE, AI_KEY_REPLACED, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -53537,6 +53575,12 @@
                       }
                     ],
                     "description": "How long the key lasts: 30, 90 or 180 days (default 90)."
+                  },
+                  "replaces": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Update skill: the id of the person's own active key this one replaces. That key works until the new one is first used, and at most 7 days."
                   }
                 },
                 "required": [
@@ -53620,7 +53664,41 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "When the AI last used it, or null."
+                              "description": "When the AI last used it (any call it was allowed), or null."
+                            },
+                            "skillDownloaded": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version of the Claude skill downloaded with it, or null."
+                            },
+                            "lastApp": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "skill",
+                                "mcp",
+                                "actions",
+                                null
+                              ],
+                              "description": "What last used it: skill (the downloaded Claude skill), mcp (Claude Code) or actions (ChatGPT); null when not known yet."
+                            },
+                            "lastSkillVersion": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version the downloaded skill reported on its last call, or null."
+                            },
+                            "replacedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The id of the key made to replace it (Update skill), or null. While it is active it works until that key is first used."
                             },
                             "entryCount": {
                               "type": "integer",
@@ -53666,6 +53744,10 @@
                             "revokedAt",
                             "revokedReason",
                             "lastUsedAt",
+                            "skillDownloaded",
+                            "lastApp",
+                            "lastSkillVersion",
+                            "replacedBy",
                             "entryCount",
                             "entriesLastHour",
                             "ownerUserId",
@@ -53782,8 +53864,50 @@
               }
             }
           },
+          "404": {
+            "description": "No key of yours has that id (AI_KEY_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
           "409": {
-            "description": "The person already has the most open keys (AI_KEY_TOO_MANY).",
+            "description": "The person already has the most open keys (AI_KEY_TOO_MANY); or the key to replace no longer works (AI_KEY_NOT_ACTIVE) or is already being replaced (AI_KEY_REPLACED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -53909,7 +54033,7 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {
@@ -54048,7 +54172,41 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "When the AI last used it, or null."
+                              "description": "When the AI last used it (any call it was allowed), or null."
+                            },
+                            "skillDownloaded": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version of the Claude skill downloaded with it, or null."
+                            },
+                            "lastApp": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "skill",
+                                "mcp",
+                                "actions",
+                                null
+                              ],
+                              "description": "What last used it: skill (the downloaded Claude skill), mcp (Claude Code) or actions (ChatGPT); null when not known yet."
+                            },
+                            "lastSkillVersion": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version the downloaded skill reported on its last call, or null."
+                            },
+                            "replacedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The id of the key made to replace it (Update skill), or null. While it is active it works until that key is first used."
                             },
                             "entryCount": {
                               "type": "integer",
@@ -54094,6 +54252,10 @@
                             "revokedAt",
                             "revokedReason",
                             "lastUsedAt",
+                            "skillDownloaded",
+                            "lastApp",
+                            "lastSkillVersion",
+                            "replacedBy",
                             "entryCount",
                             "entriesLastHour",
                             "ownerUserId",
@@ -54332,7 +54494,488 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ai-keys/{keyId}/skill-download": {
+      "post": {
+        "summary": "Notes the version of the Claude skill the key's owner just downloaded with it (the browser builds the file; the key is not sent).",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (skill_downloaded); Writes audit_log (resource ai-connector, SKILL_DOWNLOAD).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, INTERNAL_ERROR.",
+        "tags": [
+          "ai-connector"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Key id (`aik_<uuid>`)."
+            },
+            "required": true,
+            "description": "Key id (`aik_<uuid>`).",
+            "name": "keyId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skillVersion": {
+                    "type": "string",
+                    "pattern": "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$",
+                    "description": "The version of the skill in the downloaded file."
+                  }
+                },
+                "required": [
+                  "skillVersion"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "Key id (`aik_<uuid>`), never the key itself."
+                            },
+                            "label": {
+                              "type": "string",
+                              "description": "The label drawn on its entries."
+                            },
+                            "hint": {
+                              "type": "string",
+                              "description": "The key's last four characters."
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "active",
+                                "expired",
+                                "revoked"
+                              ],
+                              "description": "active, expired or revoked."
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "description": "When it was made (ISO time)."
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "description": "When it stops working (ISO time)."
+                            },
+                            "revokedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When it was revoked, or null."
+                            },
+                            "revokedReason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "owner",
+                                "super_admin",
+                                "runaway",
+                                null
+                              ],
+                              "description": "owner, super_admin or runaway (stopped for too many refused calls)."
+                            },
+                            "lastUsedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When the AI last used it (any call it was allowed), or null."
+                            },
+                            "skillDownloaded": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version of the Claude skill downloaded with it, or null."
+                            },
+                            "lastApp": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "skill",
+                                "mcp",
+                                "actions",
+                                null
+                              ],
+                              "description": "What last used it: skill (the downloaded Claude skill), mcp (Claude Code) or actions (ChatGPT); null when not known yet."
+                            },
+                            "lastSkillVersion": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version the downloaded skill reported on its last call, or null."
+                            },
+                            "replacedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The id of the key made to replace it (Update skill), or null. While it is active it works until that key is first used."
+                            },
+                            "entryCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made that still exist."
+                            },
+                            "entriesLastHour": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Entries it made in the last hour."
+                            },
+                            "ownerUserId": {
+                              "type": "string",
+                              "description": "Whose key it is."
+                            },
+                            "ownerName": {
+                              "type": "string",
+                              "description": "Their name."
+                            },
+                            "wipeOpen": {
+                              "type": "boolean",
+                              "description": "Whether its entries may be removed together now: while it is active, and for 7 days after it was revoked or ended."
+                            },
+                            "wipeSince": {
+                              "type": "string",
+                              "description": "Removing together reaches only entries made at or after this time (ISO; 30 days back)."
+                            },
+                            "wipeClosesAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "When removing together stops (ISO), or null while the key is active."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label",
+                            "hint",
+                            "state",
+                            "createdAt",
+                            "expiresAt",
+                            "revokedAt",
+                            "revokedReason",
+                            "lastUsedAt",
+                            "skillDownloaded",
+                            "lastApp",
+                            "lastSkillVersion",
+                            "replacedBy",
+                            "entryCount",
+                            "entriesLastHour",
+                            "ownerUserId",
+                            "ownerName",
+                            "wipeOpen",
+                            "wipeSince",
+                            "wipeClosesAt"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "key"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No key of yours has that id (AI_KEY_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request did not match the contract (VALIDATION_FAILED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {
@@ -54471,7 +55114,41 @@
                                 "string",
                                 "null"
                               ],
-                              "description": "When the AI last used it, or null."
+                              "description": "When the AI last used it (any call it was allowed), or null."
+                            },
+                            "skillDownloaded": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version of the Claude skill downloaded with it, or null."
+                            },
+                            "lastApp": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "skill",
+                                "mcp",
+                                "actions",
+                                null
+                              ],
+                              "description": "What last used it: skill (the downloaded Claude skill), mcp (Claude Code) or actions (ChatGPT); null when not known yet."
+                            },
+                            "lastSkillVersion": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The version the downloaded skill reported on its last call, or null."
+                            },
+                            "replacedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The id of the key made to replace it (Update skill), or null. While it is active it works until that key is first used."
                             },
                             "entryCount": {
                               "type": "integer",
@@ -54517,6 +55194,10 @@
                             "revokedAt",
                             "revokedReason",
                             "lastUsedAt",
+                            "skillDownloaded",
+                            "lastApp",
+                            "lastSkillVersion",
+                            "replacedBy",
                             "entryCount",
                             "entriesLastHour",
                             "ownerUserId",
@@ -54817,7 +55498,7 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {
@@ -55325,7 +56006,7 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {
@@ -55372,7 +56053,7 @@
     "/v1/ai/connector": {
       "get": {
         "summary": "For the AI connector Worker only (x-kr-gateway: ai-connector, Authorization: Bearer <AI key>): whose key it is, its label, limits and the skill version.",
-        "description": "Public (no sign-in).\n\nSide effects: None (a refused call counts toward the key's runaway stop: ai_connector_key refusal_count).\n\nOutside tools: not allowed.\n\nError codes: AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, INTERNAL_ERROR.",
+        "description": "Public (no sign-in).\n\nSide effects: Writes ai_connector_key (last_used_at, last_app and last_skill_version, and revokes the keys it replaces, with their audit_log rows; on a refusal refusal_count, revoked at the runaway stop).\n\nOutside tools: not allowed.\n\nError codes: AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -55602,7 +56283,7 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {
@@ -55649,7 +56330,7 @@
     "/v1/ai/clients": {
       "get": {
         "summary": "For the AI connector Worker only: up to 8 active clients by name or number, each with its open matters (numbers and titles only).",
-        "description": "Public (no sign-in).\n\nSide effects: None (a refused call counts toward the key's runaway stop: ai_connector_key refusal_count).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, INTERNAL_ERROR.",
+        "description": "Public (no sign-in).\n\nSide effects: Writes ai_connector_key (last_used_at, last_app and last_skill_version, and revokes the keys it replaces, with their audit_log rows; on a refusal refusal_count, revoked at the runaway stop).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -55927,7 +56608,7 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {
@@ -55974,7 +56655,7 @@
     "/v1/ai/workstream-entries": {
       "post": {
         "summary": "For the AI connector Worker only: adds one Email, Phone call or Note entry for a client as the key's owner, with the key's label; a repeated request key answers the entry already saved.",
-        "description": "Public (no sign-in).\n\nSide effects: Writes workstream_activity and ai_connector_entry (insert, one batch); Writes audit_log (resource workstream, CREATE, naming the key); Writes ai_connector_key (last_used_at; refusal_count on a refusal, revoked at the runaway stop).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, AI_KEY_LIMIT, AI_ENTRY_TIME_INVALID, AI_LINK_NOT_ALLOWED, AI_CLIENT_NOT_FOUND, AI_MATTER_NOT_FOUND, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Public (no sign-in).\n\nSide effects: Writes workstream_activity and ai_connector_entry (insert, one batch); Writes audit_log (resource workstream, CREATE, naming the key); Writes ai_connector_key (last_used_at, last_app and last_skill_version, and revokes the keys it replaces, with their audit_log rows; on a refusal refusal_count, revoked at the runaway stop).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, AI_KEY_LIMIT, AI_ENTRY_TIME_INVALID, AI_LINK_NOT_ALLOWED, AI_CLIENT_NOT_FOUND, AI_MATTER_NOT_FOUND, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -56407,7 +57088,7 @@
             }
           },
           "503": {
-            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).",
+            "description": "The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).",
             "content": {
               "application/json": {
                 "schema": {

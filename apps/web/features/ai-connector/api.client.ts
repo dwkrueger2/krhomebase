@@ -6,7 +6,7 @@
  * pattern is Tidy with AI's (`features/note-cleanup/api.client.ts`).
  */
 
-import { AiKeyCreatedData, AiKeyEntriesData, AiKeyRevokedData, AiKeysData, AiKeyWipeData, ErrorEnvelope, successEnvelope, type CreateAiKeyBody } from '@krhomebase/contracts'
+import { AiKeyCreatedData, AiKeyEntriesData, AiKeyRevokedData, AiKeysData, AiKeySkillDownloadData, AiKeyWipeData, ErrorEnvelope, successEnvelope, type CreateAiKeyBody } from '@krhomebase/contracts'
 import type { z } from 'zod'
 import { L } from '@/lib/KRUtilities'
 
@@ -56,8 +56,10 @@ async function send<T extends z.ZodTypeAny>(schema: T, method: 'GET' | 'POST' | 
 
 /** The person's keys; a super admin with `all` everyone's. */
 export const fetchAiKeys = (all = false) => send(AiKeysData, 'GET', `/api/v1/ai-keys${all ? '?all=true' : ''}`)
-/** Makes a key; the answer's `token` is shown once. */
+/** Makes a key (with `replaces`, Update skill: in place of one of the person's own); the answer's `token` is shown once. */
 export const createAiKey = (body: CreateAiKeyBody) => send(AiKeyCreatedData, 'POST', '/api/v1/ai-keys', body)
+/** Notes the version of the Claude skill just downloaded with a key, for the list's Skill column. */
+export const noteAiSkillDownload = (keyId: string, skillVersion: string) => send(AiKeySkillDownloadData, 'POST', `/api/v1/ai-keys/${encodeURIComponent(keyId)}/skill-download`, { skillVersion })
 /** Revokes a key. */
 export const revokeAiKey = (keyId: string) => send(AiKeyRevokedData, 'DELETE', `/api/v1/ai-keys/${encodeURIComponent(keyId)}`)
 /** The entries a key made. */

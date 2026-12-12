@@ -7,7 +7,9 @@
  *   Owner routes (staff roles, `WORKSTREAM_ROLES`; the session):
  *     GET    /v1/ai-keys                    the person's keys; a super admin with all=true: everyone's
  *     POST   /v1/ai-keys                    makes a key and answers it once
+ *                                            (`replaces`: Update skill, a new key for one of the person's own)
  *     DELETE /v1/ai-keys/{keyId}            revokes it (its owner, or a super admin)
+ *     POST   /v1/ai-keys/{keyId}/skill-download  notes the version of the Claude skill its owner just downloaded
  *     GET    /v1/ai-keys/{keyId}/entries    the entries it made, with why a wipe would keep each
  *     POST   /v1/ai-keys/{keyId}/wipe       the report (confirm false), or removes the entries (confirm true): the last 30
  *                                            days only, and a revoked or ended key only for 7 days after it stopped
@@ -23,6 +25,7 @@
  */
 
 import {
+  AI_APP_HEADER,
   AI_SKILL_VERSION_HEADER,
   AiClientSearchData,
   AiClientSearchQuery,
@@ -34,6 +37,8 @@ import {
   AiKeyParams,
   AiKeyRevokedData,
   AiKeysData,
+  AiKeySkillDownloadBody,
+  AiKeySkillDownloadData,
   AiKeysQuery,
   AiKeyWipeBody,
   AiKeyWipeData,
@@ -51,13 +56,15 @@ import type { AppEnv } from '../../platform/types.ts'
 import { workstreamQueriesFor, WorkstreamUnavailableError } from '../workstream/queries.ts'
 import { createActivity, WORKSTREAM_ROLES, WorkstreamError } from '../workstream/rules.ts'
 import { aiConnectorQueriesFor, AiConnectorUnavailableError, type AiConnectorQueries } from './queries.ts'
-import { addEntry, AiConnectorError, authenticateKey, createKey, keyEntries, listKeys, revokeKey, searchClients, whoAmI, wipeEntries, type CreateEntry, type KeyActor } from './rules.ts'
+import { addEntry, AiConnectorError, authenticateKey, createKey, keyEntries, listKeys, recordCall, recordSkillDownload, revokeKey, searchClients, whoAmI, wipeEntries, type CreateEntry, type KeyActor } from './rules.ts'
 
 const json = <T,>(schema: T) => ({ 'application/json': { schema } })
 const STAFF = { roles: [...WORKSTREAM_ROLES] }
 const UNAVAILABLE = 'AI_CONNECTOR_UNAVAILABLE'
-const unavailableBody = { description: 'The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 not applied).', content: json(ErrorEnvelope) }
+const unavailableBody = { description: 'The AI connector tables cannot be read or written (AI_CONNECTOR_UNAVAILABLE; migration 159 or 162 not applied).', content: json(ErrorEnvelope) }
 const notFoundBody = { description: 'No key of yours has that id (AI_KEY_NOT_FOUND).', content: json(ErrorEnvelope) }
+/** What every connector call writes about the key itself. */
+const USE_EFFECT = 'Writes ai_connector_key (last_used_at, last_app and last_skill_version, and revokes the keys it replaces, with their audit_log rows; on a refusal refusal_count, revoked at the runaway stop)'
 /** The refusals every connector call can answer. */
 const KEY_ERRORS = ['AI_CONNECTOR_ONLY', 'AI_KEY_INVALID', 'AI_KEY_OWNER_NOT_STAFF', 'AI_KEY_OWNER_SIGNED_OUT']
 const keyRefusals = {
@@ -88,14 +95,15 @@ export const createAiKeyRoute = defineRoute({
   method: 'post',
   path: '/v1/ai-keys',
   feature: 'ai-connector',
-  summary: 'Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept.',
+  summary: "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept. With replaces (Update skill), it replaces one of the person's own active keys, which works until the new one is first used, at most 7 days.",
   access: STAFF,
-  errors: [UNAVAILABLE, 'AI_KEY_TOO_MANY'],
-  sideEffects: ['Writes ai_connector_key (insert)', 'Writes audit_log (resource ai-connector, CREATE; the label, never the key)'],
+  errors: [UNAVAILABLE, 'AI_KEY_TOO_MANY', 'AI_KEY_NOT_FOUND', 'AI_KEY_NOT_ACTIVE', 'AI_KEY_REPLACED'],
+  sideEffects: ['Writes ai_connector_key (insert; with replaces, the older key\'s expires_at)', 'Writes audit_log (resource ai-connector, CREATE; the label, never the key)'],
   request: { body: { content: json(CreateAiKeyBody), required: true } },
   responses: {
     200: { description: 'The key, with the key itself in token.', content: json(successEnvelope(AiKeyCreatedData)) },
-    409: { description: 'The person already has the most open keys (AI_KEY_TOO_MANY).', content: json(ErrorEnvelope) },
+    404: notFoundBody,
+    409: { description: 'The person already has the most open keys (AI_KEY_TOO_MANY); or the key to replace no longer works (AI_KEY_NOT_ACTIVE) or is already being replaced (AI_KEY_REPLACED).', content: json(ErrorEnvelope) },
     503: unavailableBody,
   },
 })
@@ -111,6 +119,22 @@ export const revokeAiKeyRoute = defineRoute({
   request: { params: AiKeyParams },
   responses: {
     200: { description: 'The key after the change.', content: json(successEnvelope(AiKeyRevokedData)) },
+    404: notFoundBody,
+    503: unavailableBody,
+  },
+})
+
+export const aiKeySkillDownloadRoute = defineRoute({
+  method: 'post',
+  path: '/v1/ai-keys/{keyId}/skill-download',
+  feature: 'ai-connector',
+  summary: "Notes the version of the Claude skill the key's owner just downloaded with it (the browser builds the file; the key is not sent).",
+  access: STAFF,
+  errors: [UNAVAILABLE, 'AI_KEY_NOT_FOUND'],
+  sideEffects: ['Writes ai_connector_key (skill_downloaded)', 'Writes audit_log (resource ai-connector, SKILL_DOWNLOAD)'],
+  request: { params: AiKeyParams, body: { content: json(AiKeySkillDownloadBody), required: true } },
+  responses: {
+    200: { description: 'The key after the change.', content: json(successEnvelope(AiKeySkillDownloadData)) },
     404: notFoundBody,
     503: unavailableBody,
   },
@@ -160,7 +184,7 @@ export const aiConnectorWhoRoute = defineRoute({
   summary: 'For the AI connector Worker only (x-kr-gateway: ai-connector, Authorization: Bearer <AI key>): whose key it is, its label, limits and the skill version.',
   access: 'public',
   errors: [UNAVAILABLE, ...KEY_ERRORS],
-  sideEffects: ['None (a refused call counts toward the key\'s runaway stop: ai_connector_key refusal_count)'],
+  sideEffects: [USE_EFFECT],
   responses: {
     200: { description: 'The key\'s owner and limits.', content: json(successEnvelope(AiConnectorWhoData)) },
     ...keyRefusals,
@@ -175,7 +199,7 @@ export const aiClientSearchRoute = defineRoute({
   summary: 'For the AI connector Worker only: up to 8 active clients by name or number, each with its open matters (numbers and titles only).',
   access: 'public',
   errors: [UNAVAILABLE, ...KEY_ERRORS],
-  sideEffects: ['None (a refused call counts toward the key\'s runaway stop: ai_connector_key refusal_count)'],
+  sideEffects: [USE_EFFECT],
   request: { query: AiClientSearchQuery },
   responses: {
     200: { description: 'The clients found.', content: json(successEnvelope(AiClientSearchData)) },
@@ -191,7 +215,7 @@ export const aiWorkstreamEntryRoute = defineRoute({
   summary: "For the AI connector Worker only: adds one Email, Phone call or Note entry for a client as the key's owner, with the key's label; a repeated request key answers the entry already saved.",
   access: 'public',
   errors: [UNAVAILABLE, ...KEY_ERRORS, 'AI_KEY_LIMIT', 'AI_ENTRY_TIME_INVALID', 'AI_LINK_NOT_ALLOWED', 'AI_CLIENT_NOT_FOUND', 'AI_MATTER_NOT_FOUND', 'WORKSTREAM_GENERAL_MATTER_MISSING', 'WORKSTREAM_UNAVAILABLE'],
-  sideEffects: ['Writes workstream_activity and ai_connector_entry (insert, one batch)', 'Writes audit_log (resource workstream, CREATE, naming the key)', 'Writes ai_connector_key (last_used_at; refusal_count on a refusal, revoked at the runaway stop)'],
+  sideEffects: ['Writes workstream_activity and ai_connector_entry (insert, one batch)', 'Writes audit_log (resource workstream, CREATE, naming the key)', USE_EFFECT],
   request: { body: { content: json(AiEntryBody), required: true } },
   responses: {
     200: { description: 'The entry saved (or saved before with the same request key).', content: json(successEnvelope(AiEntryData)) },
@@ -236,7 +260,13 @@ function owner(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRoute>, 
   }) as any)
 }
 
-/** Registers one connector route: the key checked first (`authenticateKey`), then the work. */
+/** The version of the downloaded skill that called, as the connector Worker sends it; null for anything that is not one. */
+function skillVersionOf(c: Context<AppEnv>): string | null {
+  const sent = c.req.header(AI_SKILL_VERSION_HEADER) ?? ''
+  return /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(sent) ? sent : null
+}
+
+/** Registers one connector route: the key checked first (`authenticateKey`), its use noted (`recordCall`), then the work. */
 function connector(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRoute>, tag: string, work: (q: AiConnectorQueries, caller: Awaited<ReturnType<typeof authenticateKey>>, c: Context<AppEnv>, now: Date) => Promise<unknown>) {
   app.openapi(route, (async (c: Context<AppEnv>) => {
     const queries = aiConnectorQueriesFor(c.env)
@@ -244,6 +274,7 @@ function connector(app: OpenAPIHono<AppEnv>, route: ReturnType<typeof defineRout
     const now = new Date()
     try {
       const caller = await authenticateKey(queries, c.req.header('x-kr-gateway'), c.req.header('authorization'), now, c.get('requestId'))
+      await recordCall(queries, caller, c.req.header(AI_APP_HEADER) ?? null, skillVersionOf(c), now)
       const data = await work(queries, caller, c, now)
       // The key's id only: never the key, a subject or a note.
       logLine(`AI_CONNECTOR:${tag}`, c.get('requestId'), { keyId: caller.key.id })
@@ -270,15 +301,16 @@ function appBaseUrlOf(c: Context<AppEnv>): string {
   return typeof set === 'string' && set.trim() ? set.trim() : 'https://krhomebase.com'
 }
 
-/** Registers the eight routes. */
+/** Registers the nine routes. */
 export function registerAiConnector(app: OpenAPIHono<AppEnv>) {
   owner(app, listAiKeysRoute, 'list', (q, actor, c) => listKeys(q, actor, valid<{ all?: string }>(c, 'query').all === 'true', new Date()))
   owner(app, createAiKeyRoute, 'create', (q, actor, c) => createKey(q, actor, valid(c, 'json'), new Date()))
   owner(app, revokeAiKeyRoute, 'revoke', (q, actor, c) => revokeKey(q, actor, valid<{ keyId: string }>(c, 'param').keyId, new Date()))
+  owner(app, aiKeySkillDownloadRoute, 'skill-download', (q, actor, c) => recordSkillDownload(q, actor, valid<{ keyId: string }>(c, 'param').keyId, valid<{ skillVersion: string }>(c, 'json').skillVersion, new Date()))
   owner(app, aiKeyEntriesRoute, 'entries', (q, actor, c) => keyEntries(q, actor, valid<{ keyId: string }>(c, 'param').keyId, new Date()))
   owner(app, wipeAiKeyEntriesRoute, 'wipe', (q, actor, c) => wipeEntries(q, actor, valid<{ keyId: string }>(c, 'param').keyId, valid(c, 'json'), new Date()))
 
-  connector(app, aiConnectorWhoRoute, 'who', async (_q, caller, c) => whoAmI(caller, c.req.header(AI_SKILL_VERSION_HEADER) ?? null))
+  connector(app, aiConnectorWhoRoute, 'who', async (_q, caller, c) => whoAmI(caller, skillVersionOf(c)))
   connector(app, aiClientSearchRoute, 'clients', (q, caller, c) => searchClients(q, caller, valid<{ q: string }>(c, 'query').q))
-  connector(app, aiWorkstreamEntryRoute, 'entry', (q, caller, c, now) => addEntry(q, caller, valid(c, 'json'), now, entryCreatorFor(c), { appBaseUrl: appBaseUrlOf(c), skillVersion: c.req.header(AI_SKILL_VERSION_HEADER) ?? null }))
+  connector(app, aiWorkstreamEntryRoute, 'entry', (q, caller, c, now) => addEntry(q, caller, valid(c, 'json'), now, entryCreatorFor(c), { appBaseUrl: appBaseUrlOf(c), skillVersion: skillVersionOf(c) }))
 }

@@ -7,7 +7,8 @@
  * person cannot see the key; the connector calls need the gateway header, a known open key, an active staff owner who
  * is signed in now (idle limit); the client search (number, name, practice accounts, matters); an entry is saved as the
  * owner with the key's badge, on the .0 or the named matter, and a repeated request key answers the same entry; the
- * time rule; the hourly limit; the runaway stop; the wipe report and the wipe keeping changed entries.
+ * time rule; which app and skill version used a key; Update skill (the older key works until the new one is used, then is
+ * revoked; its owner only); the hourly limit; the runaway stop; the wipe report and the wipe keeping changed entries.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/ai-connector/aiConnector.test.ts
  */
@@ -23,6 +24,7 @@ import {
   AiKeyCreatedData,
   AiKeyEntriesData,
   AiKeysData,
+  AiKeySkillDownloadData,
   AiKeyWipeData,
   ErrorEnvelope,
   looksLikeAiKey,
@@ -146,6 +148,86 @@ describe('keys', () => {
     const revoked = (await data(await owner('DELETE', `/v1/ai-keys/${created.key.id}`, undefined, 'super_admin', 'u-admin'), { parse: (value: unknown) => value as { key: { state: string; revokedReason: string } } })).key
     expect(revoked).toMatchObject({ state: 'revoked', revokedReason: 'super_admin' })
     expect(await errorCode(await connector('GET', '/v1/ai/connector', created.token), 401)).toBe('AI_KEY_INVALID')
+  })
+})
+
+/** A connector call naming the app and the skill's version, as the connector Worker of repository patch 162 sends it. */
+async function callFrom(app_: string | null, skillVersion: string | null, key: string) {
+  const headers: Record<string, string> = { 'x-kr-gateway': 'ai-connector', authorization: `Bearer ${key}` }
+  if (app_) headers['x-kr-ai-app'] = app_
+  if (skillVersion) headers['x-kr-skill-version'] = skillVersion
+  return app.request('/v1/ai/connector', { headers }, { krhomebase: env.db } as unknown as Env)
+}
+
+const listed = async () => (await data(await owner('GET', '/v1/ai-keys'), AiKeysData)).keys
+
+describe('the skill of a key, and Update skill (migration 162)', () => {
+  it('notes the skill downloaded, by the key\'s owner only', async () => {
+    const created = await newKey()
+    expect(created.key).toMatchObject({ skillDownloaded: null, lastApp: null, lastSkillVersion: null, replacedBy: null })
+    const noted = await data(await owner('POST', `/v1/ai-keys/${created.key.id}/skill-download`, { skillVersion: '1.1.1' }), AiKeySkillDownloadData)
+    expect(noted.key.skillDownloaded).toBe('1.1.1')
+    expect((await listed())[0]).toMatchObject({ skillDownloaded: '1.1.1', lastUsedAt: null })
+    expect(await errorCode(await owner('POST', `/v1/ai-keys/${created.key.id}/skill-download`, { skillVersion: '1.1.1' }, 'super_admin', 'u-admin'), 404)).toBe('AI_KEY_NOT_FOUND')
+    expect(await errorCode(await owner('POST', `/v1/ai-keys/${created.key.id}/skill-download`, { skillVersion: '<b>' }), 422)).toBe('VALIDATION_FAILED')
+  })
+
+  it('saves what used a key on every allowed call, and keeps it when an older connector does not say', async () => {
+    const created = await newKey()
+    await callFrom('skill', '1.0.0', created.token)
+    expect((await listed())[0]).toMatchObject({ lastApp: 'skill', lastSkillVersion: '1.0.0' })
+    expect((await listed())[0]!.lastUsedAt).toBeTruthy()
+    await callFrom(null, null, created.token)
+    expect((await listed())[0]).toMatchObject({ lastApp: 'skill', lastSkillVersion: '1.0.0' })
+    await callFrom('mcp', null, created.token)
+    expect((await listed())[0]!.lastApp).toBe('mcp')
+    // The connector of patch 137 sends only the version.
+    await callFrom(null, '1.1.0', created.token)
+    expect((await listed())[0]).toMatchObject({ lastApp: 'skill', lastSkillVersion: '1.1.0' })
+    // Anything else is not saved, and the call still works.
+    expect((await callFrom('robot', 'x', created.token)).status).toBe(200)
+    expect((await listed())[0]).toMatchObject({ lastApp: 'skill', lastSkillVersion: '1.1.0' })
+  })
+
+  it('replaces a key: the older one works until the new one is first used, at most 7 days', async () => {
+    const older = await newKey()
+    const newer = await data(await owner('POST', '/v1/ai-keys', { label: older.key.label, days: 90, replaces: older.key.id }), AiKeyCreatedData)
+    const waiting = (await listed()).find((key) => key.id === older.key.id)!
+    expect(waiting).toMatchObject({ state: 'active', replacedBy: newer.key.id })
+    expect(Date.parse(waiting.expiresAt) - Date.now()).toBeLessThanOrEqual(7 * 86_400_000)
+    expect((await callFrom('skill', '1.0.0', older.token)).status).toBe(200)
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'Again', replaces: older.key.id }), 409)).toBe('AI_KEY_REPLACED')
+
+    // A lost file: the new key is replaced too. The newest one's first use ends both older keys.
+    const newest = await data(await owner('POST', '/v1/ai-keys', { label: older.key.label, replaces: newer.key.id }), AiKeyCreatedData)
+    expect((await callFrom('skill', '1.1.1', newest.token)).status).toBe(200)
+    const after = Object.fromEntries((await listed()).map((key) => [key.id, key.state]))
+    expect(after).toEqual({ [older.key.id]: 'revoked', [newer.key.id]: 'revoked', [newest.key.id]: 'active' })
+    expect(one("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'REPLACED'")?.n).toBe(2)
+    const refused = await callFrom('skill', '1.0.0', older.token)
+    expect(((await refused.json()) as { error: { message: string } }).error.message).toContain('replaced by a newer one')
+  })
+
+  it('leaves the older key to its own end when the new one is revoked unused, and lets it be updated again', async () => {
+    const older = await newKey()
+    const newer = await data(await owner('POST', '/v1/ai-keys', { label: 'Newer', replaces: older.key.id }), AiKeyCreatedData)
+    await owner('DELETE', `/v1/ai-keys/${newer.key.id}`)
+    expect((await listed()).find((key) => key.id === older.key.id)).toMatchObject({ state: 'active', replacedBy: null })
+    await data(await owner('POST', '/v1/ai-keys', { label: 'Newer', replaces: older.key.id }), AiKeyCreatedData)
+  })
+
+  it('updates only a person\'s own working key, and does not count the one being replaced', async () => {
+    const created = await newKey()
+    // A super admin may revoke it, but never gets a key in another person's name.
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'Mine now', replaces: created.key.id }, 'super_admin', 'u-admin'), 404)).toBe('AI_KEY_NOT_FOUND')
+    for (let i = 1; i < AI_KEY_MAX_OPEN; i += 1) await newKey(`Key ${i}`)
+    const newer = await data(await owner('POST', '/v1/ai-keys', { label: 'At the limit', replaces: created.key.id }), AiKeyCreatedData)
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'One more' }), 409)).toBe('AI_KEY_TOO_MANY')
+    let head = newer.key.id
+    for (let open = AI_KEY_MAX_OPEN + 1; open < AI_KEY_MAX_OPEN * 2; open += 1) head = (await data(await owner('POST', '/v1/ai-keys', { label: 'Chain', replaces: head }), AiKeyCreatedData)).key.id
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'Chain', replaces: head }), 409)).toBe('AI_KEY_TOO_MANY')
+    await owner('DELETE', `/v1/ai-keys/${head}`)
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'Gone', replaces: head }), 409)).toBe('AI_KEY_NOT_ACTIVE')
   })
 })
 

@@ -1,8 +1,8 @@
 // file: apps/api/src/features/ai-connector/queries.ts
 /**
  * The only file of the AI connector area that talks to D1 (`test/databaseAccess.test.ts` checks this). It reads and
- * writes `ai_connector_key` and `ai_connector_entry` (migration
- * `docs/Schema_9.0/migrations/Migration_Patch159_12_10_ai_connector.sql`), reads `kr_session` to learn whether a key's
+ * writes `ai_connector_key` and `ai_connector_entry` (migrations 159, 161 and 162 in
+ * `docs/Schema_9.0/migrations/`), reads `kr_session` to learn whether a key's
  * owner is signed in, reads clients and matters for the AI's client search, and removes the entries of a wipe.
  * WorkStream entries are saved by the WorkStream rules (`createActivity`), never here.
  *
@@ -33,6 +33,12 @@ export interface KeyRow {
   last_used_at: string | null
   refusals_since: string | null
   refusal_count: number
+  /** Migration 162: the skill downloaded with it, and what last used it. */
+  skill_downloaded: string | null
+  last_app: string | null
+  last_skill_version: string | null
+  /** The key made to replace this one, unless that one was revoked before it was ever used. */
+  replaced_by: string | null
   entry_count: number
   entries_last_hour: number
   entries_last_day: number
@@ -82,6 +88,8 @@ export interface NewKey {
   tokenHint: string
   createdAt: string
   expiresAt: string
+  /** Update skill: the key this one replaces, and when that key stops if this one is never used. */
+  replaces?: { keyId: string; endsAt: string } | null
 }
 
 export interface AiConnectorQueries {
@@ -95,13 +103,19 @@ export interface AiConnectorQueries {
   keyById(keyId: string, now: string): Promise<KeyRow | null>
   /** One key by the SHA-256 of the key, counted at `now`. */
   keyByHash(tokenHash: string, now: string): Promise<KeyRow | null>
-  /** How many of the person's keys are open (not revoked, not ended) at `now`. */
-  openKeyCount(userId: string, now: string): Promise<number>
+  /** How many of the person's keys are open (not revoked, not ended) at `now`, and how many of those are being replaced. */
+  openKeyCount(userId: string, now: string): Promise<{ open: number; beingReplaced: number }>
   insertKey(row: NewKey, audit: AuditEntry): Promise<void>
   /** Revokes a key still open; false when it already was. */
   revokeKey(keyId: string, reason: 'owner' | 'super_admin' | 'runaway', now: string, audit: AuditEntry): Promise<boolean>
-  /** Marks the key used now. */
-  touchKey(keyId: string, now: string): Promise<void>
+  /** Marks the key used now, by this app and skill version; a null app or version keeps the one saved before. */
+  recordUse(keyId: string, now: string, app: string | null, skillVersion: string | null): Promise<void>
+  /** The keys not revoked yet that this key replaces, directly or through the keys between them. */
+  olderOpenKeys(keyId: string): Promise<string[]>
+  /** Revokes a key because a newer one, now used, replaces it; nothing happens when it was revoked already. */
+  retireKey(keyId: string, replacedBy: string, now: string, audit: AuditEntry): Promise<void>
+  /** Saves the version of the skill downloaded with the key. */
+  recordSkillDownload(keyId: string, skillVersion: string, audit: AuditEntry): Promise<void>
   /**
    * Counts one refused call: a new hour starts at 1. Answers the count after it. No audit row: nothing a person made
    * changed, and the runaway stop writes its own.
@@ -125,7 +139,8 @@ export interface AiConnectorQueries {
 
 /** The counts of a key, at `?1` (now) and `?2` (an hour ago) and `?3` (a day ago). */
 const KEY_SELECT = `SELECT k.id, k.user_id, k.label, k.token_hint, k.created_at, k.expires_at, k.revoked_at, k.revoked_reason,
-       k.last_used_at, k.refusals_since, k.refusal_count,
+       k.last_used_at, k.refusals_since, k.refusal_count, k.skill_downloaded, k.last_app, k.last_skill_version,
+       (SELECT r.id FROM ai_connector_key r WHERE r.id = k.replaced_by_key_id AND (r.revoked_at IS NULL OR r.last_used_at IS NOT NULL)) AS replaced_by,
        (SELECT COUNT(*) FROM ai_connector_entry e WHERE e.key_id = k.id) AS entry_count,
        (SELECT COUNT(*) FROM ai_connector_entry e WHERE e.key_id = k.id AND e.created_at > ?2) AS entries_last_hour,
        (SELECT COUNT(*) FROM ai_connector_entry e WHERE e.key_id = k.id AND e.created_at > ?3) AS entries_last_day,
@@ -220,10 +235,14 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
     openKeyCount: (userId, now) =>
       run(async () => {
         const row = await db
-          .prepare('SELECT COUNT(*) AS n FROM ai_connector_key WHERE user_id = ?1 AND revoked_at IS NULL AND expires_at > ?2')
+          .prepare(
+            `SELECT COUNT(*) AS n,
+                    SUM(EXISTS (SELECT 1 FROM ai_connector_key r WHERE r.id = k.replaced_by_key_id AND (r.revoked_at IS NULL OR r.last_used_at IS NOT NULL))) AS replaced
+               FROM ai_connector_key k WHERE k.user_id = ?1 AND k.revoked_at IS NULL AND k.expires_at > ?2`,
+          )
           .bind(userId, now)
-          .first<{ n: number }>()
-        return Number(row?.n ?? 0)
+          .first<{ n: number; replaced: number | null }>()
+        return { open: Number(row?.n ?? 0), beingReplaced: Number(row?.replaced ?? 0) }
       }),
 
     insertKey: (row, audit) =>
@@ -235,6 +254,10 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0)`,
             )
             .bind(row.id, row.userId, row.label, row.tokenHash, row.tokenHint, row.createdAt, row.expiresAt),
+          // The key it replaces names it, and ends sooner, never later.
+          ...(row.replaces
+            ? [db.prepare('UPDATE ai_connector_key SET replaced_by_key_id = ?4, expires_at = MIN(expires_at, ?2) WHERE id = ?1 AND user_id = ?3').bind(row.replaces.keyId, row.replaces.endsAt, row.userId, row.id)]
+            : []),
           auditStatement(db, audit),
         ])
       }),
@@ -249,9 +272,43 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
         return Number(results[0]?.meta?.changes ?? 0) === 1
       }),
 
-    touchKey: (keyId, now) =>
+    recordUse: (keyId, now, app, skillVersion) =>
       run(async () => {
-        await db.prepare('UPDATE ai_connector_key SET last_used_at = ?2 WHERE id = ?1').bind(keyId, now).run()
+        await db
+          .prepare('UPDATE ai_connector_key SET last_used_at = ?2, last_app = COALESCE(?3, last_app), last_skill_version = COALESCE(?4, last_skill_version) WHERE id = ?1')
+          .bind(keyId, now, app, skillVersion)
+          .run()
+      }),
+
+    olderOpenKeys: (keyId) =>
+      run(async () => {
+        // UNION (not UNION ALL) ends the walk even if two rows ever pointed at each other.
+        const result = await db
+          .prepare(
+            `WITH RECURSIVE older(id) AS (
+               SELECT id FROM ai_connector_key WHERE replaced_by_key_id = ?1
+               UNION
+               SELECT k.id FROM ai_connector_key k JOIN older o ON k.replaced_by_key_id = o.id
+             )
+             SELECT k.id FROM ai_connector_key k JOIN older o ON o.id = k.id WHERE k.revoked_at IS NULL AND k.id <> ?1`,
+          )
+          .bind(keyId)
+          .all<{ id: string }>()
+        return (result.results ?? []).map((row) => row.id)
+      }),
+
+    retireKey: (keyId, replacedBy, now, audit) =>
+      run(async () => {
+        await db.batch([
+          // Names the key in use, so a key replaced twice still reads as replaced when the one between was never used.
+          db.prepare("UPDATE ai_connector_key SET revoked_at = ?2, revoked_reason = 'owner', replaced_by_key_id = ?3 WHERE id = ?1 AND revoked_at IS NULL").bind(keyId, now, replacedBy),
+          guardedAuditStatement(db, audit),
+        ])
+      }),
+
+    recordSkillDownload: (keyId, skillVersion, audit) =>
+      run(async () => {
+        await db.batch([db.prepare('UPDATE ai_connector_key SET skill_downloaded = ?2 WHERE id = ?1').bind(keyId, skillVersion), auditStatement(db, audit)])
       }),
 
     countRefusal: (keyId, now, hourAgo) =>

@@ -64,7 +64,7 @@ export function setupPageHtml(origin: string, version: string): string {
     <li>In the same place, under <b>Skills</b>, upload the ZIP.</li>
     <li>In a chat, say what happened, for example: "Log a phone call for Ann Client: she called about the deed and wants a copy by Friday."</li>
   </ol>
-  <p class="note">Nothing is installed on your computer. When the key is revoked or ends, Claude says so: make a new key, download a new skill, and replace the old one in Claude.</p>
+  <p class="note">Nothing is installed on your computer. When the key is revoked or ends, Claude says so: make a new key, download a new skill, and replace the old one in Claude. When only the skill is out of date, or you lost the file, press <b>Update skill</b> beside the key instead: it makes a new key and downloads the new skill in one step.</p>
 </section>
 <section>
   <h2>2b. Claude Code</h2>

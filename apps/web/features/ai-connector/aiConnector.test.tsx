@@ -10,14 +10,17 @@
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { AiKey, WorkstreamActivity } from '@krhomebase/contracts'
-import AiKeysCard, { aiKeyLabelProblem, wipeClosedWords, wipeReachWords } from '@/features/ai-connector/components/AiKeysCard.client'
+import { AI_CONNECTOR_SKILL_VERSION, type AiKey, type WorkstreamActivity } from '@krhomebase/contracts'
+import AiKeysCard, { aiKeyLabelProblem, aiKeySkill, canUpdateSkill, NewKeyNotice, replacementDays, stateWords, wipeClosedWords, wipeReachWords } from '@/features/ai-connector/components/AiKeysCard.client'
 import { AiKeysWalkthrough } from '@/features/ai-connector/components/AiKeysWalkthrough.client'
 import { AI_KEYS_WALKTHROUGH } from '@/features/ai-connector/aiKeysWalkthrough'
 import { clockWords, narrationSeconds, pickVoice, rankVoices, sentencesOf, stepAtTime, voiceLabel } from '@/components/narration/narrationText'
 import AiEntryLinkList, { AiEntryLinkCount } from '@/features/communications/components/AiEntryLinks.client'
 import WorkstreamAiBadge from '@/features/communications/components/WorkstreamAiBadge.client'
 import { findPreferenceItem, preferenceTrail } from '@/features/preferences/preferencesNav'
+
+/** A made-up key, with the fields a test names. */
+const key = (change: Partial<AiKey>): AiKey => ({ id: 'aik_1', label: 'Test', hint: 'abcd', state: 'active', createdAt: '', expiresAt: '', revokedAt: null, revokedReason: null, lastUsedAt: null, skillDownloaded: null, lastApp: null, lastSkillVersion: null, replacedBy: null, entryCount: 2, entriesLastHour: 0, ownerUserId: 'usr_1', ownerName: 'Dan', wipeOpen: true, wipeSince: '', wipeClosesAt: null, ...change })
 
 describe('AI keys in User Settings', () => {
   it('is its own item with one card', () => {
@@ -46,12 +49,48 @@ describe('AI keys in User Settings', () => {
   })
 
   it('follows the key\'s removal window: 30 days, and 7 days after a revoke', () => {
-    const key = (change: Partial<AiKey>): AiKey => ({ id: 'aik_1', label: 'Test', hint: 'abcd', state: 'active', createdAt: '', expiresAt: '', revokedAt: null, revokedReason: null, lastUsedAt: null, entryCount: 2, entriesLastHour: 0, ownerUserId: 'usr_1', ownerName: 'Dan', wipeOpen: true, wipeSince: '', wipeClosesAt: null, ...change })
     expect(wipeClosedWords(key({}))).toBeNull()
     expect(wipeClosedWords(key({ entryCount: 0 }))).toBe('This key has made no entries.')
     expect(wipeClosedWords(key({ state: 'revoked', wipeOpen: false }))).toContain('one at a time in the WorkStream')
     expect(wipeReachWords(key({}))).toBe('Entries made in the last 30 days that nobody changed.')
     expect(wipeReachWords(key({ state: 'revoked', wipeClosesAt: '2026-12-18T12:00:00.000Z' }))).toContain('Open until Dec 18, 2026 (7 days after the key stopped)')
+  })
+})
+
+describe('the Skill column and Update skill (web patch 704)', () => {
+  it('shows what last used the key, else what was downloaded', () => {
+    expect(aiKeySkill(key({ lastApp: 'skill', lastSkillVersion: '1.0.0', skillDownloaded: '1.1.0' }))).toMatchObject({ words: '1.0.0 · update available', older: true })
+    expect(aiKeySkill(key({ lastApp: 'skill', lastSkillVersion: AI_CONNECTOR_SKILL_VERSION }))).toMatchObject({ words: AI_CONNECTOR_SKILL_VERSION, older: false })
+    expect(aiKeySkill(key({ skillDownloaded: AI_CONNECTOR_SKILL_VERSION })).words).toBe(`${AI_CONNECTOR_SKILL_VERSION} · not used yet`)
+    expect(aiKeySkill(key({ lastApp: 'mcp' })).words).toBe('Claude Code')
+    expect(aiKeySkill(key({ lastApp: 'actions' })).words).toBe('ChatGPT')
+    expect(aiKeySkill(key({})).words).toBe('Not used yet')
+    // Used before KR Homebase kept this.
+    expect(aiKeySkill(key({ lastUsedAt: '2026-12-11T12:00:00.000Z' })).words).toBe('Not known yet')
+    // Nothing to update on a key that stopped or is being replaced.
+    expect(aiKeySkill(key({ state: 'revoked', lastApp: 'skill', lastSkillVersion: '1.0.0' }))).toMatchObject({ words: '1.0.0', older: false })
+    expect(aiKeySkill(key({ replacedBy: 'aik_2', lastApp: 'skill', lastSkillVersion: '1.0.0' })).older).toBe(false)
+  })
+
+  it('offers Update skill only where there is a file to update, and starts with the same length', () => {
+    expect(canUpdateSkill(key({}))).toBe(true)
+    expect(canUpdateSkill(key({ lastApp: 'skill' }))).toBe(true)
+    expect(canUpdateSkill(key({ lastApp: 'actions' }))).toBe(false)
+    expect(canUpdateSkill(key({ state: 'expired' }))).toBe(false)
+    expect(canUpdateSkill(key({ replacedBy: 'aik_2' }))).toBe(false)
+    expect(replacementDays(key({ createdAt: '2026-12-11T12:00:00.000Z', expiresAt: '2027-06-09T12:00:00.000Z' }))).toBe(180)
+    expect(replacementDays(key({ createdAt: '2026-12-11T12:00:00.000Z', expiresAt: '2026-12-18T12:00:00.000Z' }))).toBe(90)
+    expect(stateWords(key({ replacedBy: 'aik_2' }))).toBe('Active until the new one is used')
+    expect(stateWords(key({ state: 'revoked', revokedReason: 'owner', replacedBy: 'aik_2' }))).toBe('Replaced')
+  })
+
+  it('draws the new key\'s two buttons as buttons, and the last step of an update', () => {
+    const draw = (updated: boolean) => renderToStaticMarkup(<NewKeyNotice created={{ key: key({}), token: 'krai_made_up' }} onClose={() => undefined} onDownload={() => undefined} origin="https://ai.krhomebase.com" updated={updated} />)
+    const button = (action: string) => new RegExp(`<button class="([^"]*)" data-kr-action="${action}"`).exec(draw(false))?.[1] ?? ''
+    expect(button('ai-key-download-skill')).toContain('var(--kr-theme-orange)')
+    expect(button('ai-key-new-close')).toContain('bg-(--kr-theme-button-primary-background)')
+    expect(draw(false)).not.toContain('ai-key-update-step')
+    expect(draw(true)).toContain('ai-key-update-step')
   })
 })
 

@@ -59,6 +59,15 @@ describe('links and the skill version (docs/25)', () => {
     expect(seen.map((one) => one.headers.get('x-kr-skill-version'))).toEqual(['1.0.0', null])
   })
 
+  it('says what called: the skill, MCP or Actions, never what the caller claims', async () => {
+    const { env, seen } = fakeEnv({ '/v1/ai/connector': { status: 200, body: { ok: true, data: {}, requestId: 'r' } } })
+    const bearer = { authorization: `Bearer ${KEY}` }
+    await call(env, 'GET', '/actions/whoami', undefined, { ...bearer, 'user-agent': 'krhomebase-skill/1.1.1' })
+    await call(env, 'GET', '/actions/whoami', undefined, { ...bearer, 'user-agent': 'ChatGPT-User', 'x-kr-ai-app': 'skill' })
+    await rpc(env, 'tools/call', { name: 'whoami' })
+    expect(seen.map((one) => one.headers.get('x-kr-ai-app'))).toEqual(['skill', 'actions', 'mcp'])
+  })
+
   it('describes the links to Claude and ChatGPT', async () => {
     const { env } = fakeEnv({})
     const listed = (await (await rpc(env, 'tools/list')).json()) as { result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] } }

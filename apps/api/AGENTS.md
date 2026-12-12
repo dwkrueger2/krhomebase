@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.32</small><br>
-<small>Updated Dec 11, 2026 2:18pm</small>
+<small>Version 2.33</small><br>
+<small>Updated Dec 12, 2026 11:26am</small>
 
 ## Purpose
 
@@ -422,6 +422,7 @@ Articles and answers (plan 10, stage 6; old `api/front-end-publishing` and its `
 `src/features/ai-connector/` (API patch 135, migration 159 first; plan `docs/24_AI_Connector_Plan.md`; the requester, Dec 10, 2026; shapes, limits and the skill in `packages/contracts/src/aiConnector.ts`): a staff member's own Claude or ChatGPT adds WorkStream entries for them through the `krhomebase-ai-connector` Worker (`apps/ai-connector`). Closed to outside tools.
 
 - **Keys** (`ai_connector_key`): `GET` and `POST /v1/ai-keys`, `DELETE /v1/ai-keys/{keyId}`, `GET .../{keyId}/entries` and `POST .../{keyId}/wipe`, staff roles (`WORKSTREAM_ROLES`); a super admin may list (`all=true`) and revoke anyone's. A key is `krai_` and 32 random bytes, shown once; only its SHA-256 and last four characters are stored. Label 2 to 24 characters (drawn on its entries); 30, 90 or 180 days; at most 5 open per person (409 `AI_KEY_TOO_MANY`). Audit resource `ai-connector`, never the key.
+- **Which skill uses a key, and Update skill** (API patch 138, migration 162 first; the requester, Dec 12, 2026; plan section 4.8): every allowed connector call saves `last_used_at`, `last_app` (header `x-kr-ai-app`) and `last_skill_version` (`recordCall`; a failure is logged and never refuses the call). `POST .../{keyId}/skill-download` notes the version the owner's browser saved. `POST /v1/ai-keys` with `replaces` makes a new key in place of one of the person's **own** active keys (404 for anyone else's, super admins included; 409 `AI_KEY_NOT_ACTIVE` or `AI_KEY_REPLACED`): the older one ends in 7 days at most and is revoked when the new one is first used (audit `REPLACED`, `replaced_by_key_id`). Keys being replaced are not counted among the 5 open; 10 open in all.
 - **The connector calls** are `access: 'public'` and checked in the handler: `x-kr-gateway: ai-connector` (403 `AI_CONNECTOR_ONLY`; only the connector Worker sets it, and the web app strips it), then the Bearer key (401 `AI_KEY_INVALID`), then the owner: an active staff user (403 `AI_KEY_OWNER_NOT_STAFF`) **signed in now** (403 `AI_KEY_OWNER_SIGNED_OUT`: an open `kr_session` seen within their idle limit, the rule of `scripts/activeSessions.ts`). `GET /v1/ai/connector` (whose key), `GET /v1/ai/clients?q=` (active clients by name or number with their open matters; a practice account only for its owner) and `POST /v1/ai/workstream-entries` (Emails, PhoneCalls or Notes on a client and matter, `.0` by default, as the owner, through `createActivity`; `requestKey` makes a retry return the first entry, `created: false`).
 - **Limits:** 20 entries an hour and 100 a day per key (429 `AI_KEY_LIMIT`); the 30th refused call in an hour revokes the key as `runaway` (audit `RUNAWAY_STOP`).
 - **Badge:** `ai_connector_entry` links an entry to its key; every WorkStream read joins it, so entries carry `aiKey` (so migration 159 goes before this API). The browser draws "AI · <label>".
