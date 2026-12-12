@@ -62,6 +62,7 @@ import { NoteFold } from './NoteFold.client'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import WriterIcon from './WriterIcon.client'
 import WorkstreamWipButton from './WorkstreamWipButton.client'
+import AiEntryLinkList, { AiEntryLinkCount } from './AiEntryLinks.client'
 import WorkstreamAiBadge from './WorkstreamAiBadge.client'
 // Practice accounts (web patch 698; docs/19): the striped pill on a practice account's entry, expanded or collapsed.
 import { PracticePill } from '@/components/ui/PracticeMark.client'
@@ -217,6 +218,8 @@ export function threadPagingSentence(count: number, hasOlder: boolean): string {
 export default function CommunicationThread({ tourButton, collapsedView, contextLabel = 'Firm WorkStream feed', emptyMessage = 'No communications are recorded for this context yet.', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onOpenPerson, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid }: CommunicationThreadProps) {
   // The entry a task is being added to.
   const [addingTaskTo, setAddingTaskTo] = useState<string | null>(null)
+  // The AI entries whose links are shown (web patch 703); folded until the count is pressed.
+  const [linksOpen, setLinksOpen] = useState<ReadonlySet<string>>(new Set())
   const [expandedMessageIds, setExpandedMessageIds] = useState<Set<string>>(new Set())
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
 
@@ -228,6 +231,15 @@ export default function CommunicationThread({ tourButton, collapsedView, context
       const next = new Set(current)
       if (next.has(message.wsid)) next.delete(message.wsid)
       else next.add(message.wsid)
+      return next
+    })
+  }
+
+  /** Shows or folds one AI entry's links. */
+  function toggleLinks(wsid: string): void {
+    setLinksOpen((current) => {
+      const next = new Set(current)
+      if (!next.delete(wsid)) next.add(wsid)
       return next
     })
   }
@@ -267,7 +279,7 @@ export default function CommunicationThread({ tourButton, collapsedView, context
               <WriterIcon user={message.author} writer={photoOf?.(message.author.id) ?? null} onOpen={onOpenPerson && message.author.id ? () => onOpenPerson(message.author.id, message.author.name) : undefined} />
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>
                 {/* Message identity stays above the bubble to match the reference communication layout. */}
-                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><AuthorName message={message} onOpen={onOpenPerson} /><span>{message.createdLabel}</span>{message.direction ? <span className={STYLES.accentBadge}>{message.direction}</span> : null}<span className={STYLES.activityBadge}>{activityLabel}</span><WorkstreamAiBadge activity={message.activity} />{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.activity?.clientIsPractice ? <PracticePill /> : null}{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}{message.activity?.timeEntries?.length ? <span className={LAYOUT_STYLES.bylineWip}><WorkstreamWipButton activity={message.activity} /></span> : null}<code className={`${message.activity?.timeEntries?.length ? '' : LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
+                <div className={`${LAYOUT_STYLES.byline} ${STYLES.byline}`}><AuthorName message={message} onOpen={onOpenPerson} /><span>{message.createdLabel}</span>{message.direction ? <span className={STYLES.accentBadge}>{message.direction}</span> : null}<span className={STYLES.activityBadge}>{activityLabel}</span><WorkstreamAiBadge activity={message.activity} />{inPlace ? null : <AiEntryLinkCount activity={message.activity} open={linksOpen.has(message.wsid)} onToggle={() => toggleLinks(message.wsid)} />}{commentBadge}<span className={STYLES.sourceBadge}>{message.sourceTarget ? <KRCodeLink code={message.sourceTarget.code} kind={message.sourceTarget.kind} title={message.sourceTarget.title} tone="dark">{message.sourceLabel}</KRCodeLink> : message.sourceLabel}</span>{message.activity?.clientIsPractice ? <PracticePill /> : null}{message.assigneeLabel ? <span>· Assigned to {message.assigneeLabel}</span> : null}{message.edited ? <span>· Edited</span> : null}{message.activity?.timeEntries?.length ? <span className={LAYOUT_STYLES.bylineWip}><WorkstreamWipButton activity={message.activity} /></span> : null}<code className={`${message.activity?.timeEntries?.length ? '' : LAYOUT_STYLES.bylineCode} ${STYLES.bylineCode}`}><KRCodeLink code={message.wsid} kind="workstream" tone="dark" />{message.activity?.taskId && !message.activity.tasks ? <> · <KRCodeLink code={message.activity.taskId} kind="task" tone="dark">{`Task #${message.activity.taskId}`}</KRCodeLink></> : null}</code></div>
                 {inPlace ? (
                   // The entry's full view in place (web patch 597); its own clicks never fold or select the row.
                   <div className={STYLES.inPlace} data-kr-element="communication-entry-in-place" onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
@@ -276,6 +288,8 @@ export default function CommunicationThread({ tourButton, collapsedView, context
                 ) : <>
                 <div className={STYLES.bubble} title={canOpen ? 'Double-click to edit' : undefined} onDoubleClick={(event) => { if (!canOpen || isOwnPress(event.target)) return; event.stopPropagation(); onOpenInPlace?.(message.wsid, true) }}><NoteFold fadeColor="var(--kr-theme-communication-surface-elevated)">{subjectIsDistinct(message) ? <><span className={STYLES.subject}>{message.subject}</span>{'\n'}</> : null}<NoteText body={message.body} bodyHtml={message.bodyHtml} contacts={contacts} /></NoteFold></div>
                 {message.attachments.length ? <div className={LAYOUT_STYLES.attachments}>{message.attachments.map((attachment) => <a className={`${LAYOUT_STYLES.attachment} ${STYLES.attachment}`} href={attachment.url} key={attachment.url} rel="noopener noreferrer" target="_blank" onClick={(event) => event.stopPropagation()}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> {attachment.label}</a>)}</div> : null}
+                {/* An AI entry's links, wired under the note (web patch 703) */}
+                {linksOpen.has(message.wsid) ? <AiEntryLinkList activity={message.activity} /> : null}
                 {/* The entry's tasks, on their line (web patch 630) */}
                 <EntryTasks adding={addingTaskTo === message.wsid} canWrite={canOpen} tasks={message.activity?.tasks} wsid={message.wsid} onAddingEnd={() => setAddingTaskTo(null)} />
                 <div className={LAYOUT_STYLES.messageTools} onClick={(event) => event.stopPropagation()}>

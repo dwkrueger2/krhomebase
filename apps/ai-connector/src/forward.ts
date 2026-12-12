@@ -2,14 +2,14 @@
 /**
  * How the AI connector reaches the API (repository patch 159, API patch 135; plan `docs/24_AI_Connector_Plan.md`).
  * Every call the AI makes, through MCP or a ChatGPT Action, ends here: one request to `krhomebase-api` through the `API`
- * service binding, with only the AI key (`authorization`), the caller's address, a request id and
+ * service binding, with only the AI key (`authorization`), the caller's address, a request id, a downloaded skill's version and
  * `x-kr-gateway: ai-connector`. The API checks the key, that its owner is signed in to KR Homebase, and every limit;
  * this Worker checks none of them. Cookies never pass either way.
  *
  * Never log the key, the note or the reply here.
  */
 
-import { AI_CONNECTOR_GATEWAY, TOOL_GATEWAY_HEADER } from '@krhomebase/contracts'
+import { AI_CONNECTOR_GATEWAY, AI_SKILL_VERSION_HEADER, aiSkillVersionOf, TOOL_GATEWAY_HEADER } from '@krhomebase/contracts'
 
 /** The part of Cloudflare's rate-limiting binding this Worker uses. */
 export interface RateLimiter {
@@ -36,6 +36,8 @@ export interface ApiAnswer {
 export interface Caller {
   authorization: string | null
   ip: string | null
+  /** A downloaded skill's version, or null for every other caller. */
+  skillVersion: string | null
   requestId: string
 }
 
@@ -47,9 +49,9 @@ export function requestIdOf(request: Request): string {
   return incoming && SAFE_REQUEST_ID.test(incoming) ? incoming : crypto.randomUUID()
 }
 
-/** The caller's facts. */
+/** The caller's facts; a downloaded skill's version comes from its script's User-Agent (docs/25). */
 export function callerOf(request: Request, requestId: string): Caller {
-  return { authorization: request.headers.get('authorization'), ip: request.headers.get('cf-connecting-ip'), requestId }
+  return { authorization: request.headers.get('authorization'), ip: request.headers.get('cf-connecting-ip'), requestId, skillVersion: aiSkillVersionOf(request.headers.get('user-agent')) }
 }
 
 /** SHA-256 of the text, as hex, so the rate-limit key never holds the key itself. */
@@ -81,6 +83,7 @@ export async function callApi(env: ConnectorEnv, caller: Caller, method: 'GET' |
   headers.set(TOOL_GATEWAY_HEADER, AI_CONNECTOR_GATEWAY)
   if (caller.authorization) headers.set('authorization', caller.authorization)
   if (caller.ip) headers.set('cf-connecting-ip', caller.ip)
+  if (caller.skillVersion) headers.set(AI_SKILL_VERSION_HEADER, caller.skillVersion)
   if (body !== undefined) headers.set('content-type', 'application/json')
   let reply: Response
   try {

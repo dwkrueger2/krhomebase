@@ -55447,6 +55447,10 @@
                         "skillVersion": {
                           "type": "string",
                           "description": "The version of the skill the connector serves."
+                        },
+                        "skillNotice": {
+                          "type": "string",
+                          "description": "Only for an out-of-date skill: what to tell the person."
                         }
                       },
                       "required": [
@@ -55970,7 +55974,7 @@
     "/v1/ai/workstream-entries": {
       "post": {
         "summary": "For the AI connector Worker only: adds one Email, Phone call or Note entry for a client as the key's owner, with the key's label; a repeated request key answers the entry already saved.",
-        "description": "Public (no sign-in).\n\nSide effects: Writes workstream_activity and ai_connector_entry (insert, one batch); Writes audit_log (resource workstream, CREATE, naming the key); Writes ai_connector_key (last_used_at; refusal_count on a refusal, revoked at the runaway stop).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, AI_KEY_LIMIT, AI_ENTRY_TIME_INVALID, AI_CLIENT_NOT_FOUND, AI_MATTER_NOT_FOUND, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Public (no sign-in).\n\nSide effects: Writes workstream_activity and ai_connector_entry (insert, one batch); Writes audit_log (resource workstream, CREATE, naming the key); Writes ai_connector_key (last_used_at; refusal_count on a refusal, revoked at the runaway stop).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, AI_CONNECTOR_UNAVAILABLE, AI_CONNECTOR_ONLY, AI_KEY_INVALID, AI_KEY_OWNER_NOT_STAFF, AI_KEY_OWNER_SIGNED_OUT, AI_KEY_LIMIT, AI_ENTRY_TIME_INVALID, AI_LINK_NOT_ALLOWED, AI_CLIENT_NOT_FOUND, AI_MATTER_NOT_FOUND, WORKSTREAM_GENERAL_MATTER_MISSING, WORKSTREAM_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -56012,12 +56016,36 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 4000,
-                    "description": "What happened, in plain text. No passwords or Social Security numbers."
+                    "description": "What happened, in plain text. No passwords or Social Security numbers. Client 107 and Matter 107.2 become links to those records."
                   },
                   "activityAt": {
                     "type": "string",
                     "format": "date-time",
                     "description": "When it happened (ISO time), not in the future and at most 7 days back. Left out: now."
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "address": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000,
+                          "description": "The whole https address. Not a short link (bit.ly and the like), and never one you made up."
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 80,
+                          "description": "A few words saying what it is, for example \"Signed deed\". Left out: the site's name."
+                        }
+                      },
+                      "required": [
+                        "address"
+                      ]
+                    },
+                    "maxItems": 5,
+                    "description": "Web addresses that belong to the entry (a Drive file, a Gmail message, a web page), at most 5; listed under the note."
                   },
                   "requestKey": {
                     "type": "string",
@@ -56087,6 +56115,19 @@
                         "label": {
                           "type": "string",
                           "description": "The badge drawn on it."
+                        },
+                        "linkCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Links saved with it."
+                        },
+                        "openUrl": {
+                          "type": "string",
+                          "description": "The address that opens the entry in KR Homebase; give it to the person."
+                        },
+                        "skillNotice": {
+                          "type": "string",
+                          "description": "Only for an out-of-date skill: what to tell the person."
                         }
                       },
                       "required": [
@@ -56095,7 +56136,9 @@
                         "clientNumber",
                         "clientName",
                         "matterNumber",
-                        "label"
+                        "label",
+                        "linkCount",
+                        "openUrl"
                       ]
                     },
                     "requestId": {
@@ -56238,7 +56281,7 @@
             }
           },
           "422": {
-            "description": "The time is in the future or too far back (AI_ENTRY_TIME_INVALID), or the client has no .0 matter.",
+            "description": "The time is in the future or too far back (AI_ENTRY_TIME_INVALID), a link cannot be used (AI_LINK_NOT_ALLOWED), or the client has no .0 matter.",
             "content": {
               "application/json": {
                 "schema": {
@@ -97134,6 +97177,43 @@
                                   "ownerUserId"
                                 ],
                                 "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
+                              },
+                              "aiLinks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "drive",
+                                        "doc",
+                                        "gmail",
+                                        "web"
+                                      ],
+                                      "description": "drive, doc (Docs, Sheets or Slides), gmail, or web; read from the address."
+                                    },
+                                    "address": {
+                                      "type": "string",
+                                      "description": "The checked https address."
+                                    },
+                                    "host": {
+                                      "type": "string",
+                                      "description": "The site, as a browser reads it."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "What the link is."
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "address",
+                                    "host",
+                                    "label"
+                                  ]
+                                },
+                                "description": "The links the AI saved with the entry (docs/25, API patch 137), in its order; left out when there are none."
                               }
                             },
                             "required": [
@@ -99654,6 +99734,43 @@
                                   "ownerUserId"
                                 ],
                                 "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
+                              },
+                              "aiLinks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "drive",
+                                        "doc",
+                                        "gmail",
+                                        "web"
+                                      ],
+                                      "description": "drive, doc (Docs, Sheets or Slides), gmail, or web; read from the address."
+                                    },
+                                    "address": {
+                                      "type": "string",
+                                      "description": "The checked https address."
+                                    },
+                                    "host": {
+                                      "type": "string",
+                                      "description": "The site, as a browser reads it."
+                                    },
+                                    "label": {
+                                      "type": "string",
+                                      "description": "What the link is."
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "address",
+                                    "host",
+                                    "label"
+                                  ]
+                                },
+                                "description": "The links the AI saved with the entry (docs/25, API patch 137), in its order; left out when there are none."
                               }
                             },
                             "required": [
@@ -100738,6 +100855,43 @@
                                 "ownerUserId"
                               ],
                               "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
+                            },
+                            "aiLinks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "drive",
+                                      "doc",
+                                      "gmail",
+                                      "web"
+                                    ],
+                                    "description": "drive, doc (Docs, Sheets or Slides), gmail, or web; read from the address."
+                                  },
+                                  "address": {
+                                    "type": "string",
+                                    "description": "The checked https address."
+                                  },
+                                  "host": {
+                                    "type": "string",
+                                    "description": "The site, as a browser reads it."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "What the link is."
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "address",
+                                  "host",
+                                  "label"
+                                ]
+                              },
+                              "description": "The links the AI saved with the entry (docs/25, API patch 137), in its order; left out when there are none."
                             }
                           },
                           "required": [
@@ -101695,6 +101849,43 @@
                                 "ownerUserId"
                               ],
                               "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
+                            },
+                            "aiLinks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "drive",
+                                      "doc",
+                                      "gmail",
+                                      "web"
+                                    ],
+                                    "description": "drive, doc (Docs, Sheets or Slides), gmail, or web; read from the address."
+                                  },
+                                  "address": {
+                                    "type": "string",
+                                    "description": "The checked https address."
+                                  },
+                                  "host": {
+                                    "type": "string",
+                                    "description": "The site, as a browser reads it."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "What the link is."
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "address",
+                                  "host",
+                                  "label"
+                                ]
+                              },
+                              "description": "The links the AI saved with the entry (docs/25, API patch 137), in its order; left out when there are none."
                             }
                           },
                           "required": [
@@ -102753,6 +102944,43 @@
                                 "ownerUserId"
                               ],
                               "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
+                            },
+                            "aiLinks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "drive",
+                                      "doc",
+                                      "gmail",
+                                      "web"
+                                    ],
+                                    "description": "drive, doc (Docs, Sheets or Slides), gmail, or web; read from the address."
+                                  },
+                                  "address": {
+                                    "type": "string",
+                                    "description": "The checked https address."
+                                  },
+                                  "host": {
+                                    "type": "string",
+                                    "description": "The site, as a browser reads it."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "What the link is."
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "address",
+                                  "host",
+                                  "label"
+                                ]
+                              },
+                              "description": "The links the AI saved with the entry (docs/25, API patch 137), in its order; left out when there are none."
                             }
                           },
                           "required": [
@@ -104057,6 +104285,43 @@
                                 "ownerUserId"
                               ],
                               "description": "The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none."
+                            },
+                            "aiLinks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "drive",
+                                      "doc",
+                                      "gmail",
+                                      "web"
+                                    ],
+                                    "description": "drive, doc (Docs, Sheets or Slides), gmail, or web; read from the address."
+                                  },
+                                  "address": {
+                                    "type": "string",
+                                    "description": "The checked https address."
+                                  },
+                                  "host": {
+                                    "type": "string",
+                                    "description": "The site, as a browser reads it."
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "What the link is."
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "address",
+                                  "host",
+                                  "label"
+                                ]
+                              },
+                              "description": "The links the AI saved with the entry (docs/25, API patch 137), in its order; left out when there are none."
                             }
                           },
                           "required": [

@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.81</small><br>
-<small>Updated Dec 11, 2026 2:48am</small>
+<small>Version 2.83</small><br>
+<small>Updated Dec 11, 2026 2:18pm</small>
 
 ## Agent Guide Index
 
@@ -245,6 +245,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/22_Top_Bar_Timer_Plan.md` is the top bar timer (one control, saved on the server with its notes, auto-pause, turned into a time entry or a WorkStream entry; migration 149) and fresh data (the change feed's `workstream`, `tasks` and `users` areas), with the requester's decisions of Dec 9, 2026 (repository patch 149, API patch 126, web patch 692).
 - `docs/23_GPT_Failure_Tracking_Plan.md` is the plan for tracking AI requests that fail (the requester, Dec 10, 2026; repository patch 158, API patch 134, web patch 700, GPT migration GPT006): the GPT Worker checks each reply against the reply expected, retries once, keeps a failed reply with what was sent for 7 days, and writes the report; failures do not count toward the hourly limits (now 300); super admins see it in Firm Settings → Firm IT → GPT Performance Reports, with the Tidy test. Firm Settings now has two top tabs, Firm and Firm IT, each with a left nav.
 - `docs/24_AI_Connector_Plan.md` is the AI connector (the requester, Dec 10, 2026; repository patch 159, API patch 135, web patch 701, migration 159): each staff member makes AI keys (User Settings → AI keys) that let their own Claude (MCP) or ChatGPT (Actions) add Email, Phone call and Note entries to a client's WorkStream through `krhomebase-ai-connector` (`apps/ai-connector`, ai.krhomebase.com), only while they are signed in; entries carry the badge "AI · <label>"; limits, a runaway stop and a wipe with a report. Sign-in is the Bearer key only, no OAuth (the requester, Dec 10, 2026).
+- `docs/25_AI_Entry_Chips_And_Links_Plan.md` is the plan (kept up to date, the requester, Dec 11, 2026) for chips and safe links in AI WorkStream entries, built in repository patch 161, API patch 137 and web patch 703 with migration 161: Client and Matter codes as chips, up to 5 `https` links with soft checks and no safety service (its section 7), the link count and the wired list with Copy, the address that opens an entry (`/?go=workstream&goId=`), and telling a person their downloaded skill is out of date. `/test/ai-entry-links` draws the real pieces with sample data.
 - `docs/15_Trainer_Help_Tours_Plan.md` is the plan for help tours (a guided overlay, tested first on the Feedback window); stages 1 to 4 are built; the decisions are in its section 9.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.

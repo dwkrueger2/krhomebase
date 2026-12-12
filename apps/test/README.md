@@ -1,7 +1,7 @@
 # apps/test: screens being designed (development only)
 
-<small>Version 1.9</small><br>
-<small>Updated Dec 9, 2026 10:05am</small>
+<small>Version 2.1</small><br>
+<small>Updated Dec 11, 2026 2:18pm</small>
 
 The requester's rule (Dec 5, 2026, web patch 659): a screen that still needs many changes is built here, beside the working screen it will replace. The person working on it switches between the two under `pnpm dev`. Nothing here is ever built or deployed.
 
@@ -40,6 +40,7 @@ Under `pnpm dev`, `http://localhost:3011/test` draws `route/TestIndex.client.tsx
 | `components/date-time-pickers/` (was `date-time-pickers/` until web patch 661) | Every date and time entry (plan: `docs/16_Date_Time_Picker_Plan.md`) | `/test/components/date-time-pickers` | Web patch 661 built the family here. Since plan stages D4 to D6 (Dec 6, 2026) it lives in `apps/web/components/ui/date-time` (`KRDatePicker`, `KRDateTimePicker`, `KRTaskDuePicker`, with `dateTimeRules.ts`, `KRMonthGrid`, `KRTimeBox`, `KRDateTimePopup`, `KRPickerKeys`, `KRPickerLayer` and `pickerTones.ts`) and is used by the working screens; this folder keeps only the test page (`DateTimePickersPage`, `DateTimePickerGallery`), which imports the family from there and draws its key table (`KRPickerKeyTable`). The old pickers drawn beside it for comparison are gone. Central Time. The Attendance time card's picker is left alone. |
 | `user-settings/` | User Settings (`apps/web/features/settings`, `features/preferences`): the Time Card tab and the long Preferences page | `/test/user-settings` | Built in `apps/web` (web patch 688; the requester, Dec 8, 2026: "Mockup looks good. Lets implement this in user settings"): the Preferences section nav with the real cards, Task defaults, and the Time Card strip on Employee File. The mockup stays for comparison until the requester says to remove it. |
 | `note-chips/` | The probable chip's look (`PROBABLE_CHIP_STYLES` in `apps/web/features/communications/probableChips.ts`) | `/test/note-chips` | Mockup (the requester, Dec 8, 2026, web patch 688): the probable chip drawn as the tour flag's pennant with its tails on the left and a yellow outline all round (`flagChipStyles.ts`: two pseudo-element layers with one `clip-path`), beside the saw-tooth chip, on the dark Communication Colors and a light page; and the wand with its new hover (the model in use and whether it is the firm default; built in `apps/web` already). **The flag is built** (web patch 691, the requester, Dec 9, 2026): its classes are `PROBABLE_CHIP_STYLES` now, and `flagChipStyles.ts` keeps only the old saw-tooth chip for the comparison. The folder may be removed when the comparison is no longer wanted. |
+| `ai-entry-links/` | Built: the WorkStream's links of an AI entry (plan `docs/25_AI_Entry_Chips_And_Links_Plan.md`, section 10) | `/test/ai-entry-links` | Built in web patch 703 as `AiEntryLinks.client.tsx` in `apps/web`; the page now draws those real components with made-up links (folded and open), runs sample addresses through the API's own check, and shows what the AI says in the chat. Nothing saves. Kept until the requester has checked the real screen, then removed. |
 
 ## Moved out
 

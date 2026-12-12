@@ -3195,6 +3195,12 @@
           "reply.data.activities[].aiKey.id": {"required":true,"type":["string"]},
           "reply.data.activities[].aiKey.label": {"required":true,"type":["string"]},
           "reply.data.activities[].aiKey.ownerUserId": {"required":true,"type":["string"]},
+          "reply.data.activities[].aiLinks": {"required":false,"type":["array"]},
+          "reply.data.activities[].aiLinks[]": {"required":true,"type":["object"]},
+          "reply.data.activities[].aiLinks[].kind": {"required":true,"type":["string"],"enum":["drive","doc","gmail","web"]},
+          "reply.data.activities[].aiLinks[].address": {"required":true,"type":["string"]},
+          "reply.data.activities[].aiLinks[].host": {"required":true,"type":["string"]},
+          "reply.data.activities[].aiLinks[].label": {"required":true,"type":["string"]},
           "reply.data.nextCursor": {"required":true,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3325,6 +3331,12 @@
           "reply.data.activity.aiKey.id": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.label": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.ownerUserId": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks": {"required":false,"type":["array"]},
+          "reply.data.activity.aiLinks[]": {"required":true,"type":["object"]},
+          "reply.data.activity.aiLinks[].kind": {"required":true,"type":["string"],"enum":["drive","doc","gmail","web"]},
+          "reply.data.activity.aiLinks[].address": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].host": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].label": {"required":true,"type":["string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3476,6 +3488,12 @@
           "reply.data.activities[].aiKey.id": {"required":true,"type":["string"]},
           "reply.data.activities[].aiKey.label": {"required":true,"type":["string"]},
           "reply.data.activities[].aiKey.ownerUserId": {"required":true,"type":["string"]},
+          "reply.data.activities[].aiLinks": {"required":false,"type":["array"]},
+          "reply.data.activities[].aiLinks[]": {"required":true,"type":["object"]},
+          "reply.data.activities[].aiLinks[].kind": {"required":true,"type":["string"],"enum":["drive","doc","gmail","web"]},
+          "reply.data.activities[].aiLinks[].address": {"required":true,"type":["string"]},
+          "reply.data.activities[].aiLinks[].host": {"required":true,"type":["string"]},
+          "reply.data.activities[].aiLinks[].label": {"required":true,"type":["string"]},
           "reply.data.nextCursor": {"required":true,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3598,6 +3616,12 @@
           "reply.data.activity.aiKey.id": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.label": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.ownerUserId": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks": {"required":false,"type":["array"]},
+          "reply.data.activity.aiLinks[]": {"required":true,"type":["object"]},
+          "reply.data.activity.aiLinks[].kind": {"required":true,"type":["string"],"enum":["drive","doc","gmail","web"]},
+          "reply.data.activity.aiLinks[].address": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].host": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].label": {"required":true,"type":["string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3722,6 +3746,12 @@
           "reply.data.activity.aiKey.id": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.label": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.ownerUserId": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks": {"required":false,"type":["array"]},
+          "reply.data.activity.aiLinks[]": {"required":true,"type":["object"]},
+          "reply.data.activity.aiLinks[].kind": {"required":true,"type":["string"],"enum":["drive","doc","gmail","web"]},
+          "reply.data.activity.aiLinks[].address": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].host": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].label": {"required":true,"type":["string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
@@ -3855,6 +3885,12 @@
           "reply.data.activity.aiKey.id": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.label": {"required":true,"type":["string"]},
           "reply.data.activity.aiKey.ownerUserId": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks": {"required":false,"type":["array"]},
+          "reply.data.activity.aiLinks[]": {"required":true,"type":["object"]},
+          "reply.data.activity.aiLinks[].kind": {"required":true,"type":["string"],"enum":["drive","doc","gmail","web"]},
+          "reply.data.activity.aiLinks[].address": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].host": {"required":true,"type":["string"]},
+          "reply.data.activity.aiLinks[].label": {"required":true,"type":["string"]},
           "reply.data.taskError": {"required":false,"type":["null","string"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }

@@ -102,6 +102,7 @@ import { activityTypesOf, ledgerRowFromActivity } from '../workstreamLedgerRows'
 import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 import communicationColors from './Communications.module.css'
 import WorkstreamComments from './WorkstreamComments.client'
+import AiEntryLinkList from './AiEntryLinks.client'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
 import WorkstreamEditor, { type WorkstreamEditorAssigneeOption } from './WorkstreamEditor.client'
 import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
@@ -487,6 +488,8 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   >
                     <NoteBody activity={activity} className={`${LAYOUT_STYLES.note} ${STYLES.note}`} />
                   </div>
+                  {/* An AI entry's links, wired under the note (web patch 703) */}
+                  <AiEntryLinkList activity={activity} />
                   {/* Next steps saved before web patch 598, still shown; new entries have none. */}
                   {nextSteps ? <p className={STYLES.eyebrow}>Next steps</p> : null}
                   {nextSteps}

@@ -12,6 +12,9 @@
  * Changed Dec 8, 2026 (the requester): a card for the User Settings mockup, `/test/user-settings` (the Preferences
  * section nav, Task defaults and Time Card on the Employee File contact card), and one for `/test/note-chips` (the
  * probable chip as a flag, and the wand's hover with the model).
+ *
+ * Changed Dec 11, 2026 (the requester, web patch 703): a card for `/test/ai-entry-links`, the mockup of where an AI
+ * WorkStream entry's links show (plan `docs/25_AI_Entry_Chips_And_Links_Plan.md`).
  */
 
 import { useTestFavicon } from '@test/route/useTestFavicon.client'
@@ -62,6 +65,9 @@ export default function TestIndex() {
               <strong>Note chips mockup</strong> (<span className={STYLES.code}>note-chips</span>): the probable chip drawn as the tour flag with its tails on the left, beside today&apos;s, and the wand&apos;s hover with the model.
             </li>
             <li className={STYLES.item}>
+              <strong>AI entry links mockup</strong> (<span className={STYLES.code}>ai-entry-links</span>): where the links of an AI WorkStream entry show: the link count in the header and the links wired under the note (plan <span className={STYLES.code}>docs/25_AI_Entry_Chips_And_Links_Plan.md</span>).
+            </li>
+            <li className={STYLES.item}>
               <strong>Field width check</strong> (<span className={STYLES.code}>checks/fieldWidthCheck.client.ts</span>): flags a box far wider than what it holds. Not used by any screen now: the contact editor it checked moved into apps/web (web patch 665).
             </li>
           </ul>
@@ -82,6 +88,11 @@ export default function TestIndex() {
             <h2 className={STYLES.linkTitle}>Probable chip as a flag, and the wand&apos;s hover →</h2>
             <span className={STYLES.item}>Today&apos;s yellow chip beside the proposed flag chip (tails on the left, yellow outline), dark and light; the wand&apos;s tip naming the model. Nothing saves.</span>
             <span className={STYLES.code}>/test/note-chips</span>
+          </a>
+          <a className={`${LAYOUT_STYLES.card} ${STYLES.linkCard}`} data-kr-element="test-link-ai-entry-links" href="/test/ai-entry-links">
+            <h2 className={STYLES.linkTitle}>Links in an AI WorkStream entry →</h2>
+            <span className={STYLES.item}>An AI entry's link count and its links wired under the note, folded and open (the real components, sample data); which addresses the check takes and refuses; and what the AI says in the chat. Nothing saves.</span>
+            <span className={STYLES.code}>/test/ai-entry-links</span>
           </a>
         </nav>
       </main>

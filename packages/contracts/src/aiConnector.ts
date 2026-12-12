@@ -24,6 +24,7 @@
  */
 
 import { z } from 'zod'
+import { AI_ENTRY_LINKS_MAX, AiEntryLinkInput } from './aiEntryLinks.ts'
 import { storedZip, utf8Bytes } from './storedZip.ts'
 
 /** Every key starts with this, so a pasted key is easy to recognize (and to find if it leaks). */
@@ -197,6 +198,7 @@ export const AiConnectorWhoData = z.object({
   limits: AiKeyLimits,
   types: z.array(AiConnectorType).describe('The entry types the key may add.'),
   skillVersion: z.string().describe('The version of the skill the connector serves.'),
+  skillNotice: z.string().optional().describe('Only for an out-of-date skill: what to tell the person.'),
 })
 export type AiConnectorWhoData = z.infer<typeof AiConnectorWhoData>
 
@@ -228,8 +230,9 @@ export const AiEntryBody = z.object({
   matter: z.string().trim().min(1).max(120).optional().describe('The matter: its id or number (107.2). Left out: the client\'s general matter (.0).'),
   type: AiConnectorType.describe('Emails (an email sent or received), PhoneCalls or Notes.'),
   subject: z.string().trim().min(1).max(AI_ENTRY_SUBJECT_MAX).describe('A short subject line.'),
-  note: z.string().trim().min(1).max(AI_ENTRY_NOTE_MAX).describe('What happened, in plain text. No passwords or Social Security numbers.'),
+  note: z.string().trim().min(1).max(AI_ENTRY_NOTE_MAX).describe('What happened, in plain text. No passwords or Social Security numbers. Client 107 and Matter 107.2 become links to those records.'),
   activityAt: z.string().datetime().optional().describe(`When it happened (ISO time), not in the future and at most ${AI_ENTRY_MAX_DAYS_BACK} days back. Left out: now.`),
+  links: z.array(AiEntryLinkInput).max(AI_ENTRY_LINKS_MAX).optional().describe(`Web addresses that belong to the entry (a Drive file, a Gmail message, a web page), at most ${AI_ENTRY_LINKS_MAX}; listed under the note.`),
   requestKey: AiRequestKey,
 })
 export type AiEntryBody = z.infer<typeof AiEntryBody>
@@ -241,6 +244,9 @@ export const AiEntryData = z.object({
   clientName: z.string().nullable().describe('Its client\'s name.'),
   matterNumber: z.string().nullable().describe('Its matter number.'),
   label: z.string().describe('The badge drawn on it.'),
+  linkCount: z.number().int().min(0).describe('Links saved with it.'),
+  openUrl: z.string().describe('The address that opens the entry in KR Homebase; give it to the person.'),
+  skillNotice: z.string().optional().describe('Only for an out-of-date skill: what to tell the person.'),
 })
 export type AiEntryData = z.infer<typeof AiEntryData>
 
@@ -310,8 +316,33 @@ export function looksLikeAiKey(value: string): boolean {
 // The skill
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Raised whenever the skill's words change, so `whoami` and the setup page show which one an AI has. */
-export const AI_CONNECTOR_SKILL_VERSION = '1.0.0'
+/**
+ * Raised whenever the skill's words change, so `whoami` and the setup page show which one an AI has, and a downloaded
+ * skill that is older is told so (`aiSkillNotice`). 1.1.0 (Dec 11, 2026): links, codes and the entry's address.
+ */
+export const AI_CONNECTOR_SKILL_VERSION = '1.1.0'
+
+/** The header the connector Worker sets with the version of a downloaded skill (read from the script's User-Agent). */
+export const AI_SKILL_VERSION_HEADER = 'x-kr-skill-version'
+
+/** The version in a downloaded skill's User-Agent (`krhomebase-skill/1.0.0`), or null for any other caller. */
+export function aiSkillVersionOf(userAgent: string | null | undefined): string | null {
+  return /\bkrhomebase-skill\/(\d{1,4}\.\d{1,4}\.\d{1,4})\b/.exec(userAgent ?? '')?.[1] ?? null
+}
+
+/**
+ * What the AI tells the person when their downloaded skill is older than the current one, or undefined. A skill holds
+ * its key, which KR Homebase shows only once, so the new skill comes with a new key. Claude by MCP reads the current
+ * words at every connection and sends no version.
+ */
+export function aiSkillNotice(version: string | null | undefined): string | undefined {
+  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) return undefined
+  const have = version.split('.').map(Number)
+  const current = AI_CONNECTOR_SKILL_VERSION.split('.').map(Number)
+  const at = have.findIndex((part, index) => part !== current[index])
+  if (at < 0 || have[at]! > current[at]!) return undefined
+  return `Tell the person: your KR Homebase skill is version ${version}, and the current one is ${AI_CONNECTOR_SKILL_VERSION}. This one still works. To update it, make a new key in KR Homebase (User Settings, AI keys), press Download Claude skill, and upload it to Claude in place of this one.`
+}
 
 /** When to add an entry: the same words in both skills. */
 const SKILL_WHEN = `## When to add an entry
@@ -320,6 +351,22 @@ const SKILL_WHEN = `## When to add an entry
 - After they tell you about a phone call with or about a client: type \`PhoneCalls\`.
 - When they dictate a note about a client: type \`Notes\`.
 - Only when the work is about a client of the firm. Never for personal matters.`
+
+/** Links, codes and the answer: the same words in both skills. */
+const SKILL_LINKS = `## Links and codes
+
+- Put web addresses in \`links\`, not in the note: at most ${AI_ENTRY_LINKS_MAX}, each
+  \`{"address": "https://...", "label": "Signed deed"}\`. Use the file's, email's or page's own address, from your tools or
+  from the person. Never make an address up.
+- Only https addresses are taken, and no short links (bit.ly and the like). When a link is refused
+  (\`AI_LINK_NOT_ALLOWED\`) nothing was saved: tell the person why, ask for the right address, and try again.
+- These words in a note become links to the record: \`Client 107\`, \`Matter 107.2\`, \`WS #SHZ7GWE\`, \`Task #T4K9QWS\`,
+  \`Lead L012\`. Write one only when the person or KR Homebase gave it to you. Never guess a code.
+
+## After it is saved
+
+Tell the person the entry was added, with its WSID and its \`openUrl\` as a link: it opens the entry in KR Homebase. When
+an answer holds \`skillNotice\`, tell them that once too.`
 
 /** What never to do: the same words in both skills. */
 const SKILL_NEVER = `## Never
@@ -367,7 +414,8 @@ ${SKILL_WHEN}
    of what happened: who, what, and any next step. For an email, say who it went to and what it said in a sentence or two.
 5. Make a new \`requestKey\` for each entry (for example the date and a few random letters). If a call fails and you try
    again, send the same \`requestKey\`, so the entry is not saved twice.
-6. Tell the person the entry was added and give its WSID.
+
+${SKILL_LINKS}
 
 ${SKILL_NEVER}
 
@@ -398,7 +446,7 @@ export function aiPersonalSkillScript(origin: string): string {
   python3 krhomebase.py whoami
   python3 krhomebase.py find "Ann Client"        (a name, part of one, or a client number)
   python3 krhomebase.py log < entry.json         (one JSON object: client, type, subject, note, requestKey;
-                                                  matter and activityAt are optional)
+                                                  matter, activityAt and links are optional)
 
 Prints KR Homebase's answer as JSON. A refusal prints CODE: sentence and ends with 1; no connection ends with 2.
 Skill version ${AI_CONNECTOR_SKILL_VERSION}.
@@ -504,9 +552,10 @@ Run the script in this skill's folder, \`scripts/krhomebase.py\`, with Python 3 
    as above, and \`"activityAt"\` (ISO time) only when it happened earlier than now.
 5. Make a new \`requestKey\` for each entry (the date and a few random letters). If the script fails and you run it
    again for the same entry, send the same \`requestKey\`, so the entry is not saved twice.
-6. Tell the person the entry was added and give its WSID.
 
 \`python3 scripts/krhomebase.py whoami\` says whose key this is, if you need to check.
+
+${SKILL_LINKS}
 
 ${SKILL_NEVER}
 - Never share this skill or copy it to another person's Claude: anyone with it can add entries in this person's

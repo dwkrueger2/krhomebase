@@ -116,7 +116,7 @@ export interface AiConnectorQueries {
   /** One matter of the client by id or matter number (the client is a party to it). */
   matterOfClient(clientId: string, value: string): Promise<{ id: string; matter_number: string } | null>
   /** The entry a key already saved with this request key, or null. */
-  entryByRequestKey(keyId: string, requestKey: string): Promise<{ wsid: string; client_number: string | null; client_name: string | null; matter_number: string | null } | null>
+  entryByRequestKey(keyId: string, requestKey: string): Promise<{ wsid: string; client_number: string | null; client_name: string | null; matter_number: string | null; links_json: string | null } | null>
   /** The entries a key made (at or after `since` when given), newest first, at most 500. */
   keyEntries(keyId: string, since: string | null): Promise<KeyEntryRow[]>
   /** Removes the entries (only those still unchanged and the key's own), each with its audit row, and one row for the wipe. */
@@ -340,7 +340,7 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
       run(() =>
         db
           .prepare(
-            `SELECT w.wsid, c.client_number, c.display_name AS client_name, m.matter_number
+            `SELECT w.wsid, c.client_number, c.display_name AS client_name, m.matter_number, e.links_json
                FROM ai_connector_entry e
                JOIN workstream_activity w ON w.id = e.activity_id
                LEFT JOIN client c ON c.id = w.client_id
@@ -349,7 +349,7 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
               LIMIT 1`,
           )
           .bind(keyId, requestKey)
-          .first<{ wsid: string; client_number: string | null; client_name: string | null; matter_number: string | null }>(),
+          .first<{ wsid: string; client_number: string | null; client_name: string | null; matter_number: string | null; links_json: string | null }>(),
       ),
 
     keyEntries: (keyId, since) =>

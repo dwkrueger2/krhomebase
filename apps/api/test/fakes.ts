@@ -80,6 +80,9 @@ export const PRACTICE_ACCOUNTS_MIGRATION = join(MIGRATIONS, 'Migration_Patch155_
 /** Migration 159: `ai_connector_key` and `ai_connector_entry`, the AI connector keys (API patch 135). Built with fullSchema until Schema 9.0 is regenerated with it. */
 export const AI_CONNECTOR_MIGRATION = join(MIGRATIONS, 'Migration_Patch159_12_10_ai_connector.sql')
 
+/** Migration 161: `ai_connector_entry.links_json`, the links of an AI entry (API patch 137). Built after 159 until Schema 9.0 is regenerated with it. */
+export const AI_ENTRY_LINKS_MIGRATION = join(MIGRATIONS, 'Migration_Patch161_12_11_ai_entry_links.sql')
+
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
   const rVal = sql.replace(/INSERT INTO kr_schema_migration[\s\S]*?'\);/, '')
@@ -294,6 +297,8 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     // Migration 159, the same way: skipped once ai_connector_key exists.
     const hasAiKeys = sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE name = 'ai_connector_key'").get() as { n: number }
     if (!hasAiKeys.n) sqlite.exec(withoutOpeningLogRow(readFileSync(AI_CONNECTOR_MIGRATION, 'utf8')))
+    const hasAiLinks = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('ai_connector_entry') WHERE name = 'links_json'").get() as { n: number }
+    if (!hasAiLinks.n) sqlite.exec(withoutOpeningLogRow(readFileSync(AI_ENTRY_LINKS_MIGRATION, 'utf8')))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))

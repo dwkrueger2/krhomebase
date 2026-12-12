@@ -1,6 +1,6 @@
 # KR Homebase API Agent Guide
-<small>Version 2.31</small><br>
-<small>Updated Dec 11, 2026 2:48am</small>
+<small>Version 2.32</small><br>
+<small>Updated Dec 11, 2026 2:18pm</small>
 
 ## Purpose
 
@@ -425,6 +425,7 @@ Articles and answers (plan 10, stage 6; old `api/front-end-publishing` and its `
 - **The connector calls** are `access: 'public'` and checked in the handler: `x-kr-gateway: ai-connector` (403 `AI_CONNECTOR_ONLY`; only the connector Worker sets it, and the web app strips it), then the Bearer key (401 `AI_KEY_INVALID`), then the owner: an active staff user (403 `AI_KEY_OWNER_NOT_STAFF`) **signed in now** (403 `AI_KEY_OWNER_SIGNED_OUT`: an open `kr_session` seen within their idle limit, the rule of `scripts/activeSessions.ts`). `GET /v1/ai/connector` (whose key), `GET /v1/ai/clients?q=` (active clients by name or number with their open matters; a practice account only for its owner) and `POST /v1/ai/workstream-entries` (Emails, PhoneCalls or Notes on a client and matter, `.0` by default, as the owner, through `createActivity`; `requestKey` makes a retry return the first entry, `created: false`).
 - **Limits:** 20 entries an hour and 100 a day per key (429 `AI_KEY_LIMIT`); the 30th refused call in an hour revokes the key as `runaway` (audit `RUNAWAY_STOP`).
 - **Badge:** `ai_connector_entry` links an entry to its key; every WorkStream read joins it, so entries carry `aiKey` (so migration 159 goes before this API). The browser draws "AI · <label>".
+- **Links, chips and the answer (API patch 137, migration 161 first; plan `docs/25_AI_Entry_Chips_And_Links_Plan.md`; the requester, Dec 11, 2026):** an entry may carry up to 5 `links`, each checked and rebuilt by contracts `checkAiLinkAddress` (`https` only; no IP address, port, name before `@`, shortener or redirector; tracking parts taken out; 300 characters); one refused link refuses the entry (422 `AI_LINK_NOT_ALLOWED`, counted toward the runaway stop). They are kept in `ai_connector_entry.links_json`, checked again on every read, and answered as `aiLinks` (so migration 161 goes before this API). `Client 107` and `Matter 107.2` in the note become chips when the record exists (`aiNoteHtml`; a note with none stays plain). A saved entry answers `linkCount` and `openUrl` (`KR_APP_BASE_URL`, `/?go=workstream&goId=`); it and whoami answer `skillNotice` to a downloaded skill older than `AI_CONNECTOR_SKILL_VERSION` (`x-kr-skill-version`, set by the connector).
 - **Wipe:** the report first; with `confirm` it deletes only entries nobody changed (not edited, no comments, no time entry, no task), each delete guarded so a change made meanwhile keeps the entry, then reports what was kept and why. **Window (API patch 136, the requester, Dec 11, 2026):** only entries made in the last 30 days, and a revoked or ended key only until 7 days after it stopped (contracts `aiKeyWipeWindow`; 409 `AI_KEY_WIPE_CLOSED`); each listed key carries `wipeOpen`, `wipeSince` and `wipeClosesAt`. The list also answers `suggestedLabel` ("Dan API Key_3": the viewer's preferred or first name and one more than the highest number on their own labels; contracts `suggestedAiKeyLabel`).
 - **Tests:** `aiConnector.test.ts`; the contract test gives a public write route the test database so the write gate passes.
 

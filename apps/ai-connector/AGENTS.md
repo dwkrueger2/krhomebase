@@ -1,13 +1,13 @@
 # AI Connector Agent Guide
 
-<small>Version 1.2</small><br>
-<small>Updated Dec 11, 2026 1:01am</small>
+<small>Version 1.3</small><br>
+<small>Updated Dec 11, 2026 2:18pm</small>
 
 ## Purpose
 
 `apps/ai-connector` is the `krhomebase-ai-connector` Worker (repository patch 159, API patch 135; plan `docs/24_AI_Connector_Plan.md`), served at `ai.krhomebase.com` once the requester adds that Custom Domain. It is the door a staff member's **own** Claude (MCP, `POST /mcp`) or ChatGPT (Actions, `/actions/*`) uses to add Email, Phone call and Note entries to the WorkStream with the AI key the person made in KR Homebase (User Settings → AI keys). It also serves the setup page (`/`, `/connector`), the skill (`/skill`, `/skill.zip`), the ChatGPT OpenAPI file (`/openapi.json`) and `/health-check`.
 
-It limits the call rate, passes on only the key, the caller's address and a request id, marks each request with `x-kr-gateway: ai-connector`, and forwards it to `krhomebase-api` through the `API` service binding. The API checks the key, that its owner is signed in to KR Homebase, the hourly and daily limits and every rule (`apps/api/src/features/ai-connector/`); this Worker does not, and must not grow business rules.
+It limits the call rate, passes on only the key, the caller's address, a request id and a downloaded skill's version (`x-kr-skill-version`, read from the script's User-Agent, never from the caller's own header; API patch 137), marks each request with `x-kr-gateway: ai-connector`, and forwards it to `krhomebase-api` through the `API` service binding. The API checks the key, that its owner is signed in to KR Homebase, the hourly and daily limits and every rule (`apps/api/src/features/ai-connector/`); this Worker does not, and must not grow business rules.
 
 The root guides (`AGENTS.md` and `AGENTS_01` to `AGENTS_06`) apply. This folder has no version fields of its own: a change here advances the **API** track (`apps/api/package.json`), as `AGENTS_01` section 5 says, and the Worker reports that track on `/health-check`.
 

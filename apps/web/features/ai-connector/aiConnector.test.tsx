@@ -15,6 +15,7 @@ import AiKeysCard, { aiKeyLabelProblem, wipeClosedWords, wipeReachWords } from '
 import { AiKeysWalkthrough } from '@/features/ai-connector/components/AiKeysWalkthrough.client'
 import { AI_KEYS_WALKTHROUGH } from '@/features/ai-connector/aiKeysWalkthrough'
 import { clockWords, narrationSeconds, pickVoice, rankVoices, sentencesOf, stepAtTime, voiceLabel } from '@/components/narration/narrationText'
+import AiEntryLinkList, { AiEntryLinkCount } from '@/features/communications/components/AiEntryLinks.client'
 import WorkstreamAiBadge from '@/features/communications/components/WorkstreamAiBadge.client'
 import { findPreferenceItem, preferenceTrail } from '@/features/preferences/preferencesNav'
 
@@ -66,6 +67,33 @@ describe('The AI badge on a WorkStream entry', () => {
   it('draws nothing for an entry a person wrote', () => {
     expect(renderToStaticMarkup(<WorkstreamAiBadge activity={entry(null)} />)).toBe('')
     expect(renderToStaticMarkup(<WorkstreamAiBadge activity={entry(undefined)} />)).toBe('')
+  })
+})
+
+describe('the links of an AI entry (web patch 703)', () => {
+  const links: NonNullable<WorkstreamActivity['aiLinks']> = [
+    { kind: 'drive', address: 'https://drive.google.com/file/d/abc/view', host: 'drive.google.com', label: 'Signed deed' },
+    { kind: 'web', address: 'https://example.com/', host: 'example.com', label: 'example.com' },
+  ]
+  const entry = { aiLinks: links } as WorkstreamActivity
+
+  it('lists each link cut off from KR Homebase, with its site and a copy button', () => {
+    const html = renderToStaticMarkup(<AiEntryLinkList activity={entry} />)
+    expect(html.match(/target="_blank"/g)).toHaveLength(2)
+    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(2)
+    expect(html.match(/data-kr-element="copy-button"/g)).toHaveLength(2)
+    expect(html).toContain('>Signed deed</a>')
+    expect(html).toContain('>drive.google.com</span>')
+    // The site is not written twice when it is the label.
+    expect(html.match(/>example\.com</g)).toHaveLength(1)
+  })
+
+  it('counts them, and draws nothing without any', () => {
+    const toggle = () => undefined
+    expect(renderToStaticMarkup(<AiEntryLinkCount activity={entry} open={false} onToggle={toggle} />)).toContain('2 links')
+    expect(renderToStaticMarkup(<AiEntryLinkCount activity={{ aiLinks: links.slice(0, 1) } as WorkstreamActivity} open onToggle={toggle} />)).toContain('1 link<')
+    expect(renderToStaticMarkup(<AiEntryLinkCount activity={{} as WorkstreamActivity} open onToggle={toggle} />)).toBe('')
+    expect(renderToStaticMarkup(<AiEntryLinkList activity={null} />)).toBe('')
   })
 })
 

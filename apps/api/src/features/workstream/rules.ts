@@ -62,7 +62,9 @@ import {
   tagEmailSubject,
   WORKSTREAM_SUBGROUPS,
   workstreamDateLocked,
+  readAiEntryLinks,
   type WorkstreamActivity,
+  type WorkstreamEntryLink,
   type WorkstreamLinkedTimeEntry,
   type WorkstreamAssigneesData,
   type WorkstreamComment,
@@ -241,7 +243,14 @@ export function serializeActivity(row: ActivityRow, tasks?: Task[]): WorkstreamA
     commentCount: Number(row.comment_count ?? 0),
     ...linkedTimeEntries(row.time_entries_json),
     aiKey: row.ai_key_id && row.ai_key_label && row.ai_key_owner_user_id ? { id: row.ai_key_id, label: row.ai_key_label, ownerUserId: row.ai_key_owner_user_id } : null,
+    ...aiLinksOf(row.ai_links_json),
   }
+}
+
+/** The links an AI saved with the entry (docs/25), each address checked again; left out when there are none. */
+function aiLinksOf(json: string | null | undefined): Pick<WorkstreamActivity, 'aiLinks'> {
+  const aiLinks = readAiEntryLinks(json)
+  return aiLinks.length ? { aiLinks } : {}
 }
 
 /**
@@ -456,7 +465,7 @@ async function makeTask(tasks: WorkstreamTaskPort | undefined, actor: Workstream
  * Creates one entry with every activity type given; the `wsid` is made here and tried again on a clash. With the
  * Task type, the task is made after the entry is saved (`makeTask`; a failure is `taskError`, the entry stands).
  * `aiConnector` (docs/24, API patch 135): the AI connector key that is saving it and its request key, linked in the
- * same batch; a request key already used throws `AiRequestKeyUsedError` (queries.ts).
+ * same batch with the links it sent (docs/25); a request key already used throws `AiRequestKeyUsedError` (queries.ts).
  */
 export async function createActivity(
   q: WorkstreamQueries,
@@ -464,7 +473,7 @@ export async function createActivity(
   body: WorkstreamCreateBody,
   now: string,
   tasks?: WorkstreamTaskPort,
-  aiConnector?: { keyId: string; requestKey: string },
+  aiConnector?: { keyId: string; requestKey: string; links?: WorkstreamEntryLink[] },
 ): Promise<WorkstreamSavedData> {
   let clientId: string | null = null
   let leadId: string | null = null

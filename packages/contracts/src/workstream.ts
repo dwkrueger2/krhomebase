@@ -38,6 +38,7 @@
 
 import { z } from 'zod'
 import { WorkstreamAiKey } from './aiConnector.ts'
+import { WorkstreamEntryLink } from './aiEntryLinks.ts'
 import { PracticeRecipients } from './practice.ts'
 import { Task, TaskPriority } from './tasks.ts'
 
@@ -122,6 +123,10 @@ export const WorkstreamActivity = z.object({
   aiKey: WorkstreamAiKey.nullable()
     .optional()
     .describe('The AI connector key that made the entry (its badge, docs/24, API patch 135), or null; left out by older servers, which means none.'),
+  aiLinks: z
+    .array(WorkstreamEntryLink)
+    .optional()
+    .describe('The links the AI saved with the entry (docs/25, API patch 137), in its order; left out when there are none.'),
 })
 export type WorkstreamActivity = z.infer<typeof WorkstreamActivity>
 

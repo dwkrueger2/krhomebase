@@ -8,6 +8,8 @@
  *    code-link host in the new tab reads it once the contact list is there, opens the page and takes it out of the
  *    address (`withoutGo`). A matter with `goTab=workstream` opens its client's WorkStream filtered to that matter
  *    (FB-0030, web patch 649); without it, Projects & Matters at that matter.
+ *  - a WorkStream entry: `/?go=workstream&goId=<WSID>` (web patch 703, docs/25). The API's answer to an AI's entry gives
+ *    this address to the person, and the code-link host opens the entry in the record panel.
  *
  * Only ids travel in an address, never a name.
  */
@@ -20,6 +22,8 @@ export interface GoTarget extends KRCodeTarget {
 }
 
 const GO_KINDS: readonly KRCodeKind[] = ['client', 'matter', 'contact']
+/** The kinds an address may ask for: the pages above, and an entry, which opens in the record panel. */
+const READ_KINDS: readonly KRCodeKind[] = [...GO_KINDS, 'workstream']
 const GO_PARAMS = ['go', 'goId', 'goClient', 'goTab'] as const
 
 /** The Tasks screen for one person or one client. */
@@ -57,7 +61,7 @@ export function readGo(search: string): GoTarget | null {
   const params = new URLSearchParams(search)
   const kind = params.get('go') as KRCodeKind | null
   const code = params.get('goId')?.trim()
-  if (!kind || !GO_KINDS.includes(kind) || !code) return null
+  if (!kind || !READ_KINDS.includes(kind) || !code) return null
   return { kind, code, clientId: params.get('goClient'), tab: params.get('goTab') === 'workstream' ? 'workstream' : null }
 }
 

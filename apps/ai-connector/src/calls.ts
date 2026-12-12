@@ -46,7 +46,7 @@ export const CALLS: readonly CallDefinition[] = [
   {
     name: 'log_workstream_entry',
     title: 'Add a WorkStream entry',
-    description: 'Adds an Emails, PhoneCalls or Notes entry to a client\'s KR Homebase WorkStream for the person whose key this is, shown with their key\'s label. Send a new requestKey for each entry and the same one when retrying. Answers the entry\'s WSID.',
+    description: 'Adds an Emails, PhoneCalls or Notes entry to a client\'s KR Homebase WorkStream for the person whose key this is, shown with their key\'s label. Send a new requestKey for each entry and the same one when retrying. Web addresses go in links (https only, no short links), not in the note. Answers the entry\'s WSID and openUrl, the address that opens it: give both to the person.',
     inputSchema: schemaOf(AiEntryBody),
     readOnly: false,
   },

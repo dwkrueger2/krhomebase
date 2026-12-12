@@ -77,6 +77,9 @@ describe('the jumps', () => {
     expect(readGo(new URL(href, 'https://krh.test').search)).toEqual({ kind: 'client', code: 'cli_090', clientId: null, tab: 'workstream' })
     expect(readGo(new URL(pageHref({ kind: 'matter', code: 'm1', clientId: 'cli_090' }), 'https://krh.test').search)).toEqual({ kind: 'matter', code: 'm1', clientId: 'cli_090', tab: null })
     expect(readGo('?go=task&goId=T4K9QWS')).toBeNull()
+    // The address the API answers for an AI's entry (docs/25).
+    expect(readGo('?go=workstream&goId=SHZ7GWE')).toEqual({ kind: 'workstream', code: 'SHZ7GWE', clientId: null, tab: null })
+    expect(withoutGo('https://krh.test/?go=workstream&goId=SHZ7GWE').search).toBe('')
     // FB-0030: Entry Context's codes open a new tab: a client's or matter's WorkStream, a contact's page, a lead, a user's tasks.
     expect(readGo(new URL(recordHref({ kind: 'matter', code: 'm1', clientId: 'cli_090' }, 'workstream')!, 'https://krh.test').search)).toEqual({ kind: 'matter', code: 'm1', clientId: 'cli_090', tab: 'workstream' })
     expect(recordHref({ kind: 'client', code: '090' }, 'workstream')).toBe(pageHref({ kind: 'client', code: '090' }, 'workstream'))

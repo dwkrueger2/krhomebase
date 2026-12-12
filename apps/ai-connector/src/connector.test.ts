@@ -49,6 +49,25 @@ const rpc = (env: ConnectorEnv, method: string, params?: unknown) =>
 const ENTRY = { client: '107', type: 'Notes', subject: 'Call about the deed', note: 'Ann called about the deed.', requestKey: 'req-2026-12-10-abc' }
 const ENTRY_DONE = { status: 201, body: { ok: true, data: { wsid: 'ABC1234', created: true, clientNumber: '107', clientName: 'Ann Client', matterNumber: '107.0', label: 'AI · Dan\'s GPT' }, requestId: 'r' } }
 
+describe('links and the skill version (docs/25)', () => {
+  it('passes the links on, and tells the API the version of a downloaded skill only', async () => {
+    const { env, seen } = fakeEnv({ '/v1/ai/workstream-entries': ENTRY_DONE })
+    const body = { ...ENTRY, links: [{ address: 'https://example.com/', label: 'Deed' }] }
+    await call(env, 'POST', '/actions/workstream-entries', body, { authorization: `Bearer ${KEY}`, 'user-agent': 'krhomebase-skill/1.0.0' })
+    await call(env, 'POST', '/actions/workstream-entries', body, { authorization: `Bearer ${KEY}`, 'user-agent': 'ChatGPT-User', 'x-kr-skill-version': '0.0.1' })
+    expect(seen[0]?.body).toEqual(body)
+    expect(seen.map((one) => one.headers.get('x-kr-skill-version'))).toEqual(['1.0.0', null])
+  })
+
+  it('describes the links to Claude and ChatGPT', async () => {
+    const { env } = fakeEnv({})
+    const listed = (await (await rpc(env, 'tools/list')).json()) as { result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] } }
+    expect(listed.result.tools.find((tool) => tool.name === 'log_workstream_entry')?.inputSchema.properties).toHaveProperty('links')
+    expect(await (await call(env, 'GET', '/openapi.json')).text()).toContain('"links"')
+    expect(AI_CONNECTOR_SKILL).toContain('AI_LINK_NOT_ALLOWED')
+  })
+})
+
 describe('pages and files', () => {
   it('serves the setup page with the steps for this address and no script', async () => {
     const { env } = fakeEnv({})

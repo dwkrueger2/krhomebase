@@ -179,7 +179,8 @@ export default function CodeLinkHost({ viewer = null }: { viewer?: Communication
     const timer = window.setTimeout(() => {
       setGo(null)
       writeShellHistory('replace', withoutGo(window.location.href))
-      const contact = contactForTarget(contacts, go)
+      // An entry has no page of its own: it opens in the record panel (web patch 703).
+      const contact = go.kind === 'workstream' ? null : contactForTarget(contacts, go)
       L(`[CODE_LINKS:62] go kind=${go.kind} found=${Boolean(contact)}`)
       if (!contact) {
         const key = nextKey.current

@@ -228,6 +228,44 @@ describe('entries', () => {
     expect(await errorCode(await connector('POST', '/v1/ai/workstream-entries', created.token, { type: 'Notes', subject: 'x', note: 'y', requestKey: 'abcdef1' }), 422)).toBe('VALIDATION_FAILED')
   })
 
+  it('saves checked links and code chips, answers the entry\'s address, and tells an old skill it is out of date (docs/25)', async () => {
+    const created = await newKey()
+    const body = entry({
+      note: 'About Client 055 & Matter 055.1.\nNot Client 999, Matter 066.9 or Client 901.',
+      links: [
+        { address: 'https://drive.google.com/file/d/abc/view?usp=sharing', label: 'Signed <b>deed' },
+        { address: 'https://www.example.com/page?id=7&utm_source=mail' },
+      ],
+    })
+    const res = await app.request('/v1/ai/workstream-entries', { method: 'POST', headers: { 'content-type': 'application/json', 'x-kr-gateway': 'ai-connector', authorization: `Bearer ${created.token}`, 'x-kr-skill-version': '1.0.0' }, body: JSON.stringify(body) }, { krhomebase: env.db, KR_APP_BASE_URL: 'http://localhost:3011/' } as unknown as Env)
+    const saved = await data(res, AiEntryData)
+    expect(saved).toMatchObject({ created: true, linkCount: 2, openUrl: `http://localhost:3011/?go=workstream&goId=${saved.wsid}` })
+    expect(saved.skillNotice).toContain('1.0.0')
+    const row = one('SELECT note_format, note_body FROM workstream_activity WHERE wsid = ?', saved.wsid)
+    expect(row?.note_format).toBe('html')
+    const html = String(row?.note_body)
+    expect(html).toContain('data-ws-tag="client" data-ws-code="055"')
+    expect(html).toContain('data-ws-tag="matter" data-ws-code="m55-1" data-ws-client="cl-55"')
+    // A number with no record, or another person's practice account, stays words.
+    expect(html).toContain('Not Client 999, Matter 066.9 or Client 901.')
+    clearSessionCache()
+    const read = await app.request(`/v1/workstream/${saved.wsid}`, { headers: SIGNED_IN_HEADERS }, signedInEnv('attorney', { krhomebase: env.db }, 'u-dan'))
+    expect((await data(read, WorkstreamSavedData)).activity.aiLinks).toEqual([
+      { kind: 'drive', address: 'https://drive.google.com/file/d/abc/view?usp=sharing', host: 'drive.google.com', label: 'Signed b deed' },
+      { kind: 'web', address: 'https://www.example.com/page?id=7', host: 'www.example.com', label: 'www.example.com' },
+    ])
+    // The same request key answers the same entry, its links counted.
+    expect(await data(await connector('POST', '/v1/ai/workstream-entries', created.token, body), AiEntryData)).toMatchObject({ wsid: saved.wsid, created: false, linkCount: 2, openUrl: `https://krhomebase.com/?go=workstream&goId=${saved.wsid}` })
+  })
+
+  it('refuses the whole entry for one link that is not allowed, and more than five links', async () => {
+    const created = await newKey()
+    const good = { address: 'https://example.com/' }
+    expect(await errorCode(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ links: [good, { address: 'https://bit.ly/abc' }] })), 422)).toBe('AI_LINK_NOT_ALLOWED')
+    expect(await errorCode(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ links: Array(6).fill(good) })), 422)).toBe('VALIDATION_FAILED')
+    expect(one('SELECT COUNT(*) AS n FROM workstream_activity')?.n).toBe(0)
+  })
+
   it('stops at the hourly limit', async () => {
     const created = await newKey()
     for (let i = 0; i < AI_KEY_HOURLY_LIMIT; i += 1) await data(await connector('POST', '/v1/ai/workstream-entries', created.token, entry()), AiEntryData)

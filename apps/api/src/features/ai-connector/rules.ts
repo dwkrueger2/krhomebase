@@ -46,6 +46,12 @@ import {
   AI_KEY_RUNAWAY_REFUSALS,
   aiKeyState,
   aiKeyWipeWindow,
+  aiNoteCodeKey,
+  aiNoteHtml,
+  aiSkillNotice,
+  checkAiEntryLinks,
+  findAiNoteCodes,
+  readAiEntryLinks,
   suggestedAiKeyLabel,
   AI_KEY_WIPE_AFTER_END_DAYS,
   DEFAULT_USER_PREFERENCES,
@@ -54,6 +60,8 @@ import {
   type AiEntryBody,
   type AiEntryData,
   type AiKey,
+  type AiNoteChip,
+  type WorkstreamEntryLink,
   type AiKeyCreatedData,
   type AiKeyEntriesData,
   type AiKeyEntry,
@@ -98,8 +106,8 @@ export interface ConnectorCaller {
 /** Saves one WorkStream entry with the key linked; `routes.ts` hands in `createActivity` with its queries. */
 export type CreateEntry = (
   actor: WorkstreamActor,
-  body: { subgroup: AiEntryBody['type']; clientId: string; matterId: string | undefined; title: string; note: string; activityAt: string },
-  link: { keyId: string; requestKey: string },
+  body: { subgroup: AiEntryBody['type']; clientId: string; matterId: string | undefined; title: string; note: string; noteHtml: string | undefined; activityAt: string },
+  link: { keyId: string; requestKey: string; links: WorkstreamEntryLink[] },
 ) => Promise<WorkstreamSavedData>
 
 const HOUR_MS = 3_600_000
@@ -344,8 +352,9 @@ export async function refuse(q: AiConnectorQueries, key: KeyRow, now: Date, requ
   return new AiConnectorError('AI_KEY_INVALID', 401, `This AI key was stopped after ${count} refused calls in an hour. Make a new one in KR Homebase under User Settings → AI keys.`, { state: 'revoked', lastCode: error.code })
 }
 
-export function whoAmI(caller: ConnectorCaller): AiConnectorWhoData {
-  return { person: caller.owner.displayName, label: caller.key.label, expiresAt: caller.key.expires_at, limits: keyLimits(), types: [...AI_CONNECTOR_TYPES], skillVersion: AI_CONNECTOR_SKILL_VERSION }
+export function whoAmI(caller: ConnectorCaller, skillVersion: string | null): AiConnectorWhoData {
+  const skillNotice = aiSkillNotice(skillVersion)
+  return { person: caller.owner.displayName, label: caller.key.label, expiresAt: caller.key.expires_at, limits: keyLimits(), types: [...AI_CONNECTOR_TYPES], skillVersion: AI_CONNECTOR_SKILL_VERSION, ...(skillNotice ? { skillNotice } : {}) }
 }
 
 /** The matters JSON of a search row, as the wire shape. */
@@ -365,6 +374,39 @@ export async function searchClients(q: AiConnectorQueries, caller: ConnectorCall
   return { matches: rows.map((row) => ({ clientId: row.id, clientNumber: row.client_number, name: row.display_name, matters: mattersOf(row.matters_json) })) }
 }
 
+/** What an entry's answer needs from the request: the web app's address, and the version of a downloaded skill. */
+export interface EntryAnswerContext {
+  appBaseUrl: string
+  skillVersion: string | null
+}
+
+/** The address that opens one entry in KR Homebase (`readGo`, apps/web/features/code-links/codeAddress.ts). */
+export function entryAddress(appBaseUrl: string, wsid: string): string {
+  return `${appBaseUrl.replace(/\/+$/, '')}/?${new URLSearchParams({ go: 'workstream', goId: wsid })}`
+}
+
+/**
+ * The chips of a note (docs/25): each client and matter number it names that exists, found as the entry's own client
+ * is (a practice account only for its owner). A number with no record stays words.
+ */
+async function noteChips(q: AiConnectorQueries, viewerUserId: string, note: string): Promise<Map<string, AiNoteChip>> {
+  const chips = new Map<string, AiNoteChip>()
+  const clients = new Map<string, Awaited<ReturnType<AiConnectorQueries['clientByIdOrNumber']>>>()
+  for (const code of findAiNoteCodes(note)) {
+    const number = code.number.split('.')[0]!
+    if (!clients.has(number)) clients.set(number, await q.clientByIdOrNumber(number, viewerUserId))
+    const client = clients.get(number)
+    if (!client) continue
+    if (code.kind === 'client') {
+      chips.set(aiNoteCodeKey(code), { code: client.client_number, title: `Open Client ${client.client_number}` })
+      continue
+    }
+    const matter = await q.matterOfClient(client.id, code.number)
+    if (matter) chips.set(aiNoteCodeKey(code), { code: matter.id, clientId: client.id, title: `Open Matter ${matter.matter_number}` })
+  }
+  return chips
+}
+
 /** The entry's time: now when left out; refused in the future or more than 7 days back. */
 export function entryTime(activityAt: string | undefined, now: Date): string | null {
   if (!activityAt) return now.toISOString()
@@ -373,17 +415,30 @@ export function entryTime(activityAt: string | undefined, now: Date): string | n
   return new Date(at).toISOString()
 }
 
-export async function addEntry(q: AiConnectorQueries, caller: ConnectorCaller, body: AiEntryBody, now: Date, create: CreateEntry): Promise<AiEntryData> {
+export async function addEntry(q: AiConnectorQueries, caller: ConnectorCaller, body: AiEntryBody, now: Date, create: CreateEntry, about: EntryAnswerContext): Promise<AiEntryData> {
   const { key, owner } = caller
+  const skillNotice = aiSkillNotice(about.skillVersion)
+  const answer = (saved: Pick<AiEntryData, 'wsid' | 'created' | 'clientNumber' | 'clientName' | 'matterNumber' | 'linkCount'>): AiEntryData => ({
+    ...saved,
+    label: key.label,
+    openUrl: entryAddress(about.appBaseUrl, saved.wsid),
+    ...(skillNotice ? { skillNotice } : {}),
+  })
+  const savedBefore = (row: NonNullable<Awaited<ReturnType<AiConnectorQueries['entryByRequestKey']>>>) =>
+    answer({ wsid: row.wsid, created: false, clientNumber: row.client_number, clientName: row.client_name, matterNumber: row.matter_number, linkCount: readAiEntryLinks(row.links_json).length })
   const fail = async (error: AiConnectorError) => refuse(q, key, now, owner.requestId, error)
   const earlier = await q.entryByRequestKey(key.id, body.requestKey)
-  if (earlier) return { wsid: earlier.wsid, created: false, clientNumber: earlier.client_number, clientName: earlier.client_name, matterNumber: earlier.matter_number, label: key.label }
+  if (earlier) return savedBefore(earlier)
   if (Number(key.entries_last_hour) >= AI_KEY_HOURLY_LIMIT || Number(key.entries_last_day) >= AI_KEY_DAILY_LIMIT) {
     const hourly = Number(key.entries_last_hour) >= AI_KEY_HOURLY_LIMIT
     throw await fail(new AiConnectorError('AI_KEY_LIMIT', 429, hourly ? `This key has added ${AI_KEY_HOURLY_LIMIT} entries in the last hour. Try again later.` : `This key has added ${AI_KEY_DAILY_LIMIT} entries in the last day. Try again tomorrow.`, { window: hourly ? 'hour' : 'day' }))
   }
   const activityAt = entryTime(body.activityAt, now)
   if (!activityAt) throw await fail(new AiConnectorError('AI_ENTRY_TIME_INVALID', 422, `The time must not be in the future or more than ${AI_ENTRY_MAX_DAYS_BACK} days back.`))
+  const checked = checkAiEntryLinks(body.links ?? [])
+  if ('refused' in checked) {
+    throw await fail(new AiConnectorError('AI_LINK_NOT_ALLOWED', 422, `Nothing was saved. Link ${checked.refused.number} cannot be used: ${checked.refused.reason} Tell the person, and ask for the right address.`, { link: checked.refused.number }))
+  }
   const client = await q.clientByIdOrNumber(body.client.trim(), key.user_id)
   if (!client) throw await fail(new AiConnectorError('AI_CLIENT_NOT_FOUND', 404, 'No client has that id or number. Use find_client, and ask the person which client it is.'))
   let matterId: string | undefined
@@ -392,15 +447,17 @@ export async function addEntry(q: AiConnectorQueries, caller: ConnectorCaller, b
     if (!matter) throw await fail(new AiConnectorError('AI_MATTER_NOT_FOUND', 404, `Client ${client.client_number} has no matter with that id or number.`))
     matterId = matter.id
   }
+  const note = body.note.trim()
+  const chips = await noteChips(q, key.user_id, note)
   try {
-    const saved = await create(owner, { subgroup: body.type, clientId: client.id, matterId, title: body.subject.trim(), note: body.note.trim(), activityAt }, { keyId: key.id, requestKey: body.requestKey })
+    const saved = await create(owner, { subgroup: body.type, clientId: client.id, matterId, title: body.subject.trim(), note, noteHtml: chips.size ? aiNoteHtml(note, chips) : undefined, activityAt }, { keyId: key.id, requestKey: body.requestKey, links: checked.links })
     await q.touchKey(key.id, now.toISOString())
-    return { wsid: saved.activity.wsid, created: true, clientNumber: saved.activity.clientNumber, clientName: saved.activity.clientDisplayName, matterNumber: saved.activity.matterNumber, label: key.label }
+    return answer({ wsid: saved.activity.wsid, created: true, clientNumber: saved.activity.clientNumber, clientName: saved.activity.clientDisplayName, matterNumber: saved.activity.matterNumber, linkCount: checked.links.length })
   } catch (error) {
     // The same request key saved by a call running beside this one: answer that entry.
     if ((error as { name?: string } | null)?.name === 'AiRequestKeyUsedError') {
       const same = await q.entryByRequestKey(key.id, body.requestKey)
-      if (same) return { wsid: same.wsid, created: false, clientNumber: same.client_number, clientName: same.client_name, matterNumber: same.matter_number, label: key.label }
+      if (same) return savedBefore(same)
     }
     throw error
   }

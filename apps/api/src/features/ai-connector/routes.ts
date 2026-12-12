@@ -23,6 +23,7 @@
  */
 
 import {
+  AI_SKILL_VERSION_HEADER,
   AiClientSearchData,
   AiClientSearchQuery,
   AiConnectorWhoData,
@@ -189,14 +190,14 @@ export const aiWorkstreamEntryRoute = defineRoute({
   feature: 'ai-connector',
   summary: "For the AI connector Worker only: adds one Email, Phone call or Note entry for a client as the key's owner, with the key's label; a repeated request key answers the entry already saved.",
   access: 'public',
-  errors: [UNAVAILABLE, ...KEY_ERRORS, 'AI_KEY_LIMIT', 'AI_ENTRY_TIME_INVALID', 'AI_CLIENT_NOT_FOUND', 'AI_MATTER_NOT_FOUND', 'WORKSTREAM_GENERAL_MATTER_MISSING', 'WORKSTREAM_UNAVAILABLE'],
+  errors: [UNAVAILABLE, ...KEY_ERRORS, 'AI_KEY_LIMIT', 'AI_ENTRY_TIME_INVALID', 'AI_LINK_NOT_ALLOWED', 'AI_CLIENT_NOT_FOUND', 'AI_MATTER_NOT_FOUND', 'WORKSTREAM_GENERAL_MATTER_MISSING', 'WORKSTREAM_UNAVAILABLE'],
   sideEffects: ['Writes workstream_activity and ai_connector_entry (insert, one batch)', 'Writes audit_log (resource workstream, CREATE, naming the key)', 'Writes ai_connector_key (last_used_at; refusal_count on a refusal, revoked at the runaway stop)'],
   request: { body: { content: json(AiEntryBody), required: true } },
   responses: {
     200: { description: 'The entry saved (or saved before with the same request key).', content: json(successEnvelope(AiEntryData)) },
     ...keyRefusals,
     404: { description: 'No such client (AI_CLIENT_NOT_FOUND) or matter (AI_MATTER_NOT_FOUND).', content: json(ErrorEnvelope) },
-    422: { description: 'The time is in the future or too far back (AI_ENTRY_TIME_INVALID), or the client has no .0 matter.', content: json(ErrorEnvelope) },
+    422: { description: 'The time is in the future or too far back (AI_ENTRY_TIME_INVALID), a link cannot be used (AI_LINK_NOT_ALLOWED), or the client has no .0 matter.', content: json(ErrorEnvelope) },
     429: { description: 'The key reached its hourly or daily limit (AI_KEY_LIMIT).', content: json(ErrorEnvelope) },
     503: unavailableBody,
   },
@@ -258,9 +259,15 @@ function entryCreatorFor(c: Context<AppEnv>): CreateEntry {
   return async (actor, body, link) => {
     const queries = workstreamQueriesFor(c.env)
     if (!queries) throw new WorkstreamUnavailableError(new Error('no database binding'))
-    const createBody: WorkstreamCreateBody = { subgroup: body.subgroup, clientId: body.clientId, ...(body.matterId ? { matterId: body.matterId } : {}), title: body.title, note: body.note, activityAt: body.activityAt }
+    const createBody: WorkstreamCreateBody = { subgroup: body.subgroup, clientId: body.clientId, ...(body.matterId ? { matterId: body.matterId } : {}), title: body.title, note: body.note, ...(body.noteHtml ? { noteHtml: body.noteHtml } : {}), activityAt: body.activityAt }
     return createActivity(queries, actor, createBody, new Date().toISOString(), undefined, link)
   }
+}
+
+/** The web app's address (`KR_APP_BASE_URL`; `http://localhost:3011` under `pnpm dev`), for the address that opens an entry. */
+function appBaseUrlOf(c: Context<AppEnv>): string {
+  const set = c.env?.KR_APP_BASE_URL
+  return typeof set === 'string' && set.trim() ? set.trim() : 'https://krhomebase.com'
 }
 
 /** Registers the eight routes. */
@@ -271,7 +278,7 @@ export function registerAiConnector(app: OpenAPIHono<AppEnv>) {
   owner(app, aiKeyEntriesRoute, 'entries', (q, actor, c) => keyEntries(q, actor, valid<{ keyId: string }>(c, 'param').keyId, new Date()))
   owner(app, wipeAiKeyEntriesRoute, 'wipe', (q, actor, c) => wipeEntries(q, actor, valid<{ keyId: string }>(c, 'param').keyId, valid(c, 'json'), new Date()))
 
-  connector(app, aiConnectorWhoRoute, 'who', async (_q, caller) => whoAmI(caller))
+  connector(app, aiConnectorWhoRoute, 'who', async (_q, caller, c) => whoAmI(caller, c.req.header(AI_SKILL_VERSION_HEADER) ?? null))
   connector(app, aiClientSearchRoute, 'clients', (q, caller, c) => searchClients(q, caller, valid<{ q: string }>(c, 'query').q))
-  connector(app, aiWorkstreamEntryRoute, 'entry', (q, caller, c, now) => addEntry(q, caller, valid(c, 'json'), now, entryCreatorFor(c)))
+  connector(app, aiWorkstreamEntryRoute, 'entry', (q, caller, c, now) => addEntry(q, caller, valid(c, 'json'), now, entryCreatorFor(c), { appBaseUrl: appBaseUrlOf(c), skillVersion: c.req.header(AI_SKILL_VERSION_HEADER) ?? null }))
 }
