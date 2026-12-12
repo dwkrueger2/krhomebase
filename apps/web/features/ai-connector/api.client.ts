@@ -62,6 +62,8 @@ export const createAiKey = (body: CreateAiKeyBody) => send(AiKeyCreatedData, 'PO
 export const noteAiSkillDownload = (keyId: string, skillVersion: string) => send(AiKeySkillDownloadData, 'POST', `/api/v1/ai-keys/${encodeURIComponent(keyId)}/skill-download`, { skillVersion })
 /** Revokes a key. */
 export const revokeAiKey = (keyId: string) => send(AiKeyRevokedData, 'DELETE', `/api/v1/ai-keys/${encodeURIComponent(keyId)}`)
+/** Deletes a key that has no entries (409 `AI_KEY_HAS_ENTRIES` when it has one). */
+export const deleteAiKey = (keyId: string) => send(AiKeyRevokedData, 'DELETE', `/api/v1/ai-keys/${encodeURIComponent(keyId)}?permanent=true`)
 /** The entries a key made. */
 export const fetchAiKeyEntries = (keyId: string) => send(AiKeyEntriesData, 'GET', `/api/v1/ai-keys/${encodeURIComponent(keyId)}/entries`)
 /** The wipe report (`confirm` false), or the wipe itself. */

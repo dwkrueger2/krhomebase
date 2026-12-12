@@ -8,7 +8,7 @@
  * is signed in now (idle limit); the client search (number, name, practice accounts, matters); an entry is saved as the
  * owner with the key's badge, on the .0 or the named matter, and a repeated request key answers the same entry; the
  * time rule; which app and skill version used a key; Update skill (the older key works until the new one is used, then is
- * revoked; its owner only); the hourly limit; the runaway stop; the wipe report and the wipe keeping changed entries.
+ * revoked; its owner only); one label for one key; deleting a key with no entries; the hourly limit; the runaway stop; the wipe report and the wipe keeping changed entries.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/ai-connector/aiConnector.test.ts
  */
@@ -23,6 +23,7 @@ import {
   AiEntryData,
   AiKeyCreatedData,
   AiKeyEntriesData,
+  AiKeyRevokedData,
   AiKeysData,
   AiKeySkillDownloadData,
   AiKeyWipeData,
@@ -151,6 +152,55 @@ describe('keys', () => {
   })
 })
 
+describe('one label for one key, and deleting a key (Dec 12, 2026)', () => {
+  it('refuses a label the person already has, revoked keys counted, and lets another person use it', async () => {
+    const first = await newKey('Dan API Key_1')
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'dan  api key_1' }), 409)).toBe('AI_KEY_LABEL_TAKEN')
+    await owner('DELETE', `/v1/ai-keys/${first.key.id}`)
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'Dan API Key_1' }), 409)).toBe('AI_KEY_LABEL_TAKEN')
+    await newKey('Dan API Key_1', 'super_admin', 'u-admin')
+    // Update skill keeps its own label, and may not take another key's.
+    const second = await newKey('Dan API Key_2')
+    expect(await errorCode(await owner('POST', '/v1/ai-keys', { label: 'Dan API Key_1', replaces: second.key.id }), 409)).toBe('AI_KEY_LABEL_TAKEN')
+    await data(await owner('POST', '/v1/ai-keys', { label: 'Dan API Key_2', replaces: second.key.id }), AiKeyCreatedData)
+  })
+
+  it('makes one key when the same label is sent twice at once', async () => {
+    const answers = await Promise.all([1, 2].map(() => owner('POST', '/v1/ai-keys', { label: 'Twice' })))
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+    expect(one("SELECT COUNT(*) AS n FROM ai_connector_key WHERE label = 'Twice'")?.n).toBe(1)
+    expect(one("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'CREATE' AND resource = 'ai-connector'")?.n).toBe(1)
+  })
+
+  it('deletes a key with no entries, active or revoked, and frees its label', async () => {
+    const created = await newKey('Unused')
+    run(`INSERT INTO user (id, email, password_hash, role) VALUES ('u-sam', 'sam@example.com', 'x', 'staff')`)
+    expect(await errorCode(await owner('DELETE', `/v1/ai-keys/${created.key.id}?permanent=true`, undefined, 'staff', 'u-sam'), 404)).toBe('AI_KEY_NOT_FOUND')
+    expect(await data(await owner('DELETE', `/v1/ai-keys/${created.key.id}?permanent=true`), AiKeyRevokedData)).toMatchObject({ deleted: true, key: { label: 'Unused' } })
+    expect(await listed()).toHaveLength(0)
+    expect(String(one("SELECT new_json FROM audit_log WHERE resource = 'ai-connector' AND action = 'DELETE'")?.new_json)).toContain('Unused')
+    expect(await errorCode(await connector('GET', '/v1/ai/connector', created.token), 401)).toBe('AI_KEY_INVALID')
+    const again = await newKey('Unused')
+    await owner('DELETE', `/v1/ai-keys/${again.key.id}`)
+    expect((await owner('DELETE', `/v1/ai-keys/${again.key.id}?permanent=true`)).status).toBe(200)
+  })
+
+  it('keeps a key that has an entry, with its entry', async () => {
+    const created = await newKey()
+    await data(await connector('POST', '/v1/ai/workstream-entries', created.token, entry()), AiEntryData)
+    expect(await errorCode(await owner('DELETE', `/v1/ai-keys/${created.key.id}?permanent=true`), 409)).toBe('AI_KEY_HAS_ENTRIES')
+    expect((await listed())[0]).toMatchObject({ state: 'active', entryCount: 1 })
+    expect(one("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'DELETE'")?.n).toBe(0)
+  })
+
+  it('lets an older key be updated again when the new one is deleted unused', async () => {
+    const older = await newKey()
+    const newer = await data(await owner('POST', '/v1/ai-keys', { label: older.key.label, replaces: older.key.id }), AiKeyCreatedData)
+    expect((await owner('DELETE', `/v1/ai-keys/${newer.key.id}?permanent=true`)).status).toBe(200)
+    expect(await listed()).toMatchObject([{ id: older.key.id, state: 'active', replacedBy: null }])
+  })
+})
+
 /** A connector call naming the app and the skill's version, as the connector Worker of repository patch 162 sends it. */
 async function callFrom(app_: string | null, skillVersion: string | null, key: string) {
   const headers: Record<string, string> = { 'x-kr-gateway': 'ai-connector', authorization: `Bearer ${key}` }
@@ -213,7 +263,7 @@ describe('the skill of a key, and Update skill (migration 162)', () => {
     const newer = await data(await owner('POST', '/v1/ai-keys', { label: 'Newer', replaces: older.key.id }), AiKeyCreatedData)
     await owner('DELETE', `/v1/ai-keys/${newer.key.id}`)
     expect((await listed()).find((key) => key.id === older.key.id)).toMatchObject({ state: 'active', replacedBy: null })
-    await data(await owner('POST', '/v1/ai-keys', { label: 'Newer', replaces: older.key.id }), AiKeyCreatedData)
+    await data(await owner('POST', '/v1/ai-keys', { label: 'Newer still', replaces: older.key.id }), AiKeyCreatedData)
   })
 
   it('updates only a person\'s own working key, and does not count the one being replaced', async () => {

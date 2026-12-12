@@ -8,7 +8,8 @@
  *     GET    /v1/ai-keys                    the person's keys; a super admin with all=true: everyone's
  *     POST   /v1/ai-keys                    makes a key and answers it once
  *                                            (`replaces`: Update skill, a new key for one of the person's own)
- *     DELETE /v1/ai-keys/{keyId}            revokes it (its owner, or a super admin)
+ *     DELETE /v1/ai-keys/{keyId}            revokes it (its owner, or a super admin); with permanent=true deletes it, when
+ *                                            it has no entries
  *     POST   /v1/ai-keys/{keyId}/skill-download  notes the version of the Claude skill its owner just downloaded
  *     GET    /v1/ai-keys/{keyId}/entries    the entries it made, with why a wipe would keep each
  *     POST   /v1/ai-keys/{keyId}/wipe       the report (confirm false), or removes the entries (confirm true): the last 30
@@ -44,6 +45,7 @@ import {
   AiKeyWipeData,
   CreateAiKeyBody,
   ErrorEnvelope,
+  RevokeAiKeyQuery,
   successEnvelope,
   type WorkstreamCreateBody,
 } from '@krhomebase/contracts'
@@ -56,7 +58,7 @@ import type { AppEnv } from '../../platform/types.ts'
 import { workstreamQueriesFor, WorkstreamUnavailableError } from '../workstream/queries.ts'
 import { createActivity, WORKSTREAM_ROLES, WorkstreamError } from '../workstream/rules.ts'
 import { aiConnectorQueriesFor, AiConnectorUnavailableError, type AiConnectorQueries } from './queries.ts'
-import { addEntry, AiConnectorError, authenticateKey, createKey, keyEntries, listKeys, recordCall, recordSkillDownload, revokeKey, searchClients, whoAmI, wipeEntries, type CreateEntry, type KeyActor } from './rules.ts'
+import { addEntry, AiConnectorError, authenticateKey, createKey, deleteKey, keyEntries, listKeys, recordCall, recordSkillDownload, revokeKey, searchClients, whoAmI, wipeEntries, type CreateEntry, type KeyActor } from './rules.ts'
 
 const json = <T,>(schema: T) => ({ 'application/json': { schema } })
 const STAFF = { roles: [...WORKSTREAM_ROLES] }
@@ -95,15 +97,15 @@ export const createAiKeyRoute = defineRoute({
   method: 'post',
   path: '/v1/ai-keys',
   feature: 'ai-connector',
-  summary: "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept. With replaces (Update skill), it replaces one of the person's own active keys, which works until the new one is first used, at most 7 days.",
+  summary: "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept. With replaces (Update skill), it replaces one of the person's own active keys, which works until the new one is first used, at most 7 days. A person's labels are all different (a replacement keeps the older key's).",
   access: STAFF,
-  errors: [UNAVAILABLE, 'AI_KEY_TOO_MANY', 'AI_KEY_NOT_FOUND', 'AI_KEY_NOT_ACTIVE', 'AI_KEY_REPLACED'],
+  errors: [UNAVAILABLE, 'AI_KEY_TOO_MANY', 'AI_KEY_LABEL_TAKEN', 'AI_KEY_NOT_FOUND', 'AI_KEY_NOT_ACTIVE', 'AI_KEY_REPLACED'],
   sideEffects: ['Writes ai_connector_key (insert; with replaces, the older key\'s expires_at)', 'Writes audit_log (resource ai-connector, CREATE; the label, never the key)'],
   request: { body: { content: json(CreateAiKeyBody), required: true } },
   responses: {
     200: { description: 'The key, with the key itself in token.', content: json(successEnvelope(AiKeyCreatedData)) },
     404: notFoundBody,
-    409: { description: 'The person already has the most open keys (AI_KEY_TOO_MANY); or the key to replace no longer works (AI_KEY_NOT_ACTIVE) or is already being replaced (AI_KEY_REPLACED).', content: json(ErrorEnvelope) },
+    409: { description: 'The person already has the most open keys (AI_KEY_TOO_MANY) or a key of that label (AI_KEY_LABEL_TAKEN); or the key to replace no longer works (AI_KEY_NOT_ACTIVE) or is already being replaced (AI_KEY_REPLACED).', content: json(ErrorEnvelope) },
     503: unavailableBody,
   },
 })
@@ -112,14 +114,15 @@ export const revokeAiKeyRoute = defineRoute({
   method: 'delete',
   path: '/v1/ai-keys/{keyId}',
   feature: 'ai-connector',
-  summary: 'Revokes an AI connector key: its owner, or a super admin for anyone. Its entries stay.',
+  summary: 'Revokes an AI connector key: its owner, or a super admin for anyone. Its entries stay. With permanent=true it is deleted instead, only when it has no entries.',
   access: STAFF,
-  errors: [UNAVAILABLE, 'AI_KEY_NOT_FOUND'],
-  sideEffects: ['Writes ai_connector_key (revoked_at, revoked_reason)', 'Writes audit_log (resource ai-connector, REVOKE)'],
-  request: { params: AiKeyParams },
+  errors: [UNAVAILABLE, 'AI_KEY_NOT_FOUND', 'AI_KEY_HAS_ENTRIES'],
+  sideEffects: ['Writes ai_connector_key (revoked_at, revoked_reason; with permanent, the row is deleted)', 'Writes audit_log (resource ai-connector, REVOKE or DELETE)'],
+  request: { params: AiKeyParams, query: RevokeAiKeyQuery },
   responses: {
-    200: { description: 'The key after the change.', content: json(successEnvelope(AiKeyRevokedData)) },
+    200: { description: 'The key after the change, or as it was before it was deleted.', content: json(successEnvelope(AiKeyRevokedData)) },
     404: notFoundBody,
+    409: { description: 'With permanent: the key has entries (AI_KEY_HAS_ENTRIES).', content: json(ErrorEnvelope) },
     503: unavailableBody,
   },
 })
@@ -305,7 +308,9 @@ function appBaseUrlOf(c: Context<AppEnv>): string {
 export function registerAiConnector(app: OpenAPIHono<AppEnv>) {
   owner(app, listAiKeysRoute, 'list', (q, actor, c) => listKeys(q, actor, valid<{ all?: string }>(c, 'query').all === 'true', new Date()))
   owner(app, createAiKeyRoute, 'create', (q, actor, c) => createKey(q, actor, valid(c, 'json'), new Date()))
-  owner(app, revokeAiKeyRoute, 'revoke', (q, actor, c) => revokeKey(q, actor, valid<{ keyId: string }>(c, 'param').keyId, new Date()))
+  owner(app, revokeAiKeyRoute, 'revoke', (q, actor, c) =>
+    (valid<{ permanent?: string }>(c, 'query').permanent === 'true' ? deleteKey : revokeKey)(q, actor, valid<{ keyId: string }>(c, 'param').keyId, new Date()),
+  )
   owner(app, aiKeySkillDownloadRoute, 'skill-download', (q, actor, c) => recordSkillDownload(q, actor, valid<{ keyId: string }>(c, 'param').keyId, valid<{ skillVersion: string }>(c, 'json').skillVersion, new Date()))
   owner(app, aiKeyEntriesRoute, 'entries', (q, actor, c) => keyEntries(q, actor, valid<{ keyId: string }>(c, 'param').keyId, new Date()))
   owner(app, wipeAiKeyEntriesRoute, 'wipe', (q, actor, c) => wipeEntries(q, actor, valid<{ keyId: string }>(c, 'param').keyId, valid(c, 'json'), new Date()))

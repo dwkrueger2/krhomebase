@@ -90,6 +90,8 @@ export interface NewKey {
   expiresAt: string
   /** Update skill: the key this one replaces, and when that key stops if this one is never used. */
   replaces?: { keyId: string; endsAt: string } | null
+  /** Checked again as it is saved, so two presses at once cannot make two keys of one label. */
+  labelMustBeNew: boolean
 }
 
 export interface AiConnectorQueries {
@@ -97,7 +99,7 @@ export interface AiConnectorQueries {
   keys(userId: string | null, now: string): Promise<KeyRow[]>
   /** The person's preferred or first name, for the suggested label; null when none is saved. */
   firstName(userId: string): Promise<string | null>
-  /** Every label the person has used (revoked and ended keys too), for the suggested label's number. */
+  /** Every label the person has (revoked and ended keys too), for the suggested label's number and the one-label rule. */
   ownLabels(userId: string): Promise<string[]>
   /** One key by id, counted at `now`. */
   keyById(keyId: string, now: string): Promise<KeyRow | null>
@@ -105,7 +107,10 @@ export interface AiConnectorQueries {
   keyByHash(tokenHash: string, now: string): Promise<KeyRow | null>
   /** How many of the person's keys are open (not revoked, not ended) at `now`, and how many of those are being replaced. */
   openKeyCount(userId: string, now: string): Promise<{ open: number; beingReplaced: number }>
-  insertKey(row: NewKey, audit: AuditEntry): Promise<void>
+  /** Saves a key; false (nothing saved) when `labelMustBeNew` and the person already has that label. */
+  insertKey(row: NewKey, audit: AuditEntry): Promise<boolean>
+  /** Deletes a key that has no entries; false when it has one (or is gone). The audit log keeps what it was. */
+  deleteKey(keyId: string, audit: AuditEntry): Promise<boolean>
   /** Revokes a key still open; false when it already was. */
   revokeKey(keyId: string, reason: 'owner' | 'super_admin' | 'runaway', now: string, audit: AuditEntry): Promise<boolean>
   /** Marks the key used now, by this app and skill version; a null app or version keeps the one saved before. */
@@ -247,19 +252,39 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
 
     insertKey: (row, audit) =>
       run(async () => {
-        await db.batch([
+        const results = await db.batch([
           db
             .prepare(
               `INSERT INTO ai_connector_key (id, user_id, label, token_hash, token_hint, created_at, expires_at, refusal_count)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0)`,
+               SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 0
+                WHERE ?8 = 0 OR NOT EXISTS (SELECT 1 FROM ai_connector_key k WHERE k.user_id = ?2 AND lower(k.label) = lower(?3))`,
             )
-            .bind(row.id, row.userId, row.label, row.tokenHash, row.tokenHint, row.createdAt, row.expiresAt),
+            .bind(row.id, row.userId, row.label, row.tokenHash, row.tokenHint, row.createdAt, row.expiresAt, row.labelMustBeNew ? 1 : 0),
+          // Right after the insert: it is written only when the insert was (`changes()`).
+          guardedAuditStatement(db, audit),
           // The key it replaces names it, and ends sooner, never later.
           ...(row.replaces
-            ? [db.prepare('UPDATE ai_connector_key SET replaced_by_key_id = ?4, expires_at = MIN(expires_at, ?2) WHERE id = ?1 AND user_id = ?3').bind(row.replaces.keyId, row.replaces.endsAt, row.userId, row.id)]
+            ? [
+                db
+                  .prepare(
+                    `UPDATE ai_connector_key SET replaced_by_key_id = ?4, expires_at = MIN(expires_at, ?2)
+                      WHERE id = ?1 AND user_id = ?3 AND EXISTS (SELECT 1 FROM ai_connector_key n WHERE n.id = ?4)`,
+                  )
+                  .bind(row.replaces.keyId, row.replaces.endsAt, row.userId, row.id),
+              ]
             : []),
-          auditStatement(db, audit),
         ])
+        return Number(results[0]?.meta?.changes ?? 0) === 1
+      }),
+
+    deleteKey: (keyId, audit) =>
+      run(async () => {
+        const results = await db.batch([
+          // Its entries would be unlinked with it (ON DELETE CASCADE), so an entry saved a moment ago keeps the key.
+          db.prepare('DELETE FROM ai_connector_key WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM ai_connector_entry e WHERE e.key_id = ?1)').bind(keyId),
+          guardedAuditStatement(db, audit),
+        ])
+        return Number(results[0]?.meta?.changes ?? 0) === 1
       }),
 
     revokeKey: (keyId, reason, now, audit) =>

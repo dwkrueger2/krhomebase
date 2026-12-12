@@ -1,7 +1,7 @@
 # AI Connector Plan: WorkStream Entries from Claude and ChatGPT
 
-<small>Version 1.6</small><br>
-<small>Updated Dec 12, 2026 11:26am</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 12, 2026 12:08pm</small>
 
 Repository patch 159, API patch 135, web patch 701, migration 159. Built and deployed. The Skill column and Update skill: repository patch 162, API patch 138, web patch 704, migration 162 (section 4.8).
 
@@ -102,6 +102,15 @@ The requester, Dec 12, 2026: "go ahead and build the Update skill button and Ski
 4. **The Skill column** shows what last used the key: the skill's version ("1.0.0 · update available" when older), Claude Code or ChatGPT; before the first use, the downloaded version ("1.1.1 · not used yet"). A key used before this reads "Not known yet" until its next use.
 5. **One key for each AI** is advice, not enforced: KR Homebase cannot tell a copied file from the first one (decision 7).
 
+### 4.9 Key names, deleting a key, and the key named in every answer (Dec 12, 2026)
+
+The requester, Dec 12, 2026, while testing with several keys:
+
+1. **Every answer names the skill and the key** (skill 1.2.0): `KRHomebase-WorkStream Skill 1.2.0 - Key: "Dan API Key_3"`, then what happened, also when KR Homebase refuses ("as the user has multiple keys it won't know what is going on"). The downloaded skill's script prints the line first (contracts `aiSkillUseLine`); Claude Code and ChatGPT are told to write it with the `label` in the answer. The out-of-date notice names the key too.
+2. **One label for one key** ("I don't want duplicate keys names"): a person's labels are all different, whatever their capitals and spaces, revoked and ended keys counted (409 `AI_KEY_LABEL_TAKEN`). Another person may have the same label. **Update skill is the one exception:** the new key takes the older key's label, so the badge on the person's entries stays the same; the older one reads "Active until the new one is used", then is revoked and leaves the list.
+3. **Deleting a key with no entries** ("a way of deleting unused Keys that have no entries"): a wastebasket after Revoke, on active and revoked keys, by whoever may revoke the key. `DELETE /v1/ai-keys/{keyId}?permanent=true`; 409 `AI_KEY_HAS_ENTRIES` for a key with entries, which show its label. The audit log keeps what was deleted (`DELETE`), and the label is free again.
+4. **Show Revoked keys**, not ticked at first: the list leaves out revoked and replaced keys, and the box says how many there are. A key that only reached its end date stays in the list.
+
 ## 5. OAuth: decided, Bearer keys only
 
 **Decision (the requester, Dec 10, 2026): "Bearer keys only."** OAuth sign-in is not built. The paragraph below records why it was asked.
@@ -118,5 +127,6 @@ The requester, Dec 12, 2026: "go ahead and build the Update skill button and Ski
 | 4 | Wipe with a report | Built |
 | 5 | AI badge on entries | Built |
 | 6 | `krhomebase-ai-connector` Worker, MCP, ChatGPT actions, the skill | Built and deployed (ai.krhomebase.com, Dec 11, 2026) |
-| 6a | The Skill column and Update skill (section 4.8) | Built (repository patch 162, API patch 138, web patch 704, migration 162); not deployed |
+| 6a | The Skill column and Update skill (section 4.8) | Built (repository patch 162, API patch 138, web patch 704, migration 162); deployed Dec 12, 2026 |
+| 6b | Key names, deleting a key, the key named in every answer (section 4.9) | Built (repository patch 163, API patch 139, web patch 705; no migration); not deployed |
 | 7 | OAuth sign-in for claude.ai and ChatGPT connectors | Not built: Bearer keys only (the requester, Dec 10, 2026; section 5) |

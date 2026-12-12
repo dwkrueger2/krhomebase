@@ -27,6 +27,13 @@
  * it), and at most `AI_KEY_REPLACE_DAYS` days. Only the key's owner may do this, never a super admin: the answer holds a
  * working key in the owner's name. While it is being replaced, a key is not counted among the open ones.
  *
+ * **One label, one key** (`createKey`; the requester, Dec 12, 2026: "I don't want duplicate keys names"). A person's
+ * labels are all different, revoked and ended keys counted (409 `AI_KEY_LABEL_TAKEN`; contracts `aiKeyLabelTaken`). Only
+ * Update skill repeats one: the label of the key it replaces.
+ *
+ * **Delete** (`deleteKey`; the same day). A key with no entries may be deleted by whoever may revoke it, and its label is
+ * free again. A key with entries is only revoked: its entries show its label. The audit log keeps what was deleted.
+ *
  * **Who uses a key** (`recordCall`). Every call that passes the checks saves when, which app (`AI_APP_HEADER`, set by the
  * connector Worker) and the version of a downloaded skill, for the Skill column. A failure to save it never stops the call.
  *
@@ -54,6 +61,8 @@ import {
   AI_KEY_REPLACE_DAYS,
   AI_KEY_RUNAWAY_REFUSALS,
   AiKeyApp,
+  aiKeyLabelForm,
+  aiKeyLabelTaken,
   aiKeyState,
   aiKeyWipeWindow,
   aiNoteCodeKey,
@@ -75,6 +84,7 @@ import {
   type AiKeyCreatedData,
   type AiKeyEntriesData,
   type AiKeyEntry,
+  type AiKeyRevokedData,
   type AiKeysData,
   type AiKeyWipeBody,
   type AiKeyWipeData,
@@ -251,18 +261,22 @@ async function keyToReplace(q: AiConnectorQueries, actor: KeyActor, keyId: strin
 
 export async function createKey(q: AiConnectorQueries, actor: KeyActor, body: CreateAiKeyBody, now: Date): Promise<AiKeyCreatedData> {
   const at = now.toISOString()
+  const label = body.label.trim()
   const replaced = body.replaces ? await keyToReplace(q, actor, body.replaces, now) : null
   const { open, beingReplaced } = await q.openKeyCount(actor.userId, at)
   // Replacing a key adds none to the person's own count; twice the limit in all bounds updates pressed again and again.
   if (replaced ? open >= AI_KEY_MAX_OPEN * 2 : open - beingReplaced >= AI_KEY_MAX_OPEN) {
     throw new AiConnectorError('AI_KEY_TOO_MANY', 409, `You already have ${replaced ? open : AI_KEY_MAX_OPEN} keys open${replaced ? ', counting those being replaced' : ''}. Revoke one first.`)
   }
+  // Update skill keeps the older key's label; any other label must be new.
+  const labelMustBeNew = !replaced || aiKeyLabelForm(replaced.label) !== aiKeyLabelForm(label)
+  const taken = labelMustBeNew ? aiKeyLabelTaken(label, await q.ownLabels(actor.userId)) : null
+  if (taken) throw new AiConnectorError('AI_KEY_LABEL_TAKEN', 409, taken)
   const token = makeKeyToken()
   const id = `aik_${crypto.randomUUID()}`
   const days = body.days ?? AI_KEY_DEFAULT_DAYS
   const expiresAt = new Date(now.getTime() + days * DAY_MS).toISOString()
-  const label = body.label.trim()
-  await q.insertKey(
+  const saved = await q.insertKey(
     {
       id,
       userId: actor.userId,
@@ -272,9 +286,11 @@ export async function createKey(q: AiConnectorQueries, actor: KeyActor, body: Cr
       createdAt: at,
       expiresAt,
       replaces: replaced ? { keyId: replaced.id, endsAt: new Date(now.getTime() + AI_KEY_REPLACE_DAYS * DAY_MS).toISOString() } : null,
+      labelMustBeNew,
     },
     keyAudit(actor, 'CREATE', id, { label, days, expiresAt, ...(replaced ? { replaces: replaced.id } : {}) }),
   )
+  if (!saved) throw new AiConnectorError('AI_KEY_LABEL_TAKEN', 409, aiKeyLabelTaken(label, [label])!)
   const row = await q.keyById(id, at)
   if (!row) throw new AiConnectorError('AI_KEY_NOT_FOUND', 404, 'The key was saved but could not be read back. Refresh the list.')
   return { key: serializeKey(row, now), token }
@@ -287,12 +303,21 @@ async function visibleKey(q: AiConnectorQueries, actor: KeyActor, keyId: string,
   return row
 }
 
-export async function revokeKey(q: AiConnectorQueries, actor: KeyActor, keyId: string, now: Date): Promise<{ key: AiKey }> {
+export async function revokeKey(q: AiConnectorQueries, actor: KeyActor, keyId: string, now: Date): Promise<AiKeyRevokedData> {
   const row = await visibleKey(q, actor, keyId, now)
   const reason = row.user_id === actor.userId ? 'owner' : 'super_admin'
   await q.revokeKey(keyId, reason, now.toISOString(), keyAudit(actor, 'REVOKE', keyId, { reason, ownerUserId: row.user_id }))
   const after = await q.keyById(keyId, now.toISOString())
-  return { key: serializeKey(after ?? row, now) }
+  return { key: serializeKey(after ?? row, now), deleted: false }
+}
+
+/** Deletes a key that has no entries: its owner, or a super admin for anyone, as with Revoke. */
+export async function deleteKey(q: AiConnectorQueries, actor: KeyActor, keyId: string, now: Date): Promise<AiKeyRevokedData> {
+  const row = await visibleKey(q, actor, keyId, now)
+  const key = serializeKey(row, now)
+  const deleted = await q.deleteKey(keyId, keyAudit(actor, 'DELETE', keyId, { label: key.label, hint: key.hint, state: key.state, ownerUserId: key.ownerUserId, lastUsedAt: key.lastUsedAt }))
+  if (!deleted) throw new AiConnectorError('AI_KEY_HAS_ENTRIES', 409, 'This key has entries, and they show its name, so it cannot be deleted. Revoke it instead.')
+  return { key, deleted: true }
 }
 
 /** Notes the version of the Claude skill the owner's browser just saved with the key (the Skill column). */
@@ -425,7 +450,7 @@ export async function recordCall(q: AiConnectorQueries, caller: ConnectorCaller,
 }
 
 export function whoAmI(caller: ConnectorCaller, skillVersion: string | null): AiConnectorWhoData {
-  const skillNotice = aiSkillNotice(skillVersion)
+  const skillNotice = aiSkillNotice(skillVersion, caller.key.label)
   return { person: caller.owner.displayName, label: caller.key.label, expiresAt: caller.key.expires_at, limits: keyLimits(), types: [...AI_CONNECTOR_TYPES], skillVersion: AI_CONNECTOR_SKILL_VERSION, ...(skillNotice ? { skillNotice } : {}) }
 }
 
@@ -489,7 +514,7 @@ export function entryTime(activityAt: string | undefined, now: Date): string | n
 
 export async function addEntry(q: AiConnectorQueries, caller: ConnectorCaller, body: AiEntryBody, now: Date, create: CreateEntry, about: EntryAnswerContext): Promise<AiEntryData> {
   const { key, owner } = caller
-  const skillNotice = aiSkillNotice(about.skillVersion)
+  const skillNotice = aiSkillNotice(about.skillVersion, key.label)
   const answer = (saved: Pick<AiEntryData, 'wsid' | 'created' | 'clientNumber' | 'clientName' | 'matterNumber' | 'linkCount'>): AiEntryData => ({
     ...saved,
     label: key.label,

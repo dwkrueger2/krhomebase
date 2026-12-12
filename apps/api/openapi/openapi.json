@@ -53534,8 +53534,8 @@
         }
       },
       "post": {
-        "summary": "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept. With replaces (Update skill), it replaces one of the person's own active keys, which works until the new one is first used, at most 7 days.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (insert; with replaces, the older key's expires_at); Writes audit_log (resource ai-connector, CREATE; the label, never the key).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_TOO_MANY, AI_KEY_NOT_FOUND, AI_KEY_NOT_ACTIVE, AI_KEY_REPLACED, INTERNAL_ERROR.",
+        "summary": "Makes an AI connector key for the signed-in person and answers it once; only its SHA-256 is kept. With replaces (Update skill), it replaces one of the person's own active keys, which works until the new one is first used, at most 7 days. A person's labels are all different (a replacement keeps the older key's).",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (insert; with replaces, the older key's expires_at); Writes audit_log (resource ai-connector, CREATE; the label, never the key).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_TOO_MANY, AI_KEY_LABEL_TAKEN, AI_KEY_NOT_FOUND, AI_KEY_NOT_ACTIVE, AI_KEY_REPLACED, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -53907,7 +53907,7 @@
             }
           },
           "409": {
-            "description": "The person already has the most open keys (AI_KEY_TOO_MANY); or the key to replace no longer works (AI_KEY_NOT_ACTIVE) or is already being replaced (AI_KEY_REPLACED).",
+            "description": "The person already has the most open keys (AI_KEY_TOO_MANY) or a key of that label (AI_KEY_LABEL_TAKEN); or the key to replace no longer works (AI_KEY_NOT_ACTIVE) or is already being replaced (AI_KEY_REPLACED).",
             "content": {
               "application/json": {
                 "schema": {
@@ -54079,8 +54079,8 @@
     },
     "/v1/ai-keys/{keyId}": {
       "delete": {
-        "summary": "Revokes an AI connector key: its owner, or a super admin for anyone. Its entries stay.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (revoked_at, revoked_reason); Writes audit_log (resource ai-connector, REVOKE).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, INTERNAL_ERROR.",
+        "summary": "Revokes an AI connector key: its owner, or a super admin for anyone. Its entries stay. With permanent=true it is deleted instead, only when it has no entries.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager, front_end_author.\n\nSide effects: Writes ai_connector_key (revoked_at, revoked_reason; with permanent, the row is deleted); Writes audit_log (resource ai-connector, REVOKE or DELETE).\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, AI_CONNECTOR_UNAVAILABLE, AI_KEY_NOT_FOUND, AI_KEY_HAS_ENTRIES, INTERNAL_ERROR.",
         "tags": [
           "ai-connector"
         ],
@@ -54096,11 +54096,25 @@
             "description": "Key id (`aik_<uuid>`).",
             "name": "keyId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true: delete the key instead of revoking it. Only a key with no entries."
+            },
+            "required": false,
+            "description": "true: delete the key instead of revoking it. Only a key with no entries.",
+            "name": "permanent",
+            "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "The key after the change.",
+            "description": "The key after the change, or as it was before it was deleted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -54263,11 +54277,17 @@
                             "wipeOpen",
                             "wipeSince",
                             "wipeClosesAt"
-                          ]
+                          ],
+                          "description": "The key after it was revoked, or as it was before it was deleted."
+                        },
+                        "deleted": {
+                          "type": "boolean",
+                          "description": "true: the key was deleted and is no longer in the list."
                         }
                       },
                       "required": [
-                        "key"
+                        "key",
+                        "deleted"
                       ]
                     },
                     "requestId": {
@@ -54369,6 +54389,48 @@
           },
           "404": {
             "description": "No key of yours has that id (AI_KEY_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "With permanent: the key has entries (AI_KEY_HAS_ENTRIES).",
             "content": {
               "application/json": {
                 "schema": {

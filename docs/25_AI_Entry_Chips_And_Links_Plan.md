@@ -1,7 +1,7 @@
 # AI Entry Chips and Links Plan: Codes, Safe Links, the Entry's Address and Skill Versions
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 12, 2026 11:26am</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 12, 2026 12:08pm</small>
 
 Repository patch 161, API patch 137, web patch 703, migration 161. **Built and deployed** (Dec 11, 2026): links and their check, the Client and Matter chips, the entry's address, the out-of-date notice and skill 1.1.0 (section 11 marks each stage). Sections 2 to 6 are the plan as written before it was built; section 7 is what was built. It is kept up to date as the plan develops (the requester, Dec 11, 2026: "keep updated as we keep developing the plan").
 
@@ -146,7 +146,7 @@ The requester, Dec 11, 2026: "we probably need to tell the user that the skill t
 3. **The answer says so.** Every connector answer to an older skill carries, inside `data` (the 1.0.0 script prints only `data`), a field `skillNotice`: "Your KR Homebase skill is version 1.0.0; 1.1.0 is current. Download it again: KR Homebase, User Settings, AI keys, Download Claude skill; then replace it in Claude." The skill's words tell the AI to pass the notice on to the person, once a conversation.
 4. **The notice reaches 1.0.0 skills first.** This part is built before anything else changes, so that every person holding a 1.0.0 skill is told when 1.1.0 arrives. A 1.0.0 skill was never told about `skillNotice`, but it prints the whole answer, so the AI sees the sentence.
 5. **Old skills keep working** unless the change list marks a version as one that must stop (for example a change that would make an old skill save wrong data). Then the connector refuses it with `AI_SKILL_OUTDATED` and the same sentence.
-6. **AI keys screen.** Each key shows the skill version it last used, marked "update available" when older. **Built** in repository patch 162 (migration 162), with **Update skill**: a new key and the current skill in one step (`docs/24_AI_Connector_Plan.md`, section 4.8). Skill 1.1.1: the sample entry holds a link, the script prints what a refused entry got wrong (`VALIDATION_FAILED` details), and the notice names Update skill.
+6. **AI keys screen.** Each key shows the skill version it last used, marked "update available" when older. **Built** in repository patch 162 (migration 162), with **Update skill**: a new key and the current skill in one step (`docs/24_AI_Connector_Plan.md`, section 4.8). Skill 1.1.1: the sample entry holds a link, the script prints what a refused entry got wrong (`VALIDATION_FAILED` details), and the notice names Update skill. Skill 1.2.0: every answer starts with the skill's version and the key's name (`docs/24`, section 4.9).
 
 ## 10. Where the links show
 

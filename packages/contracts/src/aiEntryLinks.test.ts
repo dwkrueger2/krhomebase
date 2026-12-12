@@ -95,6 +95,7 @@ describe('an out-of-date skill', () => {
     expect(aiSkillNotice('1.0.0')).toContain(`the current one is ${AI_CONNECTOR_SKILL_VERSION}`)
     expect(aiSkillNotice(AI_CONNECTOR_SKILL_VERSION)).toBeUndefined()
     expect(aiSkillNotice('1.0.0')).toContain('press Update skill')
+    expect(aiSkillNotice('1.0.0', 'Dan API Key_1')).toContain('beside the key "Dan API Key_1"')
     expect(aiSkillNotice('99.0.0')).toBeUndefined()
     expect(aiSkillNotice(null)).toBeUndefined()
     expect(aiSkillNotice('1.0')).toBeUndefined()

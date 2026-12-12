@@ -14,6 +14,8 @@ import {
   aiPersonalSkillMarkdown,
   aiPersonalSkillScript,
   aiPersonalSkillZip,
+  aiKeyLabelTaken,
+  AI_CONNECTOR_SKILL_VERSION,
 } from './aiConnector.ts'
 import { crc32, storedZip, utf8Bytes } from './storedZip.ts'
 
@@ -43,7 +45,7 @@ describe('the personal skill', () => {
 
   it('never writes the key into the instructions or the script', () => {
     expect(aiPersonalSkillMarkdown("Dan's Claude", ORIGIN)).not.toContain('krai_')
-    expect(aiPersonalSkillScript(ORIGIN)).not.toContain('krai_')
+    expect(aiPersonalSkillScript(ORIGIN, "Dan's Claude")).not.toContain('krai_')
   })
 
   it('names the label, the badge and the way to replace a key that ended', () => {
@@ -55,7 +57,7 @@ describe('the personal skill', () => {
   })
 
   it('points the script at the connector\'s actions', () => {
-    const script = aiPersonalSkillScript(ORIGIN)
+    const script = aiPersonalSkillScript(ORIGIN, "Dan's Claude")
     expect(script).toContain(`ORIGIN = "${ORIGIN}"`)
     for (const path of ['/actions/whoami', '/actions/clients?q=', '/actions/workstream-entries']) expect(script).toContain(path)
   })
@@ -64,7 +66,16 @@ describe('the personal skill', () => {
     const sample = /log <<'JSON'\n\s*(\{.*\})\n/.exec(aiPersonalSkillMarkdown('Dan', ORIGIN))?.[1]
     expect(AiEntryBody.parse(JSON.parse(sample!)).links).toHaveLength(1)
     expect(aiPersonalSkillMarkdown('Dan', ORIGIN)).toContain('VALIDATION_FAILED')
-    expect(aiPersonalSkillScript(ORIGIN)).toContain('error.get("details")')
+    expect(aiPersonalSkillScript(ORIGIN, "Dan's Claude")).toContain('error.get("details")')
+  })
+
+  it('says which key it uses, in the instructions and as the script\'s first words (1.2.0)', () => {
+    const line = `KRHomebase-WorkStream Skill ${AI_CONNECTOR_SKILL_VERSION} - Key: "Dan API Key_3"`
+    expect(aiPersonalSkillMarkdown('Dan API Key_3', ORIGIN)).toContain(`\n${line}\n`)
+    expect(aiPersonalSkillScript(ORIGIN, 'Dan API Key_3')).toContain(`USING = ${JSON.stringify(line)}`)
+    // A quote or a backslash in a label stays inside the script's text.
+    expect(aiPersonalSkillScript(ORIGIN, 'a"b\\c')).toContain(String.raw`- Key: \"a\"b\\c\""`)
+    expect(AI_CONNECTOR_SKILL).toContain('Key: "<label>"')
   })
 
   it('zips the three files', () => {
@@ -76,6 +87,11 @@ describe('the personal skill', () => {
   it('names the download from the label', () => {
     expect(aiPersonalSkillFileName("Dan's Claude")).toBe('krhomebase-workstream-dan-s-claude.zip')
     expect(aiPersonalSkillFileName('!!')).toBe('krhomebase-workstream.zip')
+  })
+
+  it('takes a label only once, whatever its capitals and spaces', () => {
+    expect(aiKeyLabelTaken(' dan  api KEY_1 ', ['Dan API Key_1'])).toContain('You already have a key named')
+    expect(aiKeyLabelTaken('Dan API Key_2', ['Dan API Key_1'])).toBeNull()
   })
 
   it('leaves the connector skill as the tools version', () => {

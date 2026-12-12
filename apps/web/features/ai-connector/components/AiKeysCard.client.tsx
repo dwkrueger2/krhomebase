@@ -35,11 +35,16 @@
  * they are clickable"): Download Claude skill is Signal Orange with a download icon and a rainbow border, I saved it is
  * the standard Ledger Slate, and every button here changes under the pointer (DESIGN.md, Buttons, Hover).
  *
+ * **Revoked keys, the wastebasket and one label for one key** (web patch 705, API patch 139; the requester, Dec 12, 2026):
+ * the list leaves out revoked and replaced keys until **Show Revoked keys** is ticked (`isStoppedKey`). A key with no
+ * entries has a wastebasket after Revoke that deletes it; one with entries can only be revoked, because the entries show
+ * its label. A label the person already has is refused before the press (contracts `aiKeyLabelTaken`) and by the API.
+ *
  * State: the list, the key just made (until the person closes it), and the open confirmation.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AI_CONNECTOR_SKILL_VERSION, AI_KEY_DAYS, AI_KEY_DEFAULT_DAYS, AI_KEY_LABEL_MAX, AI_KEY_LABEL_MIN, AI_KEY_REPLACE_DAYS, AI_KEY_WIPE_AFTER_END_DAYS, AI_KEY_WIPE_DAYS, aiBadgeWords, aiPersonalSkillFileName, aiPersonalSkillZip, aiSkillIsOlder, type AiKey, type AiKeyCreatedData, type AiKeysData, type AiKeyWipeData } from '@krhomebase/contracts'
+import { AI_CONNECTOR_SKILL_VERSION, AI_KEY_DAYS, AI_KEY_DEFAULT_DAYS, AI_KEY_LABEL_MAX, AI_KEY_LABEL_MIN, AI_KEY_REPLACE_DAYS, AI_KEY_WIPE_AFTER_END_DAYS, AI_KEY_WIPE_DAYS, aiBadgeWords, aiKeyLabelTaken, aiPersonalSkillFileName, aiPersonalSkillZip, aiSkillIsOlder, type AiKey, type AiKeyCreatedData, type AiKeysData, type AiKeyWipeData } from '@krhomebase/contracts'
 import U6ConfirmationDialog from '@/components/dialogs/U6ConfirmationDialog.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
@@ -49,7 +54,7 @@ import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { PREFERENCE_SECTION_BAR } from '@/features/preferences/components/preferenceSectionStyles'
 import { L } from '@/lib/KRUtilities'
 import { AiKeysWalkthrough } from './AiKeysWalkthrough.client'
-import { AiConnectorApiError, createAiKey, fetchAiKeys, noteAiSkillDownload, revokeAiKey, wipeAiKeyEntries } from '../api.client'
+import { AiConnectorApiError, createAiKey, deleteAiKey, fetchAiKeys, noteAiSkillDownload, revokeAiKey, wipeAiKeyEntries } from '../api.client'
 
 /** Color, type, border, and general-esthetic utilities. */
 const STYLES = {
@@ -67,6 +72,7 @@ const STYLES = {
   update:
     'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-orange) bg-(--kr-theme-orange) text-[12px] font-[700] text-white transition-[filter,box-shadow] duration-100 enabled:hover:shadow-[0_1px_2px_rgb(0_0_0_/_0.35)] enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-[0.56]',
   quiet: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[12px] font-semibold text-(color:--kr-theme-text) transition-colors duration-100 enabled:hover:border-(--kr-theme-button-primary-background) enabled:hover:bg-(--kr-theme-muted-surface) disabled:cursor-not-allowed disabled:opacity-[0.56]',
+  trash: 'cursor-pointer rounded-[2px] border border-transparent bg-transparent text-(color:--kr-theme-danger) transition-colors duration-100 hover:border-(--kr-theme-danger) hover:bg-(--kr-theme-muted-surface)',
   danger: 'min-h-[22px] px-[6px] py-[1px] cursor-pointer whitespace-nowrap rounded-[2px] border border-(--kr-theme-danger) bg-transparent text-[12px] font-semibold text-(color:--kr-theme-danger) transition-colors duration-100 enabled:hover:bg-(--kr-theme-danger) enabled:hover:text-(color:--kr-theme-text-inverse) disabled:cursor-not-allowed disabled:opacity-[0.56]',
   hint: 'm-0 text-[11px] text-(color:--kr-theme-text-muted)',
   error: 'm-0 text-[12px] font-[600] text-(color:--kr-theme-danger)',
@@ -97,7 +103,9 @@ const LAYOUT_STYLES = {
   tokenRow: 'gap-x-[3px] flex items-center',
   steps: 'm-0 pl-[16px] gap-[2px] grid',
   cell: 'px-[3px] py-[1px]',
-  actions: 'gap-x-[3px] flex justify-end',
+  actions: 'gap-x-[3px] flex items-center justify-end',
+  trash: 'inline-flex h-[22px] w-[22px] items-center justify-center',
+  filters: 'gap-x-[12px] flex flex-wrap items-center',
   noticeActions: 'gap-x-[6px] flex flex-wrap items-center justify-end',
   download: 'gap-x-[4px] inline-flex items-center justify-center',
   badge: 'px-[3px] py-[0px]',
@@ -130,7 +138,7 @@ export function aiKeySkill(key: AiKey): { words: string; older: boolean; tip: st
   if (key.lastApp === 'mcp') return { words: 'Claude Code', older: false, tip: 'Last used by Claude Code, which reads the current instructions each time it connects. There is no file to update.' }
   if (key.lastApp === 'actions') return { words: 'ChatGPT', older: false, tip: 'Last used by ChatGPT. There is no file to update; a custom GPT keeps the instructions pasted into it.' }
   const version = key.lastApp === 'skill' ? key.lastSkillVersion : key.skillDownloaded
-  if (!version) return key.lastUsedAt ? { words: 'Not known yet', older: false, tip: 'Shows after the key is next used.' } : { words: 'Not used yet', older: false, tip: 'Nothing has used this key, and its Claude skill was not downloaded.' }
+  if (!version) return key.lastUsedAt ? { words: 'Not known yet', older: false, tip: 'Shows after the key is next used.' } : { words: 'Not used yet', older: false, tip: 'Nothing has used this key yet, and no skill download is recorded for it. Downloads are recorded since Dec 12, 2026.' }
   const older = updatable && aiSkillIsOlder(version)
   const used = key.lastApp === 'skill'
   return {
@@ -138,6 +146,11 @@ export function aiKeySkill(key: AiKey): { words: string; older: boolean; tip: st
     older,
     tip: `${used ? `The Claude skill that last used this key is version ${version}.` : `Claude skill ${version} was downloaded with this key and has not been used yet.`}${older ? ` The current one is ${AI_CONNECTOR_SKILL_VERSION}.` : ''}`,
   }
+}
+
+/** Whether a key is left out of the list until Show Revoked keys is ticked: revoked, or ended after it was replaced. */
+export function isStoppedKey(key: AiKey): boolean {
+  return key.state === 'revoked' || (key.state === 'expired' && key.replacedBy !== null)
 }
 
 /** Whether a key offers Update skill: active, not being replaced already, and not used by an AI that holds no file. */
@@ -216,8 +229,8 @@ function downloadClaudeSkill(created: AiKeyCreatedData, origin: string, onNoted:
   link.download = aiPersonalSkillFileName(created.key.label)
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(address), 1000)
-  L(`[AI_KEYS:219] personal skill downloaded key=${created.key.id} version=${AI_CONNECTOR_SKILL_VERSION}`)
-  noteAiSkillDownload(created.key.id, AI_CONNECTOR_SKILL_VERSION).then(onNoted, (caught: unknown) => L(`[AI_KEYS:220] download not noted key=${created.key.id} error=${caught instanceof Error ? caught.message : 'unknown'}`))
+  L(`[AI_KEYS:232] personal skill downloaded key=${created.key.id} version=${AI_CONNECTOR_SKILL_VERSION}`)
+  noteAiSkillDownload(created.key.id, AI_CONNECTOR_SKILL_VERSION).then(onNoted, (caught: unknown) => L(`[AI_KEYS:233] download not noted key=${created.key.id} error=${caught instanceof Error ? caught.message : 'unknown'}`))
 }
 
 /**
@@ -273,6 +286,7 @@ export function NewKeyNotice({ created, updated, origin, onClose, onDownload }: 
 export default function AiKeysCard() {
   const [data, setData] = useState<AiKeysData | null>(null)
   const [everyone, setEveryone] = useState(false)
+  const [showRevoked, setShowRevoked] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [label, setLabel] = useState('')
   // True once the person typed in the Label box: the suggested label no longer replaces what they wrote.
@@ -285,6 +299,7 @@ export default function AiKeysCard() {
   const [updated, setUpdated] = useState(false)
   const [updating, setUpdating] = useState<{ key: AiKey; days: number } | null>(null)
   const [revoking, setRevoking] = useState<AiKey | null>(null)
+  const [deleting, setDeleting] = useState<AiKey | null>(null)
   const [wiping, setWiping] = useState<{ key: AiKey; report: AiKeyWipeData | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | undefined>(undefined)
@@ -311,7 +326,7 @@ export default function AiKeysCard() {
       setLoadError(null)
     } catch (caught) {
       if (seq !== loadSeq.current) return
-      L(`[AI_KEYS:314] list not read error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      L(`[AI_KEYS:329] list not read error=${caught instanceof Error ? caught.message : 'unknown'}`)
       setLoadError(sentence(caught, 'Your AI keys could not be read.'))
     }
   }, [])
@@ -331,7 +346,7 @@ export default function AiKeysCard() {
       setLabelEdited(false)
       await load(everyone)
     } catch (caught) {
-      L(`[AI_KEYS:334] make failed error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      L(`[AI_KEYS:349] make failed error=${caught instanceof Error ? caught.message : 'unknown'}`)
       setError(sentence(caught, 'The key was not made. Try again.'))
     } finally {
       setMaking(false)
@@ -351,7 +366,7 @@ export default function AiKeysCard() {
       downloadClaudeSkill(made, origin, () => void load(everyone))
       await load(everyone)
     } catch (caught) {
-      L(`[AI_KEYS:354] update failed key=${updating.key.id} error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      L(`[AI_KEYS:369] update failed key=${updating.key.id} error=${caught instanceof Error ? caught.message : 'unknown'}`)
       setDialogError(sentence(caught, 'The skill was not updated. Try again.'))
     } finally {
       setBusy(false)
@@ -370,6 +385,23 @@ export default function AiKeysCard() {
       await load(everyone)
     } catch (caught) {
       setDialogError(sentence(caught, 'The key was not revoked. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function confirmDelete(): Promise<void> {
+    if (!deleting) return
+    setBusy(true)
+    setDialogError(undefined)
+    try {
+      await deleteAiKey(deleting.id)
+      if (created?.key.id === deleting.id) setCreated(null)
+      setDeleting(null)
+      await load(everyone)
+    } catch (caught) {
+      L(`[AI_KEYS:403] delete failed key=${deleting.id} error=${caught instanceof Error ? caught.message : 'unknown'}`)
+      setDialogError(sentence(caught, 'The key was not deleted. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -408,7 +440,10 @@ export default function AiKeysCard() {
     }
   }
 
-  const labelProblem = aiKeyLabelProblem(label)
+  // Everyone's keys holds other people's labels, so there only the API checks for a label used twice.
+  const labelProblem = aiKeyLabelProblem(label) ?? (!everyone && data ? aiKeyLabelTaken(label, data.keys.map((key) => key.label)) : null)
+  const stoppedCount = data?.keys.filter(isStoppedKey).length ?? 0
+  const shownKeys = data?.keys.filter((key) => showRevoked || !isStoppedKey(key)) ?? []
   const origin = data?.connectorOrigin ?? 'https://ai.krhomebase.com'
   // Open keys are counted only on the person's own list (Everyone's keys holds other people's); one being replaced is not.
   const openKeys = !everyone && data ? data.keys.filter((key) => key.state === 'active' && !key.replacedBy).length : 0
@@ -468,11 +503,20 @@ export default function AiKeysCard() {
         ) : null}
         {created ? <NewKeyNotice created={created} onClose={() => setCreated(null)} onDownload={() => downloadClaudeSkill(created, origin, () => void load(everyone))} origin={origin} updated={updated} /> : null}
 
-        {data?.isSuperAdmin ? (
-          <label className={`${LAYOUT_STYLES.row} ${STYLES.label}`} title="Super admins only: list every staff member's keys, to revoke one or remove its entries">
-            <input checked={everyone} data-kr-action="ai-keys-everyone" onChange={(event) => setEveryone(event.target.checked)} type="checkbox" />
-            Everyone&apos;s keys
-          </label>
+        {/* What the list holds: revoked keys too, and (super admins) everyone's */}
+        {data ? (
+          <div className={LAYOUT_STYLES.filters} data-kr-element="ai-keys-filters">
+            <label className={`${LAYOUT_STYLES.row} ${STYLES.label}`} title="List the keys that were revoked or replaced too">
+              <input checked={showRevoked} data-kr-action="ai-keys-show-revoked" onChange={(event) => setShowRevoked(event.target.checked)} type="checkbox" />
+              Show Revoked keys ({stoppedCount})
+            </label>
+            {data.isSuperAdmin ? (
+              <label className={`${LAYOUT_STYLES.row} ${STYLES.label}`} title="Super admins only: list every staff member's keys, to revoke one or remove its entries">
+                <input checked={everyone} data-kr-action="ai-keys-everyone" onChange={(event) => setEveryone(event.target.checked)} type="checkbox" />
+                Everyone&apos;s keys
+              </label>
+            ) : null}
+          </div>
         ) : null}
 
         {loadError ? (
@@ -481,8 +525,8 @@ export default function AiKeysCard() {
           </p>
         ) : !data ? (
           <RainbowBusySpinner busy hideWhenIdle={false} label="Reading your keys..." size={14} />
-        ) : data.keys.length === 0 ? (
-          <p className={STYLES.hint}>No keys yet.</p>
+        ) : shownKeys.length === 0 ? (
+          <p className={STYLES.hint}>{stoppedCount ? 'No keys in use. Tick Show Revoked keys to see the others.' : 'No keys yet.'}</p>
         ) : (
           <table className={STYLES.table} data-kr-element="ai-keys-list">
             <thead>
@@ -499,7 +543,7 @@ export default function AiKeysCard() {
               </tr>
             </thead>
             <tbody>
-              {data.keys.map((key) => (
+              {shownKeys.map((key) => (
                 <tr data-kr-element="ai-key-row" key={key.id}>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.td}`}>
                     <span className={`${LAYOUT_STYLES.badge} ${STYLES.badge}`}>{aiBadgeWords(key.label)}</span>
@@ -541,6 +585,24 @@ export default function AiKeysCard() {
                           Revoke
                         </button>
                       ) : null}
+                      {/* The wastebasket: only a key with no entries; its place is kept, so Revoke stays in line */}
+                      {key.entryCount === 0 ? (
+                        <button
+                          aria-label={`Delete ${key.label}`}
+                          className={`${LAYOUT_STYLES.trash} ${STYLES.trash}`}
+                          data-kr-action="ai-key-delete"
+                          onClick={() => {
+                            setDialogError(undefined)
+                            setDeleting(key)
+                          }}
+                          title="Delete this key. It has no entries."
+                          type="button"
+                        >
+                          <KRHomebaseIcon className="h-[14px] w-[14px]" name="trash" />
+                        </button>
+                      ) : (
+                        <span aria-hidden="true" className={LAYOUT_STYLES.trash} />
+                      )}
                     </span>
                   </td>
                 </tr>
@@ -595,6 +657,21 @@ export default function AiKeysCard() {
         onConfirm={() => void confirmRevoke()}
         open={revoking !== null}
         title="Revoke this key?"
+      />
+      <U6ConfirmationDialog
+        busy={busy}
+        busyLabel="Deleting..."
+        confirmLabel="Delete key"
+        description={deleting ? `${aiBadgeWords(deleting.label)} (…${deleting.hint})${everyone ? `, ${deleting.ownerName}'s key,` : ''} has no entries. ${deleting.state === 'active' ? 'It stops working at once, so remove its skill from Claude too. ' : ''}Deleting cannot be undone. Its label can be used again.` : ''}
+        error={dialogError}
+        krId="DeleteAIKey"
+        onCancel={() => {
+          setDeleting(null)
+          setDialogError(undefined)
+        }}
+        onConfirm={() => void confirmDelete()}
+        open={deleting !== null}
+        title="Delete this key?"
       />
       <U6ConfirmationDialog
         busy={busy || (wiping !== null && wiping.report === null && !dialogError)}

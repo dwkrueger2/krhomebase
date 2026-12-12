@@ -11,7 +11,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { AI_CONNECTOR_SKILL_VERSION, type AiKey, type WorkstreamActivity } from '@krhomebase/contracts'
-import AiKeysCard, { aiKeyLabelProblem, aiKeySkill, canUpdateSkill, NewKeyNotice, replacementDays, stateWords, wipeClosedWords, wipeReachWords } from '@/features/ai-connector/components/AiKeysCard.client'
+import AiKeysCard, { aiKeyLabelProblem, aiKeySkill, canUpdateSkill, isStoppedKey, NewKeyNotice, replacementDays, stateWords, wipeClosedWords, wipeReachWords } from '@/features/ai-connector/components/AiKeysCard.client'
 import { AiKeysWalkthrough } from '@/features/ai-connector/components/AiKeysWalkthrough.client'
 import { AI_KEYS_WALKTHROUGH } from '@/features/ai-connector/aiKeysWalkthrough'
 import { clockWords, narrationSeconds, pickVoice, rankVoices, sentencesOf, stepAtTime, voiceLabel } from '@/components/narration/narrationText'
@@ -82,6 +82,15 @@ describe('the Skill column and Update skill (web patch 704)', () => {
     expect(replacementDays(key({ createdAt: '2026-12-11T12:00:00.000Z', expiresAt: '2026-12-18T12:00:00.000Z' }))).toBe(90)
     expect(stateWords(key({ replacedBy: 'aik_2' }))).toBe('Active until the new one is used')
     expect(stateWords(key({ state: 'revoked', revokedReason: 'owner', replacedBy: 'aik_2' }))).toBe('Replaced')
+  })
+
+  it('leaves revoked and replaced keys out until asked, and says what the tip can know', () => {
+    expect(isStoppedKey(key({}))).toBe(false)
+    expect(isStoppedKey(key({ state: 'revoked' }))).toBe(true)
+    expect(isStoppedKey(key({ replacedBy: 'aik_2' }))).toBe(false)
+    expect(isStoppedKey(key({ state: 'expired', replacedBy: 'aik_2' }))).toBe(true)
+    expect(isStoppedKey(key({ state: 'expired' }))).toBe(false)
+    expect(aiKeySkill(key({})).tip).toContain('no skill download is recorded')
   })
 
   it('draws the new key\'s two buttons as buttons, and the last step of an update', () => {

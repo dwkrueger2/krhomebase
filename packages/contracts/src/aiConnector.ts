@@ -13,7 +13,8 @@
  *   Owner routes (the session; staff roles):
  *     GET    /v1/ai-keys                       the person's keys (a super admin: everyone's, `all=true`)
  *     POST   /v1/ai-keys                       makes a key; answers it once
- *     DELETE /v1/ai-keys/{keyId}               revokes a key (its owner or a super admin)
+ *     DELETE /v1/ai-keys/{keyId}               revokes a key (its owner or a super admin); with `permanent=true` deletes one
+ *                                              that has no entries
  *     POST   /v1/ai-keys/{keyId}/skill-download  notes the version of the Claude skill just downloaded (its owner)
  *     GET    /v1/ai-keys/{keyId}/entries       the entries the key made, and which a person has changed since
  *     POST   /v1/ai-keys/{keyId}/wipe          the report (`confirm: false`), or removes the entries (`confirm: true`)
@@ -171,7 +172,15 @@ export type AiKeyCreatedData = z.infer<typeof AiKeyCreatedData>
 
 export const AiKeyParams = z.object({ keyId: z.string().trim().min(1).max(80).describe('Key id (`aik_<uuid>`).') })
 
-export const AiKeyRevokedData = z.object({ key: AiKey })
+export const RevokeAiKeyQuery = z.object({
+  permanent: z.enum(['true', 'false']).optional().describe('true: delete the key instead of revoking it. Only a key with no entries.'),
+})
+
+export const AiKeyRevokedData = z.object({
+  key: AiKey.describe('The key after it was revoked, or as it was before it was deleted.'),
+  deleted: z.boolean().describe('true: the key was deleted and is no longer in the list.'),
+})
+export type AiKeyRevokedData = z.infer<typeof AiKeyRevokedData>
 
 /** The browser built and saved the Claude skill for a key. */
 export const AiKeySkillDownloadBody = z.object({
@@ -331,6 +340,23 @@ export function suggestedAiKeyLabel(firstName: string | null | undefined, labels
   return label
 }
 
+/** A label as it is compared with the person's other labels: capitals and extra spaces do not make it a different one. */
+export function aiKeyLabelForm(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/**
+ * Why a label cannot be used for a new key, or null (the requester, Dec 12, 2026: "I don't want duplicate keys names").
+ * Revoked and ended keys count, because their entries still show the label. Update skill is the one exception: the new
+ * key takes the older key's label, so the badge on the person's entries stays the same.
+ *
+ * @param labels - Every label the person has.
+ */
+export function aiKeyLabelTaken(label: string, labels: readonly string[]): string | null {
+  const form = aiKeyLabelForm(label)
+  return labels.some((other) => aiKeyLabelForm(other) === form) ? `You already have a key named "${label.trim()}". Type another label (revoked keys count too).` : null
+}
+
 /** The state of a key at `now`. */
 export function aiKeyState(key: { revokedAt: string | null; expiresAt: string }, now: Date): z.infer<typeof AiKeyState> {
   if (key.revokedAt) return 'revoked'
@@ -350,9 +376,9 @@ export function looksLikeAiKey(value: string): boolean {
  * Raised whenever the skill's words change, so `whoami` and the setup page show which one an AI has, and a downloaded
  * skill that is older is told so (`aiSkillNotice`). 1.1.0 (Dec 11, 2026): links, codes and the entry's address.
  * 1.1.1 (Dec 12, 2026): the sample entry holds a link, the script says what a refused entry got wrong, and an old skill
- * is updated with Update skill.
+ * is updated with Update skill. 1.2.0 (Dec 12, 2026): every answer starts with the skill's version and the key used.
  */
-export const AI_CONNECTOR_SKILL_VERSION = '1.1.1'
+export const AI_CONNECTOR_SKILL_VERSION = '1.2.0'
 
 /** The header the connector Worker sets with the version of a downloaded skill (read from the script's User-Agent). */
 export const AI_SKILL_VERSION_HEADER = 'x-kr-skill-version'
@@ -375,13 +401,23 @@ export function aiSkillIsOlder(version: string | null | undefined): boolean {
 }
 
 /**
+ * The line an AI's answer starts with when it used this skill (the requester, Dec 12, 2026: a person with several keys
+ * "won't know what is going on" otherwise): `KRHomebase-WorkStream Skill 1.2.0 - Key: "Dan API Key_3"`.
+ */
+export function aiSkillUseLine(label: string): string {
+  return `KRHomebase-WorkStream Skill ${AI_CONNECTOR_SKILL_VERSION} - Key: "${label}"`
+}
+
+/**
  * What the AI tells the person when their downloaded skill is older than the current one, or undefined. A skill holds
  * its key, which KR Homebase shows only once, so the new skill comes with a new key (Update skill makes both). Claude by
  * MCP reads the current words at every connection and sends no version.
+ *
+ * @param label - The key's label, so a person with several keys knows which one to update.
  */
-export function aiSkillNotice(version: string | null | undefined): string | undefined {
+export function aiSkillNotice(version: string | null | undefined, label?: string): string | undefined {
   if (!aiSkillIsOlder(version)) return undefined
-  return `Tell the person: your KR Homebase skill is version ${version}, and the current one is ${AI_CONNECTOR_SKILL_VERSION}. This one still works. To update it, open KR Homebase (User Settings, AI keys), press Update skill beside this key, and upload the new file to Claude in place of this one.`
+  return `Tell the person: your KR Homebase skill is version ${version}, and the current one is ${AI_CONNECTOR_SKILL_VERSION}. This one still works. To update it, open KR Homebase (User Settings, AI keys), press Update skill beside ${label ? `the key "${label}"` : 'this key'}, and upload the new file to Claude in place of this one.`
 }
 
 /** When to add an entry: the same words in both skills. */
@@ -457,6 +493,11 @@ ${SKILL_WHEN}
 
 ${SKILL_LINKS}
 
+Start that answer with the skill and the key you used, on a line of its own (\`label\` is in the answer of
+\`log_workstream_entry\` and of \`whoami\`), because the person may have several keys:
+
+${aiSkillUseLine('<label>')}
+
 ${SKILL_NEVER}
 
 ${skillRefusals(`the key was revoked or has ended; they make a new one in KR Homebase under
@@ -478,8 +519,11 @@ ${skillRefusals(`the key was revoked or has ended; they make a new one in KR Hom
 /** The folder inside the personal skill's ZIP (the skill's `name`). */
 export const AI_PERSONAL_SKILL_FOLDER = 'krhomebase-workstream'
 
-/** The script inside the personal skill, `scripts/krhomebase.py`: Python's own library only, nothing to install. */
-export function aiPersonalSkillScript(origin: string): string {
+/**
+ * The script inside the personal skill, `scripts/krhomebase.py`: Python's own library only, nothing to install. It prints
+ * the skill and the key's label first, also before a refusal (`aiSkillUseLine`).
+ */
+export function aiPersonalSkillScript(origin: string, label: string): string {
   return `#!/usr/bin/env python3
 """KR Homebase WorkStream: find a client, or add an entry, with this skill's key.
 
@@ -488,7 +532,7 @@ export function aiPersonalSkillScript(origin: string): string {
   python3 krhomebase.py log < entry.json         (one JSON object: client, type, subject, note, requestKey;
                                                   matter, activityAt and links are optional)
 
-Prints KR Homebase's answer as JSON. A refusal prints CODE: sentence and ends with 1; no connection ends with 2.
+Prints the skill and the key it uses, then KR Homebase's answer as JSON. A refusal prints CODE: sentence and ends with 1; no connection ends with 2.
 Skill version ${AI_CONNECTOR_SKILL_VERSION}.
 """
 import json
@@ -499,6 +543,7 @@ import urllib.parse
 import urllib.request
 
 ORIGIN = "${origin}"
+USING = ${JSON.stringify(aiSkillUseLine(oneLine(label)))}
 KEY_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "key.txt")
 
 
@@ -538,6 +583,8 @@ def call(method, path, body=None):
 
 def main(arguments):
     command = arguments[1] if len(arguments) > 1 else ""
+    if command in ("whoami", "find", "log"):
+        print(USING, flush=True)
     if command == "whoami":
         answer = call("GET", "/actions/whoami")
     elif command == "find":
@@ -559,9 +606,14 @@ if __name__ == "__main__":
 `
 }
 
+/** A label on one line. */
+function oneLine(label: string): string {
+  return label.replace(/[\r\n]+/g, ' ').trim()
+}
+
 /** The personal skill's `SKILL.md`, naming the key's label. */
 export function aiPersonalSkillMarkdown(label: string, origin: string): string {
-  const named = label.replace(/[\r\n]+/g, ' ').trim()
+  const named = oneLine(label)
   return `---
 name: ${AI_PERSONAL_SKILL_FOLDER}
 description: Records emails, phone calls and notes in the KR Homebase WorkStream for the person who uploaded this skill (key "${named}"), by running its script. Use it after sending an email for them, after a call they describe, or when they dictate a note about a client.
@@ -571,7 +623,16 @@ description: Records emails, phone calls and notes in the KR Homebase WorkStream
 
 This skill carries the KR Homebase key "${named}" of the person who uploaded it (\`key.txt\`). With it you can add
 entries to their KR Homebase WorkStream. Every entry is saved as theirs, with the badge "${aiBadgeWords(named)}", and
-they see it arrive on their WorkStream screen. Never show, print or repeat the key.
+they see it arrive on their WorkStream screen. Never show, print or repeat the key itself; its name may be shown.
+
+## Say which key you used
+
+Each time you use this skill, start your answer to the person with this line, then say what happened:
+
+${aiSkillUseLine(named)}
+
+The script prints the same line first. Give it also when KR Homebase refuses: the person may have several keys, each in
+its own copy of this skill, and the line tells them which one you used.
 
 ${SKILL_WHEN}
 
@@ -622,7 +683,7 @@ ${skillRefusals(`this key was revoked or has ended. Tell the person to make a ne
 export function aiPersonalSkillFiles(input: { origin: string; token: string; label: string }): { path: string; bytes: Uint8Array }[] {
   return [
     { path: `${AI_PERSONAL_SKILL_FOLDER}/SKILL.md`, bytes: utf8Bytes(aiPersonalSkillMarkdown(input.label, input.origin)) },
-    { path: `${AI_PERSONAL_SKILL_FOLDER}/scripts/krhomebase.py`, bytes: utf8Bytes(aiPersonalSkillScript(input.origin)) },
+    { path: `${AI_PERSONAL_SKILL_FOLDER}/scripts/krhomebase.py`, bytes: utf8Bytes(aiPersonalSkillScript(input.origin, input.label)) },
     { path: `${AI_PERSONAL_SKILL_FOLDER}/key.txt`, bytes: utf8Bytes(`${input.token}\n`) },
   ]
 }
