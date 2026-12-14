@@ -42,11 +42,26 @@ export interface TrainerStep {
   summary: { text: string; place: TrainerSummaryPlace }
 }
 
+/** What one version of a tour says is new (web patch 707). */
+export interface TrainerTourChange {
+  /** The version that brought it: 2 or more. */
+  version: number
+  /** The day it changed, such as "Dec 13, 2026". */
+  date: string
+  /** What changed on the screen, for the flag's tip: one plain sentence, 20 words at most. */
+  what: string
+}
+
 export interface TrainerTour {
   /** Lowercase letters, digits and hyphens; the key its progress is saved under. */
   id: string
-  /** Raise it only when the tour should open again for people who have seen it. */
+  /**
+   * Starts at 1. Raise it, with a line in `changes`, when what the tour teaches changed on the screen. People who saw an
+   * earlier version get a red dot on the tour flag; the tour never opens again by itself (web patch 707).
+   */
   version: number
+  /** One line for each version after the first, oldest first (`tours.test.ts` checks that none is missing). */
+  changes?: readonly TrainerTourChange[]
   name: string
   /** Heading it is listed under in Preferences. */
   area: string

@@ -22,6 +22,7 @@ export const CONTACT_EDITOR_TOUR_ID = 'contact-editor'
 export const contactEditorTour: TrainerTour = {
   id: CONTACT_EDITOR_TOUR_ID,
   version: 2,
+  changes: [{ version: 2, date: 'Dec 6, 2026', what: 'The editor was redesigned: paste to fill, phone kinds, and other people found in the text.' }],
   name: 'Editing a contact',
   area: 'Contacts',
   opensFirst: true,

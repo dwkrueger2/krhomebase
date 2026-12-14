@@ -7,7 +7,7 @@
 
 import { createContext, useContext } from 'react'
 import { DEFAULT_TRAINER_PREFERENCE, type TrainerPreference } from '@krhomebase/contracts'
-import type { TrainerTour } from './trainerTypes'
+import type { TrainerTour, TrainerTourChange } from './trainerTypes'
 
 export interface TrainerState {
   /** Every known tour, for the list in Preferences. */
@@ -17,6 +17,8 @@ export interface TrainerState {
   preference: TrainerPreference
   /** Whether this tour should open by itself now. */
   shouldOffer: (tourId: string) => boolean
+  /** What changed in this tour since the person saw it; empty for nothing new (web patch 707). */
+  changesSince: (tourId: string) => readonly TrainerTourChange[]
   /** Records that a tour was seen to the end or skipped. */
   endTour: (tourId: string, end: 'done' | 'skipped') => void
   /** Records that the one-time message after Skip was shown. */
@@ -67,6 +69,7 @@ export const TrainerContext = createContext<TrainerState>({
   enabled: false,
   preference: DEFAULT_TRAINER_PREFERENCE,
   shouldOffer: () => false,
+  changesSince: () => [],
   endTour: nothing,
   markNoticeSeen: nothing,
   settingsSave: 'idle',

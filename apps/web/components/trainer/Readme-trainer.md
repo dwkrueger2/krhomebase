@@ -1,7 +1,7 @@
 # Help Tours: how to write one
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 4, 2026 10:56am</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 13, 2026 9:28pm</small>
 
 A help tour greys a window, lights up one part at a time and explains it. The plan is `docs/15_Trainer_Help_Tours_Plan.md`; the design is `DESIGN.md` in this folder.
 
@@ -19,7 +19,7 @@ Every tour follows these. Changing one is the requester's decision.
 | Again | The tour flag on the screen, or Preferences, Help tours |
 | Several on a screen | Each part its own tour and flag; the summary offers **Next tour** (Dec 4, 2026) |
 | Tour button | The teal tour flag, `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />` (Dec 4, 2026); purple and green, outlined or shaded, also exist. `DESIGN.md`, Components |
-| Changed tour | Opens again only when its `version` is raised on purpose |
+| Changed tour | Does not open again by itself. Its flag shows a red dot, as the notification bell does, and the tip says what changed; playing or skipping the tour clears the dot (Dec 13, 2026) |
 | Markers and Pick | Taught to Internal Developers only. Staff rely on screenshots |
 | Promises | Say only what is true today. ("Detailed notes help us fix it sooner", not "moves you up the list") |
 | Pictures | Drawn with the shared pieces and made-up content. Never a screenshot |
@@ -28,7 +28,7 @@ Every tour follows these. Changing one is the requester's decision.
 ## When a screen needs a tour
 
 - **A new screen:** ask the requester. It gets a tour, or the requester says it does not need one; write which in the task list.
-- **A changed screen:** read its tour again in the same change. Fix words that are no longer true. Ask before raising `version`.
+- **A changed screen:** read its tour again in the same change. Fix words that are no longer true. When what it teaches changed, raise `version` and add the line to `changes`.
 - **A removed part:** take its step out. A renamed marker fails `pnpm check`.
 
 ## Add a tour to a screen
@@ -37,7 +37,7 @@ Every tour follows these. Changing one is the requester's decision.
 2. Write `apps/web/features/<area>/trainer/<area>Tour.tsx`: one `TrainerTour` (`trainerTypes.ts`).
 3. Add it to the list in `apps/web/app/trainerTours.ts`. The Feedback tour (`features/homebase-feedback/trainer/`) is the model.
 4. Add each new tour file to `related_targets` in `apps/web/.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`, so Impeccable uses this folder's design for it. `pnpm check` fails until you do.
-5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` (the teal tour flag) at the top right of the part the tour teaches.
+5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` (the teal tour flag; give it the hook's `changes` for its dot) at the top right of the part the tour teaches.
 6. Run `pnpm check`. Then look at every step and the summary, as staff and as a developer, in light and dark.
 
 ## Rules
@@ -47,7 +47,13 @@ Every tour follows these. Changing one is the requester's decision.
 - **Audience:** `developer` or `staff` on a step or a picture; left out means everyone. Do not teach a person something they cannot use.
 - **Summary note:** one short line and a place: `above`, `below`, or `{ inside: 'step-id' }` for the empty right side of a large part. Plan them together.
 - **Pictures:** put together from `TrainerPictureParts.tsx` (150 by 92, made-up content). A tour file draws nothing of its own; add a missing piece there.
-- **Version:** raise it only when people who have seen the tour should see it again.
+- **Version:** starts at 1. Raise it when what the tour teaches changed on the screen, and add one line to `changes` for it: the version, the day, and what changed in one plain sentence of 20 words at most. People who saw an earlier version get the red dot. A correction of words alone raises nothing. `pnpm check` fails when a version has no line.
+
+  ```ts
+  version: 2,
+  changes: [{ version: 2, date: 'Dec 13, 2026', what: 'Now on each client’s WorkStream tab too.' }],
+  ```
+
 - **Loaded and ready:** pass `loaded: false` until the screen's data is read and the right page shows; `ready: false` while it holds unsaved work.
 - **Opening from Preferences:** a tour on a menu screen names its `section` (the menu id), and `features/trainer/TrainerSectionOpeners` opens that screen first. A screen that is not in the menu calls `useTrainer().registerOpener`, as `HomebaseFeedbackButton` does.
 

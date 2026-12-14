@@ -4,7 +4,8 @@
  * requester, Dec 4, 2026: one tour for the panel shows how its parts work, the billing note and the client cards
  * included; the New contact box has a tour of its own, `workstreamNewContactTour.tsx`). Words rewritten from the
  * requester's review of Dec 4, 2026: an overview first, quick links and contact details together, Copy and Insert as a
- * step of their own, and no "What ..." headings. How to write a tour: `components/trainer/Readme-trainer.md`.
+ * step of their own, and no "What ..." headings. Web patch 707: version 2; the billing step teaches Create Billing Entry
+ * (Suggest billing note left the panel in web patch 697). How to write a tour: `components/trainer/Readme-trainer.md`.
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -21,7 +22,8 @@ export const WORKSTREAM_ENTRY_CONTEXT_TOUR_ID = 'workstream-entry-context'
 
 export const workstreamEntryContextTour: TrainerTour = {
   id: WORKSTREAM_ENTRY_CONTEXT_TOUR_ID,
-  version: 1,
+  version: 2,
+  changes: [{ version: 2, date: 'Dec 13, 2026', what: 'Create Billing Entry now starts from your note, and a client’s WorkStream tab has Entry Context too.' }],
   name: 'Entry Context',
   area: 'Workstream',
   section: 'communications',
@@ -55,10 +57,10 @@ export const workstreamEntryContextTour: TrainerTour = {
     {
       id: 'billing',
       target: ['entry-context-billing-note'],
-      title: 'A billing note from your note',
-      body: 'With a client chosen, **Suggest billing note** asks the firm’s AI model for a description and hours. Check them, then **Create Billing Entry** opens the time entry to save.',
+      title: 'A billing entry from your note',
+      body: 'With a client chosen, **Create Billing Entry** opens a time entry with your note as its description; a new note is saved first. **Tidy** there asks the firm’s AI model for wording and hours. Check it, then save.',
       art: <BillingNotePicture />,
-      summary: { text: 'Suggest, check, then Create Billing Entry.', place: 'below' },
+      summary: { text: 'Your note becomes a time entry.', place: 'below' },
     },
     {
       id: 'new-contact',

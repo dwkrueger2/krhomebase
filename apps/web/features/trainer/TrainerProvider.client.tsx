@@ -7,6 +7,9 @@
  * Several tours on one screen (web patch 650): each screen whose tour can start registers it (`registerPresent`); of
  * those not seen, the one first in the list opens by itself, and none opens while another is open (`openTour`).
  *
+ * A tour that changed since the person saw it does not open again: its flag shows a red dot (`changesSince`, web patch
+ * 707).
+ *
  * Progress is the preference `trainer`, saved through `usePreferences().save`. Each change starts from the newest
  * value, so two changes close together both stay. A save that fails is logged and nothing else: the tour has closed,
  * and it may open again the next time KR Homebase is opened. A change made in Preferences says so (`settingsSave`).
@@ -20,7 +23,7 @@ import { TrainerContext, type TrainerState } from '@/components/trainer/trainerC
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import { L } from '@/lib/KRUtilities'
-import { afterTour, shouldOffer, trainerEnabled, withoutTour, withTourState } from './trainerProgress'
+import { afterTour, changesSince, shouldOffer, trainerEnabled, withoutTour, withTourState } from './trainerProgress'
 
 export interface TrainerProviderProps {
   tours: readonly TrainerTour[]
@@ -118,6 +121,10 @@ export default function TrainerProvider({ tours: listed, isSuperAdmin, children 
         // A tour on a screen showing now and not seen goes first when it opens first, or else is earlier in the list.
         const rank = (item: TrainerTour) => (item.opensFirst ? 0 : 1) * tours.length + tours.indexOf(item)
         return !tours.some((other) => other !== tour && rank(other) < rank(tour) && present.includes(other.id) && offered(other))
+      },
+      changesSince: (id) => {
+        const tour = find(id)
+        return tour ? changesSince(tour, preference) : []
       },
       endTour: (id, end) => {
         const tour = find(id)

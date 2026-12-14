@@ -27,6 +27,7 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { useDismissablePopup } from '@/components/ui/useDismissablePopup.client'
+import UnreadDot from '@/components/ui/UnreadDot'
 import type { OpenItemParentId, ShellBreadcrumb, ShellOpenItem, ShellSectionId } from '@/components/shell/navigation'
 
 /** Small word shown beside each recently accessed item. */
@@ -71,7 +72,7 @@ const LAYOUT_STYLES = {
   iconButton: 'min-h-[32px] w-[34px] p-0 inline-flex items-center justify-center',
   bellWrap: 'relative',
   bellIcon: 'size-[16px]',
-  bellDot: 'absolute top-[5px] right-[7px] size-[7px]',
+  bellDot: 'absolute top-[5px] right-[7px]',
   notificationPanel: 'absolute top-[38px] right-0 z-[200] w-[260px] flex flex-col',
   notificationHeader: 'px-[10px] py-[6px]',
   notificationEmpty: 'm-0 px-[10px] py-[8px]',
@@ -92,7 +93,6 @@ const STYLES = {
   searchInput: 'min-w-0 flex-1 border-0 bg-transparent text-[length:var(--kr-theme-font-size-base)] text-white outline-none placeholder:text-white/60',
   button:
     'rounded-[2px] border border-white/[.12] bg-(--kr-theme-brand-secondary)/[.34] text-[12px] font-bold text-white cursor-pointer hover:bg-white/[.12] focus-visible:outline-2 focus-visible:outline-white/70',
-  bellDot: 'rounded-full bg-red-600',
   notificationPanel:
     'rounded-[3px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text) shadow-[0_4px_12px_rgba(0,30,58,.25)]',
   notificationHeader: 'border-b border-(--kr-theme-line) text-[12px] font-extrabold',
@@ -120,7 +120,7 @@ function NotificationBell({ hasNotifications }: { hasNotifications: boolean }) {
         <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
         <path d="M10 21a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
       </svg>
-      {hasNotifications && <span className={`${LAYOUT_STYLES.bellDot} ${STYLES.bellDot}`} />}
+      {hasNotifications && <UnreadDot className={LAYOUT_STYLES.bellDot} />}
     </span>
   )
 }

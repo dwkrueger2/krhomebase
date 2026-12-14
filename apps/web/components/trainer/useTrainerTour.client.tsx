@@ -11,6 +11,8 @@
  * another is open, nor later on the same visit once another was shown: the summary's **Next tour** leads on instead,
  * and the rest open by themselves the next time the screen is opened.
  *
+ * Web patch 707: `changes`, what is new in the tour since the person saw it, goes to `TrainerHelpButton` for its dot.
+ *
  * `layer: 'dialog'` (web patch 664): the screen is one of the app's dialogs, so the tour is drawn over it.
  */
 
@@ -18,6 +20,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { L } from '@/lib/KRUtilities'
 import { useTrainer } from './trainerContext'
 import TrainerOverlay from './TrainerOverlay.client'
+import type { TrainerTourChange } from './trainerTypes'
 
 export interface TrainerTourOptions {
   tourId: string
@@ -37,8 +40,8 @@ export interface TrainerTourOptions {
   layer?: 'page' | 'dialog'
 }
 
-/** @returns Whether the tour exists, its name, how to start it, and the open tour to draw. */
-export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready, onOpenSettings, onPick, hold, layer }: TrainerTourOptions): { available: boolean; name: string; start: () => void; overlay: ReactNode } {
+/** @returns Whether the tour exists, its name, what is new in it, how to start it, and the open tour to draw. */
+export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready, onOpenSettings, onPick, hold, layer }: TrainerTourOptions): { available: boolean; name: string; changes: readonly TrainerTourChange[]; start: () => void; overlay: ReactNode } {
   const trainer = useTrainer()
   const { clearRequest, openTour, present, registerPresent, requested, setOpenTour, shouldOffer } = trainer
   const tour = trainer.tours.find((item) => item.id === tourId)
@@ -70,8 +73,9 @@ export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready
     setOpen(true)
   }, [clearRequest, host, loaded, open, openTour, present, ready, requested, shouldOffer, tour, tourId])
 
-  // The tour the summary offers next, while it can start: the one the tour names, else one showing now not yet seen.
-  const nextId = tour?.next ?? present.find((id) => id !== tourId && !trainer.preference.tours[id])
+  // The tour the summary offers next, while it can start: the one the tour names, else one showing now that is not yet
+  // seen or has changed since.
+  const nextId = tour?.next ?? present.find((id) => id !== tourId && (!trainer.preference.tours[id] || trainer.changesSince(id).length > 0))
   const nextTour = nextId ? trainer.tours.find((item) => item.id === nextId) : undefined
   const offerNext = nextTour && trainer.canPlay(nextTour.id) ? nextTour : undefined
 
@@ -108,5 +112,5 @@ export function useTrainerTour({ tourId, host, cover, isDeveloper, loaded, ready
       />
     ) : null
 
-  return { available: Boolean(tour), name: tour?.name ?? '', start: () => setOpen(true), overlay }
+  return { available: Boolean(tour), name: tour?.name ?? '', changes: trainer.changesSince(tourId), start: () => setOpen(true), overlay }
 }

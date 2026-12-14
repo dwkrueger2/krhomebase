@@ -223,7 +223,7 @@ export default function HomebaseFeedbackPanel({ sourceWindow, onDirtyChange, sub
         <span className={STYLES.title}>Feedback about KR Homebase</span>
         {isDeveloper ? <span className={`${LAYOUT_STYLES.badge} ${STYLES.badge}`}>Internal Developer</span> : null}
         {isDeveloper ? <ToolKitDownload /> : null}
-        {tour.available ? <TrainerHelpButton name={tour.name} onStart={() => (tab === 'new' ? tour.start() : (setTab('new'), setStartNext(true)))} /> : null}
+        {tour.available ? <TrainerHelpButton changes={tour.changes} name={tour.name} onStart={() => (tab === 'new' ? tour.start() : (setTab('new'), setStartNext(true)))} /> : null}
         {/* KR Homebase's own close for the pop-out window (web patch 665) */}
         {onClose ? (
           <button aria-label="Close Feedback" className={`${LAYOUT_STYLES.close} ${STYLES.close}`} data-kr-action="feedback-close" title="Close Feedback" type="button" onClick={onClose}>

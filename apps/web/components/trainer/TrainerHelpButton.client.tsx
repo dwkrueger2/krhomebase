@@ -9,16 +9,22 @@
  * Web patch 650: the flag replaced the older **?** circle.
  * Web patch 655 (the requester, Dec 4, 2026: "Make the Tour flags also change appearance on hover"): under the pointer,
  * or with keyboard focus, the flag shows `tour-flag-teal-shaded` (the pennant filled), so it reads as a button.
+ * Web patch 707 (the requester, Dec 13, 2026): a tour that changed since the person saw it has the notification bell's red
+ * dot on its flag (`UnreadDot`), and the tip says what changed. Playing the tour, or skipping it, clears the dot.
  */
 
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
+import UnreadDot from '@/components/ui/UnreadDot'
+import type { TrainerTourChange } from './trainerTypes'
 
 const LAYOUT_STYLES = {
-  button: 'size-[20px] p-0 inline-flex shrink-0 items-center justify-center',
+  button: 'relative size-[20px] p-0 inline-flex shrink-0 items-center justify-center',
   /** The outline flag, hidden while the button is hovered or focused. */
   restIcon: 'size-[20px] group-hover:hidden group-focus-visible:hidden',
   /** The shaded flag, shown only then. */
   hoverIcon: 'size-[20px] hidden group-hover:block group-focus-visible:block',
+  /** The flag's free corner, beside the top of the pole. */
+  dot: 'absolute top-[-2px] right-[-2px]',
 } as const
 
 const STYLES = {
@@ -34,12 +40,25 @@ const STYLES = {
 // const b3 = STYLES.b3
 // const b4 = STYLES.b4
 
+/**
+ * The flag's tip, which a screen reader reads too.
+ *
+ * @param name - The tour's name.
+ * @param changes - What is new since the person saw it; empty for nothing.
+ */
+export function trainerHelpTip(name: string, changes: readonly TrainerTourChange[]): string {
+  const latest = changes.at(-1)
+  return latest ? `Help tour: ${name}. Updated ${latest.date}: ${changes.map((change) => change.what).join(' ')} Press to see it again.` : `Help tour: ${name}`
+}
+
 /** Renders the tour flag (`data-kr-element="trainer-help-button"`, kept from the ? so saved markers still find it). */
-export default function TrainerHelpButton({ name, onStart }: { name: string; onStart: () => void }) {
+export default function TrainerHelpButton({ changes, name, onStart }: { changes: readonly TrainerTourChange[]; name: string; onStart: () => void }) {
+  const tip = trainerHelpTip(name, changes)
   return (
-    <button aria-label={`Help tour: ${name}`} className={`${LAYOUT_STYLES.button} ${STYLES.button}`} data-kr-action="trainer-start" data-kr-element="trainer-help-button" onClick={onStart} title={`Help tour: ${name}`} type="button">
+    <button aria-label={tip} className={`${LAYOUT_STYLES.button} ${STYLES.button}`} data-kr-action="trainer-start" data-kr-element="trainer-help-button" onClick={onStart} title={tip} type="button">
       <KRHomebaseIcon className={LAYOUT_STYLES.restIcon} name="tour-flag-teal" />
       <KRHomebaseIcon className={LAYOUT_STYLES.hoverIcon} name="tour-flag-teal-shaded" />
+      {changes.length ? <UnreadDot className={LAYOUT_STYLES.dot} /> : null}
     </button>
   )
 }

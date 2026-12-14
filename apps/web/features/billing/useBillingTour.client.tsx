@@ -40,7 +40,7 @@ export function useBillingTour(tourId: string, host: HTMLElement | null, loaded 
     onOpenSettings: () => openSection('user-settings', 'user-settings'),
   })
   return {
-    button: loaded && tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null,
+    button: loaded && tour.available ? <TrainerHelpButton changes={tour.changes} name={tour.name} onStart={tour.start} /> : null,
     overlay: tour.overlay,
   }
 }

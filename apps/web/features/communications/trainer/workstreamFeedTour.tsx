@@ -11,7 +11,9 @@
  *
  * Web patch 706 (Dec 13, 2026; the requester: the two WorkStream screens are the same): a client's WorkStream tab offers
  * this tour too, so its words are true on both screens and its steps light that tab's rows as well
- * (`workstream-activity-card`). Steps whose part a screen lacks are left out. The version is unchanged (rule 2).
+ * (`workstream-activity-card`). Steps whose part a screen lacks are left out.
+ *
+ * Web patch 707 (Dec 13, 2026): version 2, for what patches 680 to 706 changed.
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -21,7 +23,8 @@ export const WORKSTREAM_FEED_TOUR_ID = 'workstream-feed'
 
 export const workstreamFeedTour: TrainerTour = {
   id: WORKSTREAM_FEED_TOUR_ID,
-  version: 1,
+  version: 2,
+  changes: [{ version: 2, date: 'Dec 13, 2026', what: 'Now on each client’s WorkStream tab too. New: the Leads filter and practice accounts.' }],
   name: 'Reading the Workstream',
   area: 'Workstream',
   section: 'communications',

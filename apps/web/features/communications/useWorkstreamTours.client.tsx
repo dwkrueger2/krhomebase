@@ -47,7 +47,7 @@ export function useWorkstreamTours({ host, loaded, hasEntries }: WorkstreamTourO
   const editor = useTrainerTour({ ...common, tourId: WORKSTREAM_EDITOR_TOUR_ID, loaded })
   const feed = useTrainerTour({ ...common, tourId: WORKSTREAM_FEED_TOUR_ID, loaded: loaded && hasEntries })
   const context = useTrainerTour({ ...common, tourId: WORKSTREAM_ENTRY_CONTEXT_TOUR_ID, loaded })
-  const button = (tour: typeof editor): ReactNode => (loaded && tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null)
+  const button = (tour: typeof editor): ReactNode => (loaded && tour.available ? <TrainerHelpButton changes={tour.changes} name={tour.name} onStart={tour.start} /> : null)
   return {
     editorButton: button(editor),
     feedButton: button(feed),

@@ -1,13 +1,15 @@
 # Trainer (Help Tours) Plan
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 4, 2026 3:00pm</small>
+<small>Version 1.6</small><br>
+<small>Updated Dec 13, 2026 9:28pm</small>
 
 **Status:** stages 1 to 4 are built (Dec 2, 2026): look B, the shared tool, the saved setting, the Feedback tour, the ? button, Help tours in Preferences, no markers for staff, and Pick and Report for tours. Stage 5 (fix what the requester finds, then deploy) is next. The deploy waits until the requester is happy with the tool.
 
 **Stage 6 (web patch 650, Dec 4, 2026):** the tour flag replaced the ? button; one screen may hold several tours, each with its own flag, and a summary offers **Next tour**. New tours: the Workstream editor, the Workstream feed, Entry Context, the New contact box (+++), and the main overview of the frame (section 10).
 
 **Billing Plans (web patch 652, Dec 4, 2026):** three more tours, asked for by the requester: the Billing Plans tab, the plan form and the Bill from plan window (section 10, rows 5 to 5b).
+
+**Stage 7, built (web patch 707, Dec 13, 2026):** versions with a line saying what changed, and a red dot on the flag in place of opening again (decision T6, changed). **Stage 8, to do:** spoken guidance for the tours (section 11).
 
 **Headline:** a reusable help tour. It greys a window, lights up one part at a time, and explains it on a small card. The Feedback window is the test. Later screens add only a tour file. **No database change is needed.**
 
@@ -189,6 +191,8 @@ A tour is plain data, so an AI can write one and a test can check it:
 | 4 | Pick through the grey layer, Pick in the Feedback window, Report this step | Report a trainer step |
 | 5 | Fix what the requester finds, then deploy to everyone at once | Approve the next screen |
 | 6 | The tour flag; several tours on one screen and Next tour; the Workstream tours (editor, feed, Entry Context, New contact) and the main overview (section 10) | Each tour, its flag and Next tour, on the Workstream and any other screen |
+| 7 | Versions with what changed, and the red dot on the flag (built, web patch 707) | The dot on a tour you have seen |
+| 8 | **To do:** spoken guidance for the tours (section 11) | One tour, heard from start to end |
 
 **Versions:** stage 2 moves the API and web tracks; the others move the web track. Each stage ends with `pnpm check`, a look at 390, 640, 768 and 1280 pixels in light and dark, and a task list.
 
@@ -208,7 +212,7 @@ A tour is plain data, so an AI can write one and a test can check it:
 | T3 | The promise about details | "Detailed notes help us fix it sooner." |
 | T4 | The look | KR Homebase colors, with its own card shape and spacing. **Look B, the folder tab.** |
 | T5 | What Skip means | It does not open by itself again. A one-time message says where to turn tours back on. On at first for everyone, Internal Developers included; off at first for Super Admins (changed Dec 2, 2026). |
-| T6 | An improved tour | Opens again only when its `version` is raised on purpose. |
+| T6 | An improved tour | **Changed Dec 13, 2026:** it does not open again. Its flag shows a red dot like the notification bell's, to say the screen changed and invite the person to watch again. (Before: it opened again when its `version` was raised.) |
 | T7 | A button in the app that lets AI write tours | Explained again to the requester. Until decided: no such button; an AI writes the file outside the app, and a person reads it before a deploy. |
 | T8 | Summary (new) | Every tour ends with one (section 4a). |
 | T9 | The tour button (Dec 4, 2026) | The teal tour flag (`tour-flag-teal`), beside the title of the part it teaches, at the top right. |
@@ -228,3 +232,20 @@ The three looks' pictures are in `apps/web/.impeccable/mocks/trainer/` (not kept
 | 5 | Billing Plans (`billing-plans`; web patch 652) | "How a billing plan works" at the top of the tab | The four steps; New plan; the empty list; a plan's next step; its totals; its lines and invoices; Bill from plan, Edit, Remove |
 | 5a | Making a billing plan (`billing-plan-form`) | Beside the plan form's title | Matter, title and notes; Add the flat-fee entries; labels and order; Save Changes |
 | 5b | Bill from plan (`bill-from-plan`) | Beside the window's title | Percent, Amount or By line; the amount and date; the preview; Create draft invoice, then lock it and post the payment |
+
+## 11. To do: spoken guidance (the requester, Dec 13, 2026)
+
+Asked for as a future step: "Add to the todo to build in audio guidance to the tour in the future." Nothing is built.
+
+**What is already here to build on:** the spoken guides (AI keys, the billing Help tab) have recorded AI voices, a player and one command that records them (`packages/contracts/src/narrations/README.md`, `apps/web/components/narration/`). A tour would add to them, not start a second system.
+
+**What it would do:** a tour card has a play button; each step is read aloud and the tour moves on when the words end; Back, Next and Skip keep working, and nothing plays until the person asks.
+
+**To settle with the requester before building:**
+
+| Question | Why it matters |
+|---|---|
+| Which tours first? | Every tour's spoken words are written and recorded; each recording costs a few cents. |
+| Does a tour start speaking by itself? | A voice in an office can surprise people. The spoken guides start only when pressed. |
+| Are the spoken words the card's words, or words of their own? | Spoken words read better when written for the ear; they are then kept true together with the card. |
+| What happens when a tour's version is raised? | Changed spoken words need a new recording; until then the browser's own voice reads them, as in the spoken guides. |

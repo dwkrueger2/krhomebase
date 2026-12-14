@@ -8,6 +8,7 @@ import { DEFAULT_USER_PREFERENCES, type TrainerPreference } from '@krhomebase/co
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { TRAINER_TOURS } from '@/app/trainerTours'
+import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
 import FeedbackRequestForm from '@/features/homebase-feedback/components/FeedbackRequestForm.client'
 import HomebaseFeedbackPanel from '@/features/homebase-feedback/components/HomebaseFeedbackPanel.client'
 import TrainerPreferencesCard, { tourStateWords } from '@/features/preferences/components/TrainerPreferencesCard.client'
@@ -41,6 +42,20 @@ describe('Help tours in Preferences', () => {
     // The switch for all tours, then one box for each tour; only Feedback is off.
     expect(boxes(html)).toEqual([true, ...TRAINER_TOURS.map((tour) => tour.id !== 'homebase-feedback')])
     expect(html).toContain('trainer-show-all-again')
+  })
+
+  it('marks a tour that changed since it was seen with the dot, here and on its flag (web patch 707)', () => {
+    const dots = (html: string) => html.split('data-kr-element="unread-dot"').length - 1
+    const old = { tours: { 'workstream-feed': { state: 'done' as const, version: 1 } } }
+    const list = draw(<TrainerPreferencesCard startOpen />, false, old)
+    expect(dots(list)).toBe(1)
+    expect(list).toContain('Updated since you saw it')
+    expect(dots(draw(<TrainerPreferencesCard startOpen />))).toBe(0)
+    const flag = (version: number) =>
+      renderToStaticMarkup(<TrainerHelpButton changes={version < 2 ? [{ version: 2, date: 'Dec 13, 2026', what: 'A new filter.' }] : []} name="Reading the Workstream" onStart={() => undefined} />)
+    expect(dots(flag(1))).toBe(1)
+    expect(flag(1)).toContain('Help tour: Reading the Workstream. Updated Dec 13, 2026: A new filter. Press to see it again.')
+    expect(dots(flag(2))).toBe(0)
   })
 
   it('words each state', () => {

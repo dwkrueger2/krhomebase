@@ -5,7 +5,8 @@
  * first time the box shows. How to write a tour: `components/trainer/Readme-trainer.md`.
  *
  * Web patch 657 (Dec 5, 2026): one more step, the `‹ 2 of 3 ›` arrows for several people in one paste; it shows only
- * when the box has them. The version stays 1, so the tour does not open again by itself for people who saw it.
+ * when the box has them. Web patch 707: version 2, for that
+ * step and the duplicate question (web patch 670).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -15,7 +16,8 @@ export const WORKSTREAM_NEW_CONTACT_TOUR_ID = 'workstream-new-contact'
 
 export const workstreamNewContactTour: TrainerTour = {
   id: WORKSTREAM_NEW_CONTACT_TOUR_ID,
-  version: 1,
+  version: 2,
+  changes: [{ version: 2, date: 'Dec 13, 2026', what: 'It steps through several people in one paste, and shows possible duplicates before it creates.' }],
   name: 'New contact from a note',
   area: 'Workstream',
   opensFirst: true,
@@ -62,7 +64,7 @@ export const workstreamNewContactTour: TrainerTour = {
       id: 'create',
       target: ['new-contact-actions-row'],
       title: 'Create, and it is in your note',
-      body: '**Create** saves the contact and puts it into the note as a link. If they may already be in KR Homebase, it lists them first: **Use** takes that one.',
+      body: '**Create** saves the contact and puts it into the note as a link. If they may already be in KR Homebase, it lists them first: **Use this one** takes that contact.',
       art: <CreatedChipPicture />,
       summary: { text: 'Create adds it to the note.', place: 'above' },
     },

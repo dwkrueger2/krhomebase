@@ -1,7 +1,7 @@
 # KR Homebase Web Agent Guide
 
-<small>Version 4.67</small><br>
-<small>Updated Dec 13, 2026 9:14pm</small>
+<small>Version 4.68</small><br>
+<small>Updated Dec 13, 2026 9:28pm</small>
 
 ## Purpose
 
@@ -159,7 +159,7 @@ Design and security model: `docs/05_Outside_Tools.md`. Guide for outside develop
 The requester's rule (Dec 2, 2026, web patch 623). The guide, with the decisions every tour follows, is `components/trainer/Readme-trainer.md`.
 
 1. **A new screen:** ask the requester whether it gets a help tour. It gets one, or the requester says it does not need one; the task list says which.
-2. **A changed screen that has a tour:** read the tour again in the same change and fix words that are no longer true. Raise its `version` (which shows it again) only when the requester says so.
+2. **A changed screen that has a tour:** read the tour again in the same change and fix words that are no longer true. When what the tour teaches changed on the screen, raise its `version` and add a line to its `changes`, and say so in the answer (rule 9); a correction of words alone raises nothing.
 3. **The look is shared.** A tour file (`features/<area>/trainer/`) holds words and puts pictures together from `TrainerPictureParts.tsx`. It has no drawing, color or class of its own.
 4. **Impeccable:** each tour file is named in the trainer's brief, so design work on it uses `components/trainer/DESIGN.md`.
 
@@ -169,6 +169,8 @@ The requester's rule (Dec 2, 2026, web patch 623). The guide, with the decisions
 7. **A tour a screen adds itself (web patch 663, the requester, Dec 6, 2026):** `useTrainer().registerTour(tour)` puts a tour into the provider's list while that screen shows, for a design in `apps/test`, which `app/trainerTours.ts` must never import (the contact editor's test design does this with `contactEditorTour`). A finished screen lists its tour in `app/trainerTours.ts` instead.
 
 8. **A tour over a dialog (web patch 664, the requester, Dec 6, 2026):** a tour is drawn under the app's dialogs (layer 900), so a tour that teaches a dialog, or a box popped out on the dialogs' layer (1000), passes `layer: 'dialog'` to `useTrainerTour`; it is then drawn at 1005, over that dialog and under any dialog opened from it (which closes the tour). Without it the tour opens behind the dialog and its flag seems to do nothing (the contact editor's test design, and the New contact box when popped out).
+
+9. **Versions and the red dot (web patch 707, the requester, Dec 13, 2026: "I would rather have a 'read dot' ... on the tour to indicate that the UI has changed and invite the user to click and rewatch the tour"):** a tour opens by itself only for a person who never saw it. One that changed since (`changesSince` in `features/trainer/trainerProgress.ts`) puts the notification bell's red dot on its flag (`components/ui/UnreadDot.tsx`, the one such dot; use it for anything new to a person), with what changed in the flag's tip and in Preferences, Help tours; playing or skipping the tour clears it. A tour switched off shows none. `TrainerHelpButton` needs `changes` from `useTrainerTour`. Spoken guidance for the tours is planned, not built (`docs/15_Trainer_Help_Tours_Plan.md`, stage 8).
 
 `features/trainer/tours.test.ts` checks the parts a test can: the list, the brief, the pictures, the markers, and the number of steps and words. Rules 1 and 2 depend on the person or agent doing the work.
 

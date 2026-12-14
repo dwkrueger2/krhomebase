@@ -386,7 +386,7 @@ export default function ContactEditPasteForm(props: ContactEditPasteFormProps) {
       {...props}
       headerControls={
         <>
-          {tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null}
+          {tour.available ? <TrainerHelpButton changes={tour.changes} name={tour.name} onStart={tour.start} /> : null}
           {props.headerControls}
           {tour.overlay}
         </>

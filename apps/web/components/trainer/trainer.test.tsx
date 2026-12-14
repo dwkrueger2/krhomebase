@@ -100,7 +100,7 @@ describe('other parts', () => {
     const html = renderToStaticMarkup(<TrainerSkipNotice host={HOST} onClose={nothing} onOpenSettings={nothing} />)
     expect(html).toContain('trainer-open-settings')
     expect(html).toContain('Help tours')
-    expect(renderToStaticMarkup(<TrainerHelpButton name="Sending feedback" onStart={nothing} />)).toContain('Help tour: Sending feedback')
+    expect(renderToStaticMarkup(<TrainerHelpButton changes={[]} name="Sending feedback" onStart={nothing} />)).toContain('title="Help tour: Sending feedback"')
   })
 
   it('defines every trainer setting it reads, and reads no fixed state color', () => {

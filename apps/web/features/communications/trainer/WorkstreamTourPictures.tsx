@@ -55,6 +55,20 @@ export function DictatePicture() {
   )
 }
 
+/** Tidy with AI (web patch 685, drawn since 707): the wand is pressed; its result is under the note, to accept or not. */
+export function TidyPicture() {
+  return (
+    <TrainerPictureFrame>
+      <PictureToggle label="B" on={false} width={12} x={9} y={8} />
+      <PictureToggle label="Wand" on width={30} x={24} y={8} />
+      <PictureText muted text="called bank re loan" x={9} y={32} />
+      <PictureText text="Called the bank about the loan." x={9} y={50} />
+      <PictureButton label="Accept" width={44} x={9} y={62} />
+      <PictureText muted text="Keep mine" x={62} y={73} />
+    </TrainerPictureFrame>
+  )
+}
+
 /** A client tag: two at signs and a name list the clients; the pick becomes a link. */
 export function ClientTagPicture() {
   return (
@@ -267,8 +281,8 @@ export function BillingNotePicture() {
     <TrainerPicturePair
       before={
         <TrainerPictureFrame>
-          <PictureHeading text="Billing note" x={9} y={16} />
-          <PictureButton label="Suggest billing note" width={96} x={9} y={30} />
+          <PictureHeading text="Billing entry" x={9} y={16} />
+          <PictureButton label="Create Billing Entry" width={96} x={9} y={30} />
         </TrainerPictureFrame>
       }
       after={
@@ -276,7 +290,7 @@ export function BillingNotePicture() {
           <PictureWords width={128} x={9} y={12} />
           <PictureWords width={96} x={9} y={22} />
           <PictureCode text="0.3 h" width={34} x={9} y={34} />
-          <PictureButton label="Create Billing Entry" width={96} x={9} y={64} />
+          <PictureButton label="Save Changes" width={70} x={9} y={64} />
         </TrainerPictureFrame>
       }
     />

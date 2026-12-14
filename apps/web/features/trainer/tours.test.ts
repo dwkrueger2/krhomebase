@@ -49,6 +49,18 @@ describe('help tours', () => {
     }
   })
 
+  it('say what changed in each version after the first, in a short line for the flag (web patch 707)', () => {
+    for (const tour of TRAINER_TOURS) {
+      const changes = tour.changes ?? []
+      expect(changes.map((change) => change.version)).toEqual(Array.from({ length: tour.version - 1 }, (_, index) => index + 2))
+      for (const change of changes) {
+        expect(change.date).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)
+        expect(change.what).toMatch(/\.$/)
+        expect(words(change.what)).toBeLessThanOrEqual(20)
+      }
+    }
+  })
+
   it.each(TRAINER_TOURS.map((tour) => [tour.id, tour] as const))('%s: 3 to 7 steps for each person, short words, real markers', (_id, tour) => {
     for (const isDeveloper of [true, false]) {
       const steps = stepsFor(tour, isDeveloper, () => true)

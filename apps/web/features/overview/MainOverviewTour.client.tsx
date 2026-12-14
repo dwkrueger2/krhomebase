@@ -33,7 +33,7 @@ export default function MainOverviewTour() {
   })
   return (
     <>
-      {tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null}
+      {tour.available ? <TrainerHelpButton changes={tour.changes} name={tour.name} onStart={tour.start} /> : null}
       {tour.overlay}
     </>
   )

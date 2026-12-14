@@ -333,7 +333,7 @@ export default function WorkstreamNewContact({ guardLeave, leads, onClose, onDir
       showPaste={current === 0}
       similar={found.similar}
       stepper={stepper}
-      tourButton={tour.available ? <TrainerHelpButton name={tour.name} onStart={tour.start} /> : null}
+      tourButton={tour.available ? <TrainerHelpButton changes={tour.changes} name={tour.name} onStart={tour.start} /> : null}
     />
     </div>
   )

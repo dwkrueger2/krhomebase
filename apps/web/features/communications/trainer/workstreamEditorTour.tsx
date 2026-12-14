@@ -10,17 +10,21 @@
  * Web patch 683 (voice notes stage V1): the note step's "Or say it" picture shows the microphone (a picture, not a step:
  * a tour has seven steps at most). Its version was not raised.
  *
+ * Web patch 707 (Dec 13, 2026): version 2. The "Where the entry is saved" step names Lead, and the note step has a Tidy
+ * with AI picture.
+ *
  * The tags shown are the usual ones; each person may change theirs (Preferences, WorkStream tags), so the words say so.
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
-import { ClientTagPicture, DictatePicture, NewContactTagPicture, NoteWritePicture, TagListPicture } from './WorkstreamTourPictures'
+import { ClientTagPicture, DictatePicture, NewContactTagPicture, NoteWritePicture, TagListPicture, TidyPicture } from './WorkstreamTourPictures'
 
 export const WORKSTREAM_EDITOR_TOUR_ID = 'workstream-editor'
 
 export const workstreamEditorTour: TrainerTour = {
   id: WORKSTREAM_EDITOR_TOUR_ID,
-  version: 1,
+  version: 2,
+  changes: [{ version: 2, date: 'Dec 13, 2026', what: 'It now covers dictation, Tidy with AI, entries for leads, and the composer on a client’s WorkStream tab.' }],
   name: 'Writing a Workstream entry',
   area: 'Workstream',
   section: 'communications',
@@ -44,8 +48,8 @@ export const workstreamEditorTour: TrainerTour = {
       id: 'client',
       target: ['workstream-context-selector'],
       title: 'Where the entry is saved',
-      body: '**Internal** saves to the firm’s file; **Client** opens a search, and **Matter** picks one of its matters. On a client’s tab the client is set. With no matter chosen, the entry goes to the client’s **matter 0** (090.0).',
-      summary: { text: 'Internal, or a client and matter. No matter: matter 0.', place: 'below' },
+      body: '**Client** or **Lead** opens a search; **Internal** is the firm’s file. **Matter** picks one of the client’s matters; with none chosen, the entry goes to **matter 0** (090.0). On a client’s tab the client is set.',
+      summary: { text: 'Client and matter, lead or Internal. No matter: matter 0.', place: 'below' },
     },
     {
       id: 'note',
@@ -57,6 +61,7 @@ export const workstreamEditorTour: TrainerTour = {
         { id: 'tags', title: 'The usual tags', text: 'Yours may differ: User Settings, Preferences, WorkStream tags.', art: <TagListPicture /> },
         { id: 'new-contact', title: 'Someone new? Type +++', text: 'It opens the New contact box. That box has its own tour.', art: <NewContactTagPicture /> },
         { id: 'dictate', title: 'Or say it', text: 'Press the microphone and speak; again or Escape stops. Ums are left out. It stays on this computer.', art: <DictatePicture /> },
+        { id: 'tidy', title: 'Tidy it with AI', text: 'The wand sends the note to the firm’s AI model for cleaner wording. Accept the result, or keep yours.', art: <TidyPicture /> },
       ],
       summary: { text: 'Write it; tag clients, matters and people.', place: { inside: 'note' } },
     },
