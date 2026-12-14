@@ -1,7 +1,7 @@
 # Practice Accounts ("Santa Claus"): Plan
 
-<small>Version 1.3</small><br>
-<small>Updated Dec 10, 2026 7:53am</small>
+<small>Version 1.4</small><br>
+<small>Updated Dec 13, 2026 9:14pm</small>
 
 **Status:** stages 1 to 6 built (repository patch 155, API patch 132, web patch 698, migration 155), except Reset practice account and the parts listed in section 8 as not done. Section 1.1 adds the requester's words of Dec 9, 2026; section 7.1 holds the answers; section 8 says what was built.
 
@@ -147,7 +147,7 @@ Stages 1 to 3 together are the smallest useful set: the requester can test billi
 | 2 | How many | **One practice account for each user**, named for the reindeer. The migration makes one for every current user; Add user suggests one for a new user. Each user's practice account is shown on their Employee card. Names: reindeer first name, the user's own first name as the middle name, last name Clause ("Dasher Davis Clause"). Marcus (MER1) gets Santa Clause (client 304, kept), Brynn (BJR1) Missus Clause, the requester (DWK1) Rudolph Clause; DWK2 and DWK3 get one too, so the requester can see how a lower-level account behaves. The others: Davis (DLM1) Dasher, Inger (IAR1) Prancer, Autumn (006) Comet, DWK2 Dancer, DWK3 Vixen. |
 | 3 | Practice email | None: practice emails go only to staff sign-in emails, "Send to me" by default. |
 | 4 | Invoice numbers | `P1`, `P2`, ... a sequence of their own. |
-| 5 | Who sees | Everyone, with the pill (others' practice accounts are needed for training). In the WorkStream firm feed, practice entries show only when turned on in **More Filters**; a practice client's own WorkStream tells the user so, and the help tour says it too. |
+| 5 | Who sees | Everyone, with the pill (others' practice accounts are needed for training). In the WorkStream firm feed, practice entries show only when turned on in **More Filters**; a practice client's own WorkStream tells the user so, and the help tour says it too. **Changed Dec 13, 2026 (the requester):** on a practice client's own WorkStream tab the filter starts turned on, so its entries show. |
 | 6 | Who marks | Super admin only. |
 | 7 | Client numbers | Reserved **901 to 999** for new practice accounts (Santa keeps 304); the next real client number ignores practice accounts. |
 | 8 | Document line | On. |
@@ -163,7 +163,7 @@ Repository patch 155, API patch 132, web patch 698, migration 155 (`docs/Schema_
 - **The mark (stage 1):** `client.is_practice` and `client.practice_owner_user_id` (one practice account per user). The migration marks Santa Clause (304, Marcus) and makes 901 to 907 for the other current users. `PUT /v1/clients/{clientId}/practice` (super admin) sets or clears the mark; either is refused while the account has invoices, payments, register rows or time entries (409 `PRACTICE_HAS_HISTORY`). Contacts carry `clientIsPractice`, the billing record `isPractice`. The striped Practice pill (`components/ui/PracticeMark.client.tsx`, theme tokens `--kr-theme-practice-green`, `-red`, `-text`) shows beside the client number on the contact card, in the Billing header (every tab) and on WorkStream entries; Billing shows the striped band above its tabs.
 - **Money (stage 2):** card payments, pay links, printed and emailed QR codes and receipts use the Stripe sandbox for a practice account on every server; live is refused (`PRACTICE_LIVE_NOT_ALLOWED`).
 - **Email (stage 3):** every send (WorkStream email, invoice, statement, receipt, refund notice, re-send) of a practice account goes only to staff sign-in emails (422 `PRACTICE_RECIPIENT_NOT_ALLOWED`, checked before anything is stored or a pay link issued). The dialogs show the striped notice, offer only staff, start with the signed-in person (`isViewer`) and name the recipient on the button ("Send to me"). The subject starts `[PRACTICE]`; the email, its text and the PDF start with the document line (`@krhomebase/documents/practice`).
-- **Lists and figures (stage 4):** the firm feed leaves practice entries out unless More filters, **Practice accounts**, is on (`practice=true`); a practice client's WorkStream tab hides its entries until then and says so in its band. The firm-wide WIP view and the next real client number leave practice accounts out.
+- **Lists and figures (stage 4):** the firm feed leaves practice entries out unless More filters, **Practice accounts**, is on (`practice=true`); a practice client's WorkStream tab hid its entries until then and said so in its band; since web patch 706 (the requester, Dec 13, 2026) the filter starts turned on there, so its entries show. The firm-wide WIP view and the next real client number leave practice accounts out.
 - **Making one (stage 5):** `POST /v1/users/{userId}/practice-account` (super admin) makes the person, the client account (next free number 901 to 999, 409 `PRACTICE_NUMBERS_FULL`), its `.0` matter and the owner, named "Reindeer First Clause". The user card (Edit Employee, Edit User) shows the account or **Make practice account**; Add user offers it after a user is made. Invoices are numbered P1, P2, ... (`VALIDATION_INVOICE_NUMBER_PRACTICE` for a typed firm number).
 - **Training (stage 6):** the help document, and a **Practice accounts** step in the Workstream feed tour (its version unchanged, so people who saw the tour are not shown it again).
 

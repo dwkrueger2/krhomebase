@@ -20,6 +20,11 @@
  *
  * Dec 9, 2026 (practice accounts, docs/19, web patch 698): **Practice accounts**, the last switch before the dates,
  * shows the entries of practice accounts (left out otherwise), with a short striped mark so it reads as theirs.
+ *
+ * Dec 13, 2026 (web patch 706, the requester: the Practice accounts line could not be reached on a client's tab): the menu
+ * always fits the window (`menuPlace`). It opens under the button, or above it when there is more room there, is no taller
+ * than that room, and scrolls inside. `clearTo`: what "Clear these filters" goes back to (a practice client's own tab
+ * starts with Practice accounts on).
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -27,7 +32,7 @@ import { createPortal } from 'react-dom'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRDateTimePicker from '@/components/ui/date-time/KRDateTimePicker.client'
 import { isInPickerLayer } from '@/components/ui/date-time/KRPickerLayer.client'
-import { moreFilterCount, moreFilterWords, NO_MORE_FILTERS, type WorkstreamMoreFilters as Filters, type WorkstreamWhen } from '../workstreamFilters'
+import { moreFilterCount, moreFilterWords, NO_MORE_FILTERS, sameMoreFilters, type WorkstreamMoreFilters as Filters, type WorkstreamWhen } from '../workstreamFilters'
 import communicationColors from './Communications.module.css'
 
 const STYLES = {
@@ -54,7 +59,7 @@ const STYLES = {
 
 const LAYOUT_STYLES = {
   button: 'px-[6px] gap-[3px] inline-flex items-center',
-  menu: 'p-[4px] gap-[1px] fixed z-[950] grid w-[210px] max-h-[calc(100dvh-16px)] overflow-y-auto',
+  menu: 'p-[4px] gap-[1px] fixed z-[950] grid w-[210px] overflow-y-auto',
   heading: 'm-0 px-[4px] pt-[3px]',
   item: 'px-[4px] py-0 gap-[4px] grid min-h-[20px] grid-cols-[12px_minmax(0,1fr)] items-center',
   words: 'truncate',
@@ -73,8 +78,32 @@ const DAYS: ReadonlyArray<{ days: 14 | 30 | 60; label: string }> = [
   { days: 60, label: 'Last 60 days' },
 ]
 
+/** The least height worth opening the menu in under the button, when there is more room above it. */
+const MENU_COMFORTABLE_HEIGHT = 420
+
+/** Where the menu goes: its left edge, and either its top or its bottom, with the height it may take. */
+export interface MenuPlace {
+  left: number
+  maxHeight: number
+  top?: number
+  bottom?: number
+}
+
+/**
+ * The menu's place in the window (web patch 706): under the button when there is room for it, or as much as above;
+ * otherwise above. Never taller than the room on that side, so its last line can always be scrolled to.
+ */
+export function menuPlace(button: { left: number; top: number; bottom: number }, view: { width: number; height: number }): MenuPlace {
+  const left = Math.max(4, Math.min(button.left, view.width - 216))
+  const below = view.height - button.bottom - 3 - 8
+  const above = button.top - 3 - 8
+  return below >= MENU_COMFORTABLE_HEIGHT || below >= above ? { left, top: button.bottom + 3, maxHeight: Math.max(80, below) } : { left, bottom: view.height - button.top + 3, maxHeight: Math.max(80, above) }
+}
+
 export interface WorkstreamMoreFiltersProps {
   filters: Filters
+  /** What "Clear these filters" goes back to; no filter when left out. */
+  clearTo?: Filters
   onChange: (filters: Filters) => void
   /** The staff ("SAM1 - Sam Staff"). */
   staff: ReadonlyArray<{ id: string; label: string }>
@@ -93,12 +122,12 @@ function Item({ label, marked = false, on, onPress }: { label: string; marked?: 
 }
 
 /** Draws the button, and the menu while it is open. */
-export default function WorkstreamMoreFilters({ filters, matters, onChange, staff }: WorkstreamMoreFiltersProps) {
+export default function WorkstreamMoreFilters({ clearTo = NO_MORE_FILTERS, filters, matters, onChange, staff }: WorkstreamMoreFiltersProps) {
   const button = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const timer = useRef(0)
   const [open, setOpen] = useState<'no' | 'hover' | 'kept'>('no')
-  const [at, setAt] = useState({ left: 0, top: 0 })
+  const [at, setAt] = useState<MenuPlace>({ left: 0, top: 0, maxHeight: 0 })
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   const count = moreFilterCount(filters)
@@ -111,7 +140,7 @@ export default function WorkstreamMoreFilters({ filters, matters, onChange, staf
     const box = button.current?.getBoundingClientRect()
     const view = button.current?.ownerDocument.defaultView
     if (!box || !view) return
-    setAt({ left: Math.max(4, Math.min(box.left, view.innerWidth - 216)), top: box.bottom + 3 })
+    setAt(menuPlace(box, { width: view.innerWidth, height: view.innerHeight }))
     setOpen((current) => (current === 'kept' ? 'kept' : how))
   }
   function later(run: () => void, wait: number): void {
@@ -215,9 +244,9 @@ export default function WorkstreamMoreFilters({ filters, matters, onChange, staf
                     <KRDateTimePicker aria-label="To" emptyLabel="Any" layer="portal" limits={own.from ? { min: own.from } : undefined} markerElement="workstream-filter-to" value={own.to || null} withTime={false} onChange={(to) => setOwn({ ...own, to: to ?? '' })} />
                   </div>
                 </div>
-                {count ? (
+                {count && !sameMoreFilters(filters, clearTo) ? (
                   <div className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`}>
-                    <button className={`${LAYOUT_STYLES.item} ${STYLES.item}`} data-kr-action="clear-more-filters" role="menuitem" type="button" onClick={() => onChange(NO_MORE_FILTERS)}>
+                    <button className={`${LAYOUT_STYLES.item} ${STYLES.item}`} data-kr-action="clear-more-filters" role="menuitem" type="button" onClick={() => onChange(clearTo)}>
                       <KRHomebaseIcon className={STYLES.icon} name="close" />
                       <span>Clear these filters</span>
                     </button>

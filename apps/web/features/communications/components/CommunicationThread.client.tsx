@@ -41,6 +41,9 @@
  *   row it opens the entry.
  *
  * Web patch 650: `tourButton`, the feed tour's flag, at the right of the header.
+ *
+ * Web patch 706 (Dec 13, 2026, the requester): an entry's tools (Reply, Open, Edit, + Task, Reassign) are the shared
+ * `WorkstreamEntryTools`, which a client's WorkStream tab draws too; their look and markers are unchanged.
  */
 
 import { cleanNoteHtml } from '@krhomebase/contracts'
@@ -64,6 +67,7 @@ import WriterIcon from './WriterIcon.client'
 import WorkstreamWipButton from './WorkstreamWipButton.client'
 import AiEntryLinkList, { AiEntryLinkCount } from './AiEntryLinks.client'
 import WorkstreamAiBadge from './WorkstreamAiBadge.client'
+import WorkstreamEntryTools from './WorkstreamEntryTools.client'
 // Practice accounts (web patch 698; docs/19): the striped pill on a practice account's entry, expanded or collapsed.
 import { PracticePill } from '@/components/ui/PracticeMark.client'
 
@@ -128,7 +132,6 @@ const STYLES = {
   link: 'text-(color:--kr-theme-communication-accent) underline decoration-(--kr-theme-communication-accent) underline-offset-2',
   mention: 'px-[3px] py-[1px] rounded-[3px] bg-(--kr-theme-communication-mention-background) font-extrabold text-(color:--kr-theme-communication-accent)',
   attachment: 'px-[6px] py-[2px] rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-reaction-surface) text-[10px] text-(color:--kr-theme-communication-accent) no-underline',
-  toolButton: 'px-[6px] h-[20px] cursor-pointer rounded-[3px] border-0 bg-transparent text-[10px] text-(color:--kr-theme-communication-text-subtle) hover:bg-(--kr-theme-communication-reaction-surface) hover:text-(color:--kr-theme-communication-text)',
   collapsedPreview: 'truncate text-[11px] text-(color:--kr-theme-communication-text-muted)',
   collapsedToggle: 'p-0 h-[16px] w-[16px] cursor-pointer border-0 bg-transparent text-(color:--kr-theme-communication-accent)',
   icon: 'h-[11px] w-[11px]',
@@ -159,7 +162,6 @@ const LAYOUT_STYLES = {
   bylineCode: 'ml-auto',
   // Web patch 697: the WIP button sits right before the WSID, pushed right with it.
   bylineWip: 'ml-auto',
-  messageTools: 'mt-[2px] gap-[3px] flex flex-wrap items-center',
   toolButton: 'gap-[3px] inline-flex items-center',
   attachments: 'mt-[3px] gap-[3px] flex flex-wrap',
   attachment: 'gap-[3px] inline-flex items-center',
@@ -292,14 +294,15 @@ export default function CommunicationThread({ tourButton, collapsedView, context
                 {linksOpen.has(message.wsid) ? <AiEntryLinkList activity={message.activity} /> : null}
                 {/* The entry's tasks, on their line (web patch 630) */}
                 <EntryTasks adding={addingTaskTo === message.wsid} canWrite={canOpen} tasks={message.activity?.tasks} wsid={message.wsid} onAddingEnd={() => setAddingTaskTo(null)} />
-                <div className={LAYOUT_STYLES.messageTools} onClick={(event) => event.stopPropagation()}>
-                  <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-reply" title={canOpen ? 'Reply with a comment on this entry' : undefined} type="button" onClick={() => (canOpen ? onOpenInPlace?.(message.wsid, false, true) : onSelectMessage(message.wsid))}><KRHomebaseIcons.Reply className={STYLES.icon} /> Reply</button>
-                  {/* Web patch 597: the entry in place, as on the client tab (full view, or straight to the editor) */}
-                  {canOpen ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-open" title="Show the whole entry here" type="button" onClick={() => onOpenInPlace?.(message.wsid, false)}><KRHomebaseIcons.Chevron className={STYLES.icon} /> Open</button> : null}
-                  {canOpen ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-edit" title="Edit this entry here" type="button" onClick={() => onOpenInPlace?.(message.wsid, true)}><KRHomebaseIcon className={STYLES.icon} name="pencil" /> Edit</button> : null}
-                  {canOpen && message.activity?.tasks ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-add-task" title="Add a task to this entry" type="button" onClick={() => setAddingTaskTo(message.wsid)}><KRHomebaseIcon className={STYLES.icon} name="check" /> + Task</button> : null}
-                  {onReassign ? <button className={`${LAYOUT_STYLES.toolButton} ${STYLES.toolButton}`} data-kr-element="communication-entry-reassign" type="button" onClick={(event) => { event.stopPropagation(); onReassign(message.wsid) }}><KRHomebaseIcons.ExternalLink className={STYLES.icon} /> Reassign</button> : null}
-                </div>
+                <WorkstreamEntryTools
+                  replyTitle={canOpen ? undefined : 'Select this entry'}
+                  onReply={() => (canOpen ? onOpenInPlace?.(message.wsid, false, true) : onSelectMessage(message.wsid))}
+                  // Web patch 597: the entry in place, as on the client tab (full view, or straight to the editor)
+                  onOpen={canOpen ? () => onOpenInPlace?.(message.wsid, false) : undefined}
+                  onEdit={canOpen ? () => onOpenInPlace?.(message.wsid, true) : undefined}
+                  onAddTask={canOpen && message.activity?.tasks ? () => setAddingTaskTo(message.wsid) : undefined}
+                  onReassign={onReassign ? () => onReassign(message.wsid) : undefined}
+                />
                 </>}
               </div> : <div className={LAYOUT_STYLES.collapsedContent}>
                 <div className={LAYOUT_STYLES.collapsedHeader}><button aria-expanded={false} aria-label={`Expand ${message.author.name} ${activityLabel}`} className={`${LAYOUT_STYLES.collapsedToggle} ${STYLES.collapsedToggle}`} onClick={(event) => { event.stopPropagation(); toggleMessage(message) }} title="Expand communication entry" type="button"><KRHomebaseIcons.Chevron className={STYLES.icon} /></button><AuthorName message={message} onOpen={onOpenPerson} /><span className={STYLES.activityBadge}>{activityLabel}</span><WorkstreamAiBadge activity={message.activity} />{commentBadge}{message.activity?.clientIsPractice ? <PracticePill /> : null}{message.activity?.tasks?.length ? <span className={STYLES.activityBadge} data-kr-element="communication-entry-task-count" title="Tasks done">{taskCountLabel(message.activity.tasks)}</span> : null}<span className={LAYOUT_STYLES.collapsedMeta}>{message.createdLabel}</span></div>

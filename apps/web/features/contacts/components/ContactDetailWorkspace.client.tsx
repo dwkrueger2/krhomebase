@@ -83,6 +83,8 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
   // FB-0030 (web patch 649): WorkStream with a matter opens the WorkStream filtered to it; `count` asks again for a repeat.
   const [workstreamMatter, setWorkstreamMatter] = useState<{ matterId: string; count: number } | null>(null)
   useContactViewRequest(contact.id, (request) => {
+    // Only a client account has a WorkStream tab to show (the left menu asks for it for any open contact, web patch 706).
+    if (request.tab === 'workstream' && !contact.isClient) return
     if (request.tab === 'workstream') {
       if (request.matterId) setWorkstreamMatter((current) => ({ matterId: request.matterId!, count: (current?.count ?? 0) + 1 }))
     } else if (request.matterId) setRequestedMatterId(request.matterId)

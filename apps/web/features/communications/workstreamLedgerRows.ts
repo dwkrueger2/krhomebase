@@ -17,6 +17,7 @@
  *    ledger filters the loaded list itself (`rowMatchesFilter`) instead of asking the API again.
  *  - Nov 25, 2026 (web patch 594): a saved entry takes its place by the date of the work (`mergeSavedActivity`), so
  *    an entry written today for yesterday's call sits under today's entries, as the API orders them.
+ *  - Dec 13, 2026 (web patch 706): a row knows whose name it shows (`actorUserId`), so a press on it opens their card.
  */
 
 import type { WorkstreamActivity, WorkstreamSubgroup } from '@krhomebase/contracts'
@@ -65,6 +66,8 @@ export interface LedgerActivityRow {
   matterNumber: string
   occurredLabel: string
   actorLabel: string
+  /** The user whose name `actorLabel` is (the person assigned, else the writer), or null when it is not known. */
+  actorUserId: string | null
   title: string
   /** One-line preview (the plain note, or "No note entered."). */
   summary: string
@@ -138,6 +141,7 @@ export function ledgerRowFromActivity(activity: WorkstreamActivity, clientNumber
     matterNumber: activity.matterNumber ?? generalMatterNumber(activity.clientNumber ?? clientNumber) ?? '—',
     occurredLabel: communicationDateLabel(activity.activityAt),
     actorLabel: activity.assigneeLabel || activity.performedByLabel || 'WorkStream user',
+    actorUserId: activity.assigneeLabel ? activity.assigneeUserId : activity.performedByUserId,
     title: activity.title,
     summary: note ? note.replace(/\s+/g, ' ') : 'No note entered.',
     assigneeUserId: activity.assigneeUserId,

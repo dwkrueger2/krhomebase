@@ -35,27 +35,35 @@
  *    listed and added. Next steps saved before stay shown ("Next steps") when an entry has some.
  *  - Dec 2, 2026 (web patch 615, the requester): **Billing note** beside Edit note, while `billingNoteClientId` is given,
  *    opens the AI billing note for this entry in a pop-out (`BillingNotePopOut`), as the entry's own row does.
+ *  - Dec 13, 2026 (web patch 706, the requester: the client's tab follows the Workstream section): the card sits over
+ *    Entry Context in the right column (`WorkstreamColumns`). Its buttons are the feed's own tools
+ *    (`WorkstreamEntryTools`: Reply, Open, Edit, + Task, Reassign) in place of Add a comment, Open full view and Edit
+ *    note; Billing note is gone from it, because Entry Context under it has that. An AI entry's links are listed under
+ *    its note. The comments line shows only when there are comments.
  */
 
-import { useState } from 'react'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
-import { billingNoteOffer } from '@/features/billing-note/billingNoteText'
-import BillingNotePopOut from '@/features/billing-note/components/BillingNotePopOut.client'
-import { refreshWorkstreamEntry } from '../workstreamEntryNews.client'
+import AiEntryLinkList from './AiEntryLinks.client'
 import { commentCountLabel } from './WorkstreamComments.client'
-import { activityTypesOf, type LedgerActivityRow } from '../workstreamLedgerRows'
+import type { LedgerActivityRow } from '../workstreamLedgerRows'
 import { NoteFold } from './NoteFold.client'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
 import { matterLabel, NoteBody, updatedLine } from './WorkstreamEntryDialog.client'
+import WorkstreamEntryTools from './WorkstreamEntryTools.client'
 
 export type { WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
 
 export interface WorkstreamSummaryCardProps {
   row: LedgerActivityRow
-  /** Opens the entry in its row of the list: the full view, or (`edit`) straight to the editor (web patch 596). */
-  onShowInPlace: (edit: boolean) => void
-  /** The client the AI billing note is for (web patch 615); left out, no Billing note button. */
-  billingNoteClientId?: string | null
+  /**
+   * Opens the entry in its row of the list: the full view, (`edit`) straight to the editor (web patch 596), or (`reply`)
+   * the full view with the cursor in the comment box.
+   */
+  onShowInPlace: (edit: boolean, reply?: boolean) => void
+  /** Opens the new task's line under the entry's row (web patch 706). */
+  onAddTask?: () => void
+  /** Moves the entry to another client or matter (web patch 706). */
+  onReassign?: () => void
 }
 
 /** Color, type, border, and general-esthetic utilities. */
@@ -75,8 +83,6 @@ const STYLES = {
   muted: 'm-0 text-[11px] text-(color:--kr-theme-communication-text-muted)',
   action:
     'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface) text-[11px] font-[800] text-(color:--kr-theme-communication-text) hover:border-(--kr-theme-communication-accent-strong)',
-  primaryAction:
-    'min-h-[24px] px-[8px] py-[2px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-[11px] font-[800] text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
 } as const
 
 /** Padding, spacing, display, and layout utilities. */
@@ -88,13 +94,11 @@ const LAYOUT_STYLES = {
   note: 'pl-[8px]',
   list: 'm-0 pl-[16px]',
   links: 'gap-x-[10px] gap-y-[4px] flex flex-wrap',
-  actions: 'mt-[2px] gap-[6px] flex flex-wrap',
   comments: 'gap-[6px] flex flex-wrap items-center',
 } as const
 
-/** Renders the selected entry's card and, when asked, its dialog. */
-export default function WorkstreamSummaryCard({ billingNoteClientId = null, onShowInPlace, row }: WorkstreamSummaryCardProps) {
-  const [billingNoteOpen, setBillingNoteOpen] = useState(false)
+/** Renders the selected entry's card. */
+export default function WorkstreamSummaryCard({ onAddTask, onReassign, onShowInPlace, row }: WorkstreamSummaryCardProps) {
   const { activity } = row
 
   const nextSteps = activity.nextSteps.length ? (
@@ -106,7 +110,7 @@ export default function WorkstreamSummaryCard({ billingNoteClientId = null, onSh
   ) : null
 
   return (
-      <article className={`${LAYOUT_STYLES.card} ${STYLES.card}`} data-kr-element="workstream-summary-card" data-kr-id={`kr-workstream-summary-card-${row.id}`} data-kr-record-id={row.id}>
+      <article className={`${LAYOUT_STYLES.card} ${STYLES.card}`} data-kr-element="workstream-summary-card" data-kr-id={`kr-workstream-summary-card-${row.id}`} data-kr-record-id={row.id} data-kr-wsid={row.id}>
         {/* The entry's identity: its type, id and date. */}
         <div className={LAYOUT_STYLES.header}>
           <p className={STYLES.eyebrow}>WorkStream note</p>
@@ -128,14 +132,17 @@ export default function WorkstreamSummaryCard({ billingNoteClientId = null, onSh
         </NoteFold>
         {nextSteps ? <p className={STYLES.label}>Next steps</p> : null}
         {nextSteps}
+        {/* An AI entry's links (web patch 706) */}
+        <AiEntryLinkList activity={activity} />
         {/* The replies (web patch 598): read and added in the entry's row. */}
-        <p className={STYLES.label}>Comments</p>
-        <div className={LAYOUT_STYLES.comments} data-kr-element="workstream-summary-comments">
-          <p className={STYLES.muted}>{activity.commentCount ? commentCountLabel(activity.commentCount) : 'No comments yet.'}</p>
-          <button className={STYLES.action} data-kr-element="workstream-read-comments" title="Show the entry in its row, with its comments" type="button" onClick={() => onShowInPlace(false)}>
-            {activity.commentCount ? 'Read comments' : 'Add a comment'}
-          </button>
-        </div>
+        {activity.commentCount ? (
+          <div className={LAYOUT_STYLES.comments} data-kr-element="workstream-summary-comments">
+            <p className={STYLES.muted}>{commentCountLabel(activity.commentCount)}</p>
+            <button className={STYLES.action} data-kr-element="workstream-read-comments" title="Show the entry in its row, with its comments" type="button" onClick={() => onShowInPlace(false)}>
+              Read comments
+            </button>
+          </div>
+        ) : null}
         {activity.documentUrl ? (
           <div aria-label="WorkStream files and folders" className={LAYOUT_STYLES.links}>
             <a className={STYLES.link} href={activity.documentUrl} rel="noopener noreferrer" target="_blank">
@@ -144,32 +151,14 @@ export default function WorkstreamSummaryCard({ billingNoteClientId = null, onSh
           </div>
         ) : null}
         <span className={STYLES.updated}>{updatedLine(activity)}</span>
-        <div className={LAYOUT_STYLES.actions}>
-          {billingNoteClientId && billingNoteOffer(activity, false, activity.note) === 'on' ? (
-            <button className={STYLES.action} data-kr-action="workstream-billing-note" title="Suggest a billing description from this note" type="button" onClick={() => setBillingNoteOpen(true)}>
-              Billing note
-            </button>
-          ) : null}
-          {/* In the entry's own row of the list (web patch 596), not a pop-up */}
-          <button className={STYLES.action} data-kr-element="workstream-open-full-view" title="Show the whole entry in its row" type="button" onClick={() => onShowInPlace(false)}>
-            Open full view
-          </button>
-          <button className={STYLES.primaryAction} data-kr-element="workstream-edit-note" title="Edit the entry in its row" type="button" onClick={() => onShowInPlace(true)}>
-            Edit note
-          </button>
-        </div>
-        {/* The AI billing note, floating beside the note (web patch 615) */}
-        {billingNoteOpen && billingNoteClientId ? (
-          <BillingNotePopOut
-            clientId={billingNoteClientId}
-            matterId={activity.matterId ?? null}
-            readNote={() => ({ text: activity.note, activityAt: activity.activityAt })}
-            types={activityTypesOf(activity)}
-            wsid={activity.wsid}
-            onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)}
-            onClose={() => setBillingNoteOpen(false)}
-          />
-        ) : null}
+        {/* The feed's own tools (web patch 706); the entry opens in its row of the list (web patch 596), not a pop-up */}
+        <WorkstreamEntryTools
+          onReply={() => onShowInPlace(false, true)}
+          onOpen={() => onShowInPlace(false)}
+          onEdit={() => onShowInPlace(true)}
+          onAddTask={activity.tasks ? onAddTask : undefined}
+          onReassign={onReassign}
+        />
       </article>
   )
 }

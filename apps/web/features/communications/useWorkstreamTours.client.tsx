@@ -1,12 +1,12 @@
 'use client'
 // file: apps/web/features/communications/useWorkstreamTours.client.tsx
 /**
- * The three help tours of the Workstream section (web patch 650; the requester's plan of Dec 4, 2026): writing an entry,
+ * The three help tours of the WorkStream (web patch 650; the requester's plan of Dec 4, 2026): writing an entry,
  * reading the feed, and Entry Context, in that order. Each greys only the section (`cover="host"`) and has its own tour
  * flag, drawn at the top right of the part it teaches. The first not yet seen opens by itself; its summary offers the
- * next (`TrainerTour.next`). The tours run only in the Workstream section itself, never in a client's or a lead's; the
- * one exception is the editor tour, which a client's WorkStream tab offers for its composer (`useWorkstreamEditorTour`,
- * web patch 681, Leads stage D).
+ * next (`TrainerTour.next`). Since web patch 706 (Dec 13, 2026, the requester: the two WorkStream screens are the same) a
+ * client's WorkStream tab offers all three too, greying only that tab; a step whose part a screen does not have is
+ * left out. A lead's WorkStream has none.
  *
  * Developer access (Report on the cards) follows Dev View's grant (`useDevViewAccess`): always under `pnpm dev`, and in
  * the deployed app once the Feedback window has said the person is an Internal Developer.
@@ -24,7 +24,7 @@ import { WORKSTREAM_FEED_TOUR_ID } from './trainer/workstreamFeedTour'
 export interface WorkstreamTourOptions {
   /** The section's element; null until drawn. */
   host: HTMLElement | null
-  /** The Workstream section itself (no fixed client or lead), and its first page of entries read. */
+  /** The Workstream section itself or a client's tab (not a lead's), and its first entries read. */
   loaded: boolean
   /** At least one entry is listed, so the feed tour has something to show. */
   hasEntries: boolean
@@ -60,17 +60,4 @@ export function useWorkstreamTours({ host, loaded, hasEntries }: WorkstreamTourO
       </>
     ),
   }
-}
-
-/**
- * The editor tour alone, for a screen that draws the composer outside the Workstream section (a client's WorkStream
- * tab, web patch 681). It greys only that screen.
- *
- * @returns The tour flag for the composer and the open tour.
- */
-export function useWorkstreamEditorTour({ host, loaded }: { host: HTMLElement | null; loaded: boolean }): { button: ReactNode; overlay: ReactNode } {
-  const isDeveloper = useDevViewAccess()
-  const { openSection } = useShellNavigation()
-  const editor = useTrainerTour({ host, cover: 'host', isDeveloper, ready: true, onOpenSettings: () => openSection('user-settings', 'user-settings'), tourId: WORKSTREAM_EDITOR_TOUR_ID, loaded })
-  return { button: loaded && editor.available ? <TrainerHelpButton name={editor.name} onStart={editor.start} /> : null, overlay: editor.overlay }
 }

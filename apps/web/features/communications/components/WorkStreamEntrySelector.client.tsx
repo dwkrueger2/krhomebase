@@ -14,7 +14,8 @@
  * - The client lookup searches the contacts the browser holds (client contacts with a client account only), not the
  *   old contacts request. Lead opens a search of the leads (web patch 680; the leads the tags read, `useTagLeads`), and
  *   the lead chosen owns the entry (`onAcceptLead`).
- * - With a fixed context (the section opened for one client or lead) the switch does not open a lookup.
+ * - With a fixed context (the section opened for one client or lead) the switch does not open a lookup, and since web
+ *   patch 706 it does not change either.
  * - The matter button shows for Client only (a lead has no matters, D12); its list comes from the parent.
  * - Type colors from `ACTIVITY_TYPE_STYLES`, SVG icons for the glyphs, 24px buttons with 11px text and 3px corners
  *   (Density Contract; they were about 22px with 10px text and 5px corners); popovers 4px corners, 6px padding.
@@ -22,6 +23,10 @@
  *   fill) and unchosen types are dimmed a little; shadows, a filter and opacity only, so no button moves.
  * - Nov 30, 2026 (web patch 596): the type buttons are the shared `WorkstreamTypeButtons`, which carries that look to
  *   the Workstream section's filters and the client tab's SHOW row too.
+ * - Dec 13, 2026 (web patch 706, the requester: "Logging as Lead, Internal should not be allowed (keep the buttons but
+ *   grey them with informative message)"): with a fixed context the other owners stay in their places, greyed
+ *   (`aria-disabled`), and do nothing. Their tip, and a line under the bar when one is pressed, say why and where to
+ *   write such an entry (`lockedContextMessage`).
  */
 
 import { useState } from 'react'
@@ -56,7 +61,7 @@ interface WorkStreamEntrySelectorProps {
   clientButtonLabel?: string | null
   /** `Lead:<name>` when a lead context is fixed. */
   leadButtonLabel?: string | null
-  /** A fixed context: the switch changes the state only and opens no lookup. */
+  /** A fixed context: the other owners are greyed, and no lookup opens (web patch 706). */
   contextLocked?: boolean
   /** Contacts for the client lookup. */
   contacts: readonly KRContactRecord[]
@@ -76,6 +81,18 @@ interface WorkStreamEntrySelectorProps {
   disabled: boolean
 }
 
+/**
+ * Why the other owners are greyed while the composer belongs to one client or lead (web patch 706).
+ *
+ * @param fixedState - What the composer is fixed to.
+ * @param clientButtonLabel - `Cnt:901`, for the client's number.
+ */
+export function lockedContextMessage(fixedState: CommunicationClientState, clientButtonLabel?: string | null): string {
+  if (fixedState === 'Lead') return 'New entries here go to this lead. For a client or an internal note, use the Workstream section.'
+  const number = clientButtonLabel?.replace(/^Cnt:/, '').trim()
+  return `New entries here go to ${number ? `Client ${number}` : 'this client'} and its matters. For a lead or an internal note, use the Workstream section.`
+}
+
 /** Reusable visual treatments for the selector bar and its menus. */
 const STYLES = {
   bar: 'border-b border-dashed border-(--kr-theme-communication-line)',
@@ -86,6 +103,8 @@ const STYLES = {
   // The chosen and unchosen type looks (web patch 590) moved to the shared `WorkstreamTypeButtons` (web patch 596).
   /** The chosen Client, Lead or Internal and a chosen matter: the orange border doubled inside (web patch 590). */
   clientActive: 'border-(--kr-theme-orange) bg-(--kr-theme-communication-reaction-surface) font-black text-(color:--kr-theme-communication-text) shadow-[inset_0_0_0_1px_var(--kr-theme-orange)]',
+  /** An owner this composer may not log to (web patch 706): the button's size and shape, greyed, with no hover. */
+  locked: 'px-[6px] h-[24px] cursor-not-allowed rounded-[3px] border border-(--kr-theme-communication-line) bg-transparent text-[11px] font-bold leading-tight text-(color:--kr-theme-communication-text-subtle) opacity-50',
   close: 'cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-(--kr-theme-communication-accent-strong) text-(color:--kr-theme-communication-surface-elevated) hover:bg-(--kr-theme-communication-accent)',
   divider: 'h-[16px] w-px bg-(--kr-theme-communication-line)',
   popover: 'rounded-[4px] border border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-raised) shadow-[0_4px_12px_rgba(0,30,58,.25)]',
@@ -118,6 +137,7 @@ const LAYOUT_STYLES = {
   closeIcon: 'size-[12px]',
   divider: 'mx-[3px]',
   popover: 'mb-[4px] p-[6px] gap-[3px] grid',
+  lockedNote: 'm-0 mb-[4px]',
   popoverRow: 'gap-[3px] flex items-center',
   suggestion: 'gap-[4px] flex min-w-0 items-center',
   assigneeMenu: 'mb-[4px]',
@@ -157,17 +177,24 @@ export default function WorkStreamEntrySelector({
   const [contextEditQuery, setContextEditQuery] = useState('')
   const [assigneeMenuOpen, setAssigneeMenuOpen] = useState(false)
   const [matterMenuOpen, setMatterMenuOpen] = useState(false)
+  // A greyed owner was pressed (web patch 706): the line saying why shows until another control of the bar is used.
+  const [lockedNoteShown, setLockedNoteShown] = useState(false)
+  const lockedMessage = lockedContextMessage(clientState, clientButtonLabel)
   const contextEditMatches = contextEditKind === 'Client' ? filterClientContacts(contacts, contextEditQuery) : []
   // Web patch 680: the Lead button searches the leads.
   const leads = useTagLeads(contextEditKind === 'Lead')
   const leadMatches = contextEditKind === 'Lead' ? rankTagLeads(contextEditQuery, leads, 8) : []
   const selectedActivityIsTask = activityTypes.includes('Tasks')
 
-  /** Changes the state; Client and Lead also open their lookup unless the context is fixed. */
+  /** Changes the state; Client and Lead also open their lookup. With a fixed context nothing changes (web patch 706). */
   function selectClientState(nextState: CommunicationClientState): void {
+    if (contextLocked) {
+      setLockedNoteShown(nextState !== clientState)
+      return
+    }
     onSelectClientState(nextState)
     setMatterMenuOpen(false)
-    if (nextState === 'Internal' || contextLocked) {
+    if (nextState === 'Internal') {
       setContextEditKind(null)
       return
     }
@@ -204,13 +231,17 @@ export default function WorkStreamEntrySelector({
               {COMMUNICATION_CLIENT_STATE_OPTIONS.map((option) => {
                 const selected = clientState === option
                 const label = selected && option === 'Client' && clientButtonLabel ? clientButtonLabel : selected && option === 'Lead' && leadButtonLabel ? leadButtonLabel : option
-                return <button aria-pressed={selected} className={`${LAYOUT_STYLES.button} ${STYLES.button} ${selected ? STYLES.clientActive : STYLES.neutral}`} data-kr-client-state={option} data-kr-element="workstream-client-state" disabled={disabled} key={option} onClick={() => selectClientState(option)} type="button">{label}</button>
+                // Greyed, not `disabled`: its tip must show, and a press says why (web patch 706).
+                const locked = contextLocked && !selected
+                return <button aria-disabled={locked || undefined} aria-pressed={selected} className={`${LAYOUT_STYLES.button} ${locked ? STYLES.locked : `${STYLES.button} ${selected ? STYLES.clientActive : STYLES.neutral}`}`} data-kr-client-state={option} data-kr-element="workstream-client-state" disabled={disabled} key={option} onClick={() => selectClientState(option)} title={locked ? lockedMessage : undefined} type="button">{label}</button>
               })}
-              {showMatterMenu && clientState === 'Client' ? <button aria-expanded={matterMenuOpen} className={`${LAYOUT_STYLES.button} ${STYLES.button} ${selectedMatterNumber ? STYLES.clientActive : STYLES.neutral}`} data-kr-element="workstream-matter-selector" disabled={disabled} onClick={() => { setMatterMenuOpen((open) => !open); setContextEditKind(null) }} type="button">{selectedMatterNumber ? `Matter:${selectedMatterNumber}` : 'Matter'}</button> : null}
+              {showMatterMenu && clientState === 'Client' ? <button aria-expanded={matterMenuOpen} className={`${LAYOUT_STYLES.button} ${STYLES.button} ${selectedMatterNumber ? STYLES.clientActive : STYLES.neutral}`} data-kr-element="workstream-matter-selector" disabled={disabled} onClick={() => { setMatterMenuOpen((open) => !open); setContextEditKind(null); setLockedNoteShown(false) }} type="button">{selectedMatterNumber ? `Matter:${selectedMatterNumber}` : 'Matter'}</button> : null}
             </div>
           </> : null}
         </div>
       ) : null}
+      {/* Why Lead or Internal cannot be chosen here (web patch 706) */}
+      {lockedNoteShown && contextLocked ? <p className={`${LAYOUT_STYLES.lockedNote} ${STYLES.popoverNote}`} data-kr-element="workstream-context-locked-note" role="status">{lockedMessage}</p> : null}
       {/* Client or lead lookup: opened by the Client or Lead button */}
       {contextEditKind && contextEditKind !== 'Internal' ? <div className={`${LAYOUT_STYLES.popover} ${STYLES.popover}`} data-kr-element="workstream-context-edit-menu" role="dialog" aria-label={`Edit ${contextEditKind.toLowerCase()} context`}>
         <div className={LAYOUT_STYLES.popoverRow}>

@@ -10,6 +10,10 @@
  * Dec 9, 2026 (practice accounts, docs/19, web patch 698; the requester: "only allow the practice entries with the drop
  * down More Filters"): **Practice accounts** (`practice`) shows the entries of practice accounts, left out otherwise: the
  * feed asks the API for them (`practice=true`), and a practice client's WorkStream tab hides its own entries until it is on.
+ *
+ * Dec 13, 2026 (web patch 706, the requester: "have the default to 'show practice entries' as active on the filter"): on a
+ * practice client's own tab Practice accounts starts **on** (`clientTabFilters`), so its entries show at once; a person may
+ * turn it off. The Workstream section still leaves them out until it is turned on.
  */
 
 import type { WorkstreamActivity } from '@krhomebase/contracts'
@@ -32,6 +36,27 @@ export interface WorkstreamMoreFilters {
 }
 
 export const NO_MORE_FILTERS: WorkstreamMoreFilters = { enteredBy: null, mentionsMe: false, assignedToMe: false, when: null, openTasks: false, matterId: null, practice: false }
+
+/**
+ * What a client's WorkStream tab starts with, and goes back to with All activity and Clear these filters (web patch 706):
+ * Practice accounts on for a practice client, nothing otherwise; and the matter asked for, if any.
+ */
+export function clientTabFilters(isPractice: boolean, matterId: string | null = null): WorkstreamMoreFilters {
+  return isPractice || matterId ? { ...NO_MORE_FILTERS, matterId, practice: isPractice } : NO_MORE_FILTERS
+}
+
+/** Whether two sets of More filters are the same, for lighting All activity on a list that starts with one on. */
+export function sameMoreFilters(left: WorkstreamMoreFilters, right: WorkstreamMoreFilters): boolean {
+  return (
+    left.enteredBy === right.enteredBy &&
+    left.mentionsMe === right.mentionsMe &&
+    left.assignedToMe === right.assignedToMe &&
+    left.openTasks === right.openTasks &&
+    left.matterId === right.matterId &&
+    left.practice === right.practice &&
+    JSON.stringify(left.when) === JSON.stringify(right.when)
+  )
+}
 
 /** What the API is asked for. */
 export interface WorkstreamFilterQuery {

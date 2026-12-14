@@ -141,6 +141,11 @@ export interface ApplicationShellProps {
    * idle logout.
    */
   onIdleLogout?: () => void
+  /**
+   * Called when an open item is pressed in the left menu, once leaving the screen on show is allowed (web patch 706: a
+   * client then opens at its WorkStream). The recent items menu and opening from a list do not call it.
+   */
+  onOpenItemPressed?: (item: ShellOpenItem) => void
   /** The top-bar search (a feature's component). When absent, the bar shows an unconnected search box. */
   topBarSearch?: ReactNode
   /**
@@ -239,6 +244,7 @@ export default function ApplicationShell({
   versionLabel,
   onLogout,
   onIdleLogout,
+  onOpenItemPressed,
   outsideTools,
   topBarSearch,
   narrowSearch,
@@ -635,11 +641,12 @@ export default function ApplicationShell({
    * @param item - The item to show.
    * @param fromPopout - True when a pop-out asked: the move replaces the history entry instead of adding one.
    */
-  function openItemWithCheck(item: ShellOpenItem, fromPopout = false): void {
+  function openItemWithCheck(item: ShellOpenItem, fromPopout = false, onMove?: (item: ShellOpenItem) => void): void {
     const sectionId = openItemSectionId(item.parentId, item.itemId)
     const move = (): void => {
       if (fromPopout && sectionId !== activeSectionId) replaceMoveRef.current = { from: activeSectionId, to: sectionId }
       dispatch({ type: 'openItem', item })
+      onMove?.(item)
     }
     const leaving = !popoutSectionIds.includes(activeSectionId)
     if (leaving) confirmIfDirty(activeSectionId, move)
@@ -704,7 +711,7 @@ export default function ApplicationShell({
             onToggleTools={() => dispatch({ type: 'toggleTools' })}
             onSelectSection={(sectionId) => handleSelectSection(sectionId)}
             openItems={openItems}
-            onSelectItem={(item) => openItemWithCheck(item)}
+            onSelectItem={(item) => openItemWithCheck(item, false, onOpenItemPressed)}
             onCloseItem={(item) => closeOpenItem(item.parentId, item.itemId)}
           />
         }

@@ -88,7 +88,11 @@ export interface EntryContextPersonProps {
 export default function EntryContextPerson({ kept, onCopy, onInsert, onKeep, onLeave, onReach, onRest, open, person, shownCount }: EntryContextPersonProps) {
   const row = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (shownCount) row.current?.scrollIntoView?.({ block: 'nearest' })
+    const view = row.current?.ownerDocument.defaultView
+    if (!shownCount || !view) return undefined
+    // On the next frame: its details are open by then, so they come into view with the line (web patch 706).
+    const frame = view.requestAnimationFrame(() => row.current?.scrollIntoView?.({ block: 'nearest' }))
+    return () => view.cancelAnimationFrame(frame)
   }, [shownCount])
   const target = person.name.insert.kind === 'chip' ? person.name.insert.candidate.target : null
   const href = target ? recordHref(target) : null

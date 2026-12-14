@@ -1,7 +1,7 @@
 # Your Practice Account
 
-<small>Version 1.1.5</small><br>
-<small>Updated Dec 10, 2026 7:53am</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 13, 2026 9:14pm</small>
 
 Every staff member has a practice account: a client account of their own for trying every screen of KR Homebase without touching a real client. Santa Clause (client 304) is Marcus's; the rest are numbered from 901 and named for the reindeer, with your own first name in the middle (for example "Rudolph Daniel Clause"). The design and the decisions behind it are in `docs/19_Practice_Accounts_Plan.md`.
 
@@ -9,7 +9,7 @@ Every staff member has a practice account: a client account of their own for try
 
 - A striped green and red **Practice** pill sits beside the client number on the contact card, in the Billing header and on its WorkStream entries.
 - Billing shows a striped band above the tabs: "Practice account. Emails go only to staff. Card payments use the Stripe sandbox."
-- A practice account's WorkStream tab shows the same band, with how to see its entries.
+- A practice account's WorkStream tab shows the same band, which says whether its entries are showing.
 
 ## 2. Find your practice account
 
@@ -38,7 +38,7 @@ Everything you do for a real client: WorkStream notes, tasks, time entries, invo
 ## 6. Its WorkStream entries
 
 - In the Workstream section, practice entries are hidden. Open **More filters** and turn on **Practice accounts** to see them.
-- On a practice account's own WorkStream tab, its entries are hidden too, until **More filters → Practice accounts** is on. The band at the top says so.
+- On a practice account's own WorkStream tab, its entries show at once, because **More filters → Practice accounts** starts turned on there. Turn it off to hide them; the band at the top says which.
 - The Workstream help tour has a step about it.
 
 ## 7. What a super admin can change

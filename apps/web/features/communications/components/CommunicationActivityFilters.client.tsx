@@ -17,6 +17,10 @@
  * Leads Button"): a **Leads** toggle after the types shows only the entries that belong to a lead (the feed's `owner`).
  * It is drawn only where the parent offers it (the firm feed); pressed, it takes the lead chip's color, and All activity
  * is not lit.
+ *
+ * Changed Dec 13, 2026 (web patch 706, the requester: one WorkStream, the same on both screens): a client's WorkStream tab
+ * draws this row too, in place of its own SHOW bar. `actions` (the tab's Email) sits at the right end, and `barRef` gives
+ * the row to `useWorkstreamColumns`, which places Entry Context under it.
  */
 
 import type { ReactNode } from 'react'
@@ -39,6 +43,10 @@ interface CommunicationActivityFiltersProps {
   leadsOnly?: boolean
   /** Turns Leads on or off; left out, the Leads button is not drawn (a client's or a lead's own list). */
   onToggleLeadsOnly?: () => void
+  /** The screen's own buttons, at the right end (web patch 706: Email on a client's tab). */
+  actions?: ReactNode
+  /** The sticky row itself, to measure. */
+  barRef?: (element: HTMLElement | null) => void
 }
 
 /** Reusable visual treatments for the activity filter categories and view toggle. */
@@ -70,6 +78,8 @@ const LAYOUT_STYLES = {
   label: 'mr-[3px]',
   separator: 'mx-[3px]',
   filter: 'gap-[3px] inline-flex items-center',
+  // Clear of the workspace's pop-out icon, which sits over the row's end once the screen is scrolled.
+  actions: 'ml-auto mr-[22px] gap-[6px] flex shrink-0 items-center',
 } as const
 
 /**
@@ -78,9 +88,9 @@ const LAYOUT_STYLES = {
  * The parent owns both values: the chosen type (which reloads the thread) and the collapsed view (which the thread
  * reads). This row only reports clicks.
  */
-export default function CommunicationActivityFilters({ collapsedView, leadsOnly = false, onChangeActivityTypes, onToggleCollapsedView, onToggleLeadsOnly, moreFilters, onAll, selectedActivityTypes, unfiltered = true }: CommunicationActivityFiltersProps) {
+export default function CommunicationActivityFilters({ actions, barRef, collapsedView, leadsOnly = false, onChangeActivityTypes, onToggleCollapsedView, onToggleLeadsOnly, moreFilters, onAll, selectedActivityTypes, unfiltered = true }: CommunicationActivityFiltersProps) {
   return (
-    <div className={`${LAYOUT_STYLES.filterWrapper} ${STYLES.filterWrapper}`}>
+    <div className={`${LAYOUT_STYLES.filterWrapper} ${STYLES.filterWrapper}`} ref={barRef}>
       {/* Activity filter bar: one type at a time, then the collapsed view toggle */}
       <nav className={`${LAYOUT_STYLES.filterBar} ${STYLES.filterBar}`} data-kr-id="Workstream-Activity-Filters" aria-label="WorkStream communication activity filters">
         <span className={`${LAYOUT_STYLES.label} ${STYLES.label}`}>Filter by activity</span>
@@ -102,6 +112,7 @@ export default function CommunicationActivityFilters({ collapsedView, leadsOnly 
           Collapsed view
         </button>
         {moreFilters}
+        {actions ? <div className={LAYOUT_STYLES.actions} data-kr-element="workstream-activity-actions">{actions}</div> : null}
       </nav>
     </div>
   )

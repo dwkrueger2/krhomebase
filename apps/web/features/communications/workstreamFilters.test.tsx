@@ -10,8 +10,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import CommunicationActivityFilters from './components/CommunicationActivityFilters.client'
 import PersonCard, { shortDay } from './components/PersonCard.client'
-import WorkstreamMoreFilters from './components/WorkstreamMoreFilters.client'
-import { enteredByHref, matchesMoreFilters, moreFilterCount, moreFilterQuery, moreFilterWords, NO_MORE_FILTERS, readFilterAddress, whenRange } from './workstreamFilters'
+import WorkstreamMoreFilters, { menuPlace } from './components/WorkstreamMoreFilters.client'
+import { clientTabFilters, enteredByHref, matchesMoreFilters, moreFilterCount, moreFilterQuery, moreFilterWords, NO_MORE_FILTERS, readFilterAddress, sameMoreFilters, whenRange } from './workstreamFilters'
 
 const NOW = new Date(2026, 11, 2, 15, 30)
 const entry = (extra: Partial<WorkstreamActivity>): WorkstreamActivity => ({ performedByUserId: 'u1', assigneeUserId: null, noteHtml: null, activityAt: new Date(2026, 11, 1).toISOString(), tasks: [], ...extra }) as unknown as WorkstreamActivity
@@ -77,5 +77,27 @@ describe('the person card', () => {
     expect(card({ userId: 'u1', role: 'staff' })).not.toContain('person-card-close')
     expect(card({ userId: 'u1', role: 'staff' }, () => {})).toContain('person-card-close')
     expect([shortDay('2026-12-02T18:00:00.000Z', NOW), shortDay('2025-06-01T18:00:00.000Z', NOW), shortDay('x', NOW)]).toEqual(['12/2', '6/1/2025', ''])
+  })
+})
+
+describe('a client\'s own WorkStream tab (web patch 706)', () => {
+  it('starts with practice entries on for a practice account only, and keeps a matter asked for', () => {
+    expect(clientTabFilters(false)).toEqual(NO_MORE_FILTERS)
+    expect(clientTabFilters(true)).toEqual({ ...NO_MORE_FILTERS, practice: true })
+    expect(clientTabFilters(true, 'm1')).toEqual({ ...NO_MORE_FILTERS, practice: true, matterId: 'm1' })
+    expect(sameMoreFilters(clientTabFilters(true), { ...NO_MORE_FILTERS, practice: true })).toBe(true)
+    expect(sameMoreFilters(clientTabFilters(true), NO_MORE_FILTERS)).toBe(false)
+  })
+})
+
+describe('where the More filters menu opens (web patch 706)', () => {
+  const view = { width: 1280, height: 720 }
+  it('goes under the button, no taller than the room there', () => {
+    expect(menuPlace({ left: 600, top: 100, bottom: 122 }, view)).toEqual({ left: 600, top: 125, maxHeight: 587 })
+    // Half way down the window (the client tab before this patch): still under it, and it scrolls.
+    expect(menuPlace({ left: 600, top: 338, bottom: 360 }, view)).toEqual({ left: 600, top: 363, maxHeight: 349 })
+  })
+  it('goes above it near the bottom, and never past the right edge', () => {
+    expect(menuPlace({ left: 1200, top: 600, bottom: 622 }, view)).toEqual({ left: 1064, bottom: 123, maxHeight: 589 })
   })
 })

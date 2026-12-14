@@ -50,14 +50,25 @@
  * types, tasks, the date of the work and the matter list (this client's, `.0` first; no matter chosen saves to the
  * `.0`). While no entry is selected, the card's column shows the composer's Entry Context with its Billing note and
  * New contact box; working in the composer clears the selection, as in the Workstream section. The editor tour's flag
- * is on the composer (`useWorkstreamEditorTour`). Email, the ledger, in-row editing and the entry dialog for edits stay.
+ * is on the composer. Email, the ledger, in-row editing and the entry dialog for edits stay.
+ *
+ * Changed Dec 13, 2026 (web patch 706, the requester: "We should have the client's workstream tab follow the WorkStream tab
+ * where the right column is the Entry Context and the feed is below the composer"; "this should match DRY principles"):
+ *  - The tab is now laid out as the Workstream section is, with the same parts: the filter row stays in view at the top
+ *    (`CommunicationActivityFilters`, Email at its right end), then `WorkstreamColumns` (the composer with the list under
+ *    it, and Entry Context at the right). Pressing a name chip, the person card and the help tours come from the same
+ *    shared code (`useWorkstreamColumns`, `useWorkstreamTours`), limited to this client.
+ *  - One-line rows stay (the requester). The selected entry's card sits over Entry Context, with the feed's own tools;
+ *    the Hide / Details tab beside the rows is gone.
+ *  - A practice account's tab starts with More filters, Practice accounts, on (`clientTabFilters`), so its entries show;
+ *    All activity and Clear go back to that. Turning it off hides them, and the band says so.
+ *  - Lead and Internal are greyed on its composer: an entry here goes to this client and its matters.
  */
 
 import type { Matter, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { openKRCode } from '@/components/ui/codeLinks'
-import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingNoteSuggestBlock.client'
-import { refreshWorkstreamEntry, subscribeWorkstreamEntries } from '../workstreamEntryNews.client'
+import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import { subscribeWorkstreamEntries } from '../workstreamEntryNews.client'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -69,25 +80,28 @@ import { deleteWorkstreamEntry, fetchWorkstream, fetchWorkstreamAssignees, fetch
 import { mergeFreshEntries } from '../freshEntries'
 import { communicationUserFromViewer, type CommunicationsViewer } from '../communicationTypes'
 import { useWorkstreamComposer } from '../useWorkstreamComposer.client'
-import { useWorkstreamEditorTour } from '../useWorkstreamTours.client'
-import { matchesMoreFilters, moreFilterCount, NO_MORE_FILTERS, showsWipView, withWipView, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
+import { useWorkstreamColumns } from '../useWorkstreamColumns.client'
+import { useWorkstreamTours } from '../useWorkstreamTours.client'
+import { clientTabFilters, matchesMoreFilters, moreFilterCount, sameMoreFilters, showsWipView, withWipView, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import WorkstreamWipView from './WorkstreamWipView.client'
 import { generalMatterNumber, ledgerRowFromActivity, mergeSavedActivity, rowMatchesFilter, type LedgerActivityFilter, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
 import WorkstreamActivityLedger from './WorkstreamActivityLedger.client'
 import WorkstreamEmailDialog, { type WorkstreamEmailSentResult } from './WorkstreamEmailDialog.client'
-import CommunicationComposer from './CommunicationComposer.client'
+import CommunicationActivityFilters from './CommunicationActivityFilters.client'
+import WorkstreamColumns from './WorkstreamColumns.client'
 import WorkstreamEntryDialog from './WorkstreamEntryDialog.client'
 import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import { PracticeBand } from '@/components/ui/PracticeMark.client'
 import WorkstreamSummaryCard, { type WorkstreamSummaryUpdate } from './WorkstreamSummaryCard.client'
-import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
+import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
 
-/** Which entry was last asked to open in its row, and whether straight to the editor; counted so it can open again. */
+/** Which entry was last asked to open in its row, and how (the editor, or the comment box); counted so it can open again. */
 interface InPlaceRequest {
   id: string
   edit: boolean
+  reply: boolean
   count: number
 }
 
@@ -110,7 +124,7 @@ export interface ClientWorkstreamTabProps {
   viewer?: CommunicationsViewer | null
   /** A matter to filter to (Entry Context's matter code, FB-0030); `count` grows with each request, so a repeat applies. */
   requestedMatter?: { matterId: string; count: number } | null
-  /** The client is a practice account (web patch 698; docs/19): its entries show only with More filters, Practice accounts. */
+  /** The client is a practice account (web patch 698; docs/19): More filters, Practice accounts, starts on here (web patch 706). */
   isPractice?: boolean
 }
 
@@ -125,17 +139,18 @@ function reason(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
-/** Spacing for the task notice above the ledger. */
+/** Spacing for the notices above the filter row, and Email in it. */
 const LAYOUT_STYLES = {
   notice: 'mb-[4px]',
-  // The composer above the ledger (web patch 681).
-  composer: 'mb-[6px]',
-  // Entry Context under the selected entry's card (web patch 680); layout polish is left for later (the requester).
-  entryContext: 'mt-[6px]',
+  email: 'px-[8px] py-[2px] gap-[4px] inline-flex items-center',
+  emailIcon: 'size-[12px]',
 } as const
 
-/** The task notice: a short warning line in the danger color. */
+/** The dark WorkStream surface, the task notice (a short warning line in the danger color) and Email. */
 const STYLES = {
+  panel: 'rounded-[4px] bg-(--kr-theme-communication-surface) text-(color:--kr-theme-communication-text)',
+  email:
+    'min-h-[22px] cursor-pointer rounded-[3px] border border-(--kr-theme-communication-accent-strong) bg-transparent text-[11px] font-[800] text-(color:--kr-theme-communication-accent) hover:bg-(--kr-theme-communication-reaction-surface) disabled:cursor-not-allowed disabled:opacity-50',
   notice: 'text-[11px] font-[700] text-(color:--kr-theme-danger)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -159,7 +174,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // The SHOW filter: the types shown, empty for All (web patch 596: several at once).
   const [filter, setFilter] = useState<LedgerActivityFilter>([])
   // More filters (FB-0030): the Workstream section's, with Matter; a requested matter starts it.
-  const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => (requestedMatter ? { ...NO_MORE_FILTERS, matterId: requestedMatter.matterId } : NO_MORE_FILTERS))
+  const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => clientTabFilters(isPractice, requestedMatter?.matterId))
   const [activities, setActivities] = useState<WorkstreamActivity[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -169,18 +184,26 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   const [presentation, setPresentation] = useState<LedgerRowPresentation>('SingleLine')
   const [overrides, setOverrides] = useState<Record<string, LedgerRowPresentation>>({})
   const [emailOpen, setEmailOpen] = useState(false)
-  // Web patch 596: the entry last asked to open in its row (a double-click, Open full view, Edit note).
-  const [inPlace, setInPlace] = useState<InPlaceRequest>({ id: '', edit: false, count: 0 })
+  // Web patch 596: the entry last asked to open in its row (a double-click, or the card's tools).
+  const [inPlace, setInPlace] = useState<InPlaceRequest>({ id: '', edit: false, reply: false, count: 0 })
   // Rows whose in-place edit holds an unsaved change, and what waits for "Leave without saving?".
   const [dirtyIds, setDirtyIds] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
   // A new entry saved without its task (FB-0017): said above the ledger until the next save.
   const [taskNotice, setTaskNotice] = useState<string | null>(null)
   const requestRef = useRef(0)
-  // The composer (web patch 681): its status sentence, where Entry Context draws its New contact box, and the tour host.
+  // The composer's status sentence (web patch 681).
   const [composerStatus, setComposerStatus] = useState<string | null>(null)
-  const [newContactSlot, setNewContactSlot] = useState<HTMLElement | null>(null)
-  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
+  // The selected entry's + Task and Reassign (web patch 706).
+  const [addingTaskTo, setAddingTaskTo] = useState<string | null>(null)
+  const [reassignId, setReassignId] = useState<string | null>(null)
+
+  // A practice account's own tab shows its entries (the requester, web patch 706). It may be known only once they are read.
+  const practice = isPractice || activities.some((activity) => activity.clientIsPractice)
+  const tabFilters = useMemo(() => clientTabFilters(practice), [practice])
+  useEffect(() => {
+    if (practice) setMoreFilters((current) => (current.practice ? current : { ...current, practice: true }))
+  }, [practice])
 
   const sortedMatters = useMemo(() => [...matters].sort((left, right) => matterSequence(left) - matterSequence(right)), [matters])
   const generalMatter = sortedMatters.find((matter) => matter.isGeneralMatter) ?? sortedMatters.find((matter) => matterSequence(matter) === 0) ?? null
@@ -201,7 +224,6 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
       setTaskNotice(taskError ? taskProblemSentence(taskError) : null)
     },
   })
-  const editorTour = useWorkstreamEditorTour({ host: tourHost, loaded: !loading })
 
   // Every entry of the client, once (web patch 571): page after page until the last, so the SHOW buttons filter the
   // list in the browser and never ask again. Again only for another client or Try again (a later reply wins).
@@ -279,7 +301,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // A matter asked for again while the tab is open (another matter code followed).
   const requestCount = requestedMatter?.count ?? 0
   useEffect(() => {
-    if (requestedMatter) setMoreFilters({ ...NO_MORE_FILTERS, matterId: requestedMatter.matterId })
+    if (requestedMatter) setMoreFilters(clientTabFilters(practice, requestedMatter.matterId))
     // Only a new request applies; the matter id travels with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestCount])
@@ -287,7 +309,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // The More filters work on the loaded list too (FB-0030); the .0 matter keeps the entries saved without a matter.
   const viewerId = viewer?.userId ?? null
   const shown = useMemo(() => {
-    // Practice accounts (web patch 698): their entries are hidden until More filters, Practice accounts, is on.
+    // Practice accounts (web patch 698): their entries show while More filters, Practice accounts, is on (here it starts on).
     if (!moreFilterCount(moreFilters) && !activities.some((activity) => activity.clientIsPractice)) return activities
     const now = new Date()
     return activities.filter((activity) => matchesMoreFilters(activity, moreFilters, viewerId, now, generalMatter?.id ?? null))
@@ -296,6 +318,20 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // The SHOW filter works on the loaded list: an entry shows under each of its types.
   const rows = useMemo(() => allRows.filter((row) => rowMatchesFilter(row, filter)), [allRows, filter])
   const assigneeOptions = useMemo(() => assignees.map((user) => ({ id: user.id, label: user.label })), [assignees])
+  // The selected entry, while it is listed; its card is not drawn while the entry is open in its own row.
+  const selectedRow = rows.find((row) => row.id === selectedId) ?? null
+  const selectedOpen = selectedRow !== null && (overrides[selectedRow.id] ?? presentation) === 'Expanded'
+
+  // The right column's place, the person card and chip following, shared with the Workstream section (web patch 706).
+  const composing = { clientId, matterId: composer.matter?.id ?? null }
+  const columns = useWorkstreamColumns({
+    contacts,
+    staff: assigneeOptions,
+    activityOf: (wsid) => activities.find((activity) => activity.wsid === wsid) ?? null,
+    composing: { ...composing, html: composer.composerHtml },
+    onSelectEntry: setSelectedId,
+  })
+  const tours = useWorkstreamTours({ host: columns.root, loaded: !loading, hasEntries: rows.length > 0 })
 
   /** Records whether a row's in-place edit holds an unsaved change (no new state when nothing changed). */
   const markDirty = useCallback((id: string, dirty: boolean) => {
@@ -321,13 +357,13 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
     })
   }
 
-  /** Opens an entry in its own row: expanded, selected, and with `edit` straight in the editor (web patch 596). */
-  function showInPlace(id: string, edit: boolean): void {
+  /** Opens an entry in its own row: expanded, selected, and with `edit` straight in the editor, `reply` in the comment box. */
+  function showInPlace(id: string, edit: boolean, reply = false): void {
     setSelectedId(id)
     setOverrides((current) => ({ ...current, [id]: 'Expanded' }))
     // A row already holding a change keeps it (a new request would start the form again).
     if (dirtyIds.has(id)) return
-    setInPlace((current) => ({ id, edit, count: current.count + 1 }))
+    setInPlace((current) => ({ id, edit, reply, count: current.count + 1 }))
   }
 
   /** Folds one row back to its single line. */
@@ -377,110 +413,42 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
       .catch(() => setReloadKey((key) => key + 1))
   }
 
+  const reassignRow = reassignId ? (allRows.find((row) => row.id === reassignId) ?? null) : null
   const clientLabel = clientNumber ? `Client ${clientNumber}` : displayName
   const matterLine = sortedMatters.length ? sortedMatters.map((matter) => `Matter ${matter.matterNumber}`).join(' · ') : (generalMatterNumber(clientNumber) ? `Matter ${generalMatterNumber(clientNumber)}` : 'No matters attached')
 
   return (
-    // panelColors: the WorkStream type colors for the SHOW buttons, the row letters and the card's type chips.
-    <div className={communicationColors.panelColors} data-kr-id={`ClientWorkstreamTab-${clientNumber ?? clientId}`} ref={setTourHost}>
-      {/* A saved entry whose task was not made (FB-0017); Edit note and save it again to try once more. */}
+    // panelColors: the WorkStream type colors for the filter buttons, the row letters and the card's type chips.
+    <div className={`${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id={`ClientWorkstreamTab-${clientNumber ?? clientId}`} ref={columns.rootRef} style={columns.style}>
+      {/* A saved entry whose task was not made (FB-0017); Edit and save it again to try once more. */}
       {taskNotice ? (
         <p className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`} data-kr-element="workstream-task-notice" role="alert">
           {taskNotice}
         </p>
       ) : null}
-      {/* A practice account (web patch 698; docs/19; the requester: "let the user know on the Practice Client Account
-          Workstream that they have to turn on the filters"): the striped band says how to see its entries. */}
-      {isPractice || activities.some((activity) => activity.clientIsPractice) ? (
+      {/* A practice account (web patch 698; docs/19): its entries show here from the start (web patch 706), and the
+          striped band says why they are not in the firm's Workstream, or that the filter was turned off here. */}
+      {practice ? (
         <div className={LAYOUT_STYLES.notice}>
           <PracticeBand element="client-workstream-practice-notice">
             {moreFilters.practice
-              ? 'Its entries show because More filters, Practice accounts, is on. Emails go only to staff.'
-              : 'Its entries are hidden. Turn on More filters, then Practice accounts, to see them. Emails go only to staff.'}
+              ? 'Its entries show here. The Workstream section hides them unless More filters, Practice accounts, is on. Emails go only to staff.'
+              : 'Its entries are hidden: More filters, Practice accounts, is off. Turn it on to see them. Emails go only to staff.'}
           </PracticeBand>
         </div>
       ) : null}
-      {/* The composer, fixed to this client (web patch 681). Working in it gives the card's column back to its Entry Context. */}
-      <div className={LAYOUT_STYLES.composer} data-kr-element="client-workstream-composer" onFocusCapture={() => setSelectedId(null)} onPointerDownCapture={() => setSelectedId(null)}>
-        <CommunicationComposer
-          {...composer.composerProps}
-          assigneeOptions={assigneeOptions}
-          newContactSlot={newContactSlot}
-          statusBusy={composer.saving}
-          statusMessage={composerStatus ?? `New entries go to ${clientLabel}; with no matter chosen, to its matter 0.`}
-          tourButton={editorTour.button}
-          onOpenPerson={currentUser.id ? () => openKRCode({ kind: 'user', code: currentUser.id }) : undefined}
-        />
-      </div>
-      <WorkstreamActivityLedger
-        emptyDetail={
-          // The composer's Entry Context (web patch 681): this client, the chosen matter and the note's tags, with the Billing note.
-          <div data-kr-element="client-workstream-composer-context">
-            <CommunicationAttributionPanel
-              billingNote={<BillingNoteSuggestBlock clientId={clientId} matterId={composer.matter?.id ?? null} onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)} readNote={() => (composer.noteRef.current.text ? composer.noteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} saveNote={composer.sendForBilling} types={composer.activityTypes} />}
-              clientId={clientId}
-              contacts={contacts}
-              matterId={composer.matter?.id ?? null}
-              newContactRef={setNewContactSlot}
-              noteHtml={composer.composerHtml}
-            />
-          </div>
+      {/* The Workstream section's filter row, in view while the tab scrolls (web patch 706); no Leads: one client's entries */}
+      <CommunicationActivityFilters
+        actions={
+          <button className={`${LAYOUT_STYLES.email} ${STYLES.email}`} data-kr-element="workstream-email" type="button" onClick={() => setEmailOpen(true)}>
+            <KRHomebaseIcons.Mail className={LAYOUT_STYLES.emailIcon} /> Email
+          </button>
         }
-        contextLabel={`${clientLabel} · ${matterLine}`}
-        error={error}
-        filter={filter}
-        listView={showsWipView(filter) ? <WorkstreamWipView clientId={clientId} /> : undefined}
-        hasMore={false}
-        loading={loading}
-        loadingMore={false}
-        presentation={presentation}
-        presentationOverrides={overrides}
-        renderDetail={(row) => (
-          <>
-            <WorkstreamSummaryCard key={row.id} billingNoteClientId={clientId} row={row} onShowInPlace={(edit) => showInPlace(row.id, edit)} />
-            {/* Entry Context for the selected entry (web patch 680): its client, matter and tags, to copy or insert */}
-            <div className={LAYOUT_STYLES.entryContext} data-kr-element="client-workstream-entry-context">
-              <CommunicationAttributionPanel key={`context-${row.id}`} clientId={row.activity.clientId ?? clientId} contacts={contacts} entryLabel={row.activity.wsid} matterId={row.activity.matterId} noteHtml={row.activity.noteHtml} />
-            </div>
-          </>
-        )}
-        renderExpanded={(row) => (
-          // The entry's full view in its expanded row, with the pencil straight to the editor (web patch 596).
-          <WorkstreamEntryDialog
-            key={`${row.id}-${inPlace.id === row.id ? inPlace.count : 0}`}
-            activity={row.activity}
-            assigneeOptions={assigneeOptions}
-            billingNoteClientId={clientId}
-            canDelete={viewer?.role === 'super_admin'}
-            clientNumber={clientNumber}
-            contacts={contacts}
-            entryContextClientId={clientId}
-            inline
-            viewerUserId={viewer?.userId ?? null}
-            startEditing={inPlace.id === row.id && inPlace.edit}
-            onClose={() => fold(row.id)}
-            onDelete={remove}
-            onDirtyChange={(dirty) => markDirty(row.id, dirty)}
-            // Web patch 598: a comment added in the row updates the row's comment count.
-            onCommentsChange={(commented) => keep(commented, false)}
-            onReassigned={(moved) => keep(moved, false)}
-            onUpdate={update}
-          />
-        )}
-        rows={rows}
-        selectedId={selectedId}
-        subtitle="Client-level history for work, communications, documents, notes, and tasks."
-        title={`${clientLabel} WorkStream`}
-        onEmail={() => setEmailOpen(true)}
-        onFilterChange={(next) =>
-          guardFold(() => {
-            // Web patch 697: WIP is a view of its own (the billing entries made), never mixed with other types.
-            setFilter((current) => withWipView(current, next))
-            setSelectedId(null)
-          })
-        }
+        barRef={columns.barRef}
+        collapsedView={presentation === 'SingleLine'}
         moreFilters={
           <WorkstreamMoreFilters
+            clearTo={tabFilters}
             filters={moreFilters}
             matters={sortedMatters.map((matter) => ({ id: matter.id, number: matter.matterNumber, title: matter.title }))}
             staff={assigneeOptions}
@@ -492,38 +460,124 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
             }
           />
         }
-        unfiltered={moreFilterCount(moreFilters) === 0}
+        selectedActivityTypes={filter}
+        unfiltered={sameMoreFilters(moreFilters, tabFilters)}
         onAll={() =>
           guardFold(() => {
             setFilter([])
-            setMoreFilters(NO_MORE_FILTERS)
+            setMoreFilters(tabFilters)
             setSelectedId(null)
           })
         }
-        onLoadMore={() => undefined}
-        onOpen={(id) => showInPlace(id, false)}
-        onPresentationChange={(next) =>
+        onChangeActivityTypes={(next) =>
           guardFold(() => {
-            setPresentation(next)
+            // Web patch 697: WIP is a view of its own (the billing entries made), never mixed with other types.
+            setFilter((current) => withWipView(current, next))
+            setSelectedId(null)
+          })
+        }
+        onToggleCollapsedView={() =>
+          guardFold(() => {
+            setPresentation((current) => (current === 'SingleLine' ? 'Expanded' : 'SingleLine'))
             setOverrides({})
           })
         }
-        onRetry={() => setReloadKey((key) => key + 1)}
-        onSelect={setSelectedId}
-        onToggleRow={(row) =>
-          guardFold(
-            () =>
-              setOverrides((current) => {
-                const effective = current[row.id] ?? presentation
-                return { ...current, [row.id]: effective === 'Expanded' ? 'SingleLine' : 'Expanded' }
-              }),
-            [row.id],
-          )
+      />
+      {/* The composer, fixed to this client (web patch 681), over its entries, with Entry Context beside them */}
+      <WorkstreamColumns
+        assigneeOptions={assigneeOptions}
+        columns={columns}
+        composer={composer}
+        composing={composing}
+        contacts={contacts}
+        contextTourButton={tours.contextButton}
+        currentUser={currentUser}
+        editorTourButton={tours.editorButton}
+        selected={selectedRow?.activity ?? null}
+        selectedCard={
+          selectedRow && !selectedOpen ? (
+            <WorkstreamSummaryCard key={selectedRow.id} row={selectedRow} onAddTask={() => setAddingTaskTo(selectedRow.id)} onReassign={() => setReassignId(selectedRow.id)} onShowInPlace={(edit, reply) => showInPlace(selectedRow.id, edit, reply)} />
+          ) : null
         }
+        statusBusy={composer.saving}
+        statusMessage={composerStatus ?? `New entries go to ${clientLabel}; with no matter chosen, to its matter 0.`}
+        viewer={viewer}
+        onNewEntry={() => setSelectedId(null)}
+      >
+        <WorkstreamActivityLedger
+          addingTaskTo={addingTaskTo}
+          contextLabel={`${clientLabel} · ${matterLine}`}
+          emptyMessage={practice && !moreFilters.practice ? 'Entries of this practice account are hidden. Turn on More filters, Practice accounts, to see them.' : activities.length ? 'No entries fit these filters.' : 'No WorkStream entries yet.'}
+          error={error}
+          listView={showsWipView(filter) ? <WorkstreamWipView clientId={clientId} /> : undefined}
+          hasMore={false}
+          loading={loading}
+          loadingMore={false}
+          presentation={presentation}
+          presentationOverrides={overrides}
+          renderExpanded={(row) => (
+            // The entry's full view in its expanded row, with the pencil straight to the editor (web patch 596).
+            <WorkstreamEntryDialog
+              key={`${row.id}-${inPlace.id === row.id ? inPlace.count : 0}`}
+              activity={row.activity}
+              assigneeOptions={assigneeOptions}
+              billingNoteClientId={clientId}
+              canDelete={viewer?.role === 'super_admin'}
+              clientNumber={clientNumber}
+              contacts={contacts}
+              focusComment={inPlace.id === row.id && inPlace.reply}
+              inline
+              viewerUserId={viewer?.userId ?? null}
+              startEditing={inPlace.id === row.id && inPlace.edit}
+              onClose={() => fold(row.id)}
+              onDelete={remove}
+              onDirtyChange={(dirty) => markDirty(row.id, dirty)}
+              onNoteTagsChange={(html) => columns.noteTagsChanged(row.id, html)}
+              // Web patch 598: a comment added in the row updates the row's comment count.
+              onCommentsChange={(commented) => keep(commented, false)}
+              onReassigned={(moved) => keep(moved, false)}
+              onUpdate={update}
+            />
+          )}
+          rows={rows}
+          selectedId={selectedId}
+          subtitle="Client-level history for work, communications, documents, notes, and tasks."
+          title={`${clientLabel} WorkStream`}
+          tourButton={tours.feedButton}
+          onAddingTaskEnd={() => setAddingTaskTo(null)}
+          onLoadMore={() => undefined}
+          onOpen={(id) => showInPlace(id, false)}
+          onOpenPerson={columns.openPerson}
+          onRetry={() => setReloadKey((key) => key + 1)}
+          onSelect={setSelectedId}
+          onToggleRow={(row) =>
+            guardFold(
+              () =>
+                setOverrides((current) => {
+                  const effective = current[row.id] ?? presentation
+                  return { ...current, [row.id]: effective === 'Expanded' ? 'SingleLine' : 'Expanded' }
+                }),
+              [row.id],
+            )
+          }
+        />
+      </WorkstreamColumns>
+      {/* Reassign from the selected entry's card (D16): an entry moved to another client leaves the list */}
+      <WorkstreamReassignDialog
+        contacts={contacts}
+        currentLabel={reassignRow ? `${reassignRow.title} · ${reassignRow.matterNumber}` : ''}
+        wsid={reassignId}
+        onCancel={() => setReassignId(null)}
+        onReassigned={(moved) => {
+          keep(moved, false)
+          setReassignId(null)
+          setComposerStatus(`Reassigned ${moved.wsid} to ${moved.matterNumber ?? 'the client'}.`)
+        }}
       />
       {/* "Leave without saving?" before folding a row that holds an unsaved edit (web patch 596). */}
       {pendingLeave ? (
         <U6ConfirmationDialog
+          krId="LeaveWorkstreamEntry"
           cancelLabel="Stay"
           confirmLabel="Leave"
           description="Your changes to this entry have not been saved. Leaving throws them away."
@@ -537,9 +591,9 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
           }}
         />
       ) : null}
-      {/* Discard draft (FB-0026), and the open editor tour */}
+      {/* Discard draft (FB-0026), and the open help tour */}
       {composer.discardDialog}
-      {editorTour.overlay}
+      {tours.overlays}
       {emailOpen ? (
         <WorkstreamEmailDialog
           clientDisplayName={displayName}

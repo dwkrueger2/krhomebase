@@ -8,6 +8,10 @@
  *
  * Web patch 698 (Dec 9, 2026; practice accounts, docs/19; the requester: "Put that in the tour"): a step says that
  * practice accounts' entries show only with More filters, Practice accounts. The version is unchanged (rule 2).
+ *
+ * Web patch 706 (Dec 13, 2026; the requester: the two WorkStream screens are the same): a client's WorkStream tab offers
+ * this tour too, so its words are true on both screens and its steps light that tab's rows as well
+ * (`workstream-activity-card`). Steps whose part a screen lacks are left out. The version is unchanged (rule 2).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -27,7 +31,7 @@ export const workstreamFeedTour: TrainerTour = {
       id: 'filters',
       target: ['workstream-activity-filter', 'workstream-activity-leads-filter', 'workstream-more-filters'],
       title: 'Show only what you need',
-      body: 'Press one or more types to see only those entries. **More filters** finds entries by who wrote them, mentions of you, tasks assigned to you, open tasks and dates. **Leads**: only lead entries. **All activity** clears every filter.',
+      body: 'Press one or more types to see only those entries. **More filters** finds entries by writer, mentions of you, your tasks, open tasks and dates. **Leads**, in the Workstream section: only lead entries. **All activity** clears them.',
       art: <FilterPicture />,
       summary: { text: 'Types, More filters; All activity clears them.', place: 'below' },
     },
@@ -35,7 +39,7 @@ export const workstreamFeedTour: TrainerTour = {
       id: 'practice',
       target: ['workstream-more-filters'],
       title: 'Practice accounts',
-      body: 'Entries of practice accounts, such as Santa Clause, are hidden. Open **More filters** and turn on **Practice accounts** to see them. They carry the striped Practice pill.',
+      body: 'Practice accounts, such as Santa Clause, show their entries on their own WorkStream tab. In the Workstream section, open **More filters** and turn on **Practice accounts** to see them.',
       summary: { text: 'Practice entries: More filters, Practice accounts.', place: 'below' },
     },
     {
@@ -47,15 +51,15 @@ export const workstreamFeedTour: TrainerTour = {
     },
     {
       id: 'entry',
-      target: ['communication-entry:first'],
+      target: ['communication-entry:first', 'workstream-activity-card:first'],
       title: 'An entry',
-      body: 'Click an entry to select it: Entry Context beside the list then shows its client and tags. Double-click the note to edit it. Its tools show it whole, edit it or reply.',
+      body: 'Click an entry to select it: Entry Context beside the list then shows its client and tags. Double-click to open it here. Its tools reply, open it, edit it, add a task or reassign it.',
       art: <EntryPicture />,
-      summary: { text: 'Click selects; double-click edits.', place: { inside: 'entry' } },
+      summary: { text: 'Click selects; double-click opens.', place: { inside: 'entry' } },
     },
     {
       id: 'comments',
-      target: ['communication-entry:first'],
+      target: ['communication-entry:first', 'workstream-activity-card:first'],
       title: 'Comments and tasks',
       pictures: [
         { id: 'comments', title: 'Reply with a comment', text: 'Reply opens the entry with the comment box. Comments are listed under the note, oldest first.', art: <CommentsPicture /> },
@@ -65,9 +69,9 @@ export const workstreamFeedTour: TrainerTour = {
     },
     {
       id: 'writer',
-      target: ['communication-entry-photo:first'],
+      target: ['communication-entry-photo:first', 'workstream-activity-card-person:first'],
       title: 'Who wrote it',
-      body: 'Press a writer’s picture or name to see their card: their open tasks and recent entries.',
+      body: 'Press a person’s picture or name to see their card: their open tasks and recent entries.',
       art: <PersonCardPicture />,
       summary: { text: 'A picture opens the person’s card.', place: 'below' },
     },

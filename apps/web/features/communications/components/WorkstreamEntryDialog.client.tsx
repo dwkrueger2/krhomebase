@@ -77,6 +77,11 @@
  * `activity={null}` form with its Matter list, `onCreate`, `matters` and `defaultMatterId`). A client's WorkStream tab
  * writes new entries with the composer above its list (`useWorkstreamComposer`), which replaced + AddActivity; nothing
  * opened this form any more. The dialog now always shows one saved entry: its full view and its edit.
+ *
+ * Changed Dec 13, 2026 (web patch 706, the requester: one WorkStream, the same on both screens): Entry Context is no longer
+ * drawn under the editor (`entryContextClientId` is gone). Both WorkStream screens show it at the right; while a note is
+ * edited, `onNoteTagsChange` hands them its HTML whenever its chips change, so Entry Context lists what is tagged as it
+ * is tagged, and null when the edit ends.
  */
 
 import { cleanNoteHtml, workstreamDateLocked, type WorkstreamActivity, type WorkstreamSubgroup, type WorkstreamTaskInput } from '@krhomebase/contracts'
@@ -99,7 +104,6 @@ import { workstreamNoteChipKey } from '../workstreamEntryContext'
 import { communicationDateLabel } from '../communicationTypes'
 import { activityTypesOf, ledgerRowFromActivity } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
-import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
 import communicationColors from './Communications.module.css'
 import WorkstreamComments from './WorkstreamComments.client'
 import AiEntryLinkList from './AiEntryLinks.client'
@@ -160,11 +164,8 @@ export interface WorkstreamEntryDialogProps {
   focusComment?: boolean
   /** The entry with its new `commentCount`, after a comment is added (web patch 598). */
   onCommentsChange?: (activity: WorkstreamActivity) => void
-  /**
-   * The client whose Entry Context shows under the editor while editing (web patch 680, Leads stage E): the
-   * client, the matter and what the note tags, to copy or insert. Left out, none.
-   */
-  entryContextClientId?: string | null
+  /** The note's HTML while it is edited, each time its chips change, for Entry Context beside the list; null when the edit ends (web patch 706). */
+  onNoteTagsChange?: (html: string | null) => void
 }
 
 /** Color, type, border, and general-esthetic utilities (Communication Colors). */
@@ -175,7 +176,6 @@ const STYLES = {
   eyebrow: 'm-0 text-[10px] font-[900] uppercase tracking-[0.07em] text-(color:--kr-theme-communication-text-muted)',
   title: 'm-0 text-[14px] font-[800] leading-[1.2] text-(color:--kr-theme-communication-text)',
   helper: 'm-0 text-[11px] text-(color:--kr-theme-communication-text-muted)',
-  entryContext: 'rounded-[3px] overflow-hidden',
   note: 'm-0 border-l-[3px] border-l-(--kr-theme-teal) text-[12px] leading-[1.4] whitespace-pre-line [overflow-wrap:anywhere] [&_a]:text-(color:--kr-theme-communication-accent) [&_a]:underline',
   list: 'text-[11.5px] leading-[1.3]',
   link: 'text-[11px] font-[700] text-(color:--kr-theme-communication-accent) underline-offset-2 hover:underline',
@@ -207,7 +207,6 @@ const LAYOUT_STYLES = {
   dialog: 'max-h-[min(820px,calc(100vh-32px))] w-[min(720px,100%)] overflow-y-auto p-[10px]',
   header: 'pb-[6px] gap-[8px] flex items-start justify-between border-b',
   body: 'pt-[6px] gap-[5px] grid',
-  entryContext: 'mt-[2px]',
   contextRow: 'gap-[8px] flex items-center justify-between',
   note: 'pl-[8px]',
   list: 'm-0 pl-[16px]',
@@ -268,7 +267,7 @@ export function workstreamEntryChanged(state: {
 
 /** Draws the dialog for one entry. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
-  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, entryContextClientId = null, focusComment = false, inline = false, onClose, onCommentsChange, onDelete, onDirtyChange, onEditingEnd, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
+  const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, focusComment = false, inline = false, onClose, onCommentsChange, onDelete, onDirtyChange, onEditingEnd, onNoteTagsChange, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
   const [editing, setEditing] = useState(startEditing)
   const [title, setTitle] = useState(activity.title)
   const [types, setTypes] = useState<WorkstreamSubgroup[]>(() => activityTypesOf(activity))
@@ -287,8 +286,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   const [billingNoteOpen, setBillingNoteOpen] = useState(false)
   const [draftHasText, setDraftHasText] = useState(Boolean(activity?.note.trim()))
   const draftNoteRef = useRef<{ text: string; activityAt: string | null }>({ text: activity?.note ?? '', activityAt: activity?.activityAt ?? null })
-  // Entry Context under the editor (web patch 680): the note's HTML, kept only when its chips change, so typing does not redraw it.
-  const [contextHtml, setContextHtml] = useState(activity?.noteHtml ?? '')
+  // The chips last told to Entry Context (web patch 706): told again only when they change, so typing does not redraw it.
   const contextChipKeyRef = useRef(workstreamNoteChipKey(activity?.noteHtml ?? ''))
   // What waits for "Leave without saving?": closing the dialog, or leaving edit for the full view.
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null)
@@ -317,6 +315,17 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
   useEffect(() => {
     onDirtyChange?.(dirty)
   }, [dirty, onDirtyChange])
+
+  // The edit ended, or the form went away: Entry Context goes back to the saved note (web patch 706).
+  const noteTagsRef = useRef(onNoteTagsChange)
+  noteTagsRef.current = onNoteTagsChange
+  useEffect(() => {
+    if (!editing) return undefined
+    contextChipKeyRef.current = workstreamNoteChipKey(activity.noteHtml ?? '')
+    return () => noteTagsRef.current?.(null)
+    // Only the start and the end of an edit matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing])
 
   /** Runs `leave` at once when nothing changed, else after "Leave without saving?" is answered Leave. */
   function guardLeave(leave: () => void): void {
@@ -431,7 +440,6 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                 </div>
               ) : null}
               {editing ? (
-                <>
                 <WorkstreamEditor
                   key={`${activity?.wsid ?? 'new'}-${activity?.updatedAt ?? ''}`}
                   activityTypes={types}
@@ -457,22 +465,15 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
                   onNoteChange={(draft) => {
                     draftNoteRef.current = { text: draft.text, activityAt: draft.activityAt }
                     const chipKey = workstreamNoteChipKey(draft.html)
-                    if (entryContextClientId && chipKey !== contextChipKeyRef.current) {
+                    if (chipKey !== contextChipKeyRef.current) {
                       contextChipKeyRef.current = chipKey
-                      setContextHtml(draft.html)
+                      onNoteTagsChange?.(draft.html ?? '')
                     }
                     setDraftHasText(Boolean(draft.text.trim()))
                   }}
                   onSave={save}
                   onTitleChange={setTitle}
                 />
-                {/* Entry Context for the entry being written (web patch 680): copy or insert into the note */}
-                {entryContextClientId ? (
-                  <div className={`${LAYOUT_STYLES.entryContext} ${STYLES.entryContext}`} data-kr-element="workstream-entry-context">
-                    <CommunicationAttributionPanel clientId={entryContextClientId} contacts={contacts} matterId={activity.matterId ?? null} noteHtml={contextHtml} />
-                  </div>
-                ) : null}
-                </>
               ) : activity && row ? (
                 <>
                   {/* The matter is on the context line above (web patch 597: it was listed twice). */}

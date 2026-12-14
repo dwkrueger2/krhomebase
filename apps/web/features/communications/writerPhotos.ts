@@ -21,6 +21,11 @@ export interface WriterPhoto {
   staffCode: string | null
 }
 
+/** Staff codes by user id, from the staff choices ("SAM1 - Sam Staff": the code is before the dash). */
+export function staffCodesOf(staff: ReadonlyArray<{ id: string; label: string }>): Map<string, string> {
+  return new Map(staff.flatMap((option) => (option.label.includes(' - ') ? [[option.id, option.label.split(' - ')[0]!] as const] : [])))
+}
+
 /**
  * Each user id with a linked contact.
  *

@@ -12,14 +12,14 @@ import type { Matter, WorkstreamActivity } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import WorkstreamActivityCards from './components/WorkstreamActivityCards.client'
+import { lockedContextMessage } from './components/WorkStreamEntrySelector.client'
 import WorkstreamContextLine from './components/WorkstreamContextLine.client'
 import { WorkstreamKindCell } from './components/WorkstreamTypeTags.client'
 import WorkstreamActivityLedger, { type WorkstreamActivityLedgerProps } from './components/WorkstreamActivityLedger.client'
-import WorkstreamMoreFilters from './components/WorkstreamMoreFilters.client'
-import { NO_MORE_FILTERS } from './workstreamFilters'
 import WorkstreamSummaryCard from './components/WorkstreamSummaryCard.client'
 import WorkstreamComments, { commentTimeLabel } from './components/WorkstreamComments.client'
-import { taskProblemSentence } from './components/ClientWorkstreamTab.client'
+import ClientWorkstreamTab, { taskProblemSentence } from './components/ClientWorkstreamTab.client'
+import CommunicationActivityFilters from './components/CommunicationActivityFilters.client'
 import WorkstreamEntryDialog, { workstreamEntryChanged } from './components/WorkstreamEntryDialog.client'
 import { generalMatterNumber, ledgerContextLine, ledgerRowFromActivity, mergeSavedActivity, nextStepsFromText, rowMatchesFilter, titleFromNote } from './workstreamLedgerRows'
 
@@ -84,12 +84,9 @@ function ledgerProps(extra: Partial<WorkstreamActivityLedgerProps> = {}): Workst
     subtitle: 'Client-level history for work, communications, documents, notes, and tasks.',
     contextLabel: 'Client 306 · Matter 306.0 · Matter 306.1',
     rows,
-    filter: [],
-    onFilterChange: noop,
     selectedId: null,
     onSelect: noop,
     presentation: 'SingleLine',
-    onPresentationChange: noop,
     presentationOverrides: {},
     onToggleRow: noop,
     loading: false,
@@ -98,9 +95,6 @@ function ledgerProps(extra: Partial<WorkstreamActivityLedgerProps> = {}): Workst
     hasMore: false,
     loadingMore: false,
     onLoadMore: noop,
-    onAdd: noop,
-    onEmail: noop,
-    renderDetail: (row) => <p>Detail of {row.id}</p>,
     ...extra,
   }
 }
@@ -138,36 +132,52 @@ describe('ledger rows', () => {
 })
 
 describe('client WorkStream ledger', () => {
-  it('draws the header, the filters, the actions, the rows and the first row\'s detail', () => {
+  it('draws the header and the rows; its filters and the card are the shared screen parts now (web patch 706)', () => {
     const html = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps()} />)
     expect(html).toContain('data-kr-id="kr-workstream-activity-ledger"')
     expect(html).toContain('Client 306 WorkStream')
-    expect(html).toContain('>All activity</button>')
-    expect(html).toContain('>WIP</button>')
-    expect(html).toContain('+ AddActivity')
-    expect(html).toContain('data-kr-element="workstream-email"')
     expect(html).toContain('aria-label="2 visible activities"')
     expect(html).toContain('Called the bank')
     expect(html).toContain('306.0')
-    expect(html).toContain('Detail of AB12CD3')
     expect(html).not.toContain('older entries exist')
-    // The detail card starts shown, with the tab that slides it out to the right (web patch 554).
-    expect(html).toContain('data-kr-state="shown"')
-    expect(html).toMatch(/aria-expanded="true"[^>]*data-kr-element="workstream-summary-toggle"/)
+    expect(html).not.toContain('>All activity</button>')
+    expect(html).not.toContain('workstream-summary-toggle')
+    expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ tourButton: <i>TOUR</i> })} />)).toContain('<i>TOUR</i>')
+  })
+
+  it('draws the tab as the Workstream section is: the filter row, the composer, the list, Entry Context (web patch 706)', () => {
+    const html = renderToStaticMarkup(<ClientWorkstreamTab clientId="cl-306" clientNumber="306" displayName="Ann Example" matters={[matter('m0', '306.0', 'General')]} />)
+    const order = ['data-kr-element="workstream-activity-filter"', 'data-kr-element="workstream-email"', 'data-kr-element="workstream-composer-area"', 'data-kr-id="kr-workstream-activity-ledger"', 'communication-attribution-panel"'].map((marker) => html.indexOf(marker))
+    expect(order.every((place) => place > 0)).toBe(true)
+    expect([...order].sort((left, right) => left - right)).toEqual(order)
+    // One line an entry from the start; no Leads button; no practice band for an ordinary client.
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-kr-element="workstream-activity-collapsed-view"/)
+    expect(html).not.toContain('workstream-activity-leads-filter')
+    expect(html).not.toContain('client-workstream-practice-notice')
+    // Lead and Internal stay in their places, greyed, with the reason in their tip; Client is the one lit.
+    for (const owner of ['Lead', 'Internal']) expect(html).toMatch(new RegExp(`aria-disabled="true" aria-pressed="false"[^>]*data-kr-client-state="${owner}"[^>]*title="New entries here go to this client and its matters`))
+    expect(html).toMatch(/<button aria-pressed="true"[^>]*data-kr-client-state="Client"/)
+    expect(lockedContextMessage('Client', 'Cnt:306')).toBe('New entries here go to Client 306 and its matters. For a lead or an internal note, use the Workstream section.')
+    expect(lockedContextMessage('Lead')).toContain('go to this lead')
+  })
+
+  it('starts a practice account with its entries shown (web patch 706)', () => {
+    const html = renderToStaticMarkup(<ClientWorkstreamTab clientId="cl-901" clientNumber="901" displayName="Santa Clause" isPractice matters={[]} />)
+    expect(html).toContain('data-kr-element="client-workstream-practice-notice"')
+    expect(html).toContain('Its entries show here.')
+    expect(html).toContain('More filters · 1')
+    // That is this tab's All activity, so it is lit.
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-kr-workstream-activity-type="all"/)
   })
 
   it('says when older entries exist, and shows empty, loading and failed lists', () => {
     expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ hasMore: true })} />)).toContain('Showing the newest 2; older entries exist.')
     expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ rows: [] })} />)).toContain('No Workstream activity matches this filter.')
-    // FB-0030: More filters follow the SHOW buttons, and All is not lit while one is on.
-    const filtered = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ moreFilters: <WorkstreamMoreFilters filters={{ ...NO_MORE_FILTERS, matterId: 'm1' }} matters={[{ id: 'm1', number: '107.1', title: 'Deed' }]} staff={[]} onChange={() => {}} />, unfiltered: false })} />)
-    expect(filtered).toContain('More filters · 1')
-    expect(filtered).toMatch(/aria-pressed="false"[^>]*>All/)
+    expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ rows: [], emptyMessage: 'No entries fit these filters.' })} />)).toContain('No entries fit these filters.')
     expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ loading: true })} />)).toContain('Loading WorkStream...')
     const failed = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ error: 'WorkStream cannot be read or saved right now.' })} />)
     expect(failed).toContain('WorkStream cannot be read or saved right now.')
     expect(failed).toContain('Try again')
-    expect(renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ onAdd: undefined, onEmail: undefined })} />)).not.toContain('+ AddActivity')
   })
 
   it('draws a row single line or expanded', () => {
@@ -179,6 +189,17 @@ describe('client WorkStream ledger', () => {
     const expanded = renderToStaticMarkup(<WorkstreamActivityCards presentation="Expanded" row={row} selected onSelect={noop} onTogglePresentation={noop} />)
     expect(expanded).toContain('aria-label="Collapse Signed the engagement letter"')
     expect(expanded).toContain('aria-pressed="true"')
+  })
+
+  it('opens the person of a row, shows an AI entry\'s link count, and carries its WSID for its chips (web patch 706)', () => {
+    const row = ledgerRowFromActivity(activity({ assigneeUserId: 'u-dan', aiLinks: [{ kind: 'doc', address: 'https://docs.google.com/document/d/1', host: 'docs.google.com', label: 'Deed draft' }] }), '306')
+    expect(row.actorUserId).toBe('u-dan')
+    const html = renderToStaticMarkup(<WorkstreamActivityCards presentation="SingleLine" row={row} onOpenPerson={noop} onSelect={noop} onTogglePresentation={noop} />)
+    expect(html).toContain('data-kr-wsid="AB12CD3"')
+    expect(html).toContain('data-kr-element="workstream-activity-card-person"')
+    expect(html).toContain('1 link')
+    // Nobody to open: the name is plain words.
+    expect(renderToStaticMarkup(<WorkstreamActivityCards presentation="SingleLine" row={row} onSelect={noop} onTogglePresentation={noop} />)).not.toContain('workstream-activity-card-person')
   })
 
   it('draws an expanded row with the full view in place: the pencil, no pop-up (web patch 596)', () => {
@@ -198,9 +219,6 @@ describe('client WorkStream ledger', () => {
       <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} billingNoteClientId="cl-306" canDelete={false} clientNumber="306" contacts={[]} inline onClose={noop} onUpdate={async () => undefined} />,
     )
     expect(billable).toContain('data-kr-action="workstream-billing-note"')
-    // The card beside the list has it too.
-    expect(renderToStaticMarkup(<WorkstreamSummaryCard billingNoteClientId="cl-306" row={row} onShowInPlace={noop} />)).toContain('data-kr-action="workstream-billing-note"')
-    expect(renderToStaticMarkup(<WorkstreamSummaryCard row={row} onShowInPlace={noop} />)).not.toContain('workstream-billing-note')
     // The pencil's way in: straight to the editor, in place.
     const editing = renderToStaticMarkup(
       <WorkstreamEntryDialog activity={row.activity} assigneeOptions={[]} canDelete={false} clientNumber="306" contacts={[]} inline startEditing onClose={noop} onUpdate={async () => undefined} />,
@@ -286,16 +304,7 @@ describe('client WorkStream ledger', () => {
     const card = renderToStaticMarkup(<WorkstreamSummaryCard row={commented} onShowInPlace={noop} />)
     expect(card).toContain('3 comments')
     expect(card).toContain('Read comments')
-    expect(renderToStaticMarkup(<WorkstreamSummaryCard row={ledgerRowFromActivity(activity(), '306')} onShowInPlace={noop} />)).toContain('Add a comment')
-  })
-
-  it('steps the side card aside while an entry is open in its row (web patch 597)', () => {
-    const rows = [ledgerRowFromActivity(activity(), '306')]
-    const shown = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ rows, renderExpanded: () => <p>FULL VIEW</p> })} />)
-    expect(shown).toContain('data-kr-element="workstream-summary-panel"')
-    const open = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ rows, presentationOverrides: { AB12CD3: 'Expanded' }, renderExpanded: () => <p>FULL VIEW</p> })} />)
-    expect(open).toContain('<p>FULL VIEW</p>')
-    expect(open).not.toContain('data-kr-element="workstream-summary-panel"')
+    expect(renderToStaticMarkup(<WorkstreamSummaryCard row={ledgerRowFromActivity(activity(), '306')} onShowInPlace={noop} />)).not.toContain('workstream-summary-comments')
   })
 
   it('draws the detail card with the matter, next steps and who recorded it', () => {
@@ -306,8 +315,10 @@ describe('client WorkStream ledger', () => {
     expect(html).toContain('306.1 · Estate plan')
     expect(html).toContain('<li>Send the intake form</li>')
     expect(html).toContain('by Dan Krueger')
-    expect(html).toContain('Open full view')
-    expect(html).toContain('Edit note')
+    // The feed's own tools (web patch 706); Reassign and + Task only where the screen handles them.
+    for (const tool of ['reply', 'open', 'edit']) expect(html).toContain(`data-kr-element="communication-entry-${tool}"`)
+    expect(html).not.toContain('communication-entry-reassign')
+    expect(renderToStaticMarkup(<WorkstreamSummaryCard row={ledgerRowFromActivity(activity({ tasks: [] }), '306')} onAddTask={noop} onReassign={noop} onShowInPlace={noop} />)).toMatch(/communication-entry-add-task.*communication-entry-reassign/)
     expect(html).not.toContain('workstream-summary-task')
     // An entry with a task names it (FB-0017).
     const withTask = renderToStaticMarkup(
@@ -342,13 +353,13 @@ describe('client WorkStream ledger', () => {
   })
 
   it('draws the SHOW buttons with the shared type buttons: icons, several at once, one color set each (web patch 596)', () => {
-    const html = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ filter: ['Tasks', 'Notes'] })} />)
+    const html = renderToStaticMarkup(<CommunicationActivityFilters collapsedView selectedActivityTypes={['Tasks', 'Notes']} onChangeActivityTypes={noop} onToggleCollapsedView={noop} />)
     expect(html).toMatch(/aria-pressed="true" class="[^"]*bg-\(--CommunicationTasksFill\)[^"]*" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="Tasks"/)
     expect(html).toMatch(/aria-pressed="true" class="[^"]*bg-\(--CommunicationNotesFill\)[^"]*" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="Notes"/)
     expect(html).toMatch(/aria-pressed="false" class="[^"]*" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="all"/)
     expect(html).toContain('<svg')
     // The pressed All: its own readable colors, never the muted text beside them.
-    const all = renderToStaticMarkup(<WorkstreamActivityLedger {...ledgerProps({ filter: [] })} />)
+    const all = renderToStaticMarkup(<CommunicationActivityFilters collapsedView selectedActivityTypes={[]} onChangeActivityTypes={noop} onToggleCollapsedView={noop} />)
     const allButton = /<button aria-pressed="true" class="([^"]*)" data-kr-element="workstream-activity-filter" data-kr-workstream-activity-type="all"/.exec(all)?.[1] ?? ''
     expect(allButton).toContain('text-(color:--CommunicationAllText)')
     expect(allButton).not.toContain('text-muted')

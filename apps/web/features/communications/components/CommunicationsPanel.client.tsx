@@ -52,13 +52,16 @@
  *
  * Web patch 650 (the requester, Dec 4, 2026): the section's three help tours (`useWorkstreamTours`): the editor, the
  * feed and Entry Context, each with its tour flag; only in the Workstream section itself.
+ *
+ * Web patch 706 (Dec 13, 2026, the requester: a client's WorkStream tab follows this screen): the two columns, the
+ * composer in them, Entry Context, the person card and what pressing a name chip does moved unchanged into
+ * `WorkstreamColumns` and `useWorkstreamColumns`, which the client's tab uses too. The panel keeps its list.
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useSectionPlace } from '@/components/shell/shellNavigation'
-import { openKRCode, type KRCodeTarget } from '@/components/ui/codeLinks'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -69,18 +72,12 @@ import { communicationEntryFromActivity, communicationUserFromViewer, type Commu
 import { useCommunicationsFeed } from '../useCommunicationsFeed.client'
 import { matchesMoreFilters, moreFilterCount, moreFilterQuery, NO_MORE_FILTERS, readFilterAddress, showsWipView, withWipView, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import { useWorkstreamComposer } from '../useWorkstreamComposer.client'
-import { entryContextPlace, workstreamEntryContext } from '../workstreamEntryContext'
-import { NoteTagFollowContext } from '../workstreamFollow.client'
-import { writerPhotosOf } from '../writerPhotos'
+import { useWorkstreamColumns } from '../useWorkstreamColumns.client'
 import CommunicationActivityFilters from './CommunicationActivityFilters.client'
-import CommunicationAttributionPanel from './CommunicationAttributionPanel.client'
-import BillingNoteSuggestBlock from '@/features/billing-note/components/BillingNoteSuggestBlock.client'
-import { refreshWorkstreamEntry } from '../workstreamEntryNews.client'
 import WorkstreamWipView from './WorkstreamWipView.client'
-import CommunicationComposer from './CommunicationComposer.client'
 import CommunicationThread from './CommunicationThread.client'
 import { taskProblemSentence } from './ClientWorkstreamTab.client'
-import PersonCard from './PersonCard.client'
+import WorkstreamColumns from './WorkstreamColumns.client'
 import WorkstreamMoreFilters from './WorkstreamMoreFilters.client'
 import WorkstreamEntryDialog, { type WorkstreamSummaryUpdate } from './WorkstreamEntryDialog.client'
 import WorkstreamReassignDialog from './WorkstreamReassignDialog.client'
@@ -100,23 +97,14 @@ interface CommunicationsPanelProps {
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
 
-/** Structural layout: the scrolling section, the two columns (Entry Context beside the composer since web patch 601), and the left column's stack. */
+/** Structural layout: the scrolling section (its two columns are `WorkstreamColumns`). */
 const LAYOUT_STYLES = {
   panel: 'flex h-full min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto',
-  columns: 'p-[6px] gap-[6px] grid min-w-0 flex-1 lg:grid-cols-[minmax(0,1fr)_300px]',
-  main: 'gap-[6px] flex min-w-0 flex-col self-start',
-  // Entry Context needs the note's caret beside it, so it shows only where both fit side by side. The column is as tall as
-  // the entries, so the panel in it stays in view while they scroll (web patch 631); the only scroll bar is the section's.
-  aside: 'min-w-0 self-stretch max-lg:hidden',
-  // Stays in view under the filter bar; as tall as what is left, then it scrolls inside itself.
-  asideStack: 'gap-[6px] grid sticky top-(--WorkstreamAsideTop) max-h-(--WorkstreamAsideHeight) overflow-y-auto',
-  personCard: 'overflow-hidden',
 } as const
 
 /** The dark chat surface and its text color. */
 const STYLES = {
   panel: 'bg-(--kr-theme-communication-surface) text-(color:--kr-theme-communication-text)',
-  personCard: 'border border-(--kr-theme-communication-line)',
 // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
 // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -148,17 +136,12 @@ function contactForClient(contacts: readonly KRContactRecord[], clientId: string
 export default function CommunicationsPanel({ context, viewer }: CommunicationsPanelProps) {
   const currentUser = useMemo(() => communicationUserFromViewer(viewer), [viewer])
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
-  // FB-0019 (web patch 586): each writer's photo, from their linked contact.
   // The types shown: the person's WorkStream view setting at first (User Settings → Preferences), then the filter row.
   const savedTypes = usePreferences().data.preferences.workstreamTypes
   const [threadFilterTypes, setThreadFilterTypes] = useState<WorkstreamCommunicationActivityType[]>(() => [...savedTypes])
   // More filters (web patch 633); a new tab may ask for one person's entries in its address.
   const ownsAddress = useSectionPlace()?.place === 'workspace'
   const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => (ownsAddress && !context && typeof window !== 'undefined' ? readFilterAddress(new URLSearchParams(window.location.search).get('workstream')) : NO_MORE_FILTERS))
-  // The person whose card is open beside the entries.
-  const [person, setPerson] = useState<{ userId: string; name: string } | null>(null)
-  // The contact or client whose chip was pressed; its line opens in Entry Context (web patch 638).
-  const [shownContact, setShownContact] = useState<{ target: KRCodeTarget; count: number } | null>(null)
   const [reassignWsid, setReassignWsid] = useState<string | null>(null)
   // Web patch 597: the entry open in place in the thread (one at a time), whether it holds an unsaved change, and what
   // waits for "Leave without saving?". `count` starts the form again when the same entry is asked for once more.
@@ -172,35 +155,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [selectedWsid, setSelectedWsid] = useState<string | null>(null)
   const [statusOverride, setStatusOverride] = useState<string | null>(null)
   const [assigneeOptions, setAssigneeOptions] = useState<WorkStreamRTEAssigneeOption[]>([])
-  // Where Entry Context draws the composer's New contact box (web patch 635).
-  const [newContactSlot, setNewContactSlot] = useState<HTMLElement | null>(null)
-  const writerPhotos = useMemo(
-    // "SAM1 - Sam Staff": the staff code is before the dash.
-    () => writerPhotosOf(contacts, new Map(assigneeOptions.flatMap((option) => (option.label.includes(' - ') ? [[option.id, option.label.split(' - ')[0]!] as const] : [])))),
-    [assigneeOptions, contacts],
-  )
-  // Entry Context's place: under the filter bar, as tall as what is left of the section (web patch 631).
-  const panelRef = useRef<HTMLElement>(null)
-  // The help tours' host (web patch 650): the section, kept as state so the tours see it once drawn.
-  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
-  const [asidePlace, setAsidePlace] = useState<{ top: number; height: number } | null>(null)
-  useEffect(() => {
-    const panel = panelRef.current
-    const view = panel?.ownerDocument.defaultView
-    if (!panel || !view) return undefined
-    const measure = (): void => {
-      const top = ((panel.firstElementChild as HTMLElement | null)?.offsetHeight ?? 34) + 6
-      setAsidePlace((current) => {
-        const height = Math.max(120, Math.min(panel.clientHeight, view.innerHeight) - top - 6)
-        return current?.top === top && current.height === height ? current : { top, height }
-      })
-    }
-    measure()
-    const observer = new view.ResizeObserver(measure)
-    observer.observe(panel)
-    if (panel.firstElementChild) observer.observe(panel.firstElementChild)
-    return () => observer.disconnect()
-  }, [])
   // The newest "Leave without saving?" guard of the entry open in place, for the composer's callbacks.
   const guardInPlaceRef = useRef<(go: () => void) => void>((go) => go())
   // The composer's state, draft and save (web patch 681: shared with a client's WorkStream tab).
@@ -217,7 +171,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       if (belongsToList) feed.prepend([entry])
     },
   })
-  const { clientState: composerClientState, owner: composerOwner, lead: composerLead, matter: composerMatter, ownerClientId, composerHtml, noteRef: composerNoteRef, blockReason, saving } = composer
+  const { clientState: composerClientState, owner: composerOwner, lead: composerLead, matter: composerMatter, ownerClientId, composerHtml, blockReason, saving } = composer
 
   // The list's owner: the fixed context, else the client or lead (web patch 680) chosen in the composer, else the firm feed.
   const listClientId = context?.clientId ?? (!context?.leadId && composerClientState === 'Client' ? composerOwner?.clientId ?? null : null)
@@ -271,8 +225,19 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
       : feed.error ? `Unable to load communications: ${feed.error}`
         : `${feed.entries.length} communication${feed.entries.length === 1 ? '' : 's'} loaded for ${contextLabel}.${blockReason ? ` ${blockReason}` : ''}`)
 
+  // The right column's place, the person card and chip following, shared with a client's WorkStream tab (web patch 706).
+  const composing = { clientId: ownerClientId, matterId: composerMatter?.id ?? context?.matterId ?? null }
+  const columns = useWorkstreamColumns({
+    contacts,
+    staff: assigneeOptions,
+    activityOf: (wsid) => feed.entries.find((entry) => entry.wsid === wsid)?.activity ?? null,
+    composing: { ...composing, html: composerHtml },
+    onSelectEntry: selectEntry,
+  })
+  const { openPerson, writerPhotos } = columns
+
   // The help tours (web patch 650): the Workstream section only, once its first page is read.
-  const tours = useWorkstreamTours({ host: tourHost, loaded: !context && feed.loadCount > 0, hasEntries: feed.entries.length > 0 })
+  const tours = useWorkstreamTours({ host: columns.root, loaded: !context && feed.loadCount > 0, hasEntries: feed.entries.length > 0 })
 
   // The selected entry, for Entry Context.
   const selectedActivity = selectedWsid ? (feed.entries.find((entry) => entry.wsid === selectedWsid)?.activity ?? null) : null
@@ -306,34 +271,6 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     writeShellHistory('replace', url)
   }
 
-  /** Entry Context and the person card have their column. */
-  function asideShows(): boolean {
-    return Boolean(panelRef.current?.ownerDocument.defaultView?.matchMedia('(min-width: 1024px)').matches)
-  }
-
-  /** A chip was pressed: a contact or client opens its line in Entry Context when it is listed there, else its record opens. */
-  function followNoteTag(target: KRCodeTarget, chip: Element): void {
-    const wsid = chip.closest('[data-kr-wsid]')?.getAttribute('data-kr-wsid') ?? null
-    const activity = wsid ? (feed.entries.find((entry) => entry.wsid === wsid)?.activity ?? null) : null
-    const groups = !asideShows() || (wsid && !activity)
-      ? []
-      : activity
-        ? workstreamEntryContext({ contacts, clientId: activity.clientId, matterId: activity.matterId, html: activity.noteHtml })
-        : workstreamEntryContext({ contacts, clientId: ownerClientId, matterId: composerMatter?.id ?? context?.matterId ?? null, html: composerHtml })
-    if (!entryContextPlace(groups, target)) {
-      openKRCode(target)
-      return
-    }
-    if (wsid) selectEntry(wsid)
-    setShownContact((current) => ({ target, count: (current?.count ?? 0) + 1 }))
-  }
-
-  /** The person card: beside the entries where that column shows, else in the record panel. */
-  function openPerson(userId: string, name: string): void {
-    if (asideShows()) setPerson({ userId, name })
-    else openKRCode({ kind: 'user', code: userId })
-  }
-
   /** Opens an entry in place (web patch 597; `reply`, web patch 598); another entry's unsaved change is asked about first. */
   function openInPlace(wsid: string, edit: boolean, reply = false): void {
     const open = () => {
@@ -365,26 +302,25 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   }
 
   return (
-    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={(element) => { panelRef.current = element; setTourHost(element) }} style={asidePlace ? ({ '--WorkstreamAsideTop': `${asidePlace.top}px`, '--WorkstreamAsideHeight': `${asidePlace.height}px` } as CSSProperties) : undefined}>
+    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={columns.rootRef} style={columns.style}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
-      <CommunicationActivityFilters collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes((current) => withWipView(current, types)))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
-      <div className={LAYOUT_STYLES.columns}>
-        {/* A chip pressed in the composer or an entry: see `followNoteTag` */}
-        <NoteTagFollowContext.Provider value={followNoteTag}>
-        <div className={LAYOUT_STYLES.main}>
-          {/* Composer: above the newest entries (newest first, D10). Working in it makes Entry Context its own again. */}
-          <div onFocusCapture={() => setSelectedWsid(null)} onPointerDownCapture={() => setSelectedWsid(null)}>
-          <CommunicationComposer
-            {...composer.composerProps}
-            assigneeOptions={assigneeOptions}
-            newContactSlot={newContactSlot}
-            tourButton={tours.editorButton}
-            statusBusy={feed.loading || saving}
-            statusMessage={statusMessage}
-            writer={writerPhotos.get(currentUser.id) ?? null}
-            onOpenPerson={currentUser.id ? () => openPerson(currentUser.id, currentUser.name) : undefined}
-          />
-          </div>
+      <CommunicationActivityFilters barRef={columns.barRef} collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes((current) => withWipView(current, types)))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
+      {/* The composer over the entries, with Entry Context beside them (web patch 706: shared with a client's tab) */}
+      <WorkstreamColumns
+        assigneeOptions={assigneeOptions}
+        columns={columns}
+        composer={composer}
+        composing={composing}
+        contacts={contacts}
+        contextTourButton={tours.contextButton}
+        currentUser={currentUser}
+        editorTourButton={tours.editorButton}
+        selected={selectedActivity}
+        statusBusy={feed.loading || saving}
+        statusMessage={statusMessage}
+        viewer={viewer ?? null}
+        onNewEntry={() => setSelectedWsid(null)}
+      >
           {/* Communication log: newest activity at the top; older pages load at the bottom. */}
           {/* WIP is a view of its own (web patch 697): the billing entries made, grouped, in place of the entries. */}
           {showsWipView(threadFilterTypes) ? (
@@ -429,6 +365,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
                   }}
                   onDelete={deleteInPlace}
                   onDirtyChange={setInPlaceDirty}
+                  onNoteTagsChange={(html) => columns.noteTagsChanged(message.wsid, html)}
                   onReassigned={(activity) => {
                     const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !listLeadId
                     feed.replace(communicationEntryFromActivity(activity, currentUser), stillBelongs)
@@ -440,32 +377,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             }
           />
           )}
-        </div>
-        </NoteTagFollowContext.Provider>
-        {/* Entry Context (web patch 601): the chosen client and what the note tags, to copy or insert */}
-        <div className={LAYOUT_STYLES.aside}>
-          <div className={LAYOUT_STYLES.asideStack}>
-          {/* The person card (web patch 633): over Entry Context, never over the entries; its X closes it */}
-          {person ? (
-            <div className={`${LAYOUT_STYLES.personCard} ${STYLES.personCard}`}>
-              <PersonCard name={person.name} staffCode={writerPhotos.get(person.userId)?.staffCode ?? null} userId={person.userId} viewer={viewer ?? null} onClose={() => setPerson(null)} />
-            </div>
-          ) : null}
-          <CommunicationAttributionPanel
-            tourButton={tours.contextButton}
-            shown={shownContact}
-            newContactRef={setNewContactSlot}
-            entryLabel={selectedActivity?.wsid ?? null}
-            onNewEntry={() => setSelectedWsid(null)}
-            billingNote={selectedActivity ? (selectedActivity.clientId ? <BillingNoteSuggestBlock key={selectedActivity.wsid} clientId={selectedActivity.clientId} matterId={selectedActivity.matterId} onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)} readNote={() => ({ text: selectedActivity.note, activityAt: selectedActivity.activityAt })} types={selectedActivity.subgroups} wsid={selectedActivity.wsid} /> : null) : ownerClientId ? <BillingNoteSuggestBlock clientId={ownerClientId} matterId={composerMatter?.id ?? context?.matterId ?? null} onBillingChanged={(wsid) => void refreshWorkstreamEntry(wsid)} readNote={() => (composerNoteRef.current.text ? composerNoteRef.current : { text: composer.draft.editor.body ?? '', activityAt: null })} saveNote={composer.sendForBilling} types={composer.activityTypes} /> : null}
-            clientId={selectedActivity ? selectedActivity.clientId : ownerClientId}
-            contacts={contacts}
-            matterId={selectedActivity ? selectedActivity.matterId : composerMatter?.id ?? context?.matterId ?? null}
-            noteHtml={selectedActivity ? selectedActivity.noteHtml : composerHtml}
-          />
-          </div>
-        </div>
-      </div>
+      </WorkstreamColumns>
       {/* The open help tour, if any (web patch 650) */}
       {tours.overlays}
       {/* Reassign (D16): moves an entry, typically an Internal one on 050.1, to a client's matter */}

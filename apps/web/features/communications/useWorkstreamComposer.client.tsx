@@ -228,12 +228,14 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
 
   /** Selecting another client state also removes a composer-only client owner and its matter. */
   function onClientStateChange(nextState: CommunicationClientState): void {
+    // A composer fixed to one client or lead logs only to it (web patch 706, the requester).
+    if (fixedContext) return
     ;(guardRef.current ?? ((go: () => void) => go()))(() => {
-      if (nextState !== 'Client' && !fixedContext) {
+      if (nextState !== 'Client') {
         setOwner(null)
         setMatter(null)
       }
-      if (nextState !== 'Lead' && !fixedContext) setLead(null)
+      if (nextState !== 'Lead') setLead(null)
       setClientState(nextState)
     })
   }
