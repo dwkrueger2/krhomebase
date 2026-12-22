@@ -42,11 +42,19 @@ describe('practice accounts on the contact card', () => {
     const account = renderToStaticMarkup(<ContactPracticeAccount contact={rudolph} />)
     expect(account).toContain('data-kr-element="contact-practice-owner"')
     expect(account).toContain('data-kr-element="practice-pill"')
+    expect(account).toContain('Practice account of')
+  })
+
+  it('says a practice account with no owner is for everyone', () => {
+    const santa = renderToStaticMarkup(<ContactPracticeAccount contact={contact({ id: 'c-santa', isClient: true, clientId: 'cl-304', clientNumber: '304', clientIsPractice: true })} />)
+    expect(santa).toContain('Practice account for everyone')
+    expect(santa).not.toContain('Practice account of')
   })
 
   it("names the owner in the Billing band, from the record's staff", () => {
     const record = { client: { practiceOwnerUserId: 'u-ann' }, staffOptions: [{ id: 'u-ann', label: 'ANN1 - Ann Staff', staffCode: 'ANN1' }] } as never
     expect(practiceOwnerWords(record)).toBe('Belongs to ANN1 - Ann Staff. ')
-    expect(practiceOwnerWords({ client: { practiceOwnerUserId: null }, staffOptions: [] } as never)).toBe('')
+    expect(practiceOwnerWords({ client: { practiceOwnerUserId: null }, staffOptions: [] } as never)).toBe('For everyone to use. ')
+    expect(practiceOwnerWords({ client: { practiceOwnerUserId: 'u-gone' }, staffOptions: [] } as never)).toBe('')
   })
 })

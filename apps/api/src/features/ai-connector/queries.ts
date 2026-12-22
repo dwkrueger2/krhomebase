@@ -61,6 +61,8 @@ export interface ClientMatchRow {
   id: string
   client_number: string
   display_name: string
+  /** 1 for a practice account (docs/19). */
+  is_practice: number | null
   matters_json: string | null
 }
 
@@ -128,10 +130,10 @@ export interface AiConnectorQueries {
   countRefusal(keyId: string, now: string, hourAgo: string): Promise<number>
   /** The open sessions of a person (not revoked, not expired), with their session preference. */
   ownerSessions(userId: string, now: string): Promise<OwnerSessionRow[]>
-  /** Clients by number or name (active, not another person's practice account), with their open matters. */
-  searchClients(text: string, viewerUserId: string, limit: number): Promise<ClientMatchRow[]>
-  /** One client by id or client number (not another person's practice account). */
-  clientByIdOrNumber(value: string, viewerUserId: string): Promise<{ id: string; client_number: string; display_name: string } | null>
+  /** Active clients by number or name, with their open matters. Everyone's practice accounts too, after the real clients. */
+  searchClients(text: string, limit: number): Promise<ClientMatchRow[]>
+  /** One client by id or client number (a practice account too, whoever's it is). */
+  clientByIdOrNumber(value: string): Promise<{ id: string; client_number: string; display_name: string } | null>
   /** One matter of the client by id or matter number (the client is a party to it). */
   matterOfClient(clientId: string, value: string): Promise<{ id: string; matter_number: string } | null>
   /** The entry a key already saved with this request key, or null. */
@@ -367,11 +369,11 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
         return result.results ?? []
       }),
 
-    searchClients: (text, viewerUserId, limit) =>
+    searchClients: (text, limit) =>
       run(async () => {
         const result = await db
           .prepare(
-            `SELECT c.id, c.client_number, c.display_name,
+            `SELECT c.id, c.client_number, c.display_name, c.is_practice,
                     (SELECT json_group_array(json_object('matterId', m.id, 'matterNumber', m.matter_number, 'title', m.title))
                        FROM (SELECT m.id, m.matter_number, m.title FROM matter m
                               WHERE m.closed_date IS NULL
@@ -380,28 +382,27 @@ export function createAiConnectorQueries(db: D1Database): AiConnectorQueries {
                               LIMIT 12) m) AS matters_json
                FROM client c
               WHERE c.status = 'active'
-                -- A practice account (docs/19) only for its owner.
-                AND (COALESCE(c.is_practice, 0) = 0 OR c.practice_owner_user_id = ?2)
-                AND (c.client_number = ?1 OR c.display_name LIKE '%' || ?4 || '%' ESCAPE '\\')
-              ORDER BY CASE WHEN c.client_number = ?1 THEN 0 WHEN c.display_name LIKE ?4 || '%' ESCAPE '\\' THEN 1 ELSE 2 END,
+                AND (c.client_number = ?1 OR c.display_name LIKE '%' || ?3 || '%' ESCAPE '\\')
+              -- Practice accounts (docs/19) are everyone's to use; a name finds the real clients first.
+              ORDER BY CASE WHEN c.client_number = ?1 THEN 0 ELSE 1 END, COALESCE(c.is_practice, 0),
+                       CASE WHEN c.display_name LIKE ?3 || '%' ESCAPE '\\' THEN 0 ELSE 1 END,
                        c.display_name, c.client_number
-              LIMIT ?3`,
+              LIMIT ?2`,
           )
-          .bind(text, viewerUserId, limit, text.replace(/[\\%_]/g, (ch) => `\\${ch}`))
+          .bind(text, limit, text.replace(/[\\%_]/g, (ch) => `\\${ch}`))
           .all<ClientMatchRow>()
         return result.results ?? []
       }),
 
-    clientByIdOrNumber: (value, viewerUserId) =>
+    clientByIdOrNumber: (value) =>
       run(() =>
         db
           .prepare(
             `SELECT id, client_number, display_name FROM client
               WHERE (id = ?1 OR client_number = ?1)
-                AND (COALESCE(is_practice, 0) = 0 OR practice_owner_user_id = ?2)
               LIMIT 1`,
           )
-          .bind(value, viewerUserId)
+          .bind(value)
           .first<{ id: string; client_number: string; display_name: string }>(),
       ),
 

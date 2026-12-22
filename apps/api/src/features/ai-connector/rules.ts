@@ -466,9 +466,17 @@ function mattersOf(json: string | null): AiClientSearchData['matches'][number]['
   }
 }
 
-export async function searchClients(q: AiConnectorQueries, caller: ConnectorCaller, text: string): Promise<AiClientSearchData> {
-  const rows = await q.searchClients(text.trim(), caller.key.user_id, AI_CLIENT_SEARCH_MAX)
-  return { matches: rows.map((row) => ({ clientId: row.id, clientNumber: row.client_number, name: row.display_name, matters: mattersOf(row.matters_json) })) }
+export async function searchClients(q: AiConnectorQueries, text: string): Promise<AiClientSearchData> {
+  const rows = await q.searchClients(text.trim(), AI_CLIENT_SEARCH_MAX)
+  return {
+    matches: rows.map((row) => ({
+      clientId: row.id,
+      clientNumber: row.client_number,
+      name: row.display_name,
+      ...(Number(row.is_practice ?? 0) === 1 ? { practice: true } : {}),
+      matters: mattersOf(row.matters_json),
+    })),
+  }
 }
 
 /** What an entry's answer needs from the request: the web app's address, and the version of a downloaded skill. */
@@ -484,14 +492,14 @@ export function entryAddress(appBaseUrl: string, wsid: string): string {
 
 /**
  * The chips of a note (docs/25): each client and matter number it names that exists, found as the entry's own client
- * is (a practice account only for its owner). A number with no record stays words.
+ * is (practice accounts too). A number with no record stays words.
  */
-async function noteChips(q: AiConnectorQueries, viewerUserId: string, note: string): Promise<Map<string, AiNoteChip>> {
+async function noteChips(q: AiConnectorQueries, note: string): Promise<Map<string, AiNoteChip>> {
   const chips = new Map<string, AiNoteChip>()
   const clients = new Map<string, Awaited<ReturnType<AiConnectorQueries['clientByIdOrNumber']>>>()
   for (const code of findAiNoteCodes(note)) {
     const number = code.number.split('.')[0]!
-    if (!clients.has(number)) clients.set(number, await q.clientByIdOrNumber(number, viewerUserId))
+    if (!clients.has(number)) clients.set(number, await q.clientByIdOrNumber(number))
     const client = clients.get(number)
     if (!client) continue
     if (code.kind === 'client') {
@@ -536,7 +544,7 @@ export async function addEntry(q: AiConnectorQueries, caller: ConnectorCaller, b
   if ('refused' in checked) {
     throw await fail(new AiConnectorError('AI_LINK_NOT_ALLOWED', 422, `Nothing was saved. Link ${checked.refused.number} cannot be used: ${checked.refused.reason} Tell the person, and ask for the right address.`, { link: checked.refused.number }))
   }
-  const client = await q.clientByIdOrNumber(body.client.trim(), key.user_id)
+  const client = await q.clientByIdOrNumber(body.client.trim())
   if (!client) throw await fail(new AiConnectorError('AI_CLIENT_NOT_FOUND', 404, 'No client has that id or number. Use find_client, and ask the person which client it is.'))
   let matterId: string | undefined
   if (body.matter) {
@@ -545,7 +553,7 @@ export async function addEntry(q: AiConnectorQueries, caller: ConnectorCaller, b
     matterId = matter.id
   }
   const note = body.note.trim()
-  const chips = await noteChips(q, key.user_id, note)
+  const chips = await noteChips(q, note)
   try {
     const saved = await create(owner, { subgroup: body.type, clientId: client.id, matterId, title: body.subject.trim(), note, noteHtml: chips.size ? aiNoteHtml(note, chips) : undefined, activityAt }, { keyId: key.id, requestKey: body.requestKey, links: checked.links })
     return answer({ wsid: saved.activity.wsid, created: true, clientNumber: saved.activity.clientNumber, clientName: saved.activity.clientDisplayName, matterNumber: saved.activity.matterNumber, linkCount: checked.links.length })

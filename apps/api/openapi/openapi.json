@@ -56444,6 +56444,13 @@
                                 "type": "string",
                                 "description": "The client's name."
                               },
+                              "practice": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ],
+                                "description": "True for a practice account: a made-up client for training, open to every staff member. Left out for a real client."
+                              },
                               "matters": {
                                 "type": "array",
                                 "items": {

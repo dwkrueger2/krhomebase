@@ -114,11 +114,13 @@ export function noBillingRecordsText(displayName: string | null | undefined): st
 
 /**
  * "Belongs to DWK1 - Daniel Krueger. " for a practice account's band (web patch 699; API patch 133), read from the
- * record's staff list; empty when it has no owner or the owner is not on the list.
+ * record's staff list; "For everyone to use. " with no owner (Santa Clause, client 304; web patch 708); empty when the
+ * owner is not on the list.
  */
 export function practiceOwnerWords(billing: Pick<BillingRecord, 'client' | 'staffOptions'>): string {
   const ownerId = billing.client.practiceOwnerUserId ?? null
-  const owner = ownerId ? billing.staffOptions.find((option) => option.id === ownerId) : undefined
+  if (!ownerId) return 'For everyone to use. '
+  const owner = billing.staffOptions.find((option) => option.id === ownerId)
   return owner ? `Belongs to ${owner.label}. ` : ''
 }
 

@@ -1,7 +1,7 @@
 # AI Connector Plan: WorkStream Entries from Claude and ChatGPT
 
-<small>Version 1.7</small><br>
-<small>Updated Dec 12, 2026 12:08pm</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 14, 2026 9:12am</small>
 
 Repository patch 159, API patch 135, web patch 701, migration 159. Built and deployed. The Skill column and Update skill: repository patch 162, API patch 138, web patch 704, migration 162 (section 4.8).
 
@@ -54,7 +54,7 @@ Yes, already: since web patch 692 the change feed (`GET /v1/changes`, every 30 s
 Public at the sign-in guard; each handler checks, in order: the request came from the connector Worker (`x-kr-gateway: ai-connector`, which the web app strips from browser requests), the key (`Authorization: Bearer krai_...`, active, not expired), the owner (an active staff user, `WORKSTREAM_ROLES`), the owner is signed in (3.1), and the key's limits.
 
 - `GET /v1/ai/connector`: who the key belongs to, its label, its limits and the skill's version.
-- `GET /v1/ai/clients?q=`: up to 8 clients by name or number, each with its number, name and matters (number and title). Nothing else: no address, phone, email or identity numbers. Practice accounts only for their owner.
+- `GET /v1/ai/clients?q=`: up to 8 clients by name or number, each with its number, name and matters (number and title). Nothing else: no address, phone, email or identity numbers. Every staff member's practice accounts too, marked `practice: true` and after the real clients (API patch 140, the requester, Dec 14, 2026; before, only for their owner).
 - `POST /v1/ai/workstream-entries`: client (id or number) **required**; matter optional (the client's `.0` when left out); type Email, Phone call or Note (`Emails`, `PhoneCalls`, `Notes`); subject (200 characters); note (plain text, 4,000 characters, written into the entry as escaped paragraphs); optional `activityAt` (not in the future, not more than 7 days back); `requestKey` (the entry id is worked out from the key and it, so a retry never saves twice: `created: false`). Saved by the WorkStream rules as the owner, with `ai_connector_key_id` set and the audit row naming the key.
 - Never: editing or deleting entries, reading other entries, tasks, sending email, leads.
 

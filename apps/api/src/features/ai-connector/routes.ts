@@ -316,6 +316,6 @@ export function registerAiConnector(app: OpenAPIHono<AppEnv>) {
   owner(app, wipeAiKeyEntriesRoute, 'wipe', (q, actor, c) => wipeEntries(q, actor, valid<{ keyId: string }>(c, 'param').keyId, valid(c, 'json'), new Date()))
 
   connector(app, aiConnectorWhoRoute, 'who', async (_q, caller, c) => whoAmI(caller, skillVersionOf(c)))
-  connector(app, aiClientSearchRoute, 'clients', (q, caller, c) => searchClients(q, caller, valid<{ q: string }>(c, 'query').q))
+  connector(app, aiClientSearchRoute, 'clients', (q, _caller, c) => searchClients(q, valid<{ q: string }>(c, 'query').q))
   connector(app, aiWorkstreamEntryRoute, 'entry', (q, caller, c, now) => addEntry(q, caller, valid(c, 'json'), now, entryCreatorFor(c), { appBaseUrl: appBaseUrlOf(c), skillVersion: skillVersionOf(c) }))
 }

@@ -249,6 +249,7 @@ export const AiClientMatch = z.object({
   clientId: z.string().describe('Client account id; send it back with the entry.'),
   clientNumber: z.string().describe('Client number, for example 107.'),
   name: z.string().describe('The client\'s name.'),
+  practice: z.literal(true).optional().describe('True for a practice account: a made-up client for training, open to every staff member. Left out for a real client.'),
   matters: z
     .array(z.object({
         matterId: z.string().describe('Matter id; send it back with the entry.'),

@@ -1,7 +1,7 @@
 # Practice Accounts ("Santa Claus"): Plan
 
-<small>Version 1.4</small><br>
-<small>Updated Dec 13, 2026 9:14pm</small>
+<small>Version 1.5</small><br>
+<small>Updated Dec 14, 2026 9:12am</small>
 
 **Status:** stages 1 to 6 built (repository patch 155, API patch 132, web patch 698, migration 155), except Reset practice account and the parts listed in section 8 as not done. Section 1.1 adds the requester's words of Dec 9, 2026; section 7.1 holds the answers; section 8 says what was built.
 
@@ -144,7 +144,7 @@ Stages 1 to 3 together are the smallest useful set: the requester can test billi
 | # | Decision | Answer |
 |---|---|---|
 | 1 | The mark | A column on `client` (`is_practice`), with `practice_owner_user_id`. |
-| 2 | How many | **One practice account for each user**, named for the reindeer. The migration makes one for every current user; Add user suggests one for a new user. Each user's practice account is shown on their Employee card. Names: reindeer first name, the user's own first name as the middle name, last name Clause ("Dasher Davis Clause"). Marcus (MER1) gets Santa Clause (client 304, kept), Brynn (BJR1) Missus Clause, the requester (DWK1) Rudolph Clause; DWK2 and DWK3 get one too, so the requester can see how a lower-level account behaves. The others: Davis (DLM1) Dasher, Inger (IAR1) Prancer, Autumn (006) Comet, DWK2 Dancer, DWK3 Vixen. |
+| 2 | How many | **One practice account for each user**, named for the reindeer. The migration makes one for every current user; Add user suggests one for a new user. Each user's practice account is shown on their Employee card. Names: reindeer first name, the user's own first name as the middle name, last name Clause ("Dasher Davis Clause"). Marcus (MER1) gets Santa Clause (client 304, kept; **changed Dec 14, 2026**: 304 is for everyone and Marcus has Cupid Marcus Clause, 908, section 8), Brynn (BJR1) Missus Clause, the requester (DWK1) Rudolph Clause; DWK2 and DWK3 get one too, so the requester can see how a lower-level account behaves. The others: Davis (DLM1) Dasher, Inger (IAR1) Prancer, Autumn (006) Comet, DWK2 Dancer, DWK3 Vixen. |
 | 3 | Practice email | None: practice emails go only to staff sign-in emails, "Send to me" by default. |
 | 4 | Invoice numbers | `P1`, `P2`, ... a sequence of their own. |
 | 5 | Who sees | Everyone, with the pill (others' practice accounts are needed for training). In the WorkStream firm feed, practice entries show only when turned on in **More Filters**; a practice client's own WorkStream tells the user so, and the help tour says it too. **Changed Dec 13, 2026 (the requester):** on a practice client's own WorkStream tab the filter starts turned on, so its entries show. |
@@ -169,4 +169,10 @@ Repository patch 155, API patch 132, web patch 698, migration 155 (`docs/Schema_
 
 **Where each person finds theirs (API patch 133, web patch 699; the requester, Dec 10, 2026: "Where does the employee see their related practice client that's been assigned to them?"):** the contact list carries `clientPracticeOwnerUserId`, and the contact card's left column ends, at its bottom, with `ContactPracticeAccount`: on a staff member's contact their practice account (pill, number link, name) or "None yet"; on a practice account's contact "Practice account of" its owner. So each person sees theirs on User Settings → Employee File. The Billing band names the owner ("Belongs to DWK1 - ...").
 
-**Not done:** Reset practice account (4.7, not asked for); a practice switch in the Tasks list; a test that fails when a new cross-client report forgets the practice filter (stage 4); Santa Clause keeps his name (not "Santa Marcus Clause"); the Schema 9.0 pages are regenerated after the migration is applied.
+**Santa Clause is for everyone, and AI keys find every practice account (repository patch 166, API patch 140, web patch 708, migration 166; the requester, Dec 14, 2026):** "change it so that everyone's practice accounts is visible to each other. But 304 was supposed to be available for everyone to see. I didn't mean for that to be Marcus's MER1's account. Lets make a new practice account for Marcus."
+
+- Client 304 stays a practice account with no owner. The contact card says "Practice account for everyone", and the Billing band "For everyone to use."
+- Marcus (MER1) has client 908, Cupid Marcus Clause, with matter 908.0.
+- A staff member's AI key finds every practice account and saves entries to it (before, only its own person's). A practice account is marked `practice: true` and listed after the real clients, unless its number was asked for.
+
+**Not done:** Reset practice account (4.7, not asked for); a practice switch in the Tasks list; a test that fails when a new cross-client report forgets the practice filter (stage 4); the Schema 9.0 pages are regenerated after the migration is applied.

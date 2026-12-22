@@ -12,7 +12,9 @@
  *   - a staff member's own contact (the contact has a user): their practice account, or "None yet" (a super admin
  *     makes one in Firm Settings, Users). So each employee sees theirs on User Settings, Employee File, and anyone
  *     sees it on the person's contact card.
- *   - a practice account's own contact: "Practice account of" the staff member it belongs to, as a code link.
+ *   - a practice account's own contact: "Practice account of" the staff member it belongs to, as a code link; with no
+ *     owner, "Practice account for everyone" (Santa Clause, client 304; web patch 708, the requester, Dec 14, 2026:
+ *     "304 was supposed to be available for everyone to see").
  * Nothing on any other contact. Read from the browser's contact list only (`practiceAccounts.ts`); no API call.
  */
 
@@ -48,16 +50,17 @@ export default function ContactPracticeAccount({ contact }: { contact: KRContact
   // A practice account's own card: whose it is.
   if (contact.isClient && contact.clientIsPractice) {
     const owner = practiceOwnerOf(contact, contacts)
+    const shared = !contact.clientPracticeOwnerUserId
     return (
       <div className={LAYOUT_STYLES.row} data-kr-element="contact-practice-owner">
-        <span className={STYLES.label}>Practice account of</span>
+        <span className={STYLES.label}>{shared ? 'Practice account for everyone' : 'Practice account of'}</span>
         <PracticePill />
         {owner ? (
           <KRCodeLink code={owner.contactId} kind="contact" title={`Open ${owner.displayName}`}>
             {owner.displayName}
           </KRCodeLink>
-        ) : (
-          <span className={STYLES.none}>no staff member</span>
+        ) : shared ? null : (
+          <span className={STYLES.none}>a staff member not in the contact list</span>
         )}
       </div>
     )

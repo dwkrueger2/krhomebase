@@ -57,11 +57,12 @@ beforeEach(() => {
   run(`INSERT INTO client (id, client_number, client_type, display_name, individual_id) VALUES ('cl-55', '055', 'individual', 'Ann Client', 'i-ann')`)
   run(`INSERT INTO client (id, client_number, client_type, display_name) VALUES ('cl-66', '066', 'group', 'Annex Holdings'), ('cl-77', '077', 'group', 'Closed Family')`)
   run(`UPDATE client SET status = 'inactive' WHERE id = 'cl-77'`)
-  run(`INSERT INTO client (id, client_number, client_type, display_name, is_practice, practice_owner_user_id) VALUES ('cl-901', '901', 'group', 'Annie Practice', 1, 'u-admin')`)
+  run(`INSERT INTO client (id, client_number, client_type, display_name, is_practice, practice_owner_user_id) VALUES ('cl-901', '901', 'group', 'Annie Practice', 1, 'u-admin'), ('cl-304', '304', 'group', 'Santa Practice', 1, NULL)`)
   matter('m55-0', '055.0', 'cl-55')
   matter('m55-1', '055.1', 'cl-55')
   matter('m66-0', '066.0', 'cl-66')
   matter('m901-0', '901.0', 'cl-901')
+  matter('m304-0', '304.0', 'cl-304')
   signIn('u-dan')
 })
 
@@ -309,19 +310,22 @@ describe('connector calls', () => {
     expect(await errorCode(await connector('GET', '/v1/ai/connector', created.token), 403)).toBe('AI_KEY_OWNER_NOT_STAFF')
   })
 
-  it('finds active clients by number or name, with their matters, and practice accounts only for their owner', async () => {
+  it('finds active clients by number or name, with their matters, and every practice account after the real clients', async () => {
     const created = await newKey()
     const byNumber = await data(await connector('GET', '/v1/ai/clients?q=055', created.token), AiClientSearchData)
     expect(byNumber.matches[0]).toMatchObject({ clientId: 'cl-55', clientNumber: '055', name: 'Ann Client' })
     expect(byNumber.matches[0]!.matters.map((m) => m.matterNumber)).toEqual(['055.0', '055.1'])
     const byName = await data(await connector('GET', '/v1/ai/clients?q=Ann', created.token), AiClientSearchData)
-    expect(byName.matches.map((m) => m.clientNumber)).toEqual(['055', '066'])
+    // Annie is the admin's practice account; Dan's key finds it too, last and marked.
+    expect(byName.matches.map((m) => m.clientNumber)).toEqual(['055', '066', '901'])
+    expect(byName.matches.map((m) => m.practice)).toEqual([undefined, undefined, true])
+    // The shared practice account (no owner), by number and by name.
+    for (const q of ['304', 'Santa']) {
+      const shared = await data(await connector('GET', `/v1/ai/clients?q=${q}`, created.token), AiClientSearchData)
+      expect(shared.matches).toMatchObject([{ clientNumber: '304', practice: true, matters: [{ matterNumber: '304.0' }] }])
+    }
     const wild = await data(await connector('GET', '/v1/ai/clients?q=%25', created.token), AiClientSearchData)
     expect(wild.matches).toEqual([])
-    signIn('u-admin')
-    const admins = await newKey('Ada AI', 'super_admin', 'u-admin')
-    const forOwner = await data(await connector('GET', '/v1/ai/clients?q=Ann', admins.token), AiClientSearchData)
-    expect(forOwner.matches.map((m) => m.clientNumber)).toEqual(['055', '066', '901'])
   })
 })
 
@@ -352,7 +356,11 @@ describe('entries', () => {
     const saved = await data(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ client: 'cl-55', matter: '055.1', type: 'PhoneCalls' })), AiEntryData)
     expect(saved.matterNumber).toBe('055.1')
     expect(await errorCode(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ client: '999' })), 404)).toBe('AI_CLIENT_NOT_FOUND')
-    expect(await errorCode(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ client: '901' })), 404)).toBe('AI_CLIENT_NOT_FOUND')
+    // Another person's practice account and the shared one take entries from anyone's key.
+    for (const client of ['901', '304']) {
+      const practice = await data(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ client })), AiEntryData)
+      expect(practice).toMatchObject({ created: true, clientNumber: client, matterNumber: `${client}.0` })
+    }
     expect(await errorCode(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ matter: '066.0' })), 404)).toBe('AI_MATTER_NOT_FOUND')
     const future = new Date(Date.now() + 3_600_000).toISOString()
     expect(await errorCode(await connector('POST', '/v1/ai/workstream-entries', created.token, entry({ activityAt: future })), 422)).toBe('AI_ENTRY_TIME_INVALID')
@@ -363,7 +371,7 @@ describe('entries', () => {
   it('saves checked links and code chips, answers the entry\'s address, and tells an old skill it is out of date (docs/25)', async () => {
     const created = await newKey()
     const body = entry({
-      note: 'About Client 055 & Matter 055.1.\nNot Client 999, Matter 066.9 or Client 901.',
+      note: 'About Client 055 & Matter 055.1.\nNot Client 999, Matter 066.9. Practice: Client 901.',
       links: [
         { address: 'https://drive.google.com/file/d/abc/view?usp=sharing', label: 'Signed <b>deed' },
         { address: 'https://www.example.com/page?id=7&utm_source=mail' },
@@ -378,8 +386,9 @@ describe('entries', () => {
     const html = String(row?.note_body)
     expect(html).toContain('data-ws-tag="client" data-ws-code="055"')
     expect(html).toContain('data-ws-tag="matter" data-ws-code="m55-1" data-ws-client="cl-55"')
-    // A number with no record, or another person's practice account, stays words.
-    expect(html).toContain('Not Client 999, Matter 066.9 or Client 901.')
+    // A number with no record stays words; another person's practice account is a chip.
+    expect(html).toContain('Not Client 999, Matter 066.9. Practice: ')
+    expect(html).toContain('data-ws-tag="client" data-ws-code="901"')
     clearSessionCache()
     const read = await app.request(`/v1/workstream/${saved.wsid}`, { headers: SIGNED_IN_HEADERS }, signedInEnv('attorney', { krhomebase: env.db }, 'u-dan'))
     expect((await data(read, WorkstreamSavedData)).activity.aiLinks).toEqual([

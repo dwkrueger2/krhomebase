@@ -6,7 +6,8 @@
  * Santa Claus account").
  *
  * A practice account is an ordinary client account marked `client.is_practice = 1` (migration 155), owned by one staff
- * member (`client.practice_owner_user_id`). Everything works on it as on a real client; only these rules differ, and
+ * member (`client.practice_owner_user_id`), or by nobody: Santa Clause (client 304) is for everyone (migration 166).
+ * Everyone may open and use every practice account, also an AI key (API patch 140). Everything works on it as on a real client; only these rules differ, and
  * the API enforces each one:
  *
  *   - Emails go only to staff sign-in emails (`practiceRefusedAddresses`; 422 `PRACTICE_RECIPIENT_NOT_ALLOWED`), with
@@ -41,7 +42,7 @@ export const PRACTICE_LAST_NAME = 'Clause'
 
 /**
  * The reindeer first names, in the order a new practice account is offered one (the requester, Dec 9, 2026: "I like
- * the idea of playing on the Reindeer names"). Santa and Missus were given to Marcus and Brynn by migration 155.
+ * the idea of playing on the Reindeer names"). Missus was given to Brynn by migration 155; Santa (client 304) is for everyone.
  */
 export const PRACTICE_FIRST_NAMES = ['Rudolph', 'Dasher', 'Dancer', 'Prancer', 'Vixen', 'Comet', 'Cupid', 'Donner', 'Blitzen', 'Olive', 'Sparkle', 'Jingle', 'Twinkle', 'Tinsel', 'Snowflake'] as const
 
