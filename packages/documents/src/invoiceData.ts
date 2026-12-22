@@ -21,11 +21,15 @@
  *    phase, or an amount toward the plan as a whole, `planAmounts`) also gets `planInvoice`, the plan invoice's own
  *    parts: the opening sentences (`PLAN_INVOICE_INTRO`, the requester's words), each plan with its phases and figures,
  *    the other lines and a closing note. Every line, a whole amount too, stays in `lines`, so the totals are unchanged.
+ *  - Flat Fee Work (docs/26 stage A2; the requester, Dec 21, 2026): with the view Total hours or Work detail (the
+ *    invoice's own choice, else its matter's; `includedWorkViewOf`), each flat-fee line, plan part and plan phase gets
+ *    `includedWork`: the hours of the Time entries included in that fee and, for Work detail, each one (date, staff,
+ *    description, hours). Hidden builds nothing. The work is never a line and never counted in a total.
  */
 
-import { billToHeading, invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry } from '@krhomebase/contracts'
+import { billToHeading, INCLUDED_WORK_NOTE, includedWorkViewOf, invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry, type IncludedWorkView } from '@krhomebase/contracts'
 import { addDaysLong, formatLongDate, formatShortDate, readCalendarDate, isoDateOf, roundMoney } from './format.ts'
-import type { InvoiceLineKind, InvoicePlanProgress, InvoicePlanSection, InvoicePlanSummary, InvoiceReportData, InvoiceReportLine, LetterheadProfile, PayOnlineInfo } from './types.ts'
+import type { InvoiceIncludedWork, InvoiceLineKind, InvoicePlanProgress, InvoicePlanSection, InvoicePlanSummary, InvoiceReportData, InvoiceReportLine, LetterheadProfile, PayOnlineInfo } from './types.ts'
 
 export { formatLongDate, formatShortDate, roundMoney }
 
@@ -33,11 +37,14 @@ export { formatLongDate, formatShortDate, roundMoney }
 export type InvoiceSource = Pick<
   BillingInvoice,
   'id' | 'matterNumber' | 'invoiceNumber' | 'dateInvoiced' | 'dueDate' | 'clientLabel' | 'amountDue' | 'writeOff' | 'taxAmount' | 'locked' | 'status' | 'billTo'
->
+> &
+  Partial<Pick<BillingInvoice, 'includedWorkView'>>
 
 /** The time entry fields the builder reads. `staffCode` may be missing (the web app's placeholder rows). */
 export type InvoiceEntrySource = Pick<BillingTimeEntry, 'id' | 'date' | 'description' | 'kind' | 'hours' | 'rate' | 'amount' | 'staffId' | 'staff'> & {
   staffCode?: string | null
+  /** Flat Fee Work (docs/26 stage A1): the flat fee this entry's work is included in. */
+  includedIn?: string | null
 }
 
 /**
@@ -68,6 +75,11 @@ export const PLAN_INVOICE_INTRO =
 /** The closing note of a plan invoice, under the totals. */
 export const PLAN_INVOICE_NOTE =
   'The amount remaining on your Billing Plan will be invoiced according to your Engagement Agreement; it is not part of the balance due.'
+
+/** Adds `includedWork` to a row only when there is some (so Hidden leaves the shape as it was). */
+function withWork<T extends object>(row: T, work: InvoiceIncludedWork | undefined): T & { includedWork?: InvoiceIncludedWork } {
+  return work ? { ...row, includedWork: work } : row
+}
 
 /** The plan fields the builder reads (the record's plans). */
 export type InvoicePlanSource = Pick<BillingPlan, 'id' | 'title' | 'lines'> & Partial<Pick<BillingPlan, 'wholeParts'>>
@@ -134,13 +146,46 @@ export function deriveStaffCode(label: string): string {
 
 /** Maps a Billing entry kind onto the printed line kind. */
 function toLineKind(entry: InvoiceEntrySource): InvoiceLineKind {
-  const rVal: InvoiceLineKind = entry.kind === 'Flat Fee Service' ? 'Flat Fee' : 'Time'
+  // API patch 144: an Expense Recovery prints as a Cost line, under the Expenses heading after the services.
+  const rVal: InvoiceLineKind = entry.kind === 'Flat Fee Service' ? 'Flat Fee' : entry.kind === 'Expense Recovery' ? 'Cost' : 'Time'
   return rVal
 }
 
 /** 1234.5 → "1,234.50" (no currency sign), for text inside a line's description. */
 function formatPlainMoney(value: number): string {
   return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/** 12.4 → "12.4 hours", 1 → "1 hour": the plan's own wording (docs/26 section 2.4). */
+export function includedHoursText(hours: number): string {
+  const shown = Number(hours.toFixed(2))
+  const rVal = `${shown} ${shown === 1 ? 'hour' : 'hours'}`
+  return rVal
+}
+
+/** "Work included in this fee: 12.4 hours." */
+export function includedWorkSummary(hours: number): string {
+  return `Work included in this fee: ${includedHoursText(hours)}.`
+}
+
+/**
+ * The Flat Fee Work of one fee as the client is shown it, or undefined (Hidden, or no work under the fee).
+ *
+ * @param feeId The flat-fee time entry.
+ * @param view What the client sees (Hidden builds nothing).
+ * @param work Every Flat Fee Work entry of the client (those of other fees are skipped).
+ * @param staffOf The printed staff code of an entry.
+ */
+export function includedWorkOf(feeId: string, view: IncludedWorkView, work: readonly InvoiceEntrySource[], staffOf: (entry: InvoiceEntrySource) => string): InvoiceIncludedWork | undefined {
+  if (view === 'hidden') return undefined
+  const own = work
+    .filter((entry) => entry.includedIn === feeId && entry.hours > 0)
+    .sort((a, b) => sortableDate(a.date).localeCompare(sortableDate(b.date)) || a.id.localeCompare(b.id))
+  if (!own.length) return undefined
+  const hours = Math.round(own.reduce((sum, entry) => sum + entry.hours, 0) * 100) / 100
+  const rows = view === 'detail' ? own.map((entry) => ({ id: entry.id, date: formatShortDate(entry.date), staff: staffOf(entry) || undefined, description: entry.description, hours: entry.hours })) : []
+  const rVal: InvoiceIncludedWork = { view, hours, rows, summary: includedWorkSummary(hours), note: INCLUDED_WORK_NOTE }
+  return rVal
 }
 
 /**
@@ -178,6 +223,7 @@ function planInvoiceOf(
   amounts: readonly BillingInvoicePlanAmount[],
   plans: readonly InvoicePlanSource[] | undefined,
   otherLines: InvoiceReportLine[],
+  workOf: (feeId: string) => InvoiceIncludedWork | undefined = () => undefined,
 ): InvoicePlanSection {
   const invoiceDate = sortableDate(invoice.dateInvoiced)
   const planIds = [...new Set([...amounts.map((item) => item.planId), ...parts.map((part) => part.planId)])]
@@ -186,8 +232,8 @@ function planInvoiceOf(
     const own = parts.filter((part) => part.planId === planId)
     const amount = amounts.find((item) => item.planId === planId)
     const phases = plan
-      ? plan.lines.map((line) => ({ id: line.id, label: line.label, description: line.description, fee: line.fee, thisInvoice: own.find((part) => part.planLineId === line.id)?.amount ?? 0 }))
-      : own.map((part) => ({ id: part.planLineId, label: part.label, description: part.description, fee: part.fee, thisInvoice: part.amount }))
+      ? plan.lines.map((line) => withWork({ id: line.id, label: line.label, description: line.description, fee: line.fee, thisInvoice: own.find((part) => part.planLineId === line.id)?.amount ?? 0 }, workOf(line.timeEntryId)))
+      : own.map((part) => withWork({ id: part.planLineId, label: part.label, description: part.description, fee: part.fee, thisInvoice: part.amount }, workOf(part.timeEntryId)))
     const fee = amount?.fee ?? roundMoney(phases.reduce((sum, phase) => sum + phase.fee, 0))
     const thisInvoice = roundMoney(own.reduce((sum, part) => sum + part.amount, 0) + (amount?.amount ?? 0))
     // Billed before: the API's figure with a whole amount; else each phase's earlier parts and the earlier whole amounts.
@@ -246,6 +292,13 @@ export interface BuildInvoiceReportDataOptions {
   accountInvoices?: readonly InvoiceSource[]
   trustBalanceAfter?: number
   payOnline?: PayOnlineInfo
+  /**
+   * Flat Fee Work (docs/26 stage A2): what the client sees of it. Left out: the invoice's own choice, else hidden
+   * (`invoiceReportFromRecord` passes the matter's).
+   */
+  includedWorkView?: IncludedWorkView
+  /** Every Flat Fee Work entry of the client (entries with `includedIn`); only those under this invoice's fees print. */
+  includedEntries?: readonly InvoiceEntrySource[]
 }
 
 /** "MM/DD/YYYY" or "YYYY-MM-DD" → "YYYY-MM-DD" (sortable); '' when unknown. */
@@ -343,7 +396,13 @@ export function buildInvoiceReportData({
   planParts = [],
   planAmounts = [],
   billingPlans,
+  includedWorkView,
+  includedEntries = [],
 }: BuildInvoiceReportDataOptions): InvoiceReportData {
+  // Prefer the bare code from the API; otherwise let the caller resolve it; never print the UI label.
+  const staffOf = (entry: InvoiceEntrySource) => entry.staffCode || (staffInitialsFor ? staffInitialsFor(entry.staffId, entry.staff) : deriveStaffCode(entry.staff))
+  const view = includedWorkView ?? includedWorkViewOf(invoice.includedWorkView, null)
+  const workOf = (feeId: string) => includedWorkOf(feeId, view, includedEntries, staffOf)
   // Plan invoices: an amount toward a plan as a whole is one flat-fee line, first, as the API saves it.
   const wholeLines: InvoiceReportLine[] = planAmounts.map((item) => ({
     id: `plan-whole-${item.planId}`,
@@ -360,26 +419,27 @@ export function buildInvoiceReportData({
     description: `${part.label}: ${part.description} (part of ${formatPlainMoney(part.fee)})`,
     kind: 'Flat Fee',
     amount: part.amount,
+    ...withWork({}, workOf(part.timeEntryId)),
   }))
   const entryLines: InvoiceReportLine[] = entries.map((entry) => {
     const kind = toLineKind(entry)
-    // Prefer the bare code from the API; otherwise let the caller resolve it; never print the UI label.
-    const staff =
-      entry.staffCode ||
-      (staffInitialsFor ? staffInitialsFor(entry.staffId, entry.staff) : deriveStaffCode(entry.staff))
+    const staff = staffOf(entry)
     const rLine: InvoiceReportLine = {
       id: entry.id,
       date: formatShortDate(entry.date),
       staff: staff || undefined,
-      description: entry.description,
+      // A cost names its quantity and unit cost when it is more than one: "Postage (3 × 12.50)".
+      description: kind === 'Cost' && entry.hours > 0 && entry.hours !== 1 ? `${entry.description} (${entry.hours} × ${formatPlainMoney(entry.rate)})` : entry.description,
       kind,
       hours: kind === 'Time' ? entry.hours : undefined,
       rate: kind === 'Time' ? entry.rate : undefined,
       amount: entry.amount,
+      ...withWork({}, kind === 'Flat Fee' ? workOf(entry.id) : undefined),
     }
     return rLine
   })
-  const lines = [...wholeLines, ...planLines, ...entryLines]
+  // Expenses follow the services (API patch 144), each group in its own order.
+  const lines = [...wholeLines, ...planLines, ...entryLines.filter((line) => line.kind !== 'Cost'), ...entryLines.filter((line) => line.kind === 'Cost')]
 
   // Account amounts (prior open invoices, payments on this one) when the caller passes the account's invoices.
   const fees = roundMoney(lines.reduce((sum, line) => sum + line.amount, 0))
@@ -409,7 +469,7 @@ export function buildInvoiceReportData({
     clientNumber,
     lines,
     ...(planParts.length ? { planProgress: planProgressOf(invoice, planParts, billingPlans) } : {}),
-    ...(planParts.length || planAmounts.length ? { planInvoice: planInvoiceOf(invoice, planParts, planAmounts, billingPlans, entryLines) } : {}),
+    ...(planParts.length || planAmounts.length ? { planInvoice: planInvoiceOf(invoice, planParts, planAmounts, billingPlans, entryLines, workOf) } : {}),
     professionalFeesAndCosts: totals.professionalFeesAndCosts,
     taxAmount,
     otherOutstandingBalances,
@@ -437,6 +497,8 @@ export interface InvoiceReportFromRecordOptions {
   accountInvoices?: readonly InvoiceSource[]
   letterhead: LetterheadProfile
   billToEmail?: string
+  /** Flat Fee Work (docs/26 stage A2): the record's matters, for the matter's choice when the invoice has none. */
+  matters?: readonly { matterNumber: string; includedWorkView?: IncludedWorkView | null }[]
 }
 
 /**
@@ -445,8 +507,11 @@ export interface InvoiceReportFromRecordOptions {
  * part 7b, where this logic began as the old `printInvoiceFromBilling`) and the API's invoice email (part 7c), so the
  * printed and the emailed invoice show the same figures.
  */
-export function invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, letterhead, billToEmail, billingPlans }: InvoiceReportFromRecordOptions): InvoiceReportData {
+export function invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, letterhead, billToEmail, billingPlans, matters }: InvoiceReportFromRecordOptions): InvoiceReportData {
   const attached = entries.filter((entry) => invoice.entryIds.includes(entry.id))
+  // Flat Fee Work (docs/26 stage A2): the invoice's own choice, else its matter's, else hidden.
+  const matter = matters?.find((candidate) => candidate.matterNumber === invoice.matterNumber)
+  const includedWorkView = includedWorkViewOf(invoice.includedWorkView, matter?.includedWorkView)
   const rVal = buildInvoiceReportData({
     invoice,
     entries: attached,
@@ -457,6 +522,8 @@ export function invoiceReportFromRecord({ invoice, entries, clientNumber, staffO
     letterhead,
     accountInvoices,
     billToEmail,
+    includedWorkView,
+    includedEntries: entries.filter((entry) => entry.includedIn),
     staffInitialsFor: (staffId, fallback) => {
       const option = staffOptions.find((candidate) => candidate.id === staffId)
       return option?.staffCode ?? deriveStaffCode(option?.label ?? fallback)

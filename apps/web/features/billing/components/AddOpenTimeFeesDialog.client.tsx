@@ -141,7 +141,8 @@ export default function AddOpenTimeFeesDialog({ entries, invoiceMatter, matterFr
   const [popup, setPopup] = useState<Window | null>(null)
   // Which statuses are shown (all at first). A Billed entry is never offered here.
   const [shownStatuses, setShownStatuses] = useState<BillingStatus[]>(OPEN_STATUSES)
-  const openEntries = useMemo(() => entries.filter((entry) => entry.billingStatus !== 'Billed'), [entries])
+  // Web patch 709: Flat Fee Work is never billed on its own, so it is never offered (its fee is).
+  const openEntries = useMemo(() => entries.filter((entry) => entry.billingStatus !== 'Billed' && !entry.includedIn), [entries])
   // Web patch 672: the matters with open entries, in order, and the one shown (all at first, or the invoice's own when
   // the matter is fixed and it has open entries).
   const matters = useMemo(() => Array.from(new Set(openEntries.map((entry) => entry.matterNumber))).sort(byMatterNumber), [openEntries])

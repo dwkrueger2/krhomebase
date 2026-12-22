@@ -18,20 +18,26 @@ import { TIME_ENTRY_ACTIVITY_CATEGORIES, type BillingRateClass } from '@krhomeba
 /** The activity categories offered, in order; "Type your own" follows them (the list is in the contracts since web patch 609, so the AI billing note offers the same one). */
 export const ACTIVITY_CATEGORIES = TIME_ENTRY_ACTIVITY_CATEGORIES
 
+/**
+ * Web patch 713 (the requester, Dec 22, 2026): the categories of an Expense Recovery, filing fees first; "Type your
+ * own" follows them as for time.
+ */
+export const EXPENSE_CATEGORIES = ['Filing fees', 'Postage', 'Printing', 'Travel recovery'] as const
+
 /** The list value of "Type your own". */
 export const TYPE_OWN_CATEGORY = 'type-own'
 
 /** What the category list holds: nothing chosen, one of the categories, or "Type your own". */
-export type CategoryChoice = '' | typeof TYPE_OWN_CATEGORY | (typeof ACTIVITY_CATEGORIES)[number]
+export type CategoryChoice = '' | typeof TYPE_OWN_CATEGORY | (typeof ACTIVITY_CATEGORIES)[number] | (typeof EXPENSE_CATEGORIES)[number]
 
 /** The sentence shown in red while no category is chosen or typed. */
 export const CATEGORY_PROBLEM = 'Select a category, or type your own.'
 
 /** The list choice for a stored category: a known one (any letter case), "Type your own" for other words, else nothing. */
-export function categoryChoiceOf(value: string): CategoryChoice {
+export function categoryChoiceOf(value: string, list: readonly CategoryChoice[] = ACTIVITY_CATEGORIES): CategoryChoice {
   const text = value.trim()
   if (!text) return ''
-  return ACTIVITY_CATEGORIES.find((category) => category.toLowerCase() === text.toLowerCase()) ?? TYPE_OWN_CATEGORY
+  return list.find((category) => category.toLowerCase() === text.toLowerCase()) ?? TYPE_OWN_CATEGORY
 }
 
 /** The category to save: the chosen one, the typed words for "Type your own", or empty. */

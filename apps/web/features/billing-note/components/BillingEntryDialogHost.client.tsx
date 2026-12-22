@@ -143,7 +143,9 @@ export default function BillingEntryDialogHost({ onChanged, onClose, onProblem, 
     <div className={LAYOUT_STYLES.layer} data-kr-theme-scope="krhomebase">
       <EditTimeAndFeeDialog
         attachedInvoice={existing?.invoiceId ? (record.invoices.find((invoice) => invoice.id === existing.invoiceId) ?? null) : null}
+        invoices={record.invoices}
         billingRates={{ classes: record.rateClasses ?? [], viewerUserId: record.viewer.userId }}
+        flatFees={record.timeEntries}
         entry={existing}
         matterNumbers={record.matters.map((matter) => matter.matterNumber)}
         matterTitles={Object.fromEntries(record.matters.map((matter) => [matter.matterNumber, matter.title]))}

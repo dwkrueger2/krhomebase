@@ -1,6 +1,8 @@
 'use client'
 // file: apps/web/features/billing/components/InvoiceEditDialog.client.tsx
 // Ported from the old app (hb-components/KR-Billing/InvoiceEditDialog.client.tsx). Changes:
+// - Web patch 712 (the requester, Dec 22, 2026): a double-clicked entry opens in its own window (`openPoppedOut`;
+//   over the page when the browser blocks it), no longer inside this dialog, and knows it is on this invoice.
 //  - Print and Send are shown disabled until plan stage 5 (documents and email).
 //    Billing part 7b (Nov 15, 2026): Print is back as in the old editor: it opens the print view with the current
 //    draft (header fields and attached entries); a saved, unlocked invoice first asks whether the print goes to the
@@ -43,6 +45,10 @@
 //    Default should be due on receipt."): **Terms** (`invoice-terms`) beside Invoice date sets the due date from the
 //    invoice date (`invoiceDueDateFor` in contracts): Due upon receipt (the same day) or Net 30. Changing the invoice
 //    date keeps the chosen terms. An older invoice with another gap shows "Net n (as saved)" until a term is chosen.
+//  - Web patch 710 (docs/26 stage A2; the requester, Dec 21, 2026): a flat fee with Flat Fee Work under it shows the
+//    work's hours in its Time cell ("3.9 h work"), and **Client sees work** (`invoice-included-work-view`, in the details
+//    row; a draft only) chooses what the client is shown of that work: the matter's choice (sent as null), Hidden,
+//    Total hours or Work detail. Print uses it, with the matter's choice when it is null.
 //  - Web patch 672 (the requester, Dec 6, 2026: "should allow selection of ... invoice-add-open-time-fees button when
 //    ANY matters on the client have billable time"): Add Open Time & Fees offers the open entries of every matter of
 //    the client (`openEntries`), grouped by matter in the pop-up. An invoice bills one matter (the API refuses another
@@ -58,7 +64,7 @@
 //    code). Lock and print now hands the print view the locked invoice (`openPrintView(true)`); before, it passed the
 //    copy read before the lock, which was harmless until the print view began to mark drafts.
 
-import { INVOICE_TERMS, INVOICE_TERMS_LABELS, invoiceDueDateFor, invoiceTermsLabel, invoiceTermsOf, sameBillTo, type BillingPlan, type InvoiceTerms } from '@krhomebase/contracts'
+import { INCLUDED_WORK_VIEW_LABELS, INCLUDED_WORK_VIEWS, includedWorkViewOf, INVOICE_TERMS, INVOICE_TERMS_LABELS, invoiceDueDateFor, invoiceTermsLabel, invoiceTermsOf, sameBillTo, type BillingPlan, type IncludedWorkView, type InvoiceTerms } from '@krhomebase/contracts'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { addShellLeaveGuard } from '@/components/shell/shellHistory'
@@ -177,6 +183,8 @@ export interface InvoiceEditDialogProps {
   matterTitles?: Readonly<Record<string, string>>
   /** Each matter's usual payer by its number (Bill to): a new invoice that changes matter takes the new one's. */
   matterBillTo?: Readonly<Record<string, BillingInvoice['billTo']>>
+  /** Flat Fee Work (docs/26 stage A2): each matter's choice of what the client sees, by matter number. */
+  matterIncludedWork?: Readonly<Record<string, IncludedWorkView | undefined>>
   staffOptions: readonly { id: string; label: string; staffCode?: string | null; defaultRateClassId?: string | null }[]
   /** FB-0008: the rate classes and the signed-in person, for a new time entry's rate. */
   billingRates?: BillingRatesForEntry
@@ -238,6 +246,7 @@ export default function InvoiceEditDialog({
   matterNumbers,
   matterTitles,
   matterBillTo,
+  matterIncludedWork,
   billingRates,
   staffOptions,
   onCancel,
@@ -337,6 +346,8 @@ export default function InvoiceEditDialog({
           !entry.invoiceId &&
           // Billing plans: a plan's entry is billed in parts from the Billing Plans tab, never attached whole.
           !entry.plan &&
+          // Web patch 709: Flat Fee Work is never billed on its own (the API refuses it on an invoice).
+          !entry.includedIn &&
           entry.billingStatus !== 'Billed',
       ),
     [allEntries, entries],
@@ -376,6 +387,15 @@ export default function InvoiceEditDialog({
   const planAmountsKey = (items: readonly { planId: string; amount: number }[]) => items.map((item) => `${item.planId}:${item.amount}`).join()
   /** The whole-plan amounts as the print view and the save carry them (left after worked out again). */
   const planAmountsNow = planAmounts.map(({ maximum, ...item }) => ({ ...item, remainingAfter: Math.max(0, Math.round((maximum - item.amount) * 100) / 100) }))
+  /**
+   * Flat Fee Work (docs/26 stage A2): the hours of work included in this invoice's flat fees (its fee entries and the
+   * fees its plan parts bill), and what the client is shown of it now (the invoice's own choice, else the matter's).
+   */
+  const includedHours = Math.round(
+    [...entries.map((entry) => entry.id), ...planParts.map((part) => part.timeEntryId)]
+      .reduce((sum, id) => sum + (allEntries.find((entry) => entry.id === id)?.includedHours ?? 0), 0) * 100,
+  ) / 100
+  const matterView: IncludedWorkView = includedWorkViewOf(null, matterIncludedWork?.[draft.matterNumber])
   /** Office state: the office the invoice prints with now (its own, else the client's). */
   const officeNow = draft.officeId ?? clientOfficeId ?? null
   const clientOfficeLabel = offices?.find((office) => office.id === clientOfficeId)?.label ?? offices?.find((office) => office.isPrimary)?.label ?? 'primary'
@@ -478,6 +498,7 @@ export default function InvoiceEditDialog({
       staffOptions,
       accountInvoices,
       billingPlans,
+      matterIncludedWork,
       // Bill to not saved yet: no send context, so the print view has no Send and issues no pay link.
       send: clientId && !readOnly && !billToUnsaved ? { clientId, clientDisplayName: clientDisplayName ?? draft.clientLabel } : undefined,
     })
@@ -746,6 +767,28 @@ export default function InvoiceEditDialog({
               </select>
             </label>
           ) : null}
+          {/* Flat Fee Work (docs/26 stage A2): what the client sees of the work under this invoice's flat fees; a draft
+              only. Shown when a fee here has work under it, or the invoice already has a choice of its own. */}
+          {includedHours > 0 || draft.includedWorkView ? (
+            <label className={STYLES.label}>
+              Client sees work
+              <select
+                className={STYLES.field}
+                data-kr-element="invoice-included-work-view"
+                disabled={reviewOnly || isVoid || busy}
+                title={`Work included in this invoice's flat fees: ${includedHours} hours. Hidden prints nothing; Total hours prints the hours under the fee; Work detail lists each piece of work and its hours, never rates or amounts. The total does not change.`}
+                value={draft.includedWorkView ?? ''}
+                onChange={(event) => setDraft((current) => ({ ...current, includedWorkView: (event.target.value || null) as IncludedWorkView | null }))}
+              >
+                <option value="">Matter&apos;s choice ({INCLUDED_WORK_VIEW_LABELS[matterView]})</option>
+                {INCLUDED_WORK_VIEWS.map((view) => (
+                  <option key={view} value={view}>
+                    {INCLUDED_WORK_VIEW_LABELS[view]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
 
         {/* Bill to row: who the bill is titled to and who pays it; the client unless someone else is named. */}
@@ -831,8 +874,13 @@ export default function InvoiceEditDialog({
                 >
                   {entry.description}
                 </span>
-                <span className={`${LAYOUT_STYLES.cellRight} tabular-nums`}>
-                  {entry.hours.toFixed(1)} h
+                {/* Flat Fee Work (docs/26 stage A2): a fee with work under it shows that work's hours, not billed. */}
+                <span
+                  className={`${LAYOUT_STYLES.cellRight} tabular-nums`}
+                  data-kr-element={entry.includedHours ? 'invoice-entry-included-hours' : undefined}
+                  title={entry.includedHours ? `${entry.includedHours.toFixed(1)} hours of work included in this fee, not billed` : undefined}
+                >
+                  {entry.includedHours ? `${entry.includedHours.toFixed(1)} h work` : `${entry.hours.toFixed(1)} h`}
                 </span>
                 <span className={`${LAYOUT_STYLES.cellRight} font-semibold tabular-nums`}>
                   {formatAccountingAmount(entry.amount)}
@@ -999,9 +1047,14 @@ export default function InvoiceEditDialog({
         {editingEntry ? (
           <EditTimeAndFeeDialog
             entry={editingEntry}
+            // Web patch 712: the entry is on this invoice (so it shows the lock, and is read only once the invoice is
+            // locked), and it opens in its own window, never inside this dialog.
+            attachedInvoice={invoice}
+            openPoppedOut
             matterNumbers={matterNumbers}
             matterTitles={matterTitles}
             billingRates={billingRates}
+            flatFees={allEntries}
             staffOptions={staffOptions}
             onCancel={() => setEditingEntry(null)}
             onSave={async (next) => {

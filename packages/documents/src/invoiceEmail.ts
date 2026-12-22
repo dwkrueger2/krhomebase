@@ -30,10 +30,13 @@
  *    email follows the printed plan invoice: "Billing plan invoice" under INVOICE, the opening sentences and each
  *    plan's phases and figures before the itemized lines, only the lines not on a plan itemized ("Other services",
  *    left out when there are none), and the plan's closing note after the totals in place of the progress table.
+ *  - Flat Fee Work (docs/26 stage A2; the requester, Dec 21, 2026): a flat-fee line or plan phase with `includedWork`
+ *    is followed by its work, HTML and plain text, as on the printed invoice: the hours, or each piece of work and the
+ *    hours. Never a rate or an amount, and never in a total.
  */
 
 import { payOnlineHref as sharedPayOnlineHref } from './invoiceData.ts'
-import type { InvoicePlanSection, InvoiceReportData, InvoiceReportLine } from './types.ts'
+import type { InvoiceIncludedWork, InvoicePlanSection, InvoiceReportData, InvoiceReportLine } from './types.ts'
 
 const NAVY = '#384757'
 const NAVY_FILL = '#374657'
@@ -67,7 +70,46 @@ function lineRow(line: InvoiceReportLine, index: number): string {
     <td style="padding:7px 8px;border-bottom:1px solid ${LINE};font-size:12px;color:${TEXT};">${escapeHtml(line.description)}${escapeHtml(hours)}</td>
     <td style="padding:7px 8px;border-bottom:1px solid ${LINE};font-size:12px;color:${TEXT};text-align:right;white-space:nowrap;">${rate}</td>
     <td style="padding:7px 8px;border-bottom:1px solid ${LINE};font-size:12px;color:${TEXT};text-align:right;white-space:nowrap;">${money(line.amount)}</td>
-  </tr>`
+  </tr>${includedWorkHtml(line.includedWork, 'columns', 5, background)}`
+}
+
+/** "1.50 hrs", as the Time lines show their hours. */
+function workHours(hours: number): string {
+  return `${hours.toFixed(2)} hrs`
+}
+
+/** The summary of a fee's included work: the hours, and in the detail view the note. */
+function workSummary(work: InvoiceIncludedWork): string {
+  return work.view === 'detail' ? `${work.summary} ${work.note}` : work.summary
+}
+
+/**
+ * Flat Fee Work (docs/26 stage A2): the rows under a flat fee in the email, as the printed invoice draws them
+ * (`includedWork.tsx`): each piece of work (Work detail) and the summary. Never a rate or an amount. '' when none.
+ */
+function includedWorkHtml(work: InvoiceIncludedWork | undefined, layout: 'columns' | 'span', span: number, background = '#ffffff'): string {
+  if (!work) return ''
+  const cell = `padding:2px 8px;font-size:11px;color:${MUTED};`
+  const rows = work.rows
+    .map((row) =>
+      layout === 'columns'
+        ? `<tr style="background:${background};"><td style="${cell}white-space:nowrap;">${escapeHtml(row.date)}</td><td style="${cell}white-space:nowrap;">${escapeHtml(row.staff ?? '')}</td><td colspan="${span - 2}" style="${cell}padding-left:20px;">${escapeHtml(row.description)} — ${workHours(row.hours)}</td></tr>`
+        : `<tr><td colspan="${span}" style="${cell}padding-left:20px;">${escapeHtml(row.date)}${row.staff ? ` · ${escapeHtml(row.staff)}` : ''} · ${escapeHtml(row.description)} — ${workHours(row.hours)}</td></tr>`,
+    )
+    .join('')
+  const summaryCell = `padding:2px 8px 6px 20px;font-size:11px;font-style:italic;color:${NAVY};border-bottom:1px solid ${LINE};`
+  const summary =
+    layout === 'columns'
+      ? `<tr style="background:${background};"><td colspan="2" style="border-bottom:1px solid ${LINE};"></td><td colspan="${span - 2}" style="${summaryCell}">${escapeHtml(workSummary(work))}</td></tr>`
+      : `<tr><td colspan="${span}" style="${summaryCell}">${escapeHtml(workSummary(work))}</td></tr>`
+  return `${rows}${summary}`
+}
+
+/** The same work in the plain-text email, one line each, indented under its fee. */
+function includedWorkText(work: InvoiceIncludedWork | undefined): string {
+  if (!work) return ''
+  const rows = work.rows.map((row) => `\n    ${row.date}  ${row.staff ?? ''}  ${row.description} (${workHours(row.hours)})`).join('')
+  return `${rows}\n    ${workSummary(work)}`
 }
 
 function totalsRow(label: string, value: string, options: { strong?: boolean; muted?: boolean; rule?: 'tan' | 'navy' } = {}): string {
@@ -340,7 +382,7 @@ function planInvoiceHtml(section: InvoicePlanSection): string {
     .map((plan) => {
       const span = plan.byPhase ? 2 : 1
       const phases = plan.phases
-        .map((phase) => `<tr><td style="${cell}"><strong style="color:${NAVY};">${escapeHtml(phase.label)}</strong>${phase.description ? `: ${escapeHtml(phase.description)}` : ''}</td><td style="${num}">${money(phase.fee)}</td>${plan.byPhase ? `<td style="${num}${phase.thisInvoice > 0 ? `font-weight:700;color:${NAVY};` : ''}">${phase.thisInvoice > 0 ? money(phase.thisInvoice) : '—'}</td>` : ''}</tr>`)
+        .map((phase) => `<tr><td style="${cell}"><strong style="color:${NAVY};">${escapeHtml(phase.label)}</strong>${phase.description ? `: ${escapeHtml(phase.description)}` : ''}</td><td style="${num}">${money(phase.fee)}</td>${plan.byPhase ? `<td style="${num}${phase.thisInvoice > 0 ? `font-weight:700;color:${NAVY};` : ''}">${phase.thisInvoice > 0 ? money(phase.thisInvoice) : '—'}</td>` : ''}</tr>${includedWorkHtml(phase.includedWork, 'span', span + 1)}`)
         .join('')
       const sumRow = (label: string, value: number, strong = false) =>
         `<tr><td colspan="${span}" style="${sum}${strong ? `font-weight:700;color:${NAVY};` : ''}">${label}</td><td style="${sum}${strong ? `font-weight:700;color:${NAVY};` : ''}">${money(value)}</td></tr>`
@@ -381,7 +423,7 @@ export function buildInvoiceEmailText({ report, message, footerText, includeInvo
   const lines = (plan ? plan.otherLines : report.lines)
     .map((line) => {
       const hours = typeof line.hours === 'number' && line.hours > 0 ? ` (${line.hours.toFixed(2)} hrs)` : ''
-      return `${line.date}  ${line.staff ?? ''}  ${line.description}${hours}  ${money(line.amount)}`
+      return `${line.date}  ${line.staff ?? ''}  ${line.description}${hours}  ${money(line.amount)}${includedWorkText(line.includedWork)}`
     })
     .join('\n')
   const payHref = payOnlineHref(report)
@@ -416,7 +458,7 @@ function planInvoiceText(section: InvoicePlanSection): string {
   const plans = section.plans
     .map((plan) => `
 BILLING PLAN: ${plan.title}
-${plan.phases.map((phase) => `${phase.label}: fee ${money(phase.fee)}${plan.byPhase && phase.thisInvoice > 0 ? `, this invoice ${money(phase.thisInvoice)}` : ''}`).join('\n')}
+${plan.phases.map((phase) => `${phase.label}: fee ${money(phase.fee)}${plan.byPhase && phase.thisInvoice > 0 ? `, this invoice ${money(phase.thisInvoice)}` : ''}${includedWorkText(phase.includedWork)}`).join('\n')}
 Engagement total: ${money(plan.fee)}
 Billed on earlier invoices: ${money(plan.billedBefore)}
 This invoice: ${money(plan.thisInvoice)}

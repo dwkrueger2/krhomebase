@@ -42,7 +42,7 @@ import {
   chooseGptModel,
   DEFAULT_BILLING_NOTE_AI_SETTINGS,
   parseBillingNoteReply,
-  TIME_ENTRY_ACTIVITY_CATEGORIES,
+  activityCategoriesForModel,
   type BillingNoteContextChoice,
   type BillingNoteSuggestionBody,
   type BillingNoteSuggestionData,
@@ -183,7 +183,7 @@ export function buildBillingNoteMessages(input: {
     `Matter: ${input.matter ? `${input.matter.matterNumber} ${input.matter.title}` : 'not chosen (the client\'s General Matter)'}`,
     `Date of the work: ${input.body.workDate}`,
     `Types: ${(input.body.types ?? []).map((type) => TYPE_WORDS[type]).join(', ') || 'not given'}`,
-    `Activity categories: ${TIME_ENTRY_ACTIVITY_CATEGORIES.join(', ')}`,
+    `Activity categories: ${activityCategoriesForModel()}`,
   ].join('\n')
   const note = `# The note\n\n${input.body.noteText.trim()}`
 

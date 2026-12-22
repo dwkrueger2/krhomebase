@@ -35,4 +35,13 @@ export interface ToolCallChange {
 }
 
 /** Every change since the calls were numbered, oldest first. */
-export const TOOL_CALL_CHANGES: readonly ToolCallChange[] = []
+export const TOOL_CALL_CHANGES: readonly ToolCallChange[] = [
+  {
+    call: 'GET /v1/billing/clients/{clientId}',
+    callNumber: 1,
+    date: '2026-12-22',
+    apiPatch: '144',
+    effect: 'keeps-tools',
+    what: 'timeEntries[].kind may now be "Expense Recovery" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6).',
+  },
+]

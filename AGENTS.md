@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.86</small><br>
-<small>Updated Dec 21, 2026 10:29pm</small>
+<small>Version 2.88</small><br>
+<small>Updated Dec 21, 2026 10:45pm</small>
 
 ## Agent Guide Index
 
@@ -27,44 +27,72 @@
 
 ## Hard Rules (these override any request to do otherwise)
 
-1. **Write only in your checkout; everything else is read-only.** Change files only in the checkout your session was started in (Agent Guide Index, "Two checkouts share this guide"). The other checkout may be read when needed; never write, edit, move, delete, commit, push or change branches there. So a session in `D:\Repos\krhomebase` writes there and never in `D:\Repos\KrhomebaseGPT`, and a session in `D:\Repos\KrhomebaseGPT` writes there and never in `D:\Repos\krhomebase`. **One stated exception** (the requester, Nov 20, 2026): `D:\Repos\krhomebase-sdk`, the local clone of the private repository `dwkrueger2/krhomebase-sdk`, holds the published tool kit and, since Nov 23, 2026 (the requester), the kit's Hello World sample `hello-krhomebase/` (Hello KRH). A session in `D:\Repos\krhomebase` may write there only through `pnpm release:tool-sdk -PublishTo D:\Repos\krhomebase-sdk` (`packages/tool-sdk/AGENTS.md`); Hello KRH is developed in a session started in `D:\Repos\krhomebase-sdk` (its own `AGENTS.md`, branch `main`), which treats this checkout as read-only. (The one move of Hello KRH from `standalone-sdk-tools/` to that clone, Nov 23, 2026, was made from this checkout at the requester's direction.) Rule 5 applies there too (the requester commits and pushes). `D:\Repos\krueger-richard-website` is older source material; read only from `apps\kr-homebase` and `apps\shared` (the workers), and never write there. Never read file contents under any folder named `private`, at any depth.
+1. **Write only in your checkout; everything else is read-only.** Change files only in the checkout your session was started in (Agent Guide Index, "Two checkouts share this guide"). The other checkout may be read when needed; never write, edit, move, delete, commit, push or change branches there. So a session in `D:\Repos\krhomebase` writes there and never in `D:\Repos\KrhomebaseGPT`, and a session in `D:\Repos\KrhomebaseGPT` writes there and never in `D:\Repos\krhomebase`. **One stated exception** (the requester, Nov 20, 2026): `D:\Repos\krhomebase-sdk`, the local clone of the private repository `dwkrueger2/krhomebase-sdk`, holds the published tool kit and, since Nov 23, 2026 (the requester), the kit's Hello World sample `hello-krhomebase/` (Hello KRH). A session in `D:\Repos\krhomebase` may write there only through `pnpm release:tool-sdk -PublishTo D:\Repos\krhomebase-sdk` (`packages/tool-sdk/AGENTS.md`); Hello KRH is developed in a session started in `D:\Repos\krhomebase-sdk` (its own `AGENTS.md`, branch `main`), which treats this checkout as read-only. (The one move of Hello KRH from `standalone-sdk-tools/` to that clone, Nov 23, 2026, was made from this checkout at the requester's direction.) Rule 5 applies there too (the requester commits and pushes). **A second stated exception** (the requester, Dec 21, 2026): a session may write its own session number into the registry at the top of `I:\My Drive\002 Claude Handoff\handoff-log.md` ("Session names" below), and nothing else in that folder. `D:\Repos\krueger-richard-website` is older source material; read only from `apps\kr-homebase` and `apps\shared` (the workers), and never write there. Never read file contents under any folder named `private`, at any depth.
 2. **No secrets.** `.env*` files may be read: the requester writes them with paths to key files, not the keys themselves. If a `.env*` value looks like a real secret, stop, do not repeat it, and tell the requester. Never read `.dev.vars*` (except `.dev.vars.example`, which holds names only), key files, or the contents of any folder whose path contains `private`. Folder and file names inside `private` may be listed. Secrets belong in Cloudflare Worker secrets (set by the requester with `wrangler secret put`) or in a git-ignored `private/` folder, never in a tracked file. If a tracked file appears to contain a secret, stop and tell the requester; do not copy or summarize the value.
 3. **No client data.** `snapshots\` holds database dumps with real client data. It is git-ignored. Never read, print, copy or commit a dump.
 4. **Database writes are given to the requester, not run.** Read-only wrangler commands (`SELECT`, `d1 list`, `d1 info`, `d1 export`) are allowed. Any `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `CREATE`, `--file` import or migration is written out as a command for the requester to run (see `AGENTS_06`).
 5. **No commits or pushes.** Allowed git: `status`, `log`, `diff`, `show`, `branch`. Not allowed: `commit`, `push`, `merge`, `rebase`, `reset`, `checkout` of files, `stash`. The requester commits and pushes (see `AGENTS_02`).
 6. **Do not use the old live database** (`krhomebase_05_2026_v5`) unless the requester names it in the prompt. The databases are `krhomebase_dev` (source, read-only) and `krhomebase` (this repository).
 
-## Announcement of Location - Every Response
+## Response Header - Every Response
 
-Begin every response with exactly these four lines, filled in with the actual current Git branch, working directory, subject matter for the active chat, and the date and time of the response:
+Since Dec 21, 2026 (the requester, repository patch 168), every chat in this repository, Claude Code or GPT (Codex), uses the same header as the requester's own shared rules ("Rules 1.2", kept in their claude.ai Instructions and their global `CLAUDE.md`). If a session also has those rules, it follows them once; this section only fills them in for this repository. Begin every response with these four lines, as plain text (not in a code block):
 
 ```text
-Git branch: <current branch>
-Working directory: <current working directory>
-Current Subject Matter: <what the active chat is about>
-Response time: <date and time of this response, for example Nov 25, 2026 9:45am>
+<square> Session: <name> · <where> · Git: <branch>, pushed / not pushed (<what is waiting>)
+Matter: KR Homebase (WEB) · Folder: <working directory>
+Subject: <main goal of the chat> · Detail: <current subtopic and step>
+Response time: <YYYY-MM-DD HH:MM> · Handoff: logged / not logged / n/a · Rules 1.2 · <source>
 ```
 
-- **Response time** (the requester, Nov 25, 2026): the computer's local time when the response is written, read from the clock (PowerShell `Get-Date -Format 'MMM d, yyyy h:mmtt'`), never guessed or copied from an earlier response. A session that cannot read the clock writes the date alone and says "time not read".
+For example:
 
-For example, a Claude Code session shows `Git branch: impeccable-11-09` and `Working directory: D:\Repos\krhomebase`; a GPT session shows `Git branch: GPTWork1` and `Working directory: D:\Repos\KrhomebaseGPT`.
+```text
+🟦 Session: H-WEB.4a Open time fees · SMOKIN_ELISA (Home) · Git: impeccable-11-09, not pushed (2 commits ahead)
+Matter: KR Homebase (WEB) · Folder: D:\Repos\krhomebase
+Subject: Billing, Add Open Time & Fees · Detail: web patch 672, waiting on deploy
+Response time: 2026-12-21 22:40 · Handoff: n/a · Rules 1.2 · CLAUDE.md
+```
 
-This replaces the old `Location:` and `Branch:` wording. The lines are plain text at the top of the response. `docs/00_PromptMemoryStart.md` section 1 is the source of truth for the header and for the PowerShell command format (every command block starts with `Set-Location` and uses `$SetLocation` for the working path).
+- **Check every value.** Write "unknown" rather than guess, and "n/a" when a part does not apply.
+- **The square and `<where>`** come from the computer's name (PowerShell `$env:COMPUTERNAME`), never a guess:
+
+  | Computer | Square | `<where>` | Name letter |
+  |---|---|---|---|
+  | `SMOKIN_ELISA` | 🟦 | `SMOKIN_ELISA (Home)` | `H-` |
+  | `DAL-OFC-04` | 🟨 | `DAL-OFC-04 (Work)` | `W-` |
+  | `Hampton_Quickbooks` | 🟫 | `Hampton_Quickbooks (QB)` | `Q-` |
+  | Code in the Cloud (Linux, or no C: drive) | 🟪 | `Cloud` | `C-` |
+  | Any other computer | none | ask the requester which machine it is | ask |
+
+- **Git.** The branch, then "pushed" when `git status -sb` shows nothing ahead and no changed files; otherwise "not pushed" with what is waiting, for example "(3 files, 2 commits ahead)". A Claude Code session shows `impeccable-11-09` and `D:\Repos\krhomebase`; a GPT session shows `GPTWork1` and `D:\Repos\KrhomebaseGPT`.
+- **Response time** (the requester, Nov 25, 2026; format changed Dec 21, 2026): the computer's local time when the response is written, read from the clock (PowerShell `Get-Date -Format 'yyyy-MM-dd HH:mm'`), never guessed or copied from an earlier response. A session that cannot read the clock writes the date alone and says "time not read".
+- **Source** (end of line 4): "CLAUDE.md" when the shared rules reached the session in a `CLAUDE.md` file (this repository's `CLAUDE.md` loads this guide), "claude.ai" when they came from the requester's account Instructions, "both" when both, and "AGENTS.md" when this guide is the only place the session read them (a GPT session).
+- **Handoff** says whether this session's move between computers is written in the handoff log: logged, not logged, or n/a.
+
+`docs/00_PromptMemoryStart.md` section 1 holds the commands for these values and the PowerShell command format (every command block starts with `Set-Location` and uses `$SetLocation` for the working path).
+
+### Session names
+
+- **The pattern.** `<letter>-WEB.<n> <short description>`: the letter from the table above, the code `WEB` for work in this repository, and `<n>` the next number for `WEB` in the registry at the top of `I:\My Drive\002 Claude Handoff\handoff-log.md`. A GPT (Codex) session uses the letter `G-` instead (`G-WEB.2`), so its sessions never take a Claude number. A session that cannot read the registry writes `?` for the number.
+- **Claude Code sets the title** and writes the number back to the registry at once (the one write Hard Rule 1 allows there). A session that cannot set its own title reminds the requester to rename it.
+- **Forks add a letter.** `H-WEB.4a`, then `H-WEB.4b`; they take no new number. One topic per chat.
 
 ## Closing a Chat or Fork
 
 The requester (Dec 2, 2026) may close a chat or a fork, so that nobody keeps typing in it by mistake.
 
 1. **When.** The requester says to close this chat, session or fork ("close", "close this chat", "close the fork"), or says that the work of this fork or chat is completed. "Close" about something else (a dialog, a file, a pull request) is not this. When it is not clear, ask.
-2. **What to answer.** After the four header lines, a bullet summary in plain language of the work done in this chat or fork, then bullets for anything not finished: not committed, not deployed, not tested, or set aside. Nothing new is started. The response ends with these two lines, in bold, with nothing after them (the red circles: the requester, Dec 2, 2026):
+2. **The closed name.** A closed session gets an X in front of its letter: `H-WEB.4a` becomes `XH-WEB.4a`. Claude Code sets the new title; a session that cannot set it reminds the requester to rename it.
+3. **What to answer.** After the four header lines, a bullet summary in plain language of the work done in this chat or fork, then bullets for anything not finished: not committed, not deployed, not tested, or set aside. Nothing new is started. A fork, side session or split-off ends with these two lines, in bold, naming the session to go back to, with nothing after them (the requester's shared rule 7; the red squares replaced the red circles on Dec 21, 2026):
 
-   **🔴 THIS FORK'S TASKS ARE COMPLETE. 🔴**
+   **🟥 THIS FORK'S TASKS ARE COMPLETE. 🟥**
 
-   **THIS CHAT FORK IS CLOSED / CONCLUDED. DO NOT TYPE HERE. CONTINUE IN THE ORIGINAL SESSION.**
+   **THIS FORK IS CLOSED. DO NOT TYPE HERE. CONTINUE IN <parent session name>.**
 
-   A chat that is not a fork has no original session, so its lines are: **🔴 THIS CHAT'S TASKS ARE COMPLETE. 🔴** and **THIS CHAT IS CLOSED / CONCLUDED. DO NOT TYPE HERE. START A NEW CHAT.**
-3. **While closed.** Do no work and read or change no files. Answer any further message with the four header lines, one sentence saying the chat is closed and how to re-open it, and the same two bold lines. The one exception is the clock and the branch, read for the header.
-4. **Re-opening.** Work starts again only when the requester says to re-open the chat, session or fork.
+   A chat that is not a fork has no session to go back to, so its lines are: **🟥 THIS CHAT'S TASKS ARE COMPLETE. 🟥** and **THIS CHAT IS CLOSED. DO NOT TYPE HERE. START A NEW CHAT.**
+4. **While closed.** Do no work and read or change no files. Answer any further message with the four header lines, one sentence saying the chat is closed and how to re-open it, and the same two bold lines. The one exception is what the header needs (the clock, the computer's name and the branch).
+5. **Re-opening.** Work starts again only when the requester says to re-open the chat, session or fork.
 
 ## Project Boundaries
 
@@ -246,7 +274,8 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/23_GPT_Failure_Tracking_Plan.md` is the plan for tracking AI requests that fail (the requester, Dec 10, 2026; repository patch 158, API patch 134, web patch 700, GPT migration GPT006): the GPT Worker checks each reply against the reply expected, retries once, keeps a failed reply with what was sent for 7 days, and writes the report; failures do not count toward the hourly limits (now 300); super admins see it in Firm Settings → Firm IT → GPT Performance Reports, with the Tidy test. Firm Settings now has two top tabs, Firm and Firm IT, each with a left nav.
 - `docs/24_AI_Connector_Plan.md` is the AI connector (the requester, Dec 10, 2026; repository patch 159, API patch 135, web patch 701, migration 159): each staff member makes AI keys (User Settings → AI keys) that let their own Claude (MCP) or ChatGPT (Actions) add Email, Phone call and Note entries to a client's WorkStream through `krhomebase-ai-connector` (`apps/ai-connector`, ai.krhomebase.com), only while they are signed in; entries carry the badge "AI · <label>"; limits, a runaway stop and a wipe with a report. Sign-in is the Bearer key only, no OAuth (the requester, Dec 10, 2026). Its section 4.8 is the Skill column and Update skill (repository patch 162, API patch 138, web patch 704, migration 162): a new key and the current skill in one step, the older key ending when the new one is first used. Its section 4.9 is one label for one key, deleting a key with no entries, Show Revoked keys and the key named in every answer (repository patch 163, API patch 139, web patch 705; no migration).
 - `docs/25_AI_Entry_Chips_And_Links_Plan.md` is the plan (kept up to date, the requester, Dec 11, 2026) for chips and safe links in AI WorkStream entries, built in repository patch 161, API patch 137 and web patch 703 with migration 161: Client and Matter codes as chips, up to 5 `https` links with soft checks and no safety service (its section 7), the link count and the wired list with Copy, the address that opens an entry (`/?go=workstream&goId=`), and telling a person their downloaded skill is out of date. `/test/ai-entry-links` draws the real pieces with sample data.
-- `docs/26_Flat_Fee_Work_And_Financial_Reports_Plan.md` is the plan (nothing built; the requester, Dec 21, 2026) for **work under a flat fee**: time and expense entries included in a flat fee at $0.00, keeping their hours and standard rate, shown to the client as hidden, a total or work detail, and sent by the bulk billing entry tool (stages A1 to A6; its section 3 says how to record such time before then), and for **financial reports** (AR aging, collections, revenue by provider, realization, flat fee profitability and ten more; stages R0 to R7) with their shared rules, dense usability guidelines and tests. The requester's decisions are its section 13.
+- `docs/26_Flat_Fee_Work_Plan.md` is the plan (the requester, Dec 21, 2026) for **Flat Fee Work**: time and expense entries included in a flat fee at $0.00, keeping their hours and standard rate, linked to their fee, shown to the client as hidden, a total or work detail, and sent by the bulk billing entry tool (stages A1 to A6; its section 3 says how to record such time before then; the decisions are its section 7).
+- `docs/27_Financial_Reports_Plan.md` is the plan (nothing built; the requester, Dec 21, 2026; split from docs/26) for **financial reports**: AR aging, collections, revenue by provider, realization, flat fee profitability and nine more (stages R0 to R7), with their shared rules, dense usability guidelines and tests. The decisions are its section 9.
 - `docs/15_Trainer_Help_Tours_Plan.md` is the plan for help tours (a guided overlay, tested first on the Feedback window); stages 1 to 4 are built; the decisions are in its section 9.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.

@@ -15,8 +15,12 @@
  *
  * Pure (no hooks, no browser APIs), like every template here, so the API renders the same markup for the PDF. The
  * blocks return fragments: each label and table lands as a direct child of `PrintDocument`, its own pagination unit.
+*
+ * Flat Fee Work (docs/26 stage A2): a phase that carries `includedWork` is followed by its work (`includedWork.tsx`).
  */
 
+import { Fragment } from 'react'
+import { IncludedWorkRows } from './includedWork.tsx'
 import { PrintTable } from './printDocument.tsx'
 import { formatMoney } from './reportParts.tsx'
 import type { InvoicePlanSection, InvoicePlanSummary } from './types.ts'
@@ -106,16 +110,20 @@ function PlanInvoiceBlock({ plan }: { plan: InvoicePlanSummary }) {
         </thead>
         <tbody>
           {plan.phases.map((phase) => (
-            <tr data-kr-element="plan-invoice-phase" key={phase.id}>
-              <td className={STYLES.td}>
-                <span className={STYLES.tdLabel}>{phase.label}</span>
-                {phase.description ? `: ${phase.description}` : ''}
-              </td>
-              <td className={STYLES.tdRight}>{formatMoney(phase.fee)}</td>
-              {plan.byPhase ? (
-                <td className={phase.thisInvoice > 0 ? STYLES.tdThis : STYLES.tdRight}>{phase.thisInvoice > 0 ? formatMoney(phase.thisInvoice) : '—'}</td>
-              ) : null}
-            </tr>
+            <Fragment key={phase.id}>
+              <tr data-kr-element="plan-invoice-phase">
+                <td className={STYLES.td}>
+                  <span className={STYLES.tdLabel}>{phase.label}</span>
+                  {phase.description ? `: ${phase.description}` : ''}
+                </td>
+                <td className={STYLES.tdRight}>{formatMoney(phase.fee)}</td>
+                {plan.byPhase ? (
+                  <td className={phase.thisInvoice > 0 ? STYLES.tdThis : STYLES.tdRight}>{phase.thisInvoice > 0 ? formatMoney(phase.thisInvoice) : '—'}</td>
+                ) : null}
+              </tr>
+              {/* Flat Fee Work (docs/26 stage A2): the work included in this phase's fee, when the client is shown it. */}
+              <IncludedWorkRows layout="span" span={columns} work={phase.includedWork} />
+            </Fragment>
           ))}
           <SummaryRow label="Engagement total" marker="plan-invoice-fee" span={columns - 1} value={plan.fee} />
           <SummaryRow label="Billed on earlier invoices" marker="plan-invoice-billed-before" span={columns - 1} value={plan.billedBefore} />

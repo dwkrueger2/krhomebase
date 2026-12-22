@@ -243,6 +243,7 @@ export function useTimerActions({ userId, listenForEntries = false, onLeavePanel
             <div className={LAYOUT_STYLES.dialogLayer} data-kr-theme-scope="krhomebase">
               <EditTimeAndFeeDialog
                 billingRates={{ classes: entry.record.rateClasses ?? [], viewerUserId: entry.record.viewer.userId }}
+                flatFees={entry.record.timeEntries}
                 matterNumbers={entry.record.matters.map((matter) => matter.matterNumber)}
                 matterTitles={Object.fromEntries(entry.record.matters.map((matter) => [matter.matterNumber, matter.title]))}
                 onCancel={() => setEntry(null)}

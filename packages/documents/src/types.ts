@@ -102,6 +102,35 @@ export interface InvoicePlanPhase {
   fee: number
   /** What this invoice bills of this phase; 0 when it bills the plan as a whole. */
   thisInvoice: number
+  /** Flat Fee Work (docs/26 stage A2): the work included in this phase's fee, as the client is shown it. Left out: none shown. */
+  includedWork?: InvoiceIncludedWork
+}
+
+/** One piece of Flat Fee Work in the Work detail view: no rate and no amount, ever. */
+export interface InvoiceIncludedWorkRow {
+  id: string
+  date: string
+  /** Timekeeper code. */
+  staff?: string
+  description: string
+  hours: number
+}
+
+/**
+ * Flat Fee Work (docs/26 stage A2; the requester, Dec 21, 2026): the work included in a flat fee, printed under the
+ * fee's line. Never part of any total: the fee's own amount is what is billed.
+ */
+export interface InvoiceIncludedWork {
+  /** `total`: the hours only. `detail`: each piece of work, then the hours. (Hidden is never built.) */
+  view: 'total' | 'detail'
+  /** The hours of the work together. */
+  hours: number
+  /** Each piece of work, oldest first; empty in the total view. */
+  rows: InvoiceIncludedWorkRow[]
+  /** "Work included in this fee: 12.4 hours." */
+  summary: string
+  /** "Included in the flat fee; no additional charge." (`INCLUDED_WORK_NOTE`). */
+  note: string
 }
 
 /** One billing plan on a plan invoice: its phases and where the engagement stands with this invoice. */
@@ -147,6 +176,8 @@ export interface InvoiceReportLine {
   /** Hourly rate; omitted when it does not apply (printed as an em dash). */
   rate?: number
   amount: number
+  /** Flat Fee Work (docs/26 stage A2): on a flat-fee line, the work included in it as the client is shown it. Left out: none shown. */
+  includedWork?: InvoiceIncludedWork
 }
 
 /** Online payment block. The QR code is a placeholder until the Stripe link is wired. */

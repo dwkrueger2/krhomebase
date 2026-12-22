@@ -24,7 +24,7 @@ import { createFirmQueries, readBillingRatesRow } from '../firm/queries.ts'
 /** Practice accounts (migration 155; docs/19): `is_practice` and `practice_owner_user_id`. */
 export type ClientRow = { id: string; client_number: string; display_name: string; office_location_id: string | null; is_practice?: number | null; practice_owner_user_id?: string | null }
 /** Bill to (Dec 2, 2026, migration 096): `bill_to_json` is the matter's usual payer, when that is not the client. */
-export type MatterRow = { id: string; matter_number: string; title: string; description: string | null; bill_to_json: string | null }
+export type MatterRow = { id: string; matter_number: string; title: string; description: string | null; bill_to_json: string | null; included_work_view?: string | null }
 export type StaffRow = { id: string; email: string; account_status: string | null; is_active: number | null; person_name: string | null; staff_code: string | null }
 export type TimeEntryRow = {
   id: string
@@ -50,6 +50,11 @@ export type TimeEntryRow = {
   source_row_number: number | null
   /** The WorkStream entry it was made from (migration 154; docs/21 stage B), or null. */
   workstream_activity_id: string | null
+  /** Flat Fee Work (migration 169; docs/26 stage A1): 1 with the fee it is included in, else 0 and null. */
+  included_in_flat_fee: number
+  included_in_entry_id: string | null
+  /** Migration 171 (API patch 144): 'service' (time and flat fees) or 'expense_recovery'. */
+  entry_kind?: string | null
   created_at: string
   updated_at: string | null
 }
@@ -89,6 +94,8 @@ export type InvoiceRow = {
   bill_to_json: string | null
   /** Office state (migration 118): the office chosen for this invoice; null, the client's. */
   office_location_id: string | null
+  /** Flat Fee Work on invoices (migration 170): this invoice's own choice; null, its matter's. */
+  included_work_view?: string | null
 }
 /** `billing_plan_id` (migration 118): set on a line that bills a plan as a whole (no time entry). */
 export type InvoiceLineRow = { id: string; invoice_id: string; time_entry_id: string | null; display_on_invoice: number | null; total_amount: number | null; billing_plan_id: string | null }
@@ -166,7 +173,7 @@ export type AccountTotalsRow = {
 }
 
 const TIME_ENTRY_COLUMNS =
-  'id, matter_id, user_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, amount_inc_tax, billing_mode, billing_status, description, is_billed, invoice_id, bcid, source_system, source_record_id, import_batch_id, source_row_number, workstream_activity_id, created_at, updated_at'
+  'id, matter_id, user_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, amount_inc_tax, billing_mode, billing_status, description, is_billed, invoice_id, bcid, source_system, source_record_id, import_batch_id, source_row_number, workstream_activity_id, included_in_flat_fee, included_in_entry_id, entry_kind, created_at, updated_at'
 /** A batch with its person, its client and its counts (the entries are found through `idx_time_entry_source`). */
 const ENTRY_BATCH_SELECT = `SELECT b.id, b.source_system, b.source_file_name, b.file_sha256, b.row_count, b.imported_at, b.notes,
     COALESCE(NULLIF(TRIM(i.preferred_name), ''), NULLIF(TRIM(COALESCE(i.first_name, '') || ' ' || COALESCE(i.last_name, '')), ''), u.email) AS person_name,
@@ -178,14 +185,14 @@ const ENTRY_BATCH_SELECT = `SELECT b.id, b.source_system, b.source_file_name, b.
   LEFT JOIN individual i ON i.id = u.individual_id
   LEFT JOIN client cl ON cl.id = json_extract(b.notes, '$.clientId')`
 const INVOICE_COLUMNS =
-  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id'
+  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id, included_work_view'
 const INVOICE_LINE_COLUMNS = 'id, invoice_id, time_entry_id, display_on_invoice, total_amount, billing_plan_id'
 const PLAN_COLUMNS = 'id, client_id, matter_id, title, notes, created_at, updated_at, allotment'
 const PAYMENT_COLUMNS =
   'id, payment_number, matter_id, client_id, received_date, amount, unapplied_amount, payment_type_lookup_id, reference_number, memo, voided_at, void_reason, source_system, source_record_id, refund_provider_id, refund_status, refund_amount, refund_reference, refund_reference_type, refund_reference_status, refunded_at, payer_name'
 const LEDGER_COLUMNS =
   'id, invoice_id, matter_id, client_id, payment_id, ledger_bucket, entry_type, entry_direction, amount, entry_date, reference_number, memo, notes, voided_at, void_reason'
-const MATTER_COLUMNS = 'id, matter_number, title, description, bill_to_json'
+const MATTER_COLUMNS = 'id, matter_number, title, description, bill_to_json, included_work_view'
 
 /** Values for a new or changed time entry. */
 export type TimeEntryValues = {
@@ -197,12 +204,16 @@ export type TimeEntryValues = {
   hours: number
   rate: number
   amount: number
-  billingMode: 'hourly_billable' | 'flat_fee_tracked' | 'flat_fee_billable'
+  billingMode: 'hourly_billable' | 'flat_fee_tracked' | 'flat_fee_billable' | 'no_charge'
   billingStatus: string
   feeArrangement: 'hourly' | 'flat_fee'
   description: string
   /** The WorkStream entry it is made from (docs/21 stage B), or null. */
   workstreamActivityId: string | null
+  /** Flat Fee Work (docs/26 stage A1): the flat-fee entry it is included in, or null. */
+  includedInEntryId: string | null
+  /** Migration 171 (API patch 144): 'service' or 'expense_recovery'. */
+  entryKind: 'service' | 'expense_recovery'
   now: string
 }
 
@@ -247,6 +258,8 @@ export type NewInvoice = {
   billToJson: string | null
   /** Office state (migration 118): the office chosen for the invoice, or null for the client's. */
   officeId: string | null
+  /** Flat Fee Work on invoices (migration 170): the invoice's own choice, or null for its matter's. */
+  includedWorkView: string | null
   now: string
 }
 
@@ -257,7 +270,7 @@ export type InvoiceLineValues = {
   timeEntryId: string | null
   /** Migration 118: the plan a whole-plan line bills; null on every other line. */
   billingPlanId: string | null
-  lineType: 'time' | 'flat_fee'
+  lineType: 'time' | 'flat_fee' | 'expense_recovery'
   activityCode: string | null
   description: string
   quantity: number
@@ -451,6 +464,8 @@ export interface BillingQueries {
   countBatchEntry(batchId: string, what: 'saved' | 'deleted', now: string): D1PreparedStatement
   updateTimeEntry(id: string, values: TimeEntryValues): D1PreparedStatement
   deleteTimeEntry(id: string): D1PreparedStatement
+  /** Flat Fee Work (docs/26 stage A1): the entries included in any of these flat fees. */
+  includedWorkOfFees(feeIds: string[]): Promise<TimeEntryRow[]>
   /** A WorkStream entry by its WSID, to link a time entry to it (docs/21 stage B). */
   activityByWsid(wsid: string): Promise<LinkableActivityRow | null>
   /** The WSIDs of WorkStream entries by row id. */
@@ -467,7 +482,7 @@ export interface BillingQueries {
   markTimeEntryBilled(id: string, invoiceId: string, now: string): D1PreparedStatement
   releaseTimeEntries(entryIds: string[], now: string): D1PreparedStatement
   insertInvoice(row: NewInvoice): D1PreparedStatement
-  updateInvoiceDraft(id: string, values: { matterId: string; invoiceDate: string; dueDate: string; subtotal: number; discount: number; tax: number; total: number; balance: number; notes: string | null; billToJson: string | null; officeId: string | null; now: string }): D1PreparedStatement
+  updateInvoiceDraft(id: string, values: { matterId: string; invoiceDate: string; dueDate: string; subtotal: number; discount: number; tax: number; total: number; balance: number; notes: string | null; billToJson: string | null; officeId: string | null; includedWorkView: string | null; now: string }): D1PreparedStatement
   /** Office state (migration 118): the office chosen for a client's documents, or null. */
   setClientOffice(clientId: string, officeId: string | null, now: string): D1PreparedStatement
   setInvoiceStatus(id: string, status: string, now: string): D1PreparedStatement
@@ -776,12 +791,12 @@ export function createBillingQueries(db: D1Database): BillingQueries {
         .prepare(
           `INSERT INTO time_entry (id, matter_id, user_id, employee_id, activity_code, activity_description, entry_date, hours, rate, amount_ex_tax, tax_amount, amount_inc_tax,
              billing_mode, billing_status, fee_arrangement, display_on_invoice, included_in_flat_fee, flat_fee_component_id, description, is_billed, invoice_id, bcid, created_at, updated_at,
-             source_system, source_record_id, import_batch_id, source_row_number, workstream_activity_id)
-           VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?9, ?10, ?11, ?12, 1, 0, NULL, ?13, 0, NULL, ?14, ?15, ?15, ?16, ?17, ?18, ?19, ?20)`,
+             source_system, source_record_id, import_batch_id, source_row_number, workstream_activity_id, included_in_entry_id, entry_kind)
+           VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?9, ?10, ?11, ?12, 1, CASE WHEN ?21 IS NULL THEN 0 ELSE 1 END, NULL, ?13, 0, NULL, ?14, ?15, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)`,
         )
         .bind(
           id, v.matterId, v.userId, v.activityCode, v.activityDescription, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.feeArrangement, v.description, bcid, v.now,
-          source?.sourceSystem ?? null, source?.sourceRecordId ?? null, source?.batchId ?? null, source?.rowNumber ?? null, v.workstreamActivityId,
+          source?.sourceSystem ?? null, source?.sourceRecordId ?? null, source?.batchId ?? null, source?.rowNumber ?? null, v.workstreamActivityId, v.includedInEntryId, v.entryKind,
         )
     },
     insertEntryBatch(row) {
@@ -801,9 +816,14 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return db
         .prepare(
           `UPDATE time_entry SET matter_id = ?2, user_id = ?3, activity_code = ?4, entry_date = ?5, hours = ?6, rate = ?7, amount_ex_tax = ?8, amount_inc_tax = ?8,
-             billing_mode = ?9, billing_status = ?10, description = ?11, updated_at = ?12, workstream_activity_id = ?13 WHERE id = ?1`,
+             billing_mode = ?9, billing_status = ?10, description = ?11, updated_at = ?12, workstream_activity_id = ?13,
+             included_in_entry_id = ?14, included_in_flat_fee = CASE WHEN ?14 IS NULL THEN 0 ELSE 1 END, entry_kind = ?15 WHERE id = ?1`,
         )
-        .bind(id, v.matterId, v.userId, v.activityCode, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.description, v.now, v.workstreamActivityId)
+        .bind(id, v.matterId, v.userId, v.activityCode, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.description, v.now, v.workstreamActivityId, v.includedInEntryId, v.entryKind)
+    },
+    includedWorkOfFees(feeIds) {
+      if (!feeIds.length) return Promise.resolve([])
+      return all<TimeEntryRow>(db.prepare(`SELECT ${TIME_ENTRY_COLUMNS} FROM time_entry WHERE included_in_entry_id IN (SELECT value FROM json_each(?1)) ORDER BY entry_date, id`).bind(ids(feeIds)))
     },
     activityByWsid(wsid) {
       return db.prepare('SELECT id, wsid, client_id FROM workstream_activity WHERE wsid = ?1').bind(wsid).first<LinkableActivityRow>()
@@ -866,19 +886,19 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return db
         .prepare(
           `INSERT INTO invoice (id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount,
-             amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?10, 'draft', ?11, ?12, ?14, ?15, ?13, ?13)`,
+             amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id, included_work_view, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?10, 'draft', ?11, ?12, ?14, ?15, ?16, ?13, ?13)`,
         )
-        .bind(r.id, r.matterId, r.clientId, r.invoiceNumber, r.invoiceDate, r.dueDate, r.subtotal, r.discount, r.tax, r.total, r.notes, r.ivid, r.now, r.billToJson, r.officeId)
+        .bind(r.id, r.matterId, r.clientId, r.invoiceNumber, r.invoiceDate, r.dueDate, r.subtotal, r.discount, r.tax, r.total, r.notes, r.ivid, r.now, r.billToJson, r.officeId, r.includedWorkView)
     },
     updateInvoiceDraft(id, v) {
       return db
         .prepare(
           `UPDATE invoice SET matter_id = ?2, invoice_date = ?3, due_date = ?4, subtotal_amount = ?5, discount_amount = ?6, total_amount = ?7, balance_due = ?8, updated_at = ?9,
-             tax_amount = ?10, notes = ?11, bill_to_json = ?12, office_location_id = ?13
+             tax_amount = ?10, notes = ?11, bill_to_json = ?12, office_location_id = ?13, included_work_view = ?14
             WHERE id = ?1 AND status = 'draft'`,
         )
-        .bind(id, v.matterId, v.invoiceDate, v.dueDate, v.subtotal, v.discount, v.total, v.balance, v.now, v.tax, v.notes, v.billToJson, v.officeId)
+        .bind(id, v.matterId, v.invoiceDate, v.dueDate, v.subtotal, v.discount, v.total, v.balance, v.now, v.tax, v.notes, v.billToJson, v.officeId, v.includedWorkView)
     },
     setClientOffice(clientId, officeId, now) {
       return db.prepare('UPDATE client SET office_location_id = ?2, updated_at = ?3 WHERE id = ?1').bind(clientId, officeId, now)

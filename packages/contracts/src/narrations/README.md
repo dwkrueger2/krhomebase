@@ -24,7 +24,7 @@ Write `say` as it should be spoken: numbers in words where that reads better ("c
 | File | Guides | Shown in |
 |---|---|---|
 | `aiKeys.ts` | `ai-keys`, How to use AI keys (5 steps) | User Settings → Preferences → AI keys |
-| `billing.ts` | `billing-workflow`, How client billing works (5 steps); `billing-flat-fees`, Billing a flat fee in parts (4 steps), recorded on its own (the requester, Dec 11, 2026) | Billing → a client → Help |
+| `billing.ts` | `billing-workflow`, How client billing works (5 steps); `billing-flat-fees`, Billing a flat fee in parts (4 steps), recorded on its own (the requester, Dec 11, 2026); `billing-time-entry`, Entering time and fees (7 steps), the script of the entry dialog's help tour (web patch 711; not played by the tour yet) | Billing → a client → Help; the time and fee entry dialog |
 
 The billing cards' words (`body`) live in `billing.ts` too: the Help tab draws its cards from there, so a card and its spoken step change together.
 

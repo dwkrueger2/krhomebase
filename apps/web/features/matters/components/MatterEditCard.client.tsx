@@ -25,9 +25,12 @@
  *   top bar and left panel cannot cover its header; the old one sat under the top bar through a shell height variable.
  * - Opened (date and time picker plan, stage D6, the requester, Dec 6, 2026): the family's `KRDatePicker`
  *   (`components/ui/date-time`) in place of the browser's date box; the same field look and `YYYY-MM-DD` value.
+ * - Flat Fee Work (docs/26 stage A2, web patch 710; the requester, Dec 21, 2026): **Flat fee work on invoices**
+ *   (`matter-edit-included-work-view`) chooses what the client sees of work included in a flat fee on this matter's
+ *   invoices: Hidden (the default), Total hours or Work detail. An invoice may choose otherwise. Sent only when changed.
  */
 
-import { sameBillTo, type BillTo, type Matter, type MatterChoice } from '@krhomebase/contracts'
+import { INCLUDED_WORK_VIEW_LABELS, INCLUDED_WORK_VIEWS, sameBillTo, type BillTo, type IncludedWorkView, type Matter, type MatterChoice } from '@krhomebase/contracts'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
@@ -119,6 +122,8 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
   const [openedDate, setOpenedDate] = useState('')
   const [initialNotes, setInitialNotes] = useState('')
   const [billTo, setBillTo] = useState<BillTo | null>(matter?.billTo ?? null)
+  /** Flat Fee Work (docs/26 stage A2): what the client sees of it on this matter's invoices. */
+  const [includedWorkView, setIncludedWorkView] = useState<IncludedWorkView>(matter?.includedWorkView ?? 'hidden')
   const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -133,6 +138,7 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
     statusLookupId !== initialStatus ||
     openedDate !== initialOpenedDate ||
     !sameBillTo(billTo, matter?.billTo) ||
+    includedWorkView !== (matter?.includedWorkView ?? 'hidden') ||
     initialNotes.trim().length > 0
   useReportUnsavedChanges('matter-edit', open && hasChanges)
 
@@ -144,6 +150,7 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
     setOpenedDate(matter ? (matter.openedDate ?? '') : chicagoToday())
     setInitialNotes('')
     setBillTo(matter?.billTo ?? null)
+    setIncludedWorkView(matter?.includedWorkView ?? 'hidden')
     setLeaving(false)
     setError(null)
     setDeletePromptOpen(false)
@@ -178,6 +185,7 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
         statusLookupId,
         // Sent only when it changed, so a save of anything else leaves the matter's payer alone.
         ...(sameBillTo(billTo, matter?.billTo) ? {} : { billTo }),
+        ...(includedWorkView === (matter?.includedWorkView ?? 'hidden') ? {} : { includedWorkView }),
       }
       const saved = matter
         ? await updateMatter(matter.id, { ...common, openedDate: openedDate || null })
@@ -229,6 +237,20 @@ export default function MatterEditCard({ canDelete = false, inline = false, clie
             value={billTo}
             onChange={setBillTo}
           />
+          {/* Flat Fee Work row (docs/26 stage A2): what the client sees of work included in a flat fee on this matter. */}
+          <div className={LAYOUT_STYLES.titleRow} data-kr-element="matter-edit-included-work-row">
+            <label className={STYLES.label} htmlFor="matter-edit-included-work-view">Flat fee work</label>
+            <select
+              className={STYLES.field}
+              data-kr-element="matter-edit-included-work-view"
+              id="matter-edit-included-work-view"
+              title="What the client sees, on this matter's invoices, of work included in a flat fee: nothing, the hours, or each piece of work and its hours (never rates or amounts). An invoice may choose otherwise; the total never changes."
+              value={includedWorkView}
+              onChange={(event) => setIncludedWorkView(event.target.value as IncludedWorkView)}
+            >
+              {INCLUDED_WORK_VIEWS.map((view) => <option key={view} value={view}>{`${INCLUDED_WORK_VIEW_LABELS[view]} on invoices`}</option>)}
+            </select>
+          </div>
           {/* Description row: a tall field, so its label sits above it. */}
           <div className={LAYOUT_STYLES.stackRow} data-kr-element="matter-edit-description-row">
             <label className={STYLES.label} htmlFor="matter-edit-description">Matter Description</label>

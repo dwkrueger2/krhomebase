@@ -1,7 +1,7 @@
 # Documents Agent Guide
 
-<small>Version 1.9</small><br>
-<small>Updated Dec 7, 2026 10:29am</small>
+<small>Version 2.1</small><br>
+<small>Updated Dec 22, 2026 9:57am</small>
 
 ## Purpose
 
@@ -44,6 +44,14 @@ Bill to (the requester, Dec 2, 2026, repository patch 96): a bill with `billTo` 
 Billing plans (the requester, Dec 4, 2026, repository patch 116): `invoiceReportFromRecord` takes the invoice's `planParts` and the record's `billingPlans`. Each part prints as a Flat Fee line of the part's amount ("Phase I - Exhibit A: Estate plan (part of 4,500.00)"), and `InvoiceReportData.planProgress` holds each plan's progress as of this invoice (every line: fee, billed before, this invoice, not yet billed; a part on a later invoice does not count). Both invoice options draw it after the totals (`planProgress.tsx`, `InvoicePlanProgressBlocks`), and the invoice email adds it after its totals (HTML and plain text). It explains the balance due and adds nothing to it. Tests: `planProgress.test.tsx`.
 
 **Billing Plan invoices (repository patch 118, the requester, Dec 4, 2026: separate printed and emailed patterns).** An invoice with plan parts or `planAmounts` (an amount toward a plan as a whole, a `Billing plan: <title>` line) gets `InvoiceReportData.planInvoice` (`planInvoiceOf` in `invoiceData.ts`). Both invoice options and the email then show the opening sentences (`PLAN_INVOICE_INTRO`, the requester's words), one table per plan (`planInvoice.tsx`: phases and fees, engagement total, billed on earlier invoices, this invoice, remaining after it), the invoice's other lines itemized as "Other services" (left out when there are none), and the closing note `PLAN_INVOICE_NOTE` in place of the progress table. The totals do not change. Tests: `planInvoice.test.tsx`.
+
+## Flat Fee Work
+
+Flat Fee Work (docs/26 stage A2; the requester, Dec 21, 2026): `invoiceReportFromRecord` takes the record's `matters` and works out the view with contracts `includedWorkViewOf` (the invoice's own `includedWorkView`, else its matter's, else hidden). With Total hours or Work detail, each flat-fee line, plan part and plan phase whose fee has Time entries with `includedIn` gets `includedWork` (`InvoiceIncludedWork`: the hours, the summary "Work included in this fee: 3.9 hours.", the note `INCLUDED_WORK_NOTE`, and for Work detail each piece of work's date, staff code, description and hours, never a rate or an amount). `includedWork.tsx` draws the rows under the fee in both invoice options and under the phase in `planInvoice.tsx`; `invoiceEmail.ts` adds them to the HTML and the plain text. The work is never a line and never in a total; Hidden builds nothing. Tests: `includedWork.test.tsx`.
+
+## Expenses
+
+Expense Recovery (the requester, Dec 22, 2026, repository patch 171): a time entry of kind Expense Recovery becomes a Cost line (`toLineKind`), with "(qty × cost)" when the quantity is not 1, placed after every service line; both invoice options draw an "Expenses" heading row (`invoice-expenses-heading`) before the first one.
 
 ## Completion checklist
 

@@ -18,7 +18,7 @@
  * not void), so the print view draws DRAFT across its pages and a worded QR placeholder.
  */
 
-import { DEFAULT_FIRM_PROFILE, type BillingPlan, type BillingRecord } from '@krhomebase/contracts'
+import { DEFAULT_FIRM_PROFILE, type BillingPlan, type BillingRecord, type IncludedWorkView } from '@krhomebase/contracts'
 import { invoiceReportFromRecord } from '@krhomebase/documents/invoice'
 import { buildLetterhead } from '@krhomebase/documents/letterhead'
 import { receiptFromRecord } from '@krhomebase/documents/receipt'
@@ -49,6 +49,8 @@ export interface PrintInvoiceFromBillingOptions {
   accountInvoices?: readonly BillingInvoice[]
   /** Billing plans (Dec 4, 2026): the record's plans, for the invoice's plan progress table. */
   billingPlans?: readonly BillingPlan[]
+  /** Flat Fee Work (docs/26 stage A2): each matter's choice of what the client sees, by matter number. */
+  matterIncludedWork?: Readonly<Record<string, IncludedWorkView | undefined>>
 }
 
 /**
@@ -56,8 +58,10 @@ export interface PrintInvoiceFromBillingOptions {
  * stand-in letterhead. Billing part 7c: the rule is `invoiceReportFromRecord` in `@krhomebase/documents`, shared with
  * the API's invoice email.
  */
-export function invoiceReportFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices, billingPlans }: PrintInvoiceFromBillingOptions): InvoiceReportData {
-  return invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, billingPlans, letterhead: STAND_IN_LETTERHEAD })
+export function invoiceReportFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices, billingPlans, matterIncludedWork }: PrintInvoiceFromBillingOptions): InvoiceReportData {
+  // Flat Fee Work (docs/26 stage A2): the matter's choice, used when the invoice has none of its own.
+  const matters = Object.entries(matterIncludedWork ?? {}).map(([matterNumber, includedWorkView]) => ({ matterNumber, includedWorkView }))
+  return invoiceReportFromRecord({ invoice, entries, clientNumber, staffOptions, accountInvoices, billingPlans, matters, letterhead: STAND_IN_LETTERHEAD })
 }
 
 /**

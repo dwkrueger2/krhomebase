@@ -1,0 +1,232 @@
+// file: apps/web/features/billing/flatFeeWork.test.tsx
+// Flat Fee Work in the screens (docs/26 stage A1, web patch 709): the helpers, the entry dialog's Fee list and fixed
+// status, the Time & Fees row and the fee's hours of work, and Add Open Time & Fees leaving the work out.
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { BUILT_IN_BILLING_RATE_CLASSES } from '@krhomebase/contracts'
+import AddOpenTimeFeesDialog from './components/AddOpenTimeFeesDialog.client'
+import EditTimeAndFeeDialog from './components/EditTimeAndFeeDialog.client'
+import TimeAndFeesLedger from './components/TimeAndFeesLedger.client'
+import { FLAT_FEE_WORK, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkTip, isFlatFeeWork } from './flatFeeWork'
+import { newTimeEntryBody } from './newTimeEntryBody'
+import type { BillingTimeEntry } from './types'
+
+const staff = [{ id: 'u-amy', label: 'AA - Amy Attorney', defaultRateClassId: 'tx_attorney_sr' }]
+
+function entry(patch: Partial<BillingTimeEntry>): BillingTimeEntry {
+  return {
+    id: 'te-1',
+    matterId: 'm1',
+    date: '12/01/2026',
+    matterNumber: '501.1',
+    description: 'Work',
+    activityCategory: 'Drafting',
+    kind: 'Time',
+    hours: 1,
+    rate: 300,
+    amount: 300,
+    billingStatus: 'Bill Next Invoice',
+    staffId: 'u-amy',
+    staff: 'AA - Amy Attorney',
+    invoiceId: null,
+    ...patch,
+  }
+}
+
+const OLD_FEE = entry({ id: 'fee-old', bcid: 'OLDFEE1', kind: 'Flat Fee Service', date: '11/01/2026', description: 'Will package', amount: 1500, hours: 0, rate: 0 })
+const NEW_FEE = entry({ id: 'fee-new', bcid: 'NEWFEE1', kind: 'Flat Fee Service', date: '12/01/2026', description: 'Estate plan package for the whole family and trust', amount: 3500, hours: 0, rate: 0, includedHours: 3.8, includedValue: 900 })
+const OTHER_MATTER_FEE = entry({ id: 'fee-other', kind: 'Flat Fee Service', matterNumber: '501.2', amount: 800, hours: 0, rate: 0 })
+const WORK = entry({ id: 'work-1', description: 'Drafted the trust', kind: 'Time', includedIn: 'fee-new', hours: 2.5, rate: 300, amount: 0, billingStatus: 'Not Billable' })
+const ENTRIES = [OLD_FEE, NEW_FEE, OTHER_MATTER_FEE, WORK, entry({ id: 'time-1' })]
+
+describe('flatFeeWork helpers', () => {
+  it('knows work by its fee', () => {
+    expect(isFlatFeeWork(WORK)).toBe(true)
+    expect(isFlatFeeWork(entry({ includedIn: null }))).toBe(false)
+    expect(isFlatFeeWork(NEW_FEE)).toBe(false)
+  })
+
+  it("lists only the matter's flat fees, newest first", () => {
+    expect(flatFeesOfMatter(ENTRIES, '501.1').map((fee) => fee.id)).toEqual(['fee-new', 'fee-old'])
+    expect(flatFeesOfMatter(ENTRIES, '501.9')).toEqual([])
+  })
+
+  it('keeps the fee chosen when it is of the matter, else takes the newest', () => {
+    const fees = flatFeesOfMatter(ENTRIES, '501.1')
+    expect(feeForMatter('fee-old', fees)).toBe('fee-old')
+    expect(feeForMatter('fee-other', fees)).toBe('fee-new')
+    expect(feeForMatter(null, [])).toBe('')
+  })
+
+  it('names a fee by its code, date, words and amount, and its work in hours and value', () => {
+    expect(feeOptionLabel(NEW_FEE)).toBe('#NEWFEE1 · 12/01/2026 · Estate plan package for the whole... · $3,500.00')
+    expect(includedWorkTip(NEW_FEE)).toBe('3.8 hours of Flat Fee Work, worth $900.00 at standard rates (not billed).')
+  })
+})
+
+describe('the save body', () => {
+  it('sends the fee of Flat Fee Work, null for ordinary time, and none for a flat fee', () => {
+    const record = { matters: [{ id: 'm1', matterNumber: '501.1', title: 'Estate' }] }
+    expect(newTimeEntryBody(record, WORK)).toMatchObject({ kind: 'Time', includedIn: 'fee-new', amount: 0 })
+    expect(newTimeEntryBody(record, entry({}))).toMatchObject({ includedIn: null })
+    expect(newTimeEntryBody(record, NEW_FEE)).not.toHaveProperty('includedIn')
+  })
+})
+
+describe('EditTimeAndFeeDialog with Flat Fee Work', () => {
+  const render = (props: Partial<Parameters<typeof EditTimeAndFeeDialog>[0]>) =>
+    renderToStaticMarkup(
+      <EditTimeAndFeeDialog
+        billingRates={{ classes: BUILT_IN_BILLING_RATE_CLASSES, viewerUserId: 'u-amy' }}
+        matterNumbers={['501.1', '501.2']}
+        staffOptions={staff}
+        onCancel={() => {}}
+        onSave={async () => {}}
+        {...props}
+      />,
+    )
+
+  it('offers Flat Fee Work only with the client entries, and no Track Time on a new entry', () => {
+    expect(render({})).not.toContain(`>${FLAT_FEE_WORK}<`)
+    const html = render({ flatFees: ENTRIES })
+    expect(html).toContain(`<option value="${FLAT_FEE_WORK}">${FLAT_FEE_WORK}</option>`)
+    expect(html).not.toContain('Track Time (internal)')
+  })
+
+  it('opens saved work with its fee, its value, a fixed status and 0.00', () => {
+    const html = render({ entry: WORK, flatFees: ENTRIES })
+    expect(html).toContain(`<option value="${FLAT_FEE_WORK}" selected="">${FLAT_FEE_WORK}</option>`)
+    expect(html).toMatch(/data-kr-element="edit-time-fee-included-in"/)
+    expect(html).toContain('<option value="fee-new" selected="">#NEWFEE1')
+    expect(html).toContain('<option value="fee-old">#OLDFEE1')
+    expect(html).not.toContain('value="fee-other"')
+    expect(html).toContain('Value (not billed)')
+    expect(html).toContain('Included in the fee')
+    expect(html).toContain('$750.00 value, not billed')
+    expect(html).toMatch(/data-kr-element="edit-time-fee-calculated-amount"[\s\S]*<strong>\$0\.00<\/strong>/)
+  })
+
+  it('says so when the matter has no flat fee', () => {
+    const html = render({ entry: entry({ id: 'work-2', matterNumber: '501.9', includedIn: '' }), flatFees: ENTRIES, matterNumbers: ['501.9'] })
+    expect(html).toContain('This matter has no flat fee. Add the fee first.')
+  })
+
+  it('keeps Track Time on a flat fee saved with tracked time', () => {
+    expect(render({ entry: entry({ kind: 'Flat Fee Service', internalTimeTracked: true, amount: 500 }), flatFees: ENTRIES })).toContain('Track Time (internal)')
+  })
+})
+
+describe('Time & Fees and Add Open Time & Fees', () => {
+  it('shows work as Flat Fee Work and the fee with its hours of work', () => {
+    const html = renderToStaticMarkup(
+      <TimeAndFeesLedger clientDisplayName="Ann Client" clientNumber="501" entries={ENTRIES} matterNumbers={['501.1', '501.2']} staffOptions={staff} onDelete={async () => {}} onSave={async () => {}} />,
+    )
+    expect(html).toMatch(/data-kr-element="time-fee-work-chip"[^>]*title="Included in flat fee #NEWFEE1: worth \$750\.00 at standard rates, not billed"[^>]*>Flat Fee Work</)
+    expect(html).toMatch(/data-kr-element="time-fee-included-hours"[^>]*>3\.8 h work</)
+  })
+
+  it('never offers Flat Fee Work for an invoice', () => {
+    const html = renderToStaticMarkup(<AddOpenTimeFeesDialog entries={ENTRIES} invoiceMatter="501.1" onAdd={() => undefined} onCancel={() => undefined} />)
+    expect(html).toContain('Will package')
+    expect(html).not.toContain('Drafted the trust')
+  })
+})
+
+// Web patch 712 (the requester, Dec 22, 2026): Flat Fee Work looks different, the info mark opens a box, and an entry
+// on an invoice shows a lock, with Move and Delete off and Close once the invoice is locked.
+describe('EditTimeAndFeeDialog: FFW banner, the lock and Close (web patch 712)', () => {
+  const draftInvoice = { id: 'inv-1', invoiceNumber: '1042', locked: false, status: 'Unpaid' as const }
+  const lockedInvoice = { ...draftInvoice, locked: true, status: 'Unpaid' as const }
+  const render = (props: Partial<Parameters<typeof EditTimeAndFeeDialog>[0]>) =>
+    renderToStaticMarkup(
+      <EditTimeAndFeeDialog
+        billingRates={{ classes: BUILT_IN_BILLING_RATE_CLASSES, viewerUserId: 'u-amy' }}
+        matterNumbers={['501.1', '501.2']}
+        staffOptions={staff}
+        onCancel={() => {}}
+        onDelete={async () => {}}
+        onSave={async () => {}}
+        {...props}
+      />,
+    )
+
+  it('titles Flat Fee Work "- FFW" with the teal banner, and leaves ordinary time as it was', () => {
+    const work = render({ entry: WORK, flatFees: ENTRIES })
+    expect(work).toMatch(/data-kr-element="edit-time-fee-title"[^>]*>Edit time and fee entry - FFW</)
+    expect(work).toContain('border-l-(--kr-theme-teal)')
+    const time = render({ entry: entry({}), flatFees: ENTRIES })
+    expect(time).not.toContain(' - FFW')
+    expect(time).not.toContain('border-l-(--kr-theme-teal)')
+  })
+
+  it('has an info mark that opens a box on click, and an X to close the dialog', () => {
+    const html = render({ entry: WORK, flatFees: ENTRIES })
+    expect(html).toMatch(/data-kr-action="edit-time-fee-included-in-info"[^>]*role="button"[^>]*title="Click for more information"/)
+    expect(html).not.toContain('edit-time-fee-included-in-info-box')
+    expect(html).toContain('data-kr-action="edit-time-fee-close"')
+  })
+
+  it('shows no lock on an entry that is on no invoice', () => {
+    const html = render({ entry: entry({}) })
+    expect(html).not.toContain('edit-time-fee-lock')
+    expect(html).toMatch(/>Cancel</)
+  })
+
+  it('on a draft invoice: the lock names it, Move and Delete are off, the fields stay editable', () => {
+    const html = render({ entry: entry({ invoiceId: 'inv-1' }), attachedInvoice: draftInvoice })
+    expect(html).toMatch(/data-kr-action="edit-time-fee-lock"[^>]*title="Attached to invoice #1042, draft\./)
+    expect(html).toMatch(/disabled=""[^>]*title="Take it off invoice #1042 first\."[^>]*>Move Entry</)
+    expect(html).toMatch(/disabled=""[^>]*title="Take it off invoice #1042 first\."[^>]*>Delete</)
+    expect(html).not.toMatch(/data-kr-element="edit-time-fee-fields" disabled=""/)
+    expect(html).toMatch(/>Cancel</)
+  })
+
+  it('on a locked invoice: read only, and Cancel reads Close', () => {
+    const html = render({ entry: entry({ invoiceId: 'inv-1' }), attachedInvoice: lockedInvoice })
+    expect(html).toMatch(/title="Attached to invoice #1042, locked\./)
+    expect(html).toMatch(/data-kr-element="edit-time-fee-fields" disabled=""/)
+    expect(html).toMatch(/data-kr-action="edit-time-fee-cancel"[^>]*>Close</)
+  })
+
+  it('leaves Flat Fee Work free when its fee is invoiced (web patch 713), with an open padlock naming the invoice', () => {
+    const fees = ENTRIES.map((item) => (item.id === 'fee-new' ? { ...item, invoiceId: 'inv-1' } : item))
+    const html = render({ entry: WORK, flatFees: fees, invoices: [lockedInvoice] })
+    expect(html).toMatch(/title="Included in fee #NEWFEE1 on invoice #1042, locked\./)
+    expect(html).not.toMatch(/data-kr-element="edit-time-fee-fields" disabled=""/)
+    expect(html).not.toContain('take the fee off the invoice first')
+    expect(html).toMatch(/data-kr-action="edit-time-fee-cancel"[^>]*>Cancel</)
+  })
+})
+
+// Web patch 713 (the requester, Dec 22, 2026): Expense Recovery, its banner, fields and categories.
+describe('EditTimeAndFeeDialog: Expense Recovery (web patch 713)', () => {
+  const render = (props: Partial<Parameters<typeof EditTimeAndFeeDialog>[0]>) =>
+    renderToStaticMarkup(
+      <EditTimeAndFeeDialog
+        billingRates={{ classes: BUILT_IN_BILLING_RATE_CLASSES, viewerUserId: 'u-amy' }}
+        matterNumbers={['501.1']}
+        staffOptions={staff}
+        onCancel={() => {}}
+        onSave={async () => {}}
+        {...props}
+      />,
+    )
+  it('is offered as an entry type', () => {
+    expect(render({})).toContain('<option>Expense Recovery</option>')
+  })
+  it('shows its banner, title, quantity, unit cost and expense categories, Filing fees first', () => {
+    const html = render({ entry: entry({ kind: 'Expense Recovery', hours: 3, rate: 12.5, amount: 37.5, activityCategory: 'Postage' }) })
+    expect(html).toMatch(/data-kr-element="edit-time-fee-title"[^>]*>Edit time and fee entry - Expense</)
+    expect(html).toContain('border-l-(--kr-theme-accent2)')
+    expect(html).toContain('data-kr-element="edit-time-fee-quantity"')
+    expect(html).toContain('data-kr-element="edit-time-fee-unit-cost"')
+    expect(html).not.toContain('edit-time-fee-rate-class')
+    expect(html).toMatch(/Select a category<\/option><option value="Filing fees">Filing fees<\/option><option value="Postage" selected="">Postage/)
+    expect(html).not.toContain('>EP Work<')
+  })
+  it('locks on a locked invoice as time does', () => {
+    const html = render({ entry: entry({ kind: 'Expense Recovery', invoiceId: 'inv-1' }), attachedInvoice: { id: 'inv-1', invoiceNumber: '1042', locked: true, status: 'Unpaid' } })
+    expect(html).toMatch(/data-kr-element="edit-time-fee-fields" disabled=""/)
+    expect(html).toMatch(/>Close</)
+  })
+})

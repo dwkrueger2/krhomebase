@@ -18,7 +18,7 @@
  */
 
 import { z } from 'zod'
-import { BillingEntryKind, BillingStatus, TimeEntryBody, type TimeEntryBody as TimeEntryBodyType } from './billing.ts'
+import { BillingStatus, ToolBillingEntryKind, TimeEntryBody, type TimeEntryBody as TimeEntryBodyType } from './billing.ts'
 
 /** Most entries one batch may hold. */
 export const TOOL_BATCH_MAX_ENTRIES = 500
@@ -62,7 +62,7 @@ export type TimeEntryCreateData = z.infer<typeof TimeEntryCreateData>
 
 /** Where the first problem of a tool's entry is. */
 export interface ToolTimeEntryProblem {
-  field: 'tracking' | 'date' | 'description' | 'activityCategory' | 'staffId' | 'hours' | 'rate' | 'amount' | 'billingStatus'
+  field: 'tracking' | 'date' | 'description' | 'activityCategory' | 'staffId' | 'hours' | 'rate' | 'amount' | 'billingStatus' | 'includedIn' | 'kind'
   message: string
 }
 
@@ -91,6 +91,10 @@ export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: Tool
   const { tracking } = body
   if (!tracking) return { field: 'tracking', message: 'An outside tool must send the tracking of each entry.' }
   if (tracking.rowNumber > tracking.rowCount) return { field: 'tracking', message: 'The row number is past the number of entries in the file.' }
+  // Flat Fee Work reaches tools in stage A4 of docs/26 (a fee named by BCID or by an entry of the same batch).
+  if (body.includedIn !== undefined) return { field: 'includedIn', message: 'An outside tool may not record Flat Fee Work yet.' }
+  // Expense Recovery (API patch 144) reaches tools in stage A6 of docs/26.
+  if (body.kind === 'Expense Recovery') return { field: 'kind', message: 'An outside tool may not record Expense Recovery yet.' }
   if (!(TOOL_ENTRY_STATUSES as readonly string[]).includes(body.billingStatus)) return { field: 'billingStatus', message: `A tool may use only: ${TOOL_ENTRY_STATUSES.join(', ')}.` }
   if (!isRealDate(body.date)) return { field: 'date', message: 'The date is not a real day.' }
   if (!body.description.trim()) return { field: 'description', message: 'Write what the entry is for.' }
@@ -158,7 +162,7 @@ export const ToolBatchEntry = z.object({
   date: z.string().describe('Date of the work, `MM/DD/YYYY`.'),
   description: z.string().describe('What it is for.'),
   activityCategory: z.string().describe('Activity category.'),
-  kind: BillingEntryKind.describe('Time or Flat Fee Service.'),
+  kind: ToolBillingEntryKind.describe('Time or Flat Fee Service.'),
   hours: z.number().describe('Hours.'),
   rate: z.number().describe('Rate.'),
   amount: z.number().describe('Amount.'),

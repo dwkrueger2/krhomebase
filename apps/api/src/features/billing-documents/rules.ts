@@ -519,7 +519,7 @@ async function prepareInvoice(ctx: DocumentContext, clientId: string, invoiceId:
   if (invoice.status === 'Void') throw new BillingDocumentError('VALIDATION_INVOICE_VOID', 422, 'A voided invoice cannot be emailed.')
   // Office state (migration 118): left out or null, the invoice's own office, else its client's.
   const letterhead = await letterheadFor(ctx, body.officeId ?? invoice.letterheadOfficeId)
-  const base = invoiceReportFromRecord({ invoice, entries: record.timeEntries, clientNumber: record.client.clientNumber, staffOptions: record.staffOptions, accountInvoices: record.invoices, letterhead, billingPlans: record.billingPlans })
+  const base = invoiceReportFromRecord({ invoice, entries: record.timeEntries, clientNumber: record.client.clientNumber, staffOptions: record.staffOptions, accountInvoices: record.invoices, letterhead, billingPlans: record.billingPlans, matters: record.matters })
   let payOnline: { url: string; urlNote: string; qrDataUri?: string } = { url: '', urlNote: '' }
   let payLink: IssuedPayLink | null = null
   let payLinkError: string | null = null

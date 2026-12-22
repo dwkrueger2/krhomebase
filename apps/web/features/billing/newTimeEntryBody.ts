@@ -26,5 +26,8 @@ export function newTimeEntryBody(record: Pick<BillingRecord, 'matters'>, entry: 
     internalTimeTracked: Boolean(entry.internalTimeTracked),
     // Web patch 697: the WorkStream entry it was made from (Entry Context); left out when there is none.
     ...(entry.wsid ? { wsid: entry.wsid } : {}),
+    // Web patch 709 (docs/26 stage A1): a Time entry's fee (Flat Fee Work), or null, so an edit that turns work back into
+    // ordinary time takes the fee off; a flat fee sends none.
+    ...(entry.kind === 'Time' ? { includedIn: entry.includedIn || null } : {}),
   }
 }

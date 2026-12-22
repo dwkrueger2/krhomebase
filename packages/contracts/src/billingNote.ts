@@ -30,7 +30,23 @@ import { WorkstreamSubgroup } from './workstream.ts'
  * The time entry dialog's activity categories, in order (FB-0007; moved here from `apps/web/features/billing/
  * timeEntryChoices.ts` so the billing note offers the model the same list). The dialog adds "Type your own".
  */
-export const TIME_ENTRY_ACTIVITY_CATEGORIES = ['Review', 'Drafting', 'Client communication', 'Accounting', 'Administration', 'General'] as const
+export const TIME_ENTRY_ACTIVITY_CATEGORIES = ['EP Work', 'Review', 'Drafting', 'Client communication', 'Accounting', 'Administration', 'General'] as const
+
+/**
+ * What a short category stands for, for a person's tip and the model's list (API patch 141, web patch 709; the requester,
+ * Dec 21, 2026: "EP work for estate planning work", near the top of the list).
+ */
+export const TIME_ENTRY_ACTIVITY_CATEGORY_MEANINGS: Partial<Record<(typeof TIME_ENTRY_ACTIVITY_CATEGORIES)[number], string>> = {
+  'EP Work': 'estate planning work',
+}
+
+/** The categories as the model reads them: "EP Work (estate planning work), Review, ...". */
+export function activityCategoriesForModel(): string {
+  return TIME_ENTRY_ACTIVITY_CATEGORIES.map((item) => {
+    const meaning = TIME_ENTRY_ACTIVITY_CATEGORY_MEANINGS[item]
+    return meaning ? `${item} (${meaning})` : item
+  }).join(', ')
+}
 
 /** Largest instructions file (characters): it goes in one message with the built-in frame, and the GPT Worker takes 60,000 a message. */
 export const BILLING_NOTE_INSTRUCTIONS_MAX_CHARS = 50_000

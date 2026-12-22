@@ -1,7 +1,7 @@
 # 00_PromptMemoryStart
 
-<small>Version 2.5</small><br>
-<small>Updated Dec 7, 2026 2:11am</small>
+<small>Version 2.6</small><br>
+<small>Updated Dec 21, 2026 10:43pm</small>
 
 **Purpose:** Read and follow this file at the start of every new prompt in this repository.
 
@@ -13,31 +13,29 @@
 
 ## 1. Response Header (required on every response)
 
-Begin every response with these four lines, as plain text:
+Begin every response with these four lines, as plain text (since Dec 21, 2026, repository patch 168: the requester's shared header, "Rules 1.2"):
 
 ```text
-Git branch: <current branch>
-Working directory: <current working directory>
-Current Subject Matter: <what the active chat is about>
-Response time: <date and time of this response, for example Nov 25, 2026 9:45am>
+<square> Session: <name> · <where> · Git: <branch>, pushed / not pushed (<what is waiting>)
+Matter: KR Homebase (WEB) · Folder: <working directory>
+Subject: <main goal of the chat> · Detail: <current subtopic and step>
+Response time: <YYYY-MM-DD HH:MM> · Handoff: logged / not logged / n/a · Rules 1.2 · <source>
 ```
 
-- **Response time** (the requester, Nov 25, 2026): the computer's local time when the response is written, read from the clock, never guessed or copied from an earlier response. A session that cannot read the clock writes the date alone and says "time not read":
+`AGENTS.md`, "Response Header - Every Response", says what each part means: the squares and computers, the source tag, the session names (`H-WEB.4`, a fork `H-WEB.4a`, a GPT session `G-WEB.2`) and the registry they come from. This command reads every value the header needs; write "unknown" for any it cannot read, never a guess:
 
 ```powershell
 $SetLocation = "D:\Repos\KrhomebaseGPT"
 Set-Location $SetLocation
-Get-Date -Format 'MMM d, yyyy h:mmtt'
-```
-
-- If the branch or the working directory is unknown, say so and give the command to find it:
-
-```powershell
-$SetLocation = "D:\Repos\KrhomebaseGPT"
-Set-Location $SetLocation
-git branch --show-current
+$env:COMPUTERNAME
+git status -sb | Select-Object -First 1
+(git status --short | Measure-Object -Line).Lines
 (Get-Location).Path
+Get-Date -Format 'yyyy-MM-dd HH:mm'
 ```
+
+- **Response time** (the requester, Nov 25, 2026): the computer's local time when the response is written, read from the clock, never guessed or copied from an earlier response. A session that cannot read the clock writes the date alone and says "time not read".
+- **Git:** the first `git status -sb` line gives the branch and `[ahead N]` when commits are not pushed; the count gives the changed files.
 
 ---
 

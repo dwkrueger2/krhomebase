@@ -43,7 +43,7 @@
 
 import type { BillingWipData, BillingWipGroup, BillingWipQuery } from '@krhomebase/contracts'
 import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
-import { billToJson, nextPracticeInvoiceNumber, parseBillTo, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
+import { billToJson, includedWorkViewOf, nextPracticeInvoiceNumber, parseBillTo, readIncludedWorkView, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
@@ -223,7 +223,21 @@ export function paymentTypeLabel(lookupId: string | null): string {
  * used to fall through to hours × rate, and that figure reached the invoice as a charge.
  */
 export const entryAmount = (row: Pick<TimeEntryRow, 'amount_inc_tax' | 'amount_ex_tax' | 'hours' | 'rate' | 'billing_mode'>) =>
-  row.billing_mode?.startsWith('flat_fee') ? num(row.amount_inc_tax || row.amount_ex_tax) : num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
+  // Flat Fee Work (docs/26 stage A1, `no_charge`) is always 0.00: its hours and rate are the value of the work, never a charge.
+  row.billing_mode === 'no_charge' ? 0 : row.billing_mode?.startsWith('flat_fee') ? num(row.amount_inc_tax || row.amount_ex_tax) : num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
+
+/** Hours and value (hours × the rate saved on each) of the Flat Fee Work included in each fee, by fee id (docs/26 stage A1). */
+export function includedWorkTotals(entries: readonly TimeEntryRow[]): Map<string, { hours: number; value: number }> {
+  const totals = new Map<string, { hours: number; value: number }>()
+  for (const entry of entries) {
+    if (!entry.included_in_entry_id) continue
+    const total = totals.get(entry.included_in_entry_id) ?? { hours: 0, value: 0 }
+    total.hours = Math.round((total.hours + num(entry.hours)) * 100) / 100
+    total.value = Math.round((total.value + num(entry.hours) * num(entry.rate)) * 100) / 100
+    totals.set(entry.included_in_entry_id, total)
+  }
+  return totals
+}
 
 function staffLabel(row: StaffRow | undefined, fallback: string): string {
   const name = row?.person_name?.trim() || row?.email?.trim() || fallback
@@ -270,8 +284,17 @@ async function loadMatters(queries: BillingQueries, client: ClientRow, requested
 // ----------------------------------------------------------------------------------------------------------
 // The record (GET)
 
-function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, staff: Map<string, StaffRow>, invoiceByEntry: Map<string, string>, plan: BillingTimeEntryPlan | null = null, wsids: Map<string, string> = new Map()): BillingTimeEntry {
+function projectTimeEntry(
+  row: TimeEntryRow,
+  matters: Map<string, MatterRow>,
+  staff: Map<string, StaffRow>,
+  invoiceByEntry: Map<string, string>,
+  plan: BillingTimeEntryPlan | null = null,
+  wsids: Map<string, string> = new Map(),
+  included: Map<string, { hours: number; value: number }> = new Map(),
+): BillingTimeEntry {
   const flatFee = row.billing_mode === 'flat_fee_billable' || row.billing_mode === 'flat_fee_tracked'
+  const work = flatFee ? included.get(row.id) : undefined
   return {
     id: row.id,
     matterId: row.matter_id,
@@ -279,7 +302,8 @@ function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, st
     matterNumber: matters.get(row.matter_id)?.matter_number ?? row.matter_id,
     description: row.description,
     activityCategory: row.activity_code || 'General',
-    kind: flatFee ? 'Flat Fee Service' : 'Time',
+    // Migration 171 (API patch 144): an Expense Recovery keeps its quantity in hours and its unit cost in rate.
+    kind: row.entry_kind === 'expense_recovery' ? 'Expense Recovery' : flatFee ? 'Flat Fee Service' : 'Time',
     hours: num(row.hours),
     rate: num(row.rate),
     amount: entryAmount(row),
@@ -295,6 +319,9 @@ function projectTimeEntry(row: TimeEntryRow, matters: Map<string, MatterRow>, st
     plan,
     // Docs/21 stage B: the WorkStream entry it was made from.
     wsid: row.workstream_activity_id ? (wsids.get(row.workstream_activity_id) ?? null) : null,
+    // Docs/26 stage A1: Flat Fee Work names its fee; a fee carries the hours and value of its work.
+    includedIn: row.included_in_entry_id ?? null,
+    ...(work ? { includedHours: work.hours, includedValue: work.value } : {}),
   }
 }
 
@@ -336,6 +363,8 @@ function projectInvoice(
     ...(planAmounts.length ? { planAmounts } : {}),
     officeId: row.office_location_id || null,
     letterheadOfficeId,
+    // Flat Fee Work on invoices (docs/26 stage A2): this invoice's own choice; null, its matter's.
+    includedWorkView: readIncludedWorkView(row.included_work_view),
   }
 }
 
@@ -542,6 +571,8 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
   // Docs/21 stage B: each linked entry's WSID, read in one query.
   const linkedIds = [...new Set(timeEntries.map((row) => row.workstream_activity_id).filter((value): value is string => Boolean(value)))]
   const wsids = new Map((await queries.wsidsOfActivities(linkedIds)).map((row) => [row.id, row.wsid]))
+  // Docs/26 stage A1: the hours and value of each fee's Flat Fee Work (a fee and its work share a matter).
+  const included = includedWorkTotals(timeEntries)
   const invoiceByEntry = new Map<string, string>()
   for (const line of lines) {
     if (!line.time_entry_id || num(line.display_on_invoice, 1) === 0) continue
@@ -560,8 +591,8 @@ export async function loadBillingRecord(queries: BillingQueries, clientId: strin
       isPractice: isPracticeClient(client),
       practiceOwnerUserId: client.practice_owner_user_id ?? null,
     },
-    matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title, billTo: parseBillTo(matter.bill_to_json) })),
-    timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry, planView.entryPlans.get(row.id) ?? null, wsids)),
+    matters: matters.map((matter) => ({ id: matter.id, matterNumber: matter.matter_number, title: matter.title, billTo: parseBillTo(matter.bill_to_json), includedWorkView: includedWorkViewOf(null, matter.included_work_view) })),
+    timeEntries: timeEntries.map((row) => projectTimeEntry(row, matterMap, staffMap, invoiceByEntry, planView.entryPlans.get(row.id) ?? null, wsids, included)),
     invoices: invoices.map((row) => {
       const own = lines.filter((line) => line.invoice_id === row.id)
       return projectInvoice(row, client, matterMap, own, planView.planEntryIds, planView.partsOf(row, own), planView.amountsOf(row, own), invoiceOffice(profile, row.office_location_id, defaultOfficeId))
@@ -628,9 +659,39 @@ async function runWithPublicCode(queries: BillingQueries, table: 'time_entry' | 
   }
 }
 
-function timeEntryValues(body: TimeEntryBody, actor: Actor, now: string, current?: TimeEntryRow, link: string | null = current?.workstream_activity_id ?? null): Parameters<BillingQueries['insertTimeEntry']>[2] {
+function timeEntryValues(
+  body: TimeEntryBody,
+  actor: Actor,
+  now: string,
+  current?: TimeEntryRow,
+  link: string | null = current?.workstream_activity_id ?? null,
+  includedIn: string | null = null,
+): Parameters<BillingQueries['insertTimeEntry']>[2] {
+  if (includedIn) {
+    // Flat Fee Work (docs/26 stage A1): 0.00, Not Billable, the hours and the rate kept as the value of the work.
+    return {
+      matterId: body.matterId,
+      userId: body.staffId || current?.user_id || actor.userId,
+      activityCode: body.activityCategory?.trim() || current?.activity_code || (current ? 'General' : null),
+      activityDescription: body.description || null,
+      entryDate: dateForDatabase(body.date, current?.entry_date ?? now),
+      hours: Math.max(0, body.hours),
+      rate: Math.max(0, body.rate),
+      amount: 0,
+      billingMode: 'no_charge',
+      billingStatus: 'not_billable',
+      feeArrangement: 'flat_fee',
+      description: body.description.trim() || current?.description || 'Flat fee work',
+      workstreamActivityId: link,
+      includedInEntryId: includedIn,
+      entryKind: 'service',
+      now,
+    }
+  }
   const flatFee = body.kind === 'Flat Fee Service'
-  const tracked = Boolean(body.internalTimeTracked)
+  // API patch 144: Expense Recovery is quantity (hours) x unit cost (rate), billed like time, with no tracked time.
+  const expense = body.kind === 'Expense Recovery'
+  const tracked = !expense && Boolean(body.internalTimeTracked)
   const hours = Math.max(0, body.hours)
   // A flat fee keeps no hourly rate (API patch 102): the rate the editor started with is not a charge.
   const rate = flatFee ? 0 : Math.max(0, body.rate)
@@ -649,10 +710,47 @@ function timeEntryValues(body: TimeEntryBody, actor: Actor, now: string, current
     billingMode: flatFee ? (tracked ? 'flat_fee_tracked' : 'flat_fee_billable') : 'hourly_billable',
     billingStatus: billingStatusForDatabase(body.billingStatus),
     feeArrangement: flatFee ? 'flat_fee' : 'hourly',
-    description: body.description.trim() || current?.description || 'Billing entry',
+    description: body.description.trim() || current?.description || (expense ? 'Expense' : 'Billing entry'),
     workstreamActivityId: link,
+    includedInEntryId: null,
+    entryKind: expense ? 'expense_recovery' : 'service',
     now,
   }
+}
+
+/**
+ * The flat fee a time entry's work is included in (docs/26 stage A1; the requester, Dec 21, 2026): `includedIn` left
+ * out keeps what a Time entry had (`current`), null makes it ordinary again, an id must be a flat-fee entry of the same
+ * matter. Flat Fee Work is kind Time with hours above 0 and an amount of 0.00.
+ *
+ * @throws BillingError `VALIDATION_INCLUDED_FEE_NOT_FOUND`, `VALIDATION_INCLUDED_ENTRY_INVALID`, `VALIDATION_INCLUDED_ENTRY_AMOUNT` (422).
+ */
+async function entryFee(queries: BillingQueries, body: TimeEntryBody, current?: TimeEntryRow): Promise<string | null> {
+  const wanted = body.includedIn === undefined ? (body.kind === 'Time' ? (current?.included_in_entry_id ?? null) : null) : body.includedIn
+  if (!wanted) return null
+  if (body.kind !== 'Time') throw new BillingError('VALIDATION_INCLUDED_ENTRY_INVALID', 422, 'Flat Fee Work is time: a flat fee cannot be included in another fee.', { field: 'kind' })
+  const fee = wanted === current?.id ? null : await queries.timeEntryById(wanted)
+  if (!fee || !fee.billing_mode.startsWith('flat_fee') || fee.matter_id !== body.matterId) {
+    throw new BillingError('VALIDATION_INCLUDED_FEE_NOT_FOUND', 422, 'Choose a flat fee of the same matter for this work.', { field: 'includedIn' })
+  }
+  if (!(body.hours > 0)) throw new BillingError('VALIDATION_INCLUDED_ENTRY_INVALID', 422, 'Flat Fee Work needs its hours.', { field: 'hours' })
+  if (Math.round(body.amount * 100) !== 0) throw new BillingError('VALIDATION_INCLUDED_ENTRY_AMOUNT', 422, 'Flat Fee Work is included in its fee: its amount is 0.00.', { field: 'amount' })
+  return fee.id
+}
+
+/**
+ * A flat fee with work included in it stays a flat fee on its matter, and cannot be deleted (docs/26 stage A1).
+ * Left out `change`: the entry is being deleted.
+ *
+ * @throws BillingError `VALIDATION_FEE_HAS_WORK` (409).
+ */
+async function guardFeeWithWork(queries: BillingQueries, entry: TimeEntryRow, change?: { matterId: string; flatFee: boolean }): Promise<void> {
+  if (!entry.billing_mode.startsWith('flat_fee')) return
+  if (change && change.flatFee && change.matterId === entry.matter_id) return
+  const work = await queries.includedWorkOfFees([entry.id])
+  if (!work.length) return
+  const what = change ? 'must stay a flat fee on the same matter' : 'cannot be deleted'
+  throw new BillingError('VALIDATION_FEE_HAS_WORK', 409, `This flat fee has ${work.length} Flat Fee Work ${work.length === 1 ? 'entry' : 'entries'} under it, so it ${what}. Move or delete the work first.`)
 }
 
 /**
@@ -737,9 +835,10 @@ export async function createTimeEntry(queries: BillingQueries, clientId: string,
   const client = await requireClient(queries, clientId)
   await requireClientMatter(queries, body.matterId, client)
   const link = await entryLink(queries, client, body.wsid)
+  const includedIn = await entryFee(queries, body)
   const now = new Date().toISOString()
   const id = newId('time')
-  const values = timeEntryValues(body, actor, now, undefined, link)
+  const values = timeEntryValues(body, actor, now, undefined, link, includedIn)
   const audit = auditor(queries, actor, client.id)
   const code = await runWithPublicCode(queries, 'time_entry', 'bcid', (bcid) => [
     queries.insertTimeEntry(id, bcid, values),
@@ -912,10 +1011,12 @@ export async function updateTimeEntry(queries: BillingQueries, clientId: string,
   const invoice = await attachedInvoiceOf(queries, current)
   if (invoice && invoice.status !== 'void' && invoiceLocked(invoice.status)) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'This entry is on a locked invoice.')
   await guardPlanEntry(queries, current, { matterId: body.matterId, flatFee: body.kind === 'Flat Fee Service' })
+  await guardFeeWithWork(queries, current, { matterId: body.matterId, flatFee: body.kind === 'Flat Fee Service' })
   await requireClientMatter(queries, body.matterId, client)
   const link = await entryLink(queries, client, body.wsid, current)
+  const includedIn = await entryFee(queries, body, current)
   const now = new Date().toISOString()
-  const values = timeEntryValues(body, actor, now, current, link)
+  const values = timeEntryValues(body, actor, now, current, link, includedIn)
   const audit = auditor(queries, actor, client.id)
   await queries.run([
     queries.updateTimeEntry(entryId, values),
@@ -934,6 +1035,7 @@ export async function deleteTimeEntry(queries: BillingQueries, clientId: string,
   if (tool && current.source_system !== toolSourceSystem(tool)) throw new BillingError('VALIDATION_TOOL_ENTRY_NOT_OWN', 403, 'A tool may delete only entries it saved itself.')
   if (current.invoice_id || current.is_billed) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'A billed entry cannot be deleted.')
   await guardPlanEntry(queries, current)
+  await guardFeeWithWork(queries, current)
   if (tool && (await attachedInvoiceOf(queries, current))) throw new BillingError('VALIDATION_BILLED_TIME_ENTRY_LOCKED', 409, 'An entry on an invoice cannot be deleted by a tool.')
   const audit = auditor(queries, actor, client.id)
   await queries.run([
@@ -1035,7 +1137,8 @@ async function invoiceLineStatements(
       matterId,
       timeEntryId: entry.id,
       billingPlanId: null,
-      lineType: flatFee ? ('flat_fee' as const) : ('time' as const),
+      // API patch 144: an Expense Recovery bills as its own line type (quantity x unit cost).
+      lineType: flatFee ? ('flat_fee' as const) : entry.entry_kind === 'expense_recovery' ? ('expense_recovery' as const) : ('time' as const),
       activityCode: entry.activity_code || null,
       description: entry.description,
       quantity: flatFee ? 1 : num(entry.hours),
@@ -1088,6 +1191,8 @@ async function invoiceEntries(queries: BillingQueries, body: InvoiceBody, invoic
     throw new BillingError('VALIDATION_INVOICE_ENTRY_MISMATCH', 422, 'Every entry must belong to the invoice\'s matter and not be on another invoice.')
   }
   await refusePlanEntries(queries, body.entryIds)
+  // Docs/26 stage A1: Flat Fee Work is billed only through its fee.
+  if (entries.some((entry) => entry.included_in_entry_id)) throw new BillingError('VALIDATION_INVOICE_ENTRY_INCLUDED', 422, 'Flat Fee Work is included in its flat fee and is never put on an invoice by itself.')
   // Keep the order the person chose.
   const byId = new Map(entries.map((entry) => [entry.id, entry]))
   return [...new Set(body.entryIds)].map((id) => byId.get(id)!)
@@ -1150,7 +1255,7 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   for (let attempt = 1; ; attempt += 1) {
     try {
       await runWithPublicCode(queries, 'invoice', 'ivid', (ivid) => [
-        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), officeId, now }),
+        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), officeId, includedWorkView: body.includedWorkView ?? null, now }),
         audit('CREATE', 'invoice', id, body.matterId, {
           invoiceNumber,
           ivid,
@@ -1160,6 +1265,7 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
           total,
           ...(billTo ? { billTo: billTo.name } : {}),
           ...(officeId ? { officeId } : {}),
+          ...(body.includedWorkView ? { includedWorkView: body.includedWorkView } : {}),
           entryIds: entries.map((entry) => entry.id),
           ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}),
           ...(amounts.length ? { planAmounts: amounts.map((item) => ({ planId: item.plan.id, amount: item.amount })) } : {}),
@@ -1209,6 +1315,9 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
   const savedBillTo = parseBillTo(current.bill_to_json)
   const billTo = body.billTo === undefined ? savedBillTo : body.billTo
   const billToChanged = !sameBillTo(savedBillTo, billTo)
+  // Flat Fee Work on invoices (docs/26 stage A2): left out, the saved choice stays; null follows the matter.
+  const savedView = current.included_work_view ?? null
+  const includedWorkView = body.includedWorkView === undefined ? savedView : body.includedWorkView
   const total = Math.max(0, round(subtotal + tax - writeOff))
   const now = new Date().toISOString()
   const invoiceDate = dateForDatabase(body.invoiceDate, current.invoice_date)
@@ -1228,6 +1337,7 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
       notes,
       billToJson: billToJson(billTo),
       officeId,
+      includedWorkView,
       now,
     }),
     audit('UPDATE', 'invoice', invoiceId, body.matterId, {
@@ -1237,6 +1347,7 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
       total,
       ...(billToChanged ? { billTo: billTo?.name ?? null } : {}),
       ...(officeChanged ? { officeId } : {}),
+      ...(includedWorkView !== savedView ? { includedWorkView } : {}),
       ...(body.notes !== undefined ? { notesChanged: true } : {}),
       entryIds: entries.map((entry) => entry.id),
       ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}),

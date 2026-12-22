@@ -227,6 +227,8 @@ export default function BillingClientPanel() {
   const matterTitles = useMemo(() => Object.fromEntries((billing?.matters ?? []).map((matter) => [matter.matterNumber, matter.title])), [billing])
   // Bill to (Dec 2, 2026): each matter's usual payer, for a new invoice on it.
   const matterBillTo = useMemo(() => Object.fromEntries((billing?.matters ?? []).map((matter) => [matter.matterNumber, matter.billTo])), [billing])
+  // Flat Fee Work (docs/26 stage A2): each matter's choice of what the client sees of it, for the print and the editor.
+  const matterIncludedWork = useMemo(() => Object.fromEntries((billing?.matters ?? []).map((matter) => [matter.matterNumber, matter.includedWorkView])), [billing])
   // FB-0008: the firm's rate classes and the signed-in person, for a new time entry's staff and rate.
   const billingRates = useMemo(() => ({ classes: billing?.rateClasses ?? [], viewerUserId: billing?.viewer.userId }), [billing])
   const matterIdForNumber = useCallback((matterNumber: string, fallback = '') => billing?.matters.find((matter) => matter.matterNumber === matterNumber)?.id ?? fallback, [billing])
@@ -264,6 +266,8 @@ export default function BillingClientPanel() {
       billingStatus: entry.billingStatus,
       ...(entry.staffId ? { staffId: entry.staffId } : {}),
       internalTimeTracked: Boolean(entry.internalTimeTracked),
+      // Web patch 709 (docs/26 stage A1): a Time entry's fee (Flat Fee Work), or null for ordinary time; a flat fee sends none.
+      ...(entry.kind === 'Time' ? { includedIn: entry.includedIn || null } : {}),
     }
     if (billing.timeEntries.some((current) => current.id === entry.id)) await updateTimeEntry(clientId, entry.id, body)
     else await createTimeEntry(clientId, body)
@@ -294,6 +298,8 @@ export default function BillingClientPanel() {
       ...(invoice.planAmounts ? { planAmounts: invoice.planAmounts.map((item) => ({ planId: item.planId, amount: item.amount })) } : {}),
       // Office state (web patch 654): the invoice's own office; null follows the client's.
       ...(invoice.officeId !== undefined ? { officeId: invoice.officeId } : {}),
+      // Flat Fee Work (docs/26 stage A2): the invoice's own choice of what the client sees; null follows the matter.
+      ...(invoice.includedWorkView !== undefined ? { includedWorkView: invoice.includedWorkView } : {}),
     }
     if (billing.invoices.some((current) => current.id === invoice.id)) await updateInvoice(clientId, invoice.id, body)
     else {
@@ -428,6 +434,7 @@ export default function BillingClientPanel() {
                 matterNumbers={matterNumbers}
                 matterTitles={matterTitles}
                 matterBillTo={matterBillTo}
+                matterIncludedWork={matterIncludedWork}
                 staffOptions={billing.staffOptions}
                 billingRates={billingRates}
                 onSave={saveInvoice}

@@ -41,6 +41,7 @@
 import { z } from 'zod'
 import { BillingRateClass } from './billingRates.ts'
 import { BillTo } from './billTo.ts'
+import { IncludedWorkView } from './includedWork.ts'
 import { BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingPlan, BillingTimeEntryPlan, InvoicePlanAmount, InvoicePlanPart } from './billingPlans.ts'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -54,7 +55,10 @@ const dateText = z
 
 export const BillingStatus = z.enum(['Delay Bill', 'Bill Next Invoice', 'Billed', 'Not Billable'])
 export type BillingStatus = z.infer<typeof BillingStatus>
-export const BillingEntryKind = z.enum(['Time', 'Flat Fee Service'])
+// API patch 144 (the requester, Dec 22, 2026): Expense Recovery, a cost the client repays (quantity x unit cost).
+export const BillingEntryKind = z.enum(['Time', 'Flat Fee Service', 'Expense Recovery'])
+/** The kinds an outside tool may send and read: Expense Recovery waits for docs/26 stage A6. */
+export const ToolBillingEntryKind = z.enum(['Time', 'Flat Fee Service'])
 export type BillingEntryKind = z.infer<typeof BillingEntryKind>
 export const BillingInvoiceStatus = z.enum(['Paid', 'Unpaid', 'Partially paid', 'Void'])
 export type BillingInvoiceStatus = z.infer<typeof BillingInvoiceStatus>
@@ -95,6 +99,20 @@ export const BillingTimeEntry = z.object({
     .nullable()
     .optional()
     .describe('The WorkStream entry this time entry was made from (its WSID; docs/21 stage B, API patch 131); null or left out when it was made in Billing.'),
+  /** Flat Fee Work (docs/26 stage A1, migration 169). */
+  includedIn: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Flat Fee Work: the flat-fee entry (its id) whose fee includes this work. Such an entry is always 0.00, keeps its hours and its rate as the value of the work, and is never on an invoice; its billing status is its fee\'s. Null or left out: an ordinary entry.'),
+  includedHours: z
+    .number()
+    .optional()
+    .describe('On a flat-fee entry: the hours of the Flat Fee Work included in it. Left out on other entries and by an older API.'),
+  includedValue: z
+    .number()
+    .optional()
+    .describe('On a flat-fee entry: the value of its Flat Fee Work (hours times the rate saved on each), never billed. Left out on other entries and by an older API.'),
 })
 export type BillingTimeEntry = z.infer<typeof BillingTimeEntry>
 
@@ -144,6 +162,10 @@ export const BillingInvoice = z.object({
     .nullable()
     .optional()
     .describe("The office the invoice prints and is emailed with: its own, else the client's, else the office in the client's address state. Null: the primary office."),
+  /** Flat Fee Work on invoices (docs/26 stage A2, migration 170). */
+  includedWorkView: IncludedWorkView.nullable()
+    .optional()
+    .describe("This invoice's own choice of what the client sees of Flat Fee Work. Null or left out: the matter's choice."),
 })
 export type BillingInvoice = z.infer<typeof BillingInvoice>
 
@@ -261,6 +283,7 @@ export const BillingRecord = z.object({
       matterNumber: z.string(),
       title: z.string(),
       billTo: BillTo.nullable().optional().describe('The matter\'s usual payer, when that is not the client; a new invoice on the matter starts with it.'),
+      includedWorkView: IncludedWorkView.optional().describe("What the matter's invoices show of Flat Fee Work (docs/26 stage A2). Left out by an older API: hidden."),
     })
   ),
   timeEntries: z.array(BillingTimeEntry),
@@ -333,6 +356,10 @@ export const TimeEntryBody = z
       .nullable()
       .optional()
       .describe("The WorkStream entry (WSID) this time entry is made from, the same client's (docs/21 stage B, API patch 131). Left out: a new entry has none and a change keeps the link; null: the link is removed."),
+    includedIn: id
+      .nullable()
+      .optional()
+      .describe("Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools may not send it yet."),
   })
   .strict()
 export type TimeEntryBody = z.infer<typeof TimeEntryBody>
@@ -414,6 +441,10 @@ export const InvoiceBody = z
     billTo: BillTo.nullable()
       .optional()
       .describe("Who the bill is titled to. Null: the client. Left out: the matter's usual payer on create, the saved one on a save. Changing it on a save closes the bill's open payment links."),
+    /** Flat Fee Work on invoices (docs/26 stage A2, migration 170). */
+    includedWorkView: IncludedWorkView.nullable()
+      .optional()
+      .describe("What the client sees of Flat Fee Work on this invoice. Null: the matter's choice. Left out: the matter's on create, the saved one on a save."),
   })
   .strict()
 export type InvoiceBody = z.infer<typeof InvoiceBody>

@@ -67,5 +67,7 @@
     "GET /v1/workstream/{wsid}/comments": {"number":1,"tools":"tools granted workstream:read"},
     "POST /v1/workstream/{wsid}/move": {"number":1,"tools":"tools granted workstream:write (frame channel only)"}
   },
-  "changes": []
+  "changes": [
+    {"call":"GET /v1/billing/clients/{clientId}","callNumber":1,"date":"2026-12-22","effect":"keeps-tools","what":"timeEntries[].kind may now be \"Expense Recovery\" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6)."}
+  ]
 }

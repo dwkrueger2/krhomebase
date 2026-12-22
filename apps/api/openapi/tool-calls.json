@@ -38,6 +38,7 @@
           "reply.data.matters[].billTo.contactKind": {"required":true,"type":["null","string"],"enum":["individual","entity",null]},
           "reply.data.matters[].billTo.contactId": {"required":true,"type":["null","string"],"minLength":1,"maxLength":120},
           "reply.data.matters[].billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]},
+          "reply.data.matters[].includedWorkView": {"required":false,"type":["string"],"enum":["hidden","total","detail"]},
           "reply.data.timeEntries": {"required":true,"type":["array"]},
           "reply.data.timeEntries[]": {"required":true,"type":["object"]},
           "reply.data.timeEntries[].id": {"required":true,"type":["string"]},
@@ -46,7 +47,7 @@
           "reply.data.timeEntries[].matterNumber": {"required":true,"type":["string"]},
           "reply.data.timeEntries[].description": {"required":true,"type":["string"]},
           "reply.data.timeEntries[].activityCategory": {"required":true,"type":["string"]},
-          "reply.data.timeEntries[].kind": {"required":true,"type":["string"],"enum":["Time","Flat Fee Service"]},
+          "reply.data.timeEntries[].kind": {"required":true,"type":["string"],"enum":["Time","Flat Fee Service","Expense Recovery"]},
           "reply.data.timeEntries[].hours": {"required":true,"type":["number"]},
           "reply.data.timeEntries[].rate": {"required":true,"type":["number"]},
           "reply.data.timeEntries[].amount": {"required":true,"type":["number"]},
@@ -65,6 +66,9 @@
           "reply.data.timeEntries[].plan.remaining": {"required":true,"type":["number"]},
           "reply.data.timeEntries[].plan.locked": {"required":true,"type":["boolean"]},
           "reply.data.timeEntries[].wsid": {"required":false,"type":["null","string"]},
+          "reply.data.timeEntries[].includedIn": {"required":false,"type":["null","string"]},
+          "reply.data.timeEntries[].includedHours": {"required":false,"type":["number"]},
+          "reply.data.timeEntries[].includedValue": {"required":false,"type":["number"]},
           "reply.data.invoices": {"required":true,"type":["array"]},
           "reply.data.invoices[]": {"required":true,"type":["object"]},
           "reply.data.invoices[].id": {"required":true,"type":["string"]},
@@ -115,6 +119,7 @@
           "reply.data.invoices[].planAmounts[].remainingAfter": {"required":true,"type":["number"]},
           "reply.data.invoices[].officeId": {"required":false,"type":["null","string"]},
           "reply.data.invoices[].letterheadOfficeId": {"required":false,"type":["null","string"]},
+          "reply.data.invoices[].includedWorkView": {"required":false,"type":["null","string"],"enum":["hidden","total","detail",null]},
           "reply.data.payments": {"required":true,"type":["array"]},
           "reply.data.payments[]": {"required":true,"type":["object"]},
           "reply.data.payments[].id": {"required":true,"type":["string"]},
@@ -593,7 +598,7 @@
         "body.date": {"required":true,"type":["string"],"pattern":"^(\\d{2}\\/\\d{2}\\/\\d{4}|\\d{4}-\\d{2}-\\d{2})$"},
         "body.description": {"required":true,"type":["string"],"maxLength":4000},
         "body.activityCategory": {"required":false,"type":["string"],"maxLength":120},
-        "body.kind": {"required":true,"type":["string"],"enum":["Time","Flat Fee Service"]},
+        "body.kind": {"required":true,"type":["string"],"enum":["Time","Flat Fee Service","Expense Recovery"]},
         "body.hours": {"required":true,"type":["number"],"minimum":0},
         "body.rate": {"required":true,"type":["number"],"minimum":0},
         "body.amount": {"required":true,"type":["number"],"minimum":0},
@@ -601,6 +606,7 @@
         "body.staffId": {"required":false,"type":["string"],"minLength":1,"maxLength":120},
         "body.internalTimeTracked": {"required":false,"type":["boolean"]},
         "body.wsid": {"required":false,"type":["null","string"],"pattern":"^[A-Z0-9]{7}$"},
+        "body.includedIn": {"required":false,"type":["null","string"],"minLength":1,"maxLength":120},
         "body.tracking": {"required":false,"type":["object"],"closed":true},
         "body.tracking.batchKey": {"required":true,"type":["string"],"pattern":"^[A-Za-z0-9_-]{16,64}$"},
         "body.tracking.entryKey": {"required":true,"type":["string"],"pattern":"^[A-Za-z0-9_-]{1,64}$"},
@@ -830,6 +836,7 @@
           "reply.data.matters[].billTo.contactKind": {"required":true,"type":["null","string"],"enum":["individual","entity",null]},
           "reply.data.matters[].billTo.contactId": {"required":true,"type":["null","string"],"minLength":1,"maxLength":120},
           "reply.data.matters[].billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]},
+          "reply.data.matters[].includedWorkView": {"required":false,"type":["string"],"enum":["hidden","total","detail"]},
           "reply.data.statuses": {"required":true,"type":["array"]},
           "reply.data.statuses[]": {"required":true,"type":["object"]},
           "reply.data.statuses[].id": {"required":true,"type":["string"]},
@@ -866,7 +873,8 @@
         "body.billTo.email": {"required":true,"type":["null","string"],"maxLength":254,"format":"email"},
         "body.billTo.contactKind": {"required":true,"type":["null","string"],"enum":["individual","entity",null]},
         "body.billTo.contactId": {"required":true,"type":["null","string"],"minLength":1,"maxLength":120},
-        "body.billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]}
+        "body.billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]},
+        "body.includedWorkView": {"required":false,"type":["string"],"enum":["hidden","total","detail"]}
       },
       "replies": {
         "200": {
@@ -905,6 +913,7 @@
           "reply.data.matter.billTo.contactKind": {"required":true,"type":["null","string"],"enum":["individual","entity",null]},
           "reply.data.matter.billTo.contactId": {"required":true,"type":["null","string"],"minLength":1,"maxLength":120},
           "reply.data.matter.billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]},
+          "reply.data.matter.includedWorkView": {"required":false,"type":["string"],"enum":["hidden","total","detail"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
       }
@@ -2190,7 +2199,8 @@
         "body.billTo.email": {"required":true,"type":["null","string"],"maxLength":254,"format":"email"},
         "body.billTo.contactKind": {"required":true,"type":["null","string"],"enum":["individual","entity",null]},
         "body.billTo.contactId": {"required":true,"type":["null","string"],"minLength":1,"maxLength":120},
-        "body.billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]}
+        "body.billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]},
+        "body.includedWorkView": {"required":false,"type":["string"],"enum":["hidden","total","detail"]}
       },
       "replies": {
         "200": {
@@ -2229,6 +2239,7 @@
           "reply.data.matter.billTo.contactKind": {"required":true,"type":["null","string"],"enum":["individual","entity",null]},
           "reply.data.matter.billTo.contactId": {"required":true,"type":["null","string"],"minLength":1,"maxLength":120},
           "reply.data.matter.billTo.label": {"required":false,"type":["string"],"enum":["bill_to","guarantor"]},
+          "reply.data.matter.includedWorkView": {"required":false,"type":["string"],"enum":["hidden","total","detail"]},
           "reply.requestId": {"required":true,"type":["string"]}
         }
       }
@@ -3897,5 +3908,7 @@
       }
     }
   },
-  "changes": []
+  "changes": [
+    {"call":"GET /v1/billing/clients/{clientId}","callNumber":1,"date":"2026-12-22","apiPatch":"144","effect":"keeps-tools","what":"timeEntries[].kind may now be \"Expense Recovery\" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6)."}
+  ]
 }

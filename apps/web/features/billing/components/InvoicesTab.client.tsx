@@ -20,7 +20,7 @@
 // invoice's plan progress table; an invoice made from a plan opens here like any other.
 // Office state (web patch 654): `offices` and `clientOfficeId` reach the editor's Preferred Invoice State.
 
-import type { BillingPlan, BillTo } from '@krhomebase/contracts'
+import type { BillingPlan, BillTo, IncludedWorkView } from '@krhomebase/contracts'
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import InvoiceEditDialog from './InvoiceEditDialog.client'
@@ -130,6 +130,8 @@ export interface InvoicesTabProps {
   matterTitles?: Readonly<Record<string, string>>
   /** Each matter's usual payer by its number, when that is not the client (Bill to); a new invoice starts with it. */
   matterBillTo?: Readonly<Record<string, BillTo | null | undefined>>
+  /** Flat Fee Work (docs/26 stage A2): each matter's choice of what the client sees, by matter number. */
+  matterIncludedWork?: Readonly<Record<string, IncludedWorkView | undefined>>
   staffOptions: readonly { id: string; label: string; staffCode?: string | null; defaultRateClassId?: string | null }[]
   /** FB-0008: the rate classes and the signed-in person, for a new time entry's rate. */
   billingRates?: BillingRatesForEntry
@@ -170,6 +172,7 @@ export default function InvoicesTab({
   matterNumbers,
   matterTitles,
   matterBillTo,
+  matterIncludedWork,
   billingRates,
   staffOptions,
   onSave,
@@ -233,7 +236,7 @@ export default function InvoicesTab({
   /** Opens the print view for one invoice (no prompt). */
   function openPrintView(invoice: BillingInvoice): void {
     setProblem(
-      printInvoiceFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices: invoices, billingPlans, send: canSend && clientId ? { clientId, clientDisplayName } : undefined }),
+      printInvoiceFromBilling({ invoice, entries, clientNumber, staffOptions, accountInvoices: invoices, billingPlans, matterIncludedWork, send: canSend && clientId ? { clientId, clientDisplayName } : undefined }),
     )
   }
   /** Row-level Send: opens the email dialog without opening the editor. */
@@ -471,6 +474,7 @@ export default function InvoicesTab({
           matterNumbers={matterNumbers}
           matterTitles={matterTitles}
           matterBillTo={matterBillTo}
+          matterIncludedWork={matterIncludedWork}
           billingRates={billingRates}
           staffOptions={staffOptions}
           canUnlock={canUnlock}

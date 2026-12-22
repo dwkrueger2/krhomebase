@@ -1,7 +1,7 @@
 # 11_Deployment_PromptStart
 
-<small>Version 2.3</small><br>
-<small>Updated Dec 10, 2026 7:39am</small>
+<small>Version 2.4</small><br>
+<small>Updated Dec 21, 2026 10:43pm</small>
 
 **Purpose:** Drop this file into a new chat to start a **deployment session** for the `krhomebase` repository. It holds the project summary, the rules, what is live now, what is waiting to go live, and the deploy process in order. Read it first, then follow section 9.
 
@@ -9,12 +9,7 @@
 
 ## 1. Response Header (required on every response)
 
-Begin every response with these two lines:
-
-```text
-Git branch: <current branch>
-Working directory: <current working directory>
-```
+Begin every response with the four header lines of `docs\00_PromptMemoryStart.md` section 1 (the requester's shared header since Dec 21, 2026: square, session name, computer, Git, folder, subject and time).
 
 The rules of `docs\00_PromptMemoryStart.md` apply in full (PowerShell command format with `Set-Location` and path variables, strict rules, style). This file adds the deployment context.
 

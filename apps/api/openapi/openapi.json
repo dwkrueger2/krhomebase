@@ -23881,6 +23881,15 @@
                                 ],
                                 "additionalProperties": false,
                                 "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
+                              },
+                              "includedWorkView": {
+                                "type": "string",
+                                "enum": [
+                                  "hidden",
+                                  "total",
+                                  "detail"
+                                ],
+                                "description": "What the matter's invoices show of Flat Fee Work (docs/26 stage A2). Left out by an older API: hidden."
                               }
                             },
                             "required": [
@@ -23917,7 +23926,8 @@
                                 "type": "string",
                                 "enum": [
                                   "Time",
-                                  "Flat Fee Service"
+                                  "Flat Fee Service",
+                                  "Expense Recovery"
                                 ]
                               },
                               "hours": {
@@ -24012,6 +24022,21 @@
                                   "null"
                                 ],
                                 "description": "The WorkStream entry this time entry was made from (its WSID; docs/21 stage B, API patch 131); null or left out when it was made in Billing."
+                              },
+                              "includedIn": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Flat Fee Work: the flat-fee entry (its id) whose fee includes this work. Such an entry is always 0.00, keeps its hours and its rate as the value of the work, and is never on an invoice; its billing status is its fee's. Null or left out: an ordinary entry."
+                              },
+                              "includedHours": {
+                                "type": "number",
+                                "description": "On a flat-fee entry: the hours of the Flat Fee Work included in it. Left out on other entries and by an older API."
+                              },
+                              "includedValue": {
+                                "type": "number",
+                                "description": "On a flat-fee entry: the value of its Flat Fee Work (hours times the rate saved on each), never billed. Left out on other entries and by an older API."
                               }
                             },
                             "required": [
@@ -24294,6 +24319,19 @@
                                   "null"
                                 ],
                                 "description": "The office the invoice prints and is emailed with: its own, else the client's, else the office in the client's address state. Null: the primary office."
+                              },
+                              "includedWorkView": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "hidden",
+                                  "total",
+                                  "detail",
+                                  null
+                                ],
+                                "description": "This invoice's own choice of what the client sees of Flat Fee Work. Null or left out: the matter's choice."
                               }
                             },
                             "required": [
@@ -26505,8 +26543,8 @@
     },
     "/v1/billing/clients/{clientId}/time-entries": {
       "post": {
-        "summary": "Add a time or flat-fee entry to one of the client's matters, optionally made from one of the client's WorkStream entries (wsid; the entry gets the WIP type). An outside tool sends tracking, may not use Billed and may not send wsid; the same batch key and entry key again answer the entry already saved.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes workstream_activity_type and workstream_activity.updated_at (the WIP type of a linked entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Add a time or flat-fee entry to one of the client's matters, optionally made from one of the client's WorkStream entries (wsid; the entry gets the WIP type), or as Flat Fee Work included in a flat fee of the same matter (includedIn; 0.00). An outside tool sends tracking, may not use Billed and may not send wsid or includedIn; the same batch key and entry key again answer the entry already saved.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes workstream_activity_type and workstream_activity.updated_at (the WIP type of a linked entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND, VALIDATION_INCLUDED_FEE_NOT_FOUND, VALIDATION_INCLUDED_ENTRY_INVALID, VALIDATION_INCLUDED_ENTRY_AMOUNT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -26552,7 +26590,8 @@
                     "type": "string",
                     "enum": [
                       "Time",
-                      "Flat Fee Service"
+                      "Flat Fee Service",
+                      "Expense Recovery"
                     ]
                   },
                   "hours": {
@@ -26591,6 +26630,15 @@
                     ],
                     "pattern": "^[A-Z0-9]{7}$",
                     "description": "The WorkStream entry (WSID) this time entry is made from, the same client's (docs/21 stage B, API patch 131). Left out: a new entry has none and a change keeps the link; null: the link is removed."
+                  },
+                  "includedIn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools may not send it yet."
                   },
                   "tracking": {
                     "type": "object",
@@ -27015,8 +27063,8 @@
     },
     "/v1/billing/clients/{clientId}/time-entries/{entryId}": {
       "patch": {
-        "summary": "Change a time or flat-fee entry (wsid left out keeps its WorkStream link, null removes it). Refused when it is on a locked invoice, or on a billing plan that has started billing.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes workstream_activity_type and workstream_activity.updated_at (the WIP type follows the link); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_PLAN_ENTRY_LOCKED, VALIDATION_PLAN_ENTRY_CHANGE, VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Change a time or flat-fee entry (wsid left out keeps its WorkStream link, null removes it; includedIn left out keeps its fee, null makes it ordinary). Refused when it is on a locked invoice, on a billing plan that has started billing, or a flat fee with work under it that would stop being a flat fee on its matter.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes workstream_activity_type and workstream_activity.updated_at (the WIP type follows the link); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_PLAN_ENTRY_LOCKED, VALIDATION_PLAN_ENTRY_CHANGE, VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND, VALIDATION_INCLUDED_FEE_NOT_FOUND, VALIDATION_INCLUDED_ENTRY_INVALID, VALIDATION_INCLUDED_ENTRY_AMOUNT, VALIDATION_FEE_HAS_WORK, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -27072,7 +27120,8 @@
                     "type": "string",
                     "enum": [
                       "Time",
-                      "Flat Fee Service"
+                      "Flat Fee Service",
+                      "Expense Recovery"
                     ]
                   },
                   "hours": {
@@ -27111,6 +27160,15 @@
                     ],
                     "pattern": "^[A-Z0-9]{7}$",
                     "description": "The WorkStream entry (WSID) this time entry is made from, the same client's (docs/21 stage B, API patch 131). Left out: a new entry has none and a change keeps the link; null: the link is removed."
+                  },
+                  "includedIn": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools may not send it yet."
                   }
                 },
                 "required": [
@@ -27463,8 +27521,8 @@
         }
       },
       "delete": {
-        "summary": "Delete an unbilled time or flat-fee entry that is on no billing plan. An outside tool may delete only entries it saved itself.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Deletes workstream_activity_type (the WIP type, when no time entry links to the entry any more); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, VALIDATION_PLAN_ENTRY_LOCKED, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "summary": "Delete an unbilled time or flat-fee entry that is on no billing plan and has no Flat Fee Work under it. An outside tool may delete only entries it saved itself.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Deletes time_entry; Writes import_batch (the count, for an outside tool's entry); Deletes workstream_activity_type (the WIP type, when no time entry links to the entry any more); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_TIME_ENTRY_NOT_FOUND, VALIDATION_BILLED_TIME_ENTRY_LOCKED, VALIDATION_TOOL_ENTRY_NOT_OWN, VALIDATION_PLAN_ENTRY_LOCKED, VALIDATION_FEE_HAS_WORK, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -27830,7 +27888,7 @@
     "/v1/billing/clients/{clientId}/invoices": {
       "post": {
         "summary": "Create a draft invoice from unbilled entries of one matter, parts of its billing plan lines and amounts toward its plans as a whole, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_NUMBER_PRACTICE, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_NUMBER_PRACTICE, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_ENTRY_INCLUDED, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -28026,6 +28084,19 @@
                     ],
                     "additionalProperties": false,
                     "description": "Who the bill is titled to. Null: the client. Left out: the matter's usual payer on create, the saved one on a save. Changing it on a save closes the bill's open payment links."
+                  },
+                  "includedWorkView": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "hidden",
+                      "total",
+                      "detail",
+                      null
+                    ],
+                    "description": "What the client sees of Flat Fee Work on this invoice. Null: the matter's choice. Left out: the matter's on create, the saved one on a save."
                   }
                 },
                 "required": [
@@ -28381,7 +28452,7 @@
     "/v1/billing/clients/{clientId}/invoices/{invoiceId}": {
       "patch": {
         "summary": "Save a draft invoice: dates, write-off, office, entries, billing plan parts and amounts toward plans. Removed entries become billable again. Refused when locked.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_ENTRY_INCLUDED, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -28587,6 +28658,19 @@
                     ],
                     "additionalProperties": false,
                     "description": "Who the bill is titled to. Null: the client. Left out: the matter's usual payer on create, the saved one on a save. Changing it on a save closes the bill's open payment links."
+                  },
+                  "includedWorkView": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "hidden",
+                      "total",
+                      "detail",
+                      null
+                    ],
+                    "description": "What the client sees of Flat Fee Work on this invoice. Null: the matter's choice. Left out: the matter's on create, the saved one on a save."
                   }
                 },
                 "required": [
@@ -57215,12 +57299,13 @@
               "enum": [
                 "ai-keys",
                 "billing-workflow",
-                "billing-flat-fees"
+                "billing-flat-fees",
+                "billing-time-entry"
               ],
-              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
             },
             "required": true,
-            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees).",
+            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry).",
             "name": "narrationId",
             "in": "path"
           }
@@ -57247,9 +57332,10 @@
                           "enum": [
                             "ai-keys",
                             "billing-workflow",
-                            "billing-flat-fees"
+                            "billing-flat-fees",
+                            "billing-time-entry"
                           ],
-                          "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                          "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
                         },
                         "version": {
                           "type": "string",
@@ -57267,9 +57353,10 @@
                               "enum": [
                                 "ai-keys",
                                 "billing-workflow",
-                                "billing-flat-fees"
+                                "billing-flat-fees",
+                                "billing-time-entry"
                               ],
-                              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
                             },
                             "version": {
                               "type": "string",
@@ -57568,12 +57655,13 @@
               "enum": [
                 "ai-keys",
                 "billing-workflow",
-                "billing-flat-fees"
+                "billing-flat-fees",
+                "billing-time-entry"
               ],
-              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
             },
             "required": true,
-            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees).",
+            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry).",
             "name": "narrationId",
             "in": "path"
           },
@@ -57890,9 +57978,10 @@
                                 "enum": [
                                   "ai-keys",
                                   "billing-workflow",
-                                  "billing-flat-fees"
+                                  "billing-flat-fees",
+                                  "billing-time-entry"
                                 ],
-                                "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                                "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
                               },
                               "title": {
                                 "type": "string",
@@ -57945,9 +58034,10 @@
                                     "enum": [
                                       "ai-keys",
                                       "billing-workflow",
-                                      "billing-flat-fees"
+                                      "billing-flat-fees",
+                                      "billing-time-entry"
                                     ],
-                                    "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees)."
+                                    "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
                                   },
                                   "version": {
                                     "type": "string",
@@ -94726,6 +94816,15 @@
                                 ],
                                 "additionalProperties": false,
                                 "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
+                              },
+                              "includedWorkView": {
+                                "type": "string",
+                                "enum": [
+                                  "hidden",
+                                  "total",
+                                  "detail"
+                                ],
+                                "description": "What the matter's invoices show of the work included in a flat fee (hidden, total or detail). Left out by an older API: hidden."
                               }
                             },
                             "required": [
@@ -95217,6 +95316,15 @@
                     ],
                     "additionalProperties": false,
                     "description": "The matter's usual payer, when that is not the client. Null: the client. Left out: none on create, the saved one on a save. Bills already made do not change."
+                  },
+                  "includedWorkView": {
+                    "type": "string",
+                    "enum": [
+                      "hidden",
+                      "total",
+                      "detail"
+                    ],
+                    "description": "What invoices show of Flat Fee Work. Left out: hidden."
                   }
                 },
                 "required": [
@@ -95440,6 +95548,15 @@
                               ],
                               "additionalProperties": false,
                               "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
+                            },
+                            "includedWorkView": {
+                              "type": "string",
+                              "enum": [
+                                "hidden",
+                                "total",
+                                "detail"
+                              ],
+                              "description": "What the matter's invoices show of the work included in a flat fee (hidden, total or detail). Left out by an older API: hidden."
                             }
                           },
                           "required": [
@@ -95906,6 +96023,15 @@
                     ],
                     "additionalProperties": false,
                     "description": "The matter's usual payer, when that is not the client. Null: the client. Left out: none on create, the saved one on a save. Bills already made do not change."
+                  },
+                  "includedWorkView": {
+                    "type": "string",
+                    "enum": [
+                      "hidden",
+                      "total",
+                      "detail"
+                    ],
+                    "description": "What invoices show of Flat Fee Work. Left out: unchanged."
                   }
                 },
                 "required": [
@@ -96129,6 +96255,15 @@
                               ],
                               "additionalProperties": false,
                               "description": "The matter's usual payer, when that is not the client; a new invoice on the matter starts with it."
+                            },
+                            "includedWorkView": {
+                              "type": "string",
+                              "enum": [
+                                "hidden",
+                                "total",
+                                "detail"
+                              ],
+                              "description": "What the matter's invoices show of the work included in a flat fee (hidden, total or detail). Left out by an older API: hidden."
                             }
                           },
                           "required": [

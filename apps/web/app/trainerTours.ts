@@ -11,6 +11,7 @@ import type { TrainerTour } from '@/components/trainer/trainerTypes'
 import { billFromPlanTour } from '@/features/billing/trainer/billFromPlanTour'
 import { billingPlanFormTour } from '@/features/billing/trainer/billingPlanFormTour'
 import { billingPlansTour } from '@/features/billing/trainer/billingPlansTour'
+import { timeEntryTour } from '@/features/billing/trainer/timeEntryTour'
 import { workstreamEditorTour } from '@/features/communications/trainer/workstreamEditorTour'
 import { workstreamEntryContextTour } from '@/features/communications/trainer/workstreamEntryContextTour'
 import { workstreamFeedTour } from '@/features/communications/trainer/workstreamFeedTour'
@@ -29,6 +30,8 @@ export const TRAINER_TOURS: readonly TrainerTour[] = [
   billingPlansTour,
   billingPlanFormTour,
   billFromPlanTour,
+  // The time and fee entry dialog (web patch 711): opens first when the dialog is opened (`opensFirst`).
+  timeEntryTour,
   feedbackTour,
   // The contact editor (web patch 665): opens first when the editor is opened (`opensFirst`).
   contactEditorTour,

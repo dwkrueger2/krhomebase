@@ -1,0 +1,237 @@
+// file: apps/api/src/features/billing/flatFeeWork.test.ts
+/**
+ * Flat Fee Work (docs/26_Flat_Fee_Work_Plan.md, stage A1; the requester, Dec 21, 2026: "I like the concept of marking
+ * time under work part of flat fee"), against an in-memory copy of the real Schema 9.0 with migration 169. Made-up
+ * people and amounts only. Checks: an included entry is 0.00 whatever its hours and rate, on save and on read, and keeps
+ * its rate as value; the fee carries the hours and value of its work; every refusal (no fee, another matter's fee, a
+ * fee that is not a flat fee, a flat fee as work, no hours, an amount); the fee is never turned into time, moved or
+ * deleted while work is under it; work is never put on an invoice and the fee's invoice total is unchanged; making the
+ * work ordinary again; and an outside tool may not send it yet.
+ *
+ * Run: pnpm --dir apps/api exec vitest run src/features/billing/flatFeeWork.test.ts
+ */
+
+import type { DatabaseSync } from 'node:sqlite'
+import { BillingRecord, ErrorEnvelope, toolTimeEntryProblem, type TimeEntryCreateBody } from '@krhomebase/contracts'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createApp } from '../../app.ts'
+import { clearSessionCache } from '../../platform/sessionClient.ts'
+import { createTestD1, SIGNED_IN_HEADERS, signedInEnv } from '../../../test/fakes.ts'
+import { entryAmount } from './rules.ts'
+
+const app = createApp()
+const OLD = '2026-01-01T00:00:00.000Z'
+
+function seed(sqlite: DatabaseSync) {
+  const run = (sql: string, ...values: Array<string | number | null>) => sqlite.prepare(sql).run(...values)
+  for (const id of ['lk_practice_area_miscellaneous', 'lk_matter_status_open', 'lk_party_role_primary_client']) {
+    run("INSERT INTO lookup (id, category, value, label) VALUES (?1, 'test', ?1, ?1)", id)
+  }
+  run(`INSERT INTO individual (id, first_name, last_name, created_at, updated_at) VALUES ('ind-pat', 'Pat', 'Sample', ?1, ?1)`, OLD)
+  run(`INSERT INTO individual (id, first_name, last_name, created_at, updated_at) VALUES ('ind-staff', 'Sam', 'Staffer', ?1, ?1)`, OLD)
+  run(`INSERT INTO user (id, individual_id, email, password_hash, role) VALUES ('user-staff', 'ind-staff', 'sam@example.com', 'x', 'staff')`)
+  run(`INSERT INTO user (id, email, password_hash, role) VALUES ('user-admin', 'admin@example.com', 'x', 'super_admin')`)
+  run(`INSERT INTO client (id, client_number, client_type, individual_id, display_name, status, created_at, updated_at) VALUES ('cl-pat', '501', 'individual', 'ind-pat', 'Pat Sample', 'active', ?1, ?1)`, OLD)
+  for (const [id, number] of [['m-pat-0', '501.0'], ['m-pat-1', '501.1']] as const) {
+    run(`INSERT INTO matter (id, matter_number, title, practice_area_lookup_id, status_lookup_id, created_by_user_id, created_at) VALUES (?1, ?2, 'Matter', 'lk_practice_area_miscellaneous', 'lk_matter_status_open', 'user-admin', ?3)`, id, number, OLD)
+    run(`INSERT INTO matter_party (id, matter_id, client_id, party_role_lookup_id, is_primary_client) VALUES (?1, ?2, 'cl-pat', 'lk_party_role_primary_client', 1)`, `mp-${id}`, id)
+  }
+}
+
+let env: { db: D1Database; sqlite: DatabaseSync }
+
+beforeEach(() => {
+  env = createTestD1({ fullSchema: true })
+  seed(env.sqlite)
+  clearSessionCache()
+})
+
+async function send(method: string, path: string, body?: unknown) {
+  clearSessionCache()
+  const init: RequestInit = { method, headers: { ...SIGNED_IN_HEADERS, 'content-type': 'application/json' } }
+  if (body !== undefined) init.body = JSON.stringify(body)
+  return app.request(path, init, signedInEnv('staff', { krhomebase: env.db }, 'user-staff'))
+}
+const data = async <T,>(res: Response) => ((await res.json()) as { data: T }).data
+const code = async (res: Response) => ErrorEnvelope.parse(await res.json()).error.code
+const row = <T,>(sql: string, ...values: string[]) => env.sqlite.prepare(sql).get(...values) as T
+const record = async () => BillingRecord.parse(await data(await send('GET', '/v1/billing/clients/cl-pat')))
+const base = '/v1/billing/clients/cl-pat'
+
+const entry = (over: Record<string, unknown> = {}) => ({
+  matterId: 'm-pat-0',
+  date: '03/02/2026',
+  description: 'Drafted the trust',
+  activityCategory: 'Drafting',
+  kind: 'Time',
+  hours: 1.5,
+  rate: 200,
+  amount: 300,
+  billingStatus: 'Bill Next Invoice',
+  staffId: 'user-staff',
+  ...over,
+})
+const fee = (over: Record<string, unknown> = {}) => entry({ kind: 'Flat Fee Service', description: 'Estate plan (flat fee)', hours: 0, rate: 0, amount: 2500, ...over })
+const work = (feeId: string, over: Record<string, unknown> = {}) => entry({ includedIn: feeId, amount: 0, ...over })
+const created = async (body: unknown) => (await data<{ id: string }>(await send('POST', `${base}/time-entries`, body))).id
+
+describe('Flat Fee Work', () => {
+  it('saves included time at 0.00 with its hours and rate, and the fee carries the hours and value', async () => {
+    const feeId = await created(fee())
+    const first = await created(work(feeId, { hours: 2.5, rate: 300 }))
+    await created(work(feeId, { hours: 1.25, rate: 120, date: '03/03/2026' }))
+    expect(row('SELECT hours, rate, amount_inc_tax, billing_mode, billing_status, included_in_flat_fee, included_in_entry_id FROM time_entry WHERE id = ?1', first)).toEqual({
+      hours: 2.5,
+      rate: 300,
+      amount_inc_tax: 0,
+      billing_mode: 'no_charge',
+      billing_status: 'not_billable',
+      included_in_flat_fee: 1,
+      included_in_entry_id: feeId,
+    })
+    const result = await record()
+    expect(result.timeEntries.find((item) => item.id === first)).toMatchObject({ kind: 'Time', amount: 0, hours: 2.5, rate: 300, billingStatus: 'Not Billable', includedIn: feeId, invoiceId: null })
+    // 2.5 × 300 + 1.25 × 120 = 750 + 150 = 900.
+    expect(result.timeEntries.find((item) => item.id === feeId)).toMatchObject({ amount: 2500, includedHours: 3.75, includedValue: 900, includedIn: null })
+    expect(result.timeEntries.find((item) => item.id === first)).not.toHaveProperty('includedHours')
+  })
+
+  it('reads a no-charge row as 0.00 even when an amount was stored', () => {
+    expect(entryAmount({ billing_mode: 'no_charge', hours: 3, rate: 250, amount_inc_tax: 750, amount_ex_tax: 750 })).toBe(0)
+    expect(entryAmount({ billing_mode: 'hourly_billable', hours: 3, rate: 250, amount_inc_tax: 0, amount_ex_tax: 0 })).toBe(750)
+  })
+
+  it('refuses work without a proper fee, without hours, or with an amount', async () => {
+    const feeId = await created(fee())
+    const timeId = await created(entry())
+    const otherMatterFee = await created(fee({ matterId: 'm-pat-1' }))
+    const refuse = async (body: unknown) => code(await send('POST', `${base}/time-entries`, body))
+    expect(await refuse(work('no-such-entry'))).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+    expect(await refuse(work(timeId))).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+    expect(await refuse(work(otherMatterFee))).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+    expect(await refuse(work(feeId, { kind: 'Flat Fee Service' }))).toBe('VALIDATION_INCLUDED_ENTRY_INVALID')
+    expect(await refuse(work(feeId, { hours: 0 }))).toBe('VALIDATION_INCLUDED_ENTRY_INVALID')
+    expect(await refuse(work(feeId, { amount: 300 }))).toBe('VALIDATION_INCLUDED_ENTRY_AMOUNT')
+    expect(row<{ n: number }>("SELECT COUNT(*) AS n FROM time_entry WHERE billing_mode = 'no_charge'").n).toBe(0)
+  })
+
+  it('keeps a fee with work a flat fee on its matter, and never deletes it; the work itself may go', async () => {
+    const feeId = await created(fee())
+    const workId = await created(work(feeId))
+    expect(await code(await send('PATCH', `${base}/time-entries/${feeId}`, entry({ hours: 1, rate: 100, amount: 100 })))).toBe('VALIDATION_FEE_HAS_WORK')
+    expect(await code(await send('PATCH', `${base}/time-entries/${feeId}`, fee({ matterId: 'm-pat-1' })))).toBe('VALIDATION_FEE_HAS_WORK')
+    expect(await code(await send('DELETE', `${base}/time-entries/${feeId}`))).toBe('VALIDATION_FEE_HAS_WORK')
+    // Its own fields still change.
+    expect((await send('PATCH', `${base}/time-entries/${feeId}`, fee({ amount: 2750 }))).status).toBe(200)
+    expect((await send('DELETE', `${base}/time-entries/${workId}`)).status).toBe(200)
+    expect((await send('DELETE', `${base}/time-entries/${feeId}`)).status).toBe(200)
+  })
+
+  it('never puts work on an invoice, and the fee bills its amount alone', async () => {
+    const feeId = await created(fee())
+    const workId = await created(work(feeId, { hours: 4, rate: 300 }))
+    const invoice = (entryIds: string[]) => send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds })
+    expect(await code(await invoice([feeId, workId]))).toBe('VALIDATION_INVOICE_ENTRY_INCLUDED')
+    const { id } = await data<{ id: string }>(await invoice([feeId]))
+    expect((await record()).invoices.find((item) => item.id === id)).toMatchObject({ amountDue: 2500, entryIds: [feeId] })
+    // Work may still be added once the fee is billed.
+    expect((await send('POST', `${base}/time-entries`, work(feeId, { date: '03/06/2026' }))).status).toBe(201)
+  })
+
+  it('keeps the fee on a change that leaves includedIn out, and makes the work ordinary with null', async () => {
+    const feeId = await created(fee())
+    const workId = await created(work(feeId))
+    const { includedIn: _left, ...withoutFee } = work(feeId, { hours: 2 }) as Record<string, unknown>
+    expect((await send('PATCH', `${base}/time-entries/${workId}`, withoutFee)).status).toBe(200)
+    expect(row('SELECT included_in_entry_id, hours FROM time_entry WHERE id = ?1', workId)).toEqual({ included_in_entry_id: feeId, hours: 2 })
+    expect((await send('PATCH', `${base}/time-entries/${workId}`, entry({ includedIn: null, hours: 2, amount: 400 }))).status).toBe(200)
+    expect(row('SELECT included_in_entry_id, included_in_flat_fee, billing_mode, amount_inc_tax FROM time_entry WHERE id = ?1', workId)).toEqual({
+      included_in_entry_id: null,
+      included_in_flat_fee: 0,
+      billing_mode: 'hourly_billable',
+      amount_inc_tax: 400,
+    })
+  })
+
+  it('writes an audit row naming the fee', async () => {
+    const feeId = await created(fee())
+    const workId = await created(work(feeId))
+    const audit = row<{ new_json: string }>("SELECT new_json FROM audit_log WHERE resource = 'billing' AND action = 'CREATE' AND target_id = ?1", workId)
+    expect(JSON.parse(audit.new_json)).toMatchObject({ includedInEntryId: feeId, amount: 0, billingMode: 'no_charge' })
+  })
+
+  it('is refused to an outside tool until stage A4', () => {
+    const tracking = { batchKey: 'b1', entryKey: 'e1', rowNumber: 1, rowCount: 1, fileName: 'notes.json', fileSha256: 'a'.repeat(64) }
+    const body = { ...work('fee-1'), tracking } as unknown as TimeEntryCreateBody
+    expect(toolTimeEntryProblem(body)?.field).toBe('includedIn')
+  })
+})
+
+describe('What the client sees of Flat Fee Work (stage A2, migration 170)', () => {
+  const matterView = () => row<{ included_work_view: string | null }>('SELECT included_work_view FROM matter WHERE id = ?1', 'm-pat-0').included_work_view
+  const invoiceView = (id: string) => row<{ included_work_view: string | null }>('SELECT included_work_view FROM invoice WHERE id = ?1', id).included_work_view
+  const newInvoice = (entryIds: string[], over: Record<string, unknown> = {}) => send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds, ...over })
+
+  it("saves the matter's choice, reads it on the record, and stores hidden as nothing", async () => {
+    expect((await record()).matters.find((matter) => matter.id === 'm-pat-0')?.includedWorkView).toBe('hidden')
+    expect((await send('PATCH', '/v1/matters/m-pat-0', { title: 'Matter', includedWorkView: 'detail' })).status).toBe(200)
+    expect(matterView()).toBe('detail')
+    expect((await record()).matters.find((matter) => matter.id === 'm-pat-0')?.includedWorkView).toBe('detail')
+    // Left out: unchanged.
+    expect((await send('PATCH', '/v1/matters/m-pat-0', { title: 'Matter renamed' })).status).toBe(200)
+    expect(matterView()).toBe('detail')
+    expect((await send('PATCH', '/v1/matters/m-pat-0', { title: 'Matter renamed', includedWorkView: 'hidden' })).status).toBe(200)
+    expect(matterView()).toBeNull()
+  })
+
+  it("saves an invoice's own choice, keeps it when left out, and null follows the matter", async () => {
+    const feeId = await created(fee())
+    await created(work(feeId, { hours: 4, rate: 300 }))
+    const { id } = await data<{ id: string }>(await newInvoice([feeId], { includedWorkView: 'total' }))
+    expect(invoiceView(id)).toBe('total')
+    expect((await record()).invoices.find((item) => item.id === id)?.includedWorkView).toBe('total')
+    const save = (over: Record<string, unknown> = {}) => send('PATCH', `${base}/invoices/${id}`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds: [feeId], ...over })
+    expect((await save()).status).toBe(200)
+    expect(invoiceView(id)).toBe('total')
+    expect((await save({ includedWorkView: null })).status).toBe(200)
+    expect(invoiceView(id)).toBeNull()
+    expect((await record()).invoices.find((item) => item.id === id)?.includedWorkView).toBeNull()
+  })
+
+  it('never changes the invoice total, whatever is chosen', async () => {
+    const feeId = await created(fee())
+    await created(work(feeId, { hours: 4, rate: 300 }))
+    const { id: plainId } = await data<{ id: string }>(await newInvoice([feeId]))
+    const plain = (await record()).invoices.find((item) => item.id === plainId)!
+    expect(plain).toMatchObject({ amountDue: 2500, entryIds: [feeId] })
+    for (const view of ['hidden', 'total', 'detail'] as const) {
+      // Each view on its own fee of the same amount, with the same work under it.
+      const otherFee = await created(fee())
+      await created(work(otherFee, { hours: 4, rate: 300 }))
+      const { id } = await data<{ id: string }>(await newInvoice([otherFee], { includedWorkView: view }))
+      expect((await record()).invoices.find((item) => item.id === id)).toMatchObject({ amountDue: plain.amountDue, entryIds: [otherFee] })
+    }
+  })
+})
+
+// API patch 144 (the requester, Dec 22, 2026): Expense Recovery, quantity x unit cost, its own kind and invoice line.
+describe('Expense Recovery (migration 171)', () => {
+  const expense = (over: Record<string, unknown> = {}) => entry({ kind: 'Expense Recovery', description: 'Certified mail', activityCategory: 'Postage', hours: 3, rate: 12.5, amount: 37.5, ...over })
+  it('saves and reads its kind, quantity, unit cost and amount', async () => {
+    const id = await created(expense())
+    expect(row<{ entry_kind: string; billing_mode: string }>('SELECT entry_kind, billing_mode FROM time_entry WHERE id = ?', id)).toEqual({ entry_kind: 'expense_recovery', billing_mode: 'hourly_billable' })
+    expect((await record()).timeEntries.find((item) => item.id === id)).toMatchObject({ kind: 'Expense Recovery', hours: 3, rate: 12.5, amount: 37.5 })
+  })
+  it('bills as an expense_recovery line, and becomes time again when changed', async () => {
+    const id = await created(expense())
+    const { id: invoiceId } = await data<{ id: string }>(await send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds: [id] }))
+    expect(row<{ line_type: string; total_amount: number }>('SELECT line_type, total_amount FROM invoice_line_item WHERE invoice_id = ?', invoiceId)).toEqual({ line_type: 'expense_recovery', total_amount: 37.5 })
+    const other = await created(expense())
+    expect((await send('PATCH', `${base}/time-entries/${other}`, entry({ hours: 1, rate: 200, amount: 200 }))).status).toBe(200)
+    expect(row<{ entry_kind: string }>('SELECT entry_kind FROM time_entry WHERE id = ?', other).entry_kind).toBe('service')
+  })
+  it('is refused to an outside tool until stage A6', () => {
+    const tracking = { batchKey: 'b1', entryKey: 'e1', rowNumber: 1, rowCount: 1, fileName: 'notes.json', fileSha256: 'a'.repeat(64) }
+    expect(toolTimeEntryProblem({ ...expense(), tracking } as unknown as TimeEntryCreateBody)?.field).toBe('kind')
+  })
+})

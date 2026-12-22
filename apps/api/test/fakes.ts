@@ -86,6 +86,13 @@ export const AI_ENTRY_LINKS_MIGRATION = join(MIGRATIONS, 'Migration_Patch161_12_
 /** Migration 162: the skill and app columns of `ai_connector_key` (API patch 138). Built after 159 until Schema 9.0 is regenerated with it. */
 export const AI_KEY_SKILL_MIGRATION = join(MIGRATIONS, 'Migration_Patch162_12_12_ai_key_skill_use.sql')
 
+/** Migration 169: `time_entry.included_in_entry_id`, the flat fee a Flat Fee Work entry is included in (API patch 141, docs/26 stage A1). Built with fullSchema until Schema 9.0 is regenerated with it. */
+export const FLAT_FEE_WORK_MIGRATION = join(MIGRATIONS, 'Migration_Patch169_12_21_flat_fee_work.sql')
+/** Migration 170: `matter.included_work_view` and `invoice.included_work_view`, what a client sees of Flat Fee Work (API patch 142, docs/26 stage A2). Built with fullSchema until Schema 9.0 is regenerated with it. */
+export const FLAT_FEE_WORK_VIEW_MIGRATION = join(MIGRATIONS, 'Migration_Patch170_12_21_flat_fee_work_view.sql')
+/** Migration 171: `time_entry.entry_kind`, Expense Recovery (API patch 144). Built with fullSchema until Schema 9.0 is regenerated with it. */
+export const EXPENSE_RECOVERY_MIGRATION = join(MIGRATIONS, 'Migration_Patch171_12_22_expense_recovery.sql')
+
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
   const rVal = sql.replace(/INSERT INTO kr_schema_migration[\s\S]*?'\);/, '')
@@ -304,6 +311,15 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     if (!hasAiLinks.n) sqlite.exec(withoutOpeningLogRow(readFileSync(AI_ENTRY_LINKS_MIGRATION, 'utf8')))
     const hasSkillUse = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('ai_connector_key') WHERE name = 'last_app'").get() as { n: number }
     if (!hasSkillUse.n) sqlite.exec(withoutOpeningLogRow(readFileSync(AI_KEY_SKILL_MIGRATION, 'utf8')))
+    // Migration 169, the same way: skipped once time_entry already has the column.
+    const hasIncludedIn = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('time_entry') WHERE name = 'included_in_entry_id'").get() as { n: number }
+    if (!hasIncludedIn.n) sqlite.exec(withoutOpeningLogRow(readFileSync(FLAT_FEE_WORK_MIGRATION, 'utf8')))
+    // Migration 170, the same way: skipped once matter already has the column.
+    const hasWorkView = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('matter') WHERE name = 'included_work_view'").get() as { n: number }
+    if (!hasWorkView.n) sqlite.exec(withoutOpeningLogRow(readFileSync(FLAT_FEE_WORK_VIEW_MIGRATION, 'utf8')))
+    // Migration 171, the same way: skipped once time_entry has entry_kind.
+    const hasEntryKind = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('time_entry') WHERE name = 'entry_kind'").get() as { n: number }
+    if (!hasEntryKind.n) sqlite.exec(withoutOpeningLogRow(readFileSync(EXPENSE_RECOVERY_MIGRATION, 'utf8')))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))

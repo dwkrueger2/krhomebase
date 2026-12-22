@@ -16,6 +16,7 @@
 
 import { z } from 'zod'
 import { BillTo } from './billTo.ts'
+import { IncludedWorkView } from './includedWork.ts'
 
 /** The title every `.0` matter has, whatever is stored (numbering document). */
 export const CLIENT_GENERAL_MATTER_TITLE = 'Client General Matters'
@@ -77,6 +78,8 @@ export const Matter = z.object({
   updatedAt: z.string().nullable().describe('When it last changed (ISO time).'),
   notes: z.array(MatterNote).default([]).describe('The matter\'s saved notes, newest first (FB-0022).'),
   billTo: BillTo.nullable().optional().describe('The matter\'s usual payer, when that is not the client; a new invoice on the matter starts with it.'),
+  /** Flat Fee Work on invoices (docs/26 stage A2, migration 170). */
+  includedWorkView: IncludedWorkView.optional().describe("What the matter's invoices show of the work included in a flat fee (hidden, total or detail). Left out by an older API: hidden."),
 })
 export type Matter = z.infer<typeof Matter>
 
@@ -117,6 +120,7 @@ export const MatterCreateBody = z.object({
   openedDate: openedDate.optional().describe('Date opened, `YYYY-MM-DD`; today (Chicago) when left out.'),
   practiceAreaLookupId: z.string().trim().min(1).max(200).optional().describe('A `practice_area` choice id; Miscellaneous when left out.'),
   billTo,
+  includedWorkView: IncludedWorkView.optional().describe('What invoices show of Flat Fee Work. Left out: hidden.'),
 })
 export type MatterCreateBody = z.infer<typeof MatterCreateBody>
 
@@ -127,6 +131,7 @@ export const MatterUpdateBody = z.object({
   statusLookupId: statusLookupId.optional().describe('A `matter_status` choice id; left out keeps the current status.'),
   openedDate: openedDate.nullable().optional().describe('Date opened, `YYYY-MM-DD`; null clears it, left out keeps it.'),
   billTo,
+  includedWorkView: IncludedWorkView.optional().describe('What invoices show of Flat Fee Work. Left out: unchanged.'),
 })
 export type MatterUpdateBody = z.infer<typeof MatterUpdateBody>
 

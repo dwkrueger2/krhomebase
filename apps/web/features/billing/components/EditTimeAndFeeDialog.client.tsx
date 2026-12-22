@@ -1,6 +1,25 @@
 'use client'
 // file: apps/web/features/billing/components/EditTimeAndFeeDialog.client.tsx
 // Ported unchanged from the old app (hb-components/KR-Billing/EditTimeAndFeeDialog.client.tsx) with Billing (plan stages 2 to 4).
+// Web patch 711 (the requester, Dec 22, 2026: the Fee field "is not intuitive"): Flat Fee Work's fee list is labeled
+// **Assigned FFS** (Flat Fee Service) with an info mark explaining it, and spans two columns; the Client matter list
+// moved into the header, on the "Matter-based billing" row at the right, under Pop out. The dialog has a help tour
+// (`../trainer/timeEntryTour.tsx`), whose flag sits before Pop out.
+// Web patch 712 (the requester, Dec 22, 2026: "Flat Fee Work entries do need to be different"; plan approved):
+//  - Flat Fee Work has a pale Sea Teal banner with a teal left bar and "- FFW" after the title.
+//  - The Assigned FFS info mark opens a box on click (its tip only says so: the pointer covered a hover tip), and no
+//    longer moves the select (it was inside the select's label).
+//  - A lock beside the entry's id shows whenever the entry is on an invoice (Flat Fee Work: when its fee is), naming
+//    the invoice; a click opens it. Attached: Move and Delete are off. On a locked invoice the fields are read only and
+//    Cancel reads Close. An X closes the dialog as Cancel does.
+//  - `openPoppedOut` (the invoice editor's double-click) opens the dialog in its own window; when the browser blocks
+//    it, the dialog is drawn over the whole page (a portal), never inside the invoice dialog.
+// Web patch 713 (the requester, Dec 22, 2026; plan approved):
+//  - Entry type adds **Expense Recovery**: a cost the client repays. Quantity × Unit cost (saved in hours and rate),
+//    its own categories (`EXPENSE_CATEGORIES`, Filing fees first, then Type your own), no rate class, and its own
+//    banner (`STYLES.headerExpense`) with "- Expense" after the title. It locks on an invoice as time does.
+//  - Flat Fee Work is free again when its fee is invoiced ("I need flexibility with those work"): it is never on an
+//    invoice itself, so its lock is an open padlock that only says where its fee is; Move, Delete and the fields stay on.
 // Billing part 7f (Nov 16, 2026, audit item 5): `readOnly` (a billing reader) shows the entry with every field off and
 // only a Close button: no Move, Copy, Delete or Save.
 // FB-0009 (the requester, Nov 16, 2026): the Billing description box is taller (about seven lines), and Pop out moves
@@ -33,9 +52,16 @@
 //    the person changes them (`tidyBillingEntry.ts`). A linked entry names its WSID under the title (a link that opens
 //    the note in the record panel beside the dialog), and **Read only** sits in the header between the title and Pop out (the requester: "I
 //    would like that in the Top area").
+//  - Flat Fee Work (docs/26 stage A1, the requester, Dec 21, 2026; web patch 709): the Entry type list adds **Flat Fee
+//    Work**, time worked under a flat fee. It is saved as a Time entry with `includedIn` (the fee) at $0.00: the hours
+//    and the standard rate are kept, the Rate list reads "Value (not billed)", the amount is 0.00, and the Billing
+//    status is fixed (the fee is what is billed). The **Fee** list in place of Track Time names the matter's flat fees,
+//    newest first (`flatFees`); a matter with none says so and Save waits. Track Time (internal) is no longer offered on
+//    a new flat fee (decision D5): a flat fee saved with tracked time keeps the box.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { billingRateClassLabel, type BillingRateClass } from '@krhomebase/contracts'
+import { createPortal } from 'react-dom'
+import { billingRateClassLabel, TIME_ENTRY_ACTIVITY_CATEGORY_MEANINGS, type BillingRateClass } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { addShellLeaveGuard } from '@/components/shell/shellHistory'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
@@ -51,8 +77,12 @@ import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import type { BillingEntryKind, BillingInvoice, BillingStatus, BillingTimeEntry } from '../types'
+import { FLAT_FEE_WORK, feeForMatter, feeOptionLabel, flatFeesOfMatter } from '../flatFeeWork'
+import { TIME_ENTRY_TOUR_ID } from '../trainer/timeEntryTour'
+import { useBillingTour } from '../useBillingTour.client'
 import {
   ACTIVITY_CATEGORIES,
+  EXPENSE_CATEGORIES,
   CATEGORY_PROBLEM,
   categoryChoiceOf,
   categoryProblem,
@@ -67,6 +97,13 @@ import {
   type CategoryChoice,
 } from '../timeEntryChoices'
 
+/**
+ * Web patch 711: the box of the info mark beside Assigned FFS (the requester's words, Dec 22, 2026; web patch 712 uses them
+ * as given, with "an hourly").
+ */
+export const ASSIGNED_FFS_HELP =
+  'Flat Fee Work must be attached to a Flat Fee Service. Flat Fee Work allows work entries to be recorded that demonstrate time or energy that has been worked on a project but does not have an hourly fee rate associated with the work. Time is still required.'
+
 /** Hover text on the entry-status info icon. */
 export const TIME_FEE_LOCK_HELP =
   'Time and fee entries stay editable until they are attached to a locked invoice. An invoice locks when it is emailed to the client, when it is printed for sending, or when someone locks it by hand. A Super Admin can unlock it.'
@@ -75,6 +112,10 @@ export interface EditTimeAndFeeDialogProps {
   entry?: BillingTimeEntry
   /** Invoice the entry is attached to (from entry.invoiceId), if any. A locked one makes the whole entry read-only. */
   attachedInvoice?: Pick<BillingInvoice, 'id' | 'invoiceNumber' | 'locked' | 'status'> | null
+  /** Web patch 712: the client's invoices, to find the invoice of a Flat Fee Work entry's fee. */
+  invoices?: readonly Pick<BillingInvoice, 'id' | 'invoiceNumber' | 'locked' | 'status'>[]
+  /** Web patch 712: open in its own window at once (the invoice editor's double-click); over the page if blocked. */
+  openPoppedOut?: boolean
   /** Closes this dialog and opens the invoice editor for the attached invoice. */
   onOpenInvoice?: (invoiceId: string) => void
   matterNumbers: readonly string[]
@@ -95,7 +136,15 @@ export interface EditTimeAndFeeDialogProps {
   prefill?: Partial<Pick<BillingTimeEntry, 'matterNumber' | 'date' | 'description' | 'activityCategory' | 'hours' | 'wsid'>>
   /** Web patch 697: the client, for Tidy (the AI billing note). Left out, only the microphone shows. */
   tidy?: BillingTidyTarget
+  /**
+   * Web patch 709 (docs/26 stage A1): the client's time and fee entries, from which the Fee list takes the matter's flat
+   * fees. Left out, Flat Fee Work is offered only for an entry that already is some.
+   */
+  flatFees?: readonly BillingTimeEntry[]
 }
+
+/** The Entry type list's choices: the two kinds, and Flat Fee Work (a Time entry with a fee). */
+type EntryTypeChoice = BillingEntryKind | typeof FLAT_FEE_WORK
 
 /** FB-0008: what the dialog needs from the billing record to fill a rate. */
 export interface BillingRatesForEntry {
@@ -118,7 +167,26 @@ const STYLES = {
   header:
     'border-b border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)]',
   title: 'text-[12pt] font-semibold text-[var(--kr-theme-text,#243142)]',
-  intro: 'mt-1 text-[9pt] text-[var(--kr-theme-text-muted,#526172)]',
+  intro: 'text-[9pt] text-[var(--kr-theme-text-muted,#526172)]',
+  // Web patch 711: the Client matter list in the header: the field's look at a fixed width (no w-full).
+  headerMatter:
+    'px-1.5 py-1 rounded border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[10pt] text-[var(--kr-theme-text,#243142)] outline-none focus:border-[var(--kr-theme-brand-primary,#21394f)] focus:ring-1 focus:ring-[var(--kr-theme-brand-primary,#21394f)]',
+  // Web patch 711: the info mark beside Assigned FFS; web patch 712: a press opens its box.
+  infoMark: 'size-[13px] shrink-0 cursor-pointer rounded-full focus:outline-none focus-visible:ring-1 focus-visible:ring-(--kr-theme-accent)',
+  infoBox:
+    'rounded-[3px] border border-(--kr-theme-teal) bg-(--kr-theme-card-surface) text-[9pt] font-normal leading-[1.3] text-[var(--kr-theme-text,#243142)] shadow-md',
+  infoClose: 'size-[12px] shrink-0 cursor-pointer text-[var(--kr-theme-text-muted,#526172)]',
+  // Web patch 712: Flat Fee Work's banner, pale Sea Teal with a teal bar on the left (padding cut by 3px for the bar).
+  headerWork:
+    'border-b border-l-[3px] border-[var(--kr-theme-line,#d7dee5)] border-l-(--kr-theme-teal) bg-[color-mix(in_srgb,var(--kr-theme-teal)_16%,var(--kr-theme-card-surface))] pl-[9px]',
+  // Web patch 713: Expense Recovery's banner. THE COLOR TO CHANGE: the token named twice below (now Identifier Blue,
+  // --kr-theme-accent2), in border-l-(...) and in the color-mix(...) fill; the 16% is how strong the fill is.
+  headerExpense:
+    'border-b border-l-[3px] border-[var(--kr-theme-line,#d7dee5)] border-l-(--kr-theme-accent2) bg-[color-mix(in_srgb,var(--kr-theme-accent2)_16%,var(--kr-theme-card-surface))] pl-[9px]',
+  // Web patch 712: the lock beside the entry's id: muted while the invoice is a draft, amber once it is locked.
+  lockButton: 'rounded-[2px] border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[var(--kr-theme-text-muted,#526172)] enabled:cursor-pointer enabled:hover:border-(--kr-theme-accent)',
+  lockButtonLocked: 'rounded-[2px] border border-amber-400 bg-amber-50 text-amber-900 enabled:cursor-pointer enabled:hover:border-amber-600',
+  closeButton: 'size-[20px] inline-flex shrink-0 items-center justify-center rounded-[2px] text-[var(--kr-theme-text,#243142)] cursor-pointer hover:bg-[var(--kr-theme-line,#d7dee5)]',
   // Public record code: muted monospace, never competes with the surrounding text.
   publicCode: 'font-mono text-[8.5pt] tracking-[0.04em] text-[var(--kr-theme-text-muted,#526172)] opacity-80',
   field:
@@ -147,6 +215,9 @@ const STYLES = {
   actionPanel:
     'p-2 gap-2 grid rounded border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#f7f9fb)]',
   validation: 'font-normal text-red-700',
+  // Web patch 709: Flat Fee Work's fixed Billing status, a field that cannot be changed, and its value beside 0.00.
+  fixedValue: 'bg-[var(--kr-theme-muted-surface,#eef3f7)] text-[var(--kr-theme-text-muted,#526172)]',
+  workValue: 'text-[9pt] text-[var(--kr-theme-text-muted,#526172)]',
   // Web patch 697: a field Tidy changed, as the contact editor marks what the AI read: orange dashed, blue text.
   tidied: 'border-2! border-dashed! border-(--kr-theme-orange)! text-(color:--kr-theme-accent2)!',
   // Read only, in the header (the requester, Dec 9, 2026)
@@ -158,8 +229,22 @@ const STYLES = {
 
 const LAYOUT_STYLES = {
   // Centered over the working area (right of the left panel, below the title bar), not the whole viewport.
-  backdrop: 'p-4 fixed right-0 bottom-0 left-[var(--kr-shell-work-left,0px)] top-[var(--kr-shell-work-top,0px)] z-50 flex items-center justify-center',
-  header: 'px-3 py-2 gap-[8px] flex items-start justify-between',
+  backdrop: 'p-4 fixed right-0 bottom-0 left-[var(--kr-shell-work-left,0px)] top-[var(--kr-shell-work-top,0px)] flex items-center justify-center',
+  backdropLayer: 'z-50',
+  // Web patch 711: title and actions on the first row; "Matter-based billing" and the Client matter list on the second.
+  // Web patch 712: over the invoice editor (z 50), as Add Open Time & Fees is.
+  backdropOverDialog: 'z-[60]',
+  header: 'px-3 py-2 gap-x-[8px] gap-y-[3px] grid grid-cols-[minmax(0,1fr)_auto] items-center',
+  headerActions: 'gap-[6px] flex items-center justify-end',
+  headerMatter: 'w-[260px] max-w-full justify-self-end',
+  // The label with its info mark on one line
+  labelHead: 'gap-[3px] flex items-center',
+  // Web patch 711: Assigned FFS takes the second and third columns.
+  wideField: 'sm:col-span-2',
+  // Web patch 712: the Assigned FFS box sits under its label row, over the fields below.
+  infoAnchor: 'relative',
+  infoBox: 'p-[6px] gap-[6px] absolute top-[18px] left-0 z-10 flex max-w-[420px] items-start',
+  lockButton: 'ml-[4px] px-[3px] py-[1px] inline-flex align-[-2px] items-center',
   // Three columns that never grow past their share (minmax(0,1fr)), whatever a select holds.
   form: 'p-3 gap-2 grid sm:grid-cols-[repeat(3,minmax(0,1fr))]',
   formRow: 'gap-2 grid sm:grid-cols-[repeat(3,minmax(0,1fr))] sm:col-span-3',
@@ -178,6 +263,8 @@ const LAYOUT_STYLES = {
   actionRow:
     'p-3 flex items-center justify-between gap-2 border-t border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#f7f9fb)]',
   actionGroup: 'gap-2 flex',
+  // Web patch 709: Flat Fee Work's value sits just left of the 0.00.
+  workValue: 'mr-[8px] ml-auto',
   destinationGroup: 'gap-2 flex items-center',
 } as const
 
@@ -240,6 +327,8 @@ function initialEntry(
 export default function EditTimeAndFeeDialog({
   entry,
   attachedInvoice,
+  invoices,
+  openPoppedOut = false,
   onOpenInvoice,
   matterNumbers,
   matterTitles,
@@ -251,6 +340,7 @@ export default function EditTimeAndFeeDialog({
   readOnly = false,
   prefill,
   tidy,
+  flatFees,
 }: EditTimeAndFeeDialogProps) {
   // What the entry started as: the form is dirty while it differs (Unsaved Changes Standard).
   const [initial] = useState(() => initialEntry(entry, matterNumbers, staffOptions, billingRates))
@@ -258,8 +348,10 @@ export default function EditTimeAndFeeDialog({
   const [draft, setDraft] = useState(() => (entry || !prefill ? initial : { ...initial, ...Object.fromEntries(Object.entries(prefill).filter(([, value]) => value !== undefined && value !== null && value !== '')) }))
   const rateClasses = billingRates?.classes ?? []
   // FB-0007: the category list's choice and the "Type your own" words; red only once the person has worked on it.
-  const [categoryChoice, setCategoryChoice] = useState<CategoryChoice>(() => categoryChoiceOf(draft.activityCategory))
-  const [ownCategory, setOwnCategory] = useState(() => (categoryChoiceOf(draft.activityCategory) === TYPE_OWN_CATEGORY ? draft.activityCategory : ''))
+  // Web patch 713: an Expense Recovery reads its category against the expense list.
+  const listOf = (kind: string): readonly CategoryChoice[] => (kind === 'Expense Recovery' ? EXPENSE_CATEGORIES : ACTIVITY_CATEGORIES)
+  const [categoryChoice, setCategoryChoice] = useState<CategoryChoice>(() => categoryChoiceOf(draft.activityCategory, listOf(draft.kind)))
+  const [ownCategory, setOwnCategory] = useState(() => (categoryChoiceOf(draft.activityCategory, listOf(draft.kind)) === TYPE_OWN_CATEGORY ? draft.activityCategory : ''))
   const [categoryTouched, setCategoryTouched] = useState(false)
   // FB-0008: the rate list's choice; once a rate is chosen by hand (or the entry is saved), staff changes leave it.
   const [rateChoice, setRateChoice] = useState(() => rateChoiceFor(initial.rate, initial.staffId, staffOptions, rateClasses))
@@ -276,6 +368,8 @@ export default function EditTimeAndFeeDialog({
   // FB-0009: the browser window the dialog was popped out into, if it was.
   const [popup, setPopup] = useState<Window | null>(null)
   const formRef = useRef<HTMLFormElement | null>(null)
+  // Web patch 711: the help tour greys only this form; it opens by itself only while nothing is changed.
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
   // Web patch 697: the description box (the microphone types into it), the line under it, and what Tidy changed.
   const descriptionRef = useRef<HTMLTextAreaElement | null>(null)
   const [dictationLine, setDictationLine] = useState<HTMLDivElement | null>(null)
@@ -291,25 +385,51 @@ export default function EditTimeAndFeeDialog({
       if (open && !open.closed) open.close()
     }
   }, [])
-  /** Attached to a locked invoice: every field, Save, Move and Delete are off; Copy stays available. */
-  const locked = Boolean(entry && attachedInvoice?.locked)
   const isFlatFee = draft.kind === 'Flat Fee Service'
+  // Web patch 709: work under a flat fee (a Time entry with its fee); `includedIn` '' means Flat Fee Work, no fee yet.
+  const isWork = draft.kind === 'Time' && draft.includedIn != null
+  // Web patch 713: a cost the client repays, quantity (hours) × unit cost (rate).
+  const isExpense = draft.kind === 'Expense Recovery'
+  // Web patch 712: the invoice the entry is on, or, for saved Flat Fee Work, the invoice its fee is on.
+  const savedFee = entry?.includedIn ? (flatFees ?? []).find((fee) => fee.id === entry.includedIn) : undefined
+  const feeInvoice = !attachedInvoice && savedFee?.invoiceId ? (invoices ?? []).find((invoice) => invoice.id === savedFee.invoiceId) ?? null : null
+  const attached = entry ? attachedInvoice ?? feeInvoice ?? null : null
+  const throughFee = Boolean(attached && !attachedInvoice)
+  // Web patch 713: only the entry's own invoice holds it; Flat Fee Work whose fee is invoiced stays free.
+  const onInvoice = Boolean(entry && attachedInvoice)
+  /** On a locked invoice: every field and Save are off, Cancel reads Close; Copy stays available. */
+  const locked = Boolean(onInvoice && attachedInvoice?.locked)
+  // On an invoice at all: Move and Delete are off (take it off the invoice first).
+  const moveDeleteHelp = onInvoice ? `Take it off invoice #${attachedInvoice?.invoiceNumber || 'draft'} first.` : undefined
+  const [infoOpen, setInfoOpen] = useState(false)
+  const matterFees = useMemo(() => flatFeesOfMatter(flatFees ?? [], draft.matterNumber), [draft.matterNumber, flatFees])
+  // Flat Fee Work is offered when there are fees to choose from, or the entry already is some.
+  const offerWork = Boolean(flatFees) || isWork
   const effectiveHours = isFlatFee && !draft.internalTimeTracked ? 0 : draft.hours
+  // The work's standard value (hours × rate), shown and kept, never billed.
+  const workValue = isWork ? effectiveHours * draft.rate : 0
   const total = useMemo(
-    () => (isFlatFee ? draft.amount : effectiveHours * draft.rate),
-    [draft.amount, draft.rate, effectiveHours, isFlatFee],
+    () => (isFlatFee ? draft.amount : isWork ? 0 : effectiveHours * draft.rate),
+    [draft.amount, draft.rate, effectiveHours, isFlatFee, isWork],
   )
-  const timeValid = !effectiveHours || roundMinutesToTenths(effectiveHours * 60) === effectiveHours
+  // Track Time (internal) shows only on a flat fee saved with tracked time (decision D5).
+  const showTrackTime = isFlatFee && Boolean(initial.kind === 'Flat Fee Service' && initial.internalTimeTracked)
+  const timeValid = isExpense || !effectiveHours || roundMinutesToTenths(effectiveHours * 60) === effectiveHours
   const categoryIssue = categoryProblem(categoryChoice, ownCategory)
   const showCategoryIssue = Boolean(categoryIssue) && !readOnly && !locked && (categoryTouched || Boolean(draft.description.trim()) || draft.hours > 0)
   // Unsaved Changes Standard: dirty while the entry differs from what it started as, or a move or copy is open.
   const dirty = !readOnly && (JSON.stringify(draft) !== JSON.stringify(initial) || action !== null)
+  const tour = useBillingTour(TIME_ENTRY_TOUR_ID, tourHost, true, !dirty)
   const canSave =
     dateValid &&
     !categoryIssue &&
     Boolean(draft.matterNumber) &&
     Boolean(draft.description.trim()) &&
     timeValid &&
+    // Flat Fee Work needs its fee and its hours (the API checks again).
+    (!isWork || (Boolean(draft.includedIn) && draft.hours > 0)) &&
+    // An Expense Recovery needs a quantity and a unit cost.
+    (!isExpense || (draft.hours > 0 && draft.rate > 0)) &&
     draft.rate >= 0 &&
     total >= 0 &&
     !busy &&
@@ -328,8 +448,9 @@ export default function EditTimeAndFeeDialog({
     setDraft((current) => ({ ...current, ...patch }))
     if (patch.hours !== undefined) setHoursText(formatHours(patch.hours))
     if (patch.activityCategory !== undefined) {
-      setCategoryChoice(categoryChoiceOf(patch.activityCategory))
-      if (categoryChoiceOf(patch.activityCategory) === TYPE_OWN_CATEGORY) setOwnCategory(patch.activityCategory)
+      const list = listOf(draft.kind)
+      setCategoryChoice(categoryChoiceOf(patch.activityCategory, list))
+      if (categoryChoiceOf(patch.activityCategory, list) === TYPE_OWN_CATEGORY) setOwnCategory(patch.activityCategory)
     }
     setTidied(new Set(changed))
     setSimilar(answer.similarEntries)
@@ -343,10 +464,37 @@ export default function EditTimeAndFeeDialog({
    * it (the requester, Dec 4, 2026: "the Rate ... had been added to the flat fee"). The rate stays in the draft only so
    * that changing back to Time keeps it; a flat fee is saved with no rate.
    */
-  function chooseKind(kind: BillingEntryKind): void {
-    if (kind === draft.kind) return
-    update(kind === 'Flat Fee Service' ? { kind, amount: 0 } : { kind })
+  function chooseKind(choice: EntryTypeChoice): void {
+    // Web patch 709: Flat Fee Work is a Time entry with its fee, the matter's newest at first; leaving it drops the fee.
+    if (choice === FLAT_FEE_WORK) {
+      if (!isWork) update({ kind: 'Time', includedIn: feeForMatter(null, matterFees), amount: 0 })
+      return
+    }
+    const kind = choice
+    if (kind === draft.kind && !isWork) return
+    // Web patch 713: into or out of Expense Recovery the category list changes, so the category starts again; an
+    // expense starts at 1 × $0.00, and time going back takes the person's default rate.
+    if (kind === 'Expense Recovery' || draft.kind === 'Expense Recovery') {
+      setCategoryTouched(false)
+      setCategoryChoice('')
+      setOwnCategory('')
+      if (kind === 'Expense Recovery') {
+        setRateText(formatRate(0))
+        update({ kind, includedIn: null, hours: 1, rate: 0, amount: 0, activityCategory: '', internalTimeTracked: false })
+        return
+      }
+      const theirs = defaultRateClass(draft.staffId, staffOptions, rateClasses)
+      if (theirs) {
+        setRateChoice(theirs.id)
+        setRateText(formatRate(theirs.rate))
+      }
+      update({ kind, includedIn: null, hours: 0, amount: 0, activityCategory: '', ...(theirs ? { rate: theirs.rate } : {}) })
+      return
+    }
+    update(kind === 'Flat Fee Service' ? { kind, amount: 0, includedIn: null } : { kind, includedIn: null })
   }
+  /** The entry type the list shows. */
+  const entryType: EntryTypeChoice = isWork ? FLAT_FEE_WORK : draft.kind
   /** FB-0007: a category chosen from the list, or "Type your own" (the typed words are the category). */
   function chooseCategory(choice: CategoryChoice): void {
     setCategoryChoice(choice)
@@ -388,6 +536,16 @@ export default function EditTimeAndFeeDialog({
     const opened = openPopoutBrowserWindow(0, { width, height, side: 'beside' })
     if (opened) setPopup(opened)
   }
+  // Web patch 712: the invoice editor's double-click opens the entry in its own window at once (the double-click is
+  // still the person's press, so the browser allows it); a blocked window leaves the dialog over the page.
+  const poppedOnce = useRef(false)
+  useEffect(() => {
+    if (!openPoppedOut || poppedOnce.current) return
+    poppedOnce.current = true
+    popOut()
+    // popOut reads only the form's size; it runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openPoppedOut])
   async function submitEntry(): Promise<void> {
     setBusy(true)
     try {
@@ -400,6 +558,8 @@ export default function EditTimeAndFeeDialog({
         hours: effectiveHours,
         rate: isFlatFee ? 0 : draft.rate,
         amount: total,
+        // Web patch 709: an ordinary entry carries no fee; Flat Fee Work keeps its own.
+        includedIn: isWork ? draft.includedIn : null,
       })
     } finally {
       setBusy(false)
@@ -407,7 +567,10 @@ export default function EditTimeAndFeeDialog({
   }
   const form = (
       <form
-        ref={formRef}
+        ref={(node) => {
+          formRef.current = node
+          setTourHost(node)
+        }}
         aria-label={entry ? 'Edit time and fee entry' : 'Add time and fee entry'}
         className={popup ? STYLES.dialogPopped : STYLES.dialog}
         data-kr-id="edit-time-and-fee-dialog"
@@ -417,14 +580,52 @@ export default function EditTimeAndFeeDialog({
         }}
       >
         {/* Entry dialog header: identify the persisted client-matter billing context. */}
-        <header className={`${LAYOUT_STYLES.header} ${STYLES.header}`}>
-          <div>
-          <h2 className={STYLES.title}>
+        <header className={`${LAYOUT_STYLES.header} ${isWork ? STYLES.headerWork : isExpense ? STYLES.headerExpense : STYLES.header}`} data-kr-element="edit-time-fee-header">
+          <h2 className={STYLES.title} data-kr-element="edit-time-fee-title">
             {entry ? (readOnly ? 'Time and fee entry (read only)' : 'Edit time and fee entry') : 'Add billing entry'}
+            {/* Web patch 712: Flat Fee Work says so in its title */}
+            {isWork ? ' - FFW' : isExpense ? ' - Expense' : ''}
           </h2>
+          <div className={LAYOUT_STYLES.headerActions}>
+            {/* Read only, between the title and Pop out (web patch 697) */}
+            {readOnly && !onInvoice ? (
+              <span className={`${LAYOUT_STYLES.readOnlyBadge} ${STYLES.readOnlyBadge}`} data-kr-element="edit-time-fee-read-only" title={locked ? TIME_FEE_LOCK_HELP : 'You may read billing entries, not change them.'}>
+                <KRHomebaseIcon className={STYLES.popOutIcon} name="lock" />
+                Read only
+              </span>
+            ) : null}
+            {/* Web patch 711: the help tour's flag */}
+            {tour.button}
+            {/* FB-0009: move the dialog into its own resizable window (not shown once it is in one) */}
+            {popup ? null : (
+              <button className={STYLES.popOutButton} data-kr-action="edit-time-fee-pop-out" title="Pop out into its own window (to the right; resize it as you like)" type="button" onClick={popOut}>
+                <KRHomebaseIcon className={STYLES.popOutIcon} name="external-link" />
+                Pop out
+              </button>
+            )}
+            {/* Web patch 712: close, as Cancel or Close does */}
+            <button aria-label="Close" className={STYLES.closeButton} data-kr-action="edit-time-fee-close" title="Close" type="button" onClick={() => (readOnly || locked ? onCancel() : leave(onCancel))}>
+              <KRHomebaseIcon className={STYLES.popOutIcon} name="close" />
+            </button>
+          </div>
           <p className={STYLES.intro}>
             Matter-based billing
             {entry?.bcid ? <span className={STYLES.publicCode} data-kr-element="edit-time-fee-bcid" title="Billing Code ID (bcid)"> · #{entry.bcid}</span> : null}
+            {/* Web patch 712: on an invoice (Flat Fee Work: its fee is); a click opens the invoice. */}
+            {attached ? (
+              <button
+                aria-label={attachedLockText(attached, throughFee, savedFee?.bcid ?? undefined)}
+                className={`${LAYOUT_STYLES.lockButton} ${attached.locked && !throughFee ? STYLES.lockButtonLocked : STYLES.lockButton}`}
+                data-kr-action="edit-time-fee-lock"
+                aria-disabled={!onOpenInvoice}
+                title={`${attachedLockText(attached, throughFee, savedFee?.bcid ?? undefined)}${onOpenInvoice ? ' Click to open the invoice.' : ''}`}
+                type="button"
+                onClick={() => onOpenInvoice?.(attached.id)}
+              >
+                {/* Web patch 713: an open padlock for Flat Fee Work, which its fee's invoice does not hold. */}
+                <KRHomebaseIcon className={STYLES.popOutIcon} name={throughFee ? 'unlock' : 'lock'} />
+              </button>
+            ) : null}
             {/* Web patch 697: the WorkStream note this entry was made from, opened in the record panel to read */}
             {draft.wsid ? (
               <span data-kr-element="edit-time-fee-wsid">
@@ -433,21 +634,30 @@ export default function EditTimeAndFeeDialog({
               </span>
             ) : null}
           </p>
-          </div>
-          {/* Read only, between the title and Pop out (web patch 697) */}
-          {readOnly || locked ? (
-            <span className={`${LAYOUT_STYLES.readOnlyBadge} ${STYLES.readOnlyBadge}`} data-kr-element="edit-time-fee-read-only" title={locked ? TIME_FEE_LOCK_HELP : 'You may read billing entries, not change them.'}>
-              <KRHomebaseIcon className={STYLES.popOutIcon} name="lock" />
-              Read only
-            </span>
-          ) : null}
-          {/* FB-0009: move the dialog into its own resizable window (not shown once it is in one) */}
-          {popup ? null : (
-            <button className={STYLES.popOutButton} data-kr-action="edit-time-fee-pop-out" title="Pop out into its own window (to the right; resize it as you like)" type="button" onClick={popOut}>
-              <KRHomebaseIcon className={STYLES.popOutIcon} name="external-link" />
-              Pop out
-            </button>
-          )}
+          {/* Web patch 711: the Client matter list, at the right of the "Matter-based billing" row. Outside the
+              fieldset, so it is switched off here the same way. */}
+          <select
+            aria-label="Client matter"
+            className={`${LAYOUT_STYLES.headerMatter} ${STYLES.headerMatter}`}
+            data-kr-element="edit-time-fee-client-matter"
+            disabled={locked || busy || readOnly}
+            title={`Client matter: ${matterOptionLabel(draft.matterNumber, matterTitles)}`}
+            value={draft.matterNumber}
+            onChange={(event) =>
+              update(
+                // Web patch 709: Flat Fee Work follows its matter to that matter's newest fee.
+                isWork
+                  ? { matterNumber: event.target.value, includedIn: feeForMatter(draft.includedIn, flatFeesOfMatter(flatFees ?? [], event.target.value)) }
+                  : { matterNumber: event.target.value },
+              )
+            }
+          >
+            {matterNumbers.map((matter) => (
+              <option key={matter} value={matter}>
+                {matterOptionLabel(matter, matterTitles)}
+              </option>
+            ))}
+          </select>
         </header>
         {/* Entry fields: explicit rows preserve the three-column form rhythm. */}
         <div className={LAYOUT_STYLES.form}>
@@ -457,49 +667,103 @@ export default function EditTimeAndFeeDialog({
               Entry type
               <select
                 className={STYLES.field}
-                value={draft.kind}
-                onChange={(event) => chooseKind(event.target.value as BillingEntryKind)}
+                data-kr-element="edit-time-fee-entry-type"
+                value={entryType}
+                onChange={(event) => chooseKind(event.target.value as EntryTypeChoice)}
               >
                 <option>Time</option>
                 <option>Flat Fee Service</option>
+                {offerWork ? <option value={FLAT_FEE_WORK}>{FLAT_FEE_WORK}</option> : null}
+                <option>Expense Recovery</option>
               </select>
             </label>
-            <div className={LAYOUT_STYLES.checkboxColumn}>
-              <span className="h-[13px]" aria-hidden="true">
-                &nbsp;
-              </span>
-              <label className={LAYOUT_STYLES.checkbox}>
-                <input
-                  aria-label="Track Time (internal)"
-                  checked={isFlatFee ? Boolean(draft.internalTimeTracked) : true}
-                  disabled={!isFlatFee}
-                  type="checkbox"
-                  onChange={(event) => update({ internalTimeTracked: event.target.checked })}
-                />
-                Track Time (internal)
+            {/* Web patch 709: Flat Fee Work chooses its fee here; a flat fee saved with tracked time keeps Track Time. */}
+            {isWork ? (
+              <label className={`${STYLES.label} ${LAYOUT_STYLES.wideField} ${LAYOUT_STYLES.infoAnchor}`}>
+                <span className={LAYOUT_STYLES.labelHead}>
+                  Assigned FFS
+                  {/* Web patch 712: a press opens the box. A span, not a button: the fieldset switches buttons off, and
+                      the box should open on a locked entry too. preventDefault keeps the press from the select. */}
+                  <span
+                    aria-expanded={infoOpen}
+                    aria-label="About Assigned FFS"
+                    className={STYLES.infoMark}
+                    data-kr-action="edit-time-fee-included-in-info"
+                    role="button"
+                    tabIndex={0}
+                    title="Click for more information"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setInfoOpen((open) => !open)
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        setInfoOpen((open) => !open)
+                      } else if (event.key === 'Escape' && infoOpen) {
+                        event.preventDefault()
+                        setInfoOpen(false)
+                      }
+                    }}
+                  >
+                    <KRHomebaseIcon className="size-full" name="info-dark" />
+                  </span>
+                </span>
+                {infoOpen ? (
+                  <span className={`${LAYOUT_STYLES.infoBox} ${STYLES.infoBox}`} data-kr-element="edit-time-fee-included-in-info-box" role="note" onClick={(event) => event.preventDefault()}>
+                    <span>{ASSIGNED_FFS_HELP}</span>
+                    <span aria-label="Close" className={STYLES.infoClose} role="button" tabIndex={0} title="Close" onClick={() => setInfoOpen(false)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') { event.preventDefault(); setInfoOpen(false) } }}>
+                      <KRHomebaseIcon className="size-full" name="close" />
+                    </span>
+                  </span>
+                ) : null}
+                {matterFees.length || draft.includedIn ? (
+                  <select
+                    className={STYLES.field}
+                    data-kr-element="edit-time-fee-included-in"
+                    title="The Flat Fee Service (FFS) this work is included in. Its value is shown on the fee, never billed."
+                    value={draft.includedIn ?? ''}
+                    onChange={(event) => update({ includedIn: event.target.value })}
+                  >
+                    {matterFees.some((fee) => fee.id === draft.includedIn) || !draft.includedIn ? null : (
+                      <option value={draft.includedIn}>The fee saved with this work</option>
+                    )}
+                    {matterFees.map((fee) => (
+                      <option key={fee.id} value={fee.id}>
+                        {feeOptionLabel(fee)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className={STYLES.validation} data-kr-element="edit-time-fee-no-fee" role="alert">
+                    This matter has no flat fee. Add the fee first.
+                  </span>
+                )}
               </label>
-            </div>
-            <label className={STYLES.label}>
-              Client matter
-              <select
-                className={STYLES.field}
-                data-kr-element="edit-time-fee-client-matter"
-                title={matterOptionLabel(draft.matterNumber, matterTitles)}
-                value={draft.matterNumber}
-                onChange={(event) => update({ matterNumber: event.target.value })}
-              >
-                {matterNumbers.map((matter) => (
-                  <option key={matter} value={matter}>
-                    {matterOptionLabel(matter, matterTitles)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            ) : showTrackTime ? (
+              <div className={LAYOUT_STYLES.checkboxColumn}>
+                <span className="h-[13px]" aria-hidden="true">
+                  &nbsp;
+                </span>
+                <label className={LAYOUT_STYLES.checkbox}>
+                  <input
+                    aria-label="Track Time (internal)"
+                    checked={Boolean(draft.internalTimeTracked)}
+                    type="checkbox"
+                    onChange={(event) => update({ internalTimeTracked: event.target.checked })}
+                  />
+                  Track Time (internal)
+                </label>
+              </div>
+            ) : (
+              <span aria-hidden="true" />
+            )}
           </div>
           <div className={LAYOUT_STYLES.formRow} data-kr-element="edit-time-fee-details-row">
             {/* FB-0007: the category list; "Type your own" opens a box for the person's own words. */}
             <div className={STYLES.label} data-kr-element="edit-time-fee-category">
-              <label htmlFor="edit-time-fee-category-choice">Activity category</label>
+              <label htmlFor="edit-time-fee-category-choice">{isExpense ? 'Expense category' : 'Activity category'}</label>
               <select
                 aria-describedby={showCategoryIssue ? 'edit-time-fee-category-problem' : undefined}
                 aria-invalid={showCategoryIssue}
@@ -511,11 +775,17 @@ export default function EditTimeAndFeeDialog({
                 onChange={(event) => chooseCategory(event.target.value as CategoryChoice)}
               >
                 <option value="">Select a category</option>
-                {ACTIVITY_CATEGORIES.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
+                {isExpense
+                  ? EXPENSE_CATEGORIES.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))
+                  : ACTIVITY_CATEGORIES.map((category) => (
+                      <option key={category} value={category} title={TIME_ENTRY_ACTIVITY_CATEGORY_MEANINGS[category]}>
+                        {category}
+                      </option>
+                    ))}
                 <option value={TYPE_OWN_CATEGORY}>Type your own</option>
               </select>
               {categoryChoice === TYPE_OWN_CATEGORY ? (
@@ -552,29 +822,36 @@ export default function EditTimeAndFeeDialog({
             </label>
             <label className={STYLES.label}>
               Billing status
-              <select
-                className={STYLES.field}
-                value={draft.billingStatus}
-                onChange={(event) => update({ billingStatus: event.target.value as BillingStatus })}
-              >
-                {STATUSES.map((status) => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
+              {/* Web patch 709: Flat Fee Work is never billed; its fee is. */}
+              {isWork ? (
+                <span className={`${STYLES.field} ${STYLES.fixedValue}`} data-kr-element="edit-time-fee-work-status" title="Flat Fee Work is never billed on its own: it shows under its fee.">
+                  Included in the fee
+                </span>
+              ) : (
+                <select
+                  className={STYLES.field}
+                  value={draft.billingStatus}
+                  onChange={(event) => update({ billingStatus: event.target.value as BillingStatus })}
+                >
+                  {STATUSES.map((status) => (
+                    <option key={status}>{status}</option>
+                  ))}
+                </select>
+              )}
             </label>
           </div>
           <div className={LAYOUT_STYLES.formRow} data-kr-element="edit-time-fee-amount-row">
             <label className={STYLES.label}>
-              Hours
+              {isExpense ? 'Quantity' : 'Hours'}
               <input
                 className={`${markOf('hours', STYLES.field)} disabled:bg-slate-100`}
-                data-kr-element="edit-time-fee-hours"
+                data-kr-element={isExpense ? 'edit-time-fee-quantity' : 'edit-time-fee-hours'}
                 disabled={isFlatFee && !draft.internalTimeTracked}
                 min="0"
-                step="0.1"
+                step={isExpense ? '0.01' : '0.1'}
                 type="number"
                 value={hoursText}
-                onBlur={() => setHoursText(formatHours(draft.hours))}
+                onBlur={() => setHoursText(isExpense ? (draft.hours > 0 ? String(draft.hours) : '') : formatHours(draft.hours))}
                 onChange={(event) => {
                   setHoursText(event.target.value)
                   update({ hours: Number(event.target.value) || 0 })
@@ -588,8 +865,25 @@ export default function EditTimeAndFeeDialog({
             </label>
             {/* Flat fee: cents-shift entry (1 2 4 5 6 → $124.56); hourly: plain rate. */}
             <label className={STYLES.label}>
-              {isFlatFee ? 'Flat Fee Amount' : 'Rate ($/hour)'}
-              {isFlatFee ? (
+              {isFlatFee ? 'Flat Fee Amount' : isWork ? 'Value (not billed)' : isExpense ? 'Unit cost ($)' : 'Rate ($/hour)'}
+              {isExpense ? (
+                // Web patch 713: an expense has a unit cost of its own, never a rate class.
+                <input
+                  aria-label="Unit cost ($)"
+                  className={STYLES.field}
+                  data-kr-element="edit-time-fee-unit-cost"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  type="number"
+                  value={rateText}
+                  onBlur={() => setRateText(formatRate(draft.rate))}
+                  onChange={(event) => {
+                    setRateText(event.target.value)
+                    update({ rate: Number(event.target.value) || 0 })
+                  }}
+                />
+              ) : isFlatFee ? (
                 <U6CurrencyInput
                   aria-label="Flat Fee Amount"
                   className={STYLES.field}
@@ -646,7 +940,7 @@ export default function EditTimeAndFeeDialog({
                 onChange={(event) => {
                   const selected = staffOptions.find((option) => option.id === event.target.value)
                   // FB-0008: a new entry's rate follows the staff member's default class until one is chosen by hand.
-                  const theirs = !rateChosen && !isFlatFee ? defaultRateClass(event.target.value, staffOptions, rateClasses) : null
+                  const theirs = !rateChosen && !isFlatFee && !isExpense ? defaultRateClass(event.target.value, staffOptions, rateClasses) : null
                   if (theirs) {
                     setRateChoice(theirs.id)
                     setRateText(formatRate(theirs.rate))
@@ -707,9 +1001,15 @@ export default function EditTimeAndFeeDialog({
           <div className={LAYOUT_STYLES.summaryRow}>
             <div className={`${STYLES.calculated}`} data-kr-element="edit-time-fee-calculated-amount">
               <span>Calculated amount</span>
+              {/* Web patch 709: Flat Fee Work is 0.00, with its standard value beside it */}
+              {isWork ? (
+                <span className={`${LAYOUT_STYLES.workValue} ${STYLES.workValue}`} data-kr-element="edit-time-fee-work-value">
+                  {`${formatAccountingAmount(workValue)} value, not billed`}
+                </span>
+              ) : null}
               <strong>{formatAccountingAmount(total)}</strong>
             </div>
-            <EntryStatus attachedInvoice={attachedInvoice} locked={locked} onOpenInvoice={onOpenInvoice} />
+            <EntryStatus attachedInvoice={attached} locked={locked && !throughFee} onOpenInvoice={onOpenInvoice} throughFee={throughFee} />
           </div>
           {action ? (
             <div
@@ -742,12 +1042,13 @@ export default function EditTimeAndFeeDialog({
           ) : null}
         </div>
         {/* Entry actions: destructive action stays left; save/cancel remain grouped right. */}
-        <footer className={LAYOUT_STYLES.actionRow}>
+        <footer className={LAYOUT_STYLES.actionRow} data-kr-element="edit-time-fee-footer">
           {/* Part 7f: a reader gets no Move, Copy or Delete (an empty group keeps Close on the right). */}
           {readOnly ? <div className={LAYOUT_STYLES.actionGroup} /> : <div className={LAYOUT_STYLES.actionGroup}>
             <button
               className={STYLES.button}
-              disabled={!entry || busy || locked}
+              disabled={!entry || busy || onInvoice}
+              title={moveDeleteHelp}
               type="button"
               onClick={() => setAction('move')}
             >
@@ -763,7 +1064,8 @@ export default function EditTimeAndFeeDialog({
             </button>
             <button
               className={STYLES.deleteButton}
-              disabled={!entry || !onDelete || busy || locked}
+              disabled={!entry || !onDelete || busy || onInvoice}
+              title={moveDeleteHelp}
               type="button"
               onClick={() => {
                 if (entry && onDelete) {
@@ -776,8 +1078,8 @@ export default function EditTimeAndFeeDialog({
             </button>
           </div>}
           <div className={LAYOUT_STYLES.actionGroup}>
-            <button className={STYLES.button} data-kr-action="edit-time-fee-cancel" type="button" onClick={() => (readOnly ? onCancel() : leave(onCancel))}>
-              {readOnly ? 'Close' : 'Cancel'}
+            <button className={STYLES.button} data-kr-action="edit-time-fee-cancel" type="button" onClick={() => (readOnly || locked ? onCancel() : leave(onCancel))}>
+              {readOnly || locked ? 'Close' : 'Cancel'}
             </button>
             {readOnly ? null : (
               // Unsaved Changes Standard: the place is kept; the button shows only while the entry has changes.
@@ -800,6 +1102,8 @@ export default function EditTimeAndFeeDialog({
           open={leaveTo !== null}
           title="Leave without saving?"
         />
+        {/* Web patch 711: the open help tour */}
+        {tour.overlay}
       </form>
   )
   // In its own window: the form alone fills it. Closing the window brings the dialog back over the page.
@@ -810,20 +1114,36 @@ export default function EditTimeAndFeeDialog({
       </PopOutBrowserWindow>
     )
   }
-  return (
+  const overlay = (
     <div
-      className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`}
+      className={`${LAYOUT_STYLES.backdrop} ${openPoppedOut ? LAYOUT_STYLES.backdropOverDialog : LAYOUT_STYLES.backdropLayer} ${STYLES.backdrop}`}
       data-kr-element="edit-time-fee-backdrop"
     >
       {form}
     </div>
   )
+  // Web patch 712: opened from the invoice editor, it is drawn into the page body, so the editor's transform cannot
+  // hold it inside the invoice dialog.
+  return openPoppedOut && typeof document !== 'undefined' ? createPortal(overlay, document.body) : overlay
+}
+
+/**
+ * Web patch 712: the words of the lock beside the entry's id.
+ * @param invoice - The invoice the entry (or its fee) is on.
+ * @param throughFee - Flat Fee Work whose fee is on the invoice.
+ * @param feeBcid - The fee's code, when known.
+ */
+export function attachedLockText(invoice: Pick<BillingInvoice, 'invoiceNumber' | 'locked'>, throughFee: boolean, feeBcid?: string): string {
+  const name = `invoice #${invoice.invoiceNumber || 'draft'}, ${invoice.locked ? 'locked' : 'draft'}`
+  return throughFee ? `Included in fee${feeBcid ? ` #${feeBcid}` : ''} on ${name}.` : `Attached to ${name}.`
 }
 
 interface EntryStatusProps {
   attachedInvoice?: EditTimeAndFeeDialogProps['attachedInvoice']
   locked: boolean
   onOpenInvoice?: (invoiceId: string) => void
+  /** Web patch 712: Flat Fee Work whose fee is on the invoice. */
+  throughFee?: boolean
 }
 
 /**
@@ -832,7 +1152,7 @@ interface EntryStatusProps {
  * entry read-only), a link that closes this dialog and opens the invoice, and
  * an info icon whose hover text explains the rule (TIME_FEE_LOCK_HELP).
  */
-function EntryStatus({ attachedInvoice, locked, onOpenInvoice }: EntryStatusProps) {
+function EntryStatus({ attachedInvoice, locked, onOpenInvoice, throughFee = false }: EntryStatusProps) {
   const invoice = attachedInvoice ?? null
   const label = invoice ? `Invoice #${invoice.invoiceNumber || 'draft'}` : null
   return (
@@ -842,7 +1162,7 @@ function EntryStatus({ attachedInvoice, locked, onOpenInvoice }: EntryStatusProp
     >
       {invoice ? (
         <span>
-          {locked ? 'Attached to locked ' : 'Attached to '}
+          {throughFee ? (locked ? 'Its fee is on locked ' : 'Its fee is on ') : locked ? 'Attached to locked ' : 'Attached to '}
           {onOpenInvoice ? (
             <button
               className={STYLES.entryStatusLink}

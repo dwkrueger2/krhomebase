@@ -26,11 +26,15 @@
  *
  * Bill to (the requester, Dec 2, 2026): a matter may keep its usual payer when that is not the client (`bill_to_json`,
  * migration 096); a new invoice on the matter starts with it. It changes nothing about whose matter it is.
+ *
+ * Flat Fee Work on invoices (docs/26 stage A2, migration 170, API patch 142): a matter keeps what its invoices show of
+ * the work included in a flat fee (`included_work_view`: hidden, total or detail; Hidden is stored as null).
  */
 
 import {
   billToJson,
   CLIENT_GENERAL_MATTER_TITLE,
+  includedWorkViewOf,
   isClientGeneralMatterNumber,
   parseBillTo,
   sameBillTo,
@@ -142,6 +146,8 @@ export function serializeMatter(row: MatterRow, notes: readonly MatterNoteRow[] 
     updatedAt: row.updated_at,
     notes: notes.filter((note) => note.matter_id === row.id).map(serializeMatterNote),
     billTo: parseBillTo(row.bill_to_json),
+    // Flat Fee Work on invoices (docs/26 stage A2): null or anything unknown reads as hidden.
+    includedWorkView: includedWorkViewOf(null, row.included_work_view),
   }
 }
 
@@ -242,6 +248,7 @@ export async function createMatter(q: MatterQueries, actor: MatterActor, clientI
         primaryAttorneyUserId: actor.userId,
         createdByUserId: actor.userId,
         billToJson: billToJson(body.billTo),
+        includedWorkView: body.includedWorkView && body.includedWorkView !== 'hidden' ? body.includedWorkView : null,
         now,
       },
       noteFor(actor, matterId, body.initialNotes, now),
@@ -263,10 +270,13 @@ export async function updateMatter(q: MatterQueries, actor: MatterActor, matterI
   // Bill to (Dec 2, 2026): left out, the saved payer stays; null, the client.
   const savedBillTo = parseBillTo(current.bill_to_json)
   const billTo = body.billTo === undefined ? savedBillTo : body.billTo
+  // Flat Fee Work on invoices (docs/26 stage A2): left out, the saved choice stays; hidden is stored as null.
+  const savedView = includedWorkViewOf(null, current.included_work_view)
+  const view = body.includedWorkView ?? savedView
   await q.updateMatter(
-    { id: matterId, title, description, statusLookupId, openedDate, billToJson: billToJson(billTo), now },
+    { id: matterId, title, description, statusLookupId, openedDate, billToJson: billToJson(billTo), includedWorkView: view === 'hidden' ? null : view, now },
     noteFor(actor, matterId, body.initialNotes, now),
-    auditFor(actor, 'UPDATE', matterId, null, { matterNumber: current.matter_number, title, description, statusLookupId, openedDate, initialNotes: Boolean(body.initialNotes?.trim()), ...(sameBillTo(savedBillTo, billTo) ? {} : { billTo: billTo?.name ?? null }) }),
+    auditFor(actor, 'UPDATE', matterId, null, { matterNumber: current.matter_number, title, description, statusLookupId, openedDate, initialNotes: Boolean(body.initialNotes?.trim()), ...(sameBillTo(savedBillTo, billTo) ? {} : { billTo: billTo?.name ?? null }), ...(view === savedView ? {} : { includedWorkView: view }) }),
   )
   return savedMatter(q, matterId)
 }

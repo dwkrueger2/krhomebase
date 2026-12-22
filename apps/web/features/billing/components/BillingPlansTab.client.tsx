@@ -35,6 +35,7 @@ import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.
 import { deleteBillingPlan } from '../api.client'
 import { planAllotmentOf, planNextStep, type PlanNextStep } from '../billingPlanDraft'
 import { formatAccountingAmount } from '../formatAccountingAmount'
+import { planLineWorkText } from '../flatFeeWork'
 import type { BillingMatter, BillingTimeEntry } from '../types'
 import BillFromPlanDialog from './BillFromPlanDialog.client'
 import BillingPlanDialog from './BillingPlanDialog.client'
@@ -294,8 +295,10 @@ export default function BillingPlansTab({ clientId, clientNumber, clientDisplayN
                 <span className={STYLES.headerCell}>Invoices</span>
                 {plan.lines.map((line) => (
                   <div className={LAYOUT_STYLES.row} data-kr-element="billing-plan-line" key={line.id}>
-                    <span className={`${STYLES.cell} truncate`} title={line.description}>
+                    {/* Flat Fee Work (docs/26 stage A2): the hours and standard-rate value of work included in the line's fee. */}
+                    <span className={`${STYLES.cell} truncate`} data-kr-element="billing-plan-line-work" title={`${line.description}${planLineWorkText(entries.find((entry) => entry.id === line.timeEntryId))}`}>
                       <span className={STYLES.label}>{line.label}</span> · {line.description}
+                      {planLineWorkText(entries.find((entry) => entry.id === line.timeEntryId))}
                     </span>
                     <span className={`${STYLES.cell} ${STYLES.amount}`}>{formatAccountingAmount(line.fee)}</span>
                     <span className={`${STYLES.cell} ${STYLES.amount}`}>{formatAccountingAmount(line.billed)}</span>

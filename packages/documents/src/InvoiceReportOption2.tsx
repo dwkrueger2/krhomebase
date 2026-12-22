@@ -32,6 +32,10 @@
  * is set "Billing plan invoice" is printed under INVOICE, the opening sentences and each plan's phases and figures
  * (`planInvoice.tsx`) follow the matter row, only the lines not on a plan are itemized (no table when there are none),
  * the plan progress table is not drawn, and the plan's closing note follows the totals.
+*
+ * Flat Fee Work (docs/26 stage A2; the requester, Dec 21, 2026): a flat-fee line that carries `includedWork` is followed
+ * by its work (`includedWork.tsx`): the hours, or each piece of work and the hours. Never a rate or an amount, and
+ * never in the subtotal.
  */
 
 import { PrintBleed, PrintDocument, PrintTable } from './printDocument.tsx'
@@ -49,7 +53,9 @@ import {
   formatRateOrDash,
 } from './reportParts.tsx'
 import { InvoicePlanProgressBlocks } from './planProgress.tsx'
+import { Fragment } from 'react'
 import { PlanInvoiceBlocks, PlanInvoiceIntro, PlanInvoiceNote } from './planInvoice.tsx'
+import { IncludedWorkRows } from './includedWork.tsx'
 
 const STYLES = {
   topBar: 'bg-[var(--kr-print-navy-fill)]',
@@ -278,8 +284,20 @@ function InvoiceDetailsTable({ data }: InvoiceReportOption2Props) {
         </tr>
       </thead>
       <tbody>
-        {data.lines.map((line) => (
-          <InvoiceDetailRow key={line.id} line={line} />
+        {data.lines.map((line, index) => (
+          <Fragment key={line.id}>
+            {/* API patch 144: the Expenses heading before the first cost (costs follow the services). */}
+            {line.kind === 'Cost' && data.lines[index - 1]?.kind !== 'Cost' ? (
+              <tr data-kr-element="invoice-expenses-heading">
+                <td className={STYLES.subtotalCell} colSpan={5}>
+                  Expenses
+                </td>
+              </tr>
+            ) : null}
+            <InvoiceDetailRow line={line} />
+            {/* Flat Fee Work (docs/26 stage A2): the work included in a flat fee, when the client is shown it. */}
+            <IncludedWorkRows layout="columns" span={5} work={line.includedWork} />
+          </Fragment>
         ))}
         <tr data-kr-element="invoice-details-subtotal">
           <td className={STYLES.subtotalCell} colSpan={4}>

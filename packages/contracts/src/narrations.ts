@@ -20,9 +20,9 @@
 
 import { z } from 'zod'
 import { AI_KEYS_NARRATION } from './narrations/aiKeys.ts'
-import { BILLING_FLAT_FEES_NARRATION, BILLING_WORKFLOW_NARRATION } from './narrations/billing.ts'
+import { BILLING_FLAT_FEES_NARRATION, BILLING_TIME_ENTRY_NARRATION, BILLING_WORKFLOW_NARRATION } from './narrations/billing.ts'
 
-export { AI_KEYS_NARRATION, BILLING_FLAT_FEES_NARRATION, BILLING_WORKFLOW_NARRATION }
+export { AI_KEYS_NARRATION, BILLING_FLAT_FEES_NARRATION, BILLING_TIME_ENTRY_NARRATION, BILLING_WORKFLOW_NARRATION }
 
 /** One step of a guide: a card on screen and the words read for it. */
 export interface NarrationStep {
@@ -52,12 +52,12 @@ export interface NarrationScript {
 }
 
 /** Every guide's id. A new guide adds its id here and its file to `NARRATIONS`. */
-export const NARRATION_IDS = ['ai-keys', 'billing-workflow', 'billing-flat-fees'] as const
-export const NarrationId = z.enum(NARRATION_IDS).describe('A spoken guide (ai-keys, billing-workflow, billing-flat-fees).')
+export const NARRATION_IDS = ['ai-keys', 'billing-workflow', 'billing-flat-fees', 'billing-time-entry'] as const
+export const NarrationId = z.enum(NARRATION_IDS).describe('A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry).')
 export type NarrationId = z.infer<typeof NarrationId>
 
 /** Every spoken guide, in the order Spoken guides lists them. */
-export const NARRATIONS: readonly NarrationScript[] = [AI_KEYS_NARRATION, BILLING_WORKFLOW_NARRATION, BILLING_FLAT_FEES_NARRATION]
+export const NARRATIONS: readonly NarrationScript[] = [AI_KEYS_NARRATION, BILLING_WORKFLOW_NARRATION, BILLING_FLAT_FEES_NARRATION, BILLING_TIME_ENTRY_NARRATION]
 
 /** The guide with this id, or null. */
 export function findNarration(id: string): NarrationScript | null {
