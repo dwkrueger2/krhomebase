@@ -5,7 +5,8 @@
  * already saved.
  *
  * Flat Fee Work (tool patch 10) is sent as a Time entry with `includedInRef`: the entry key of its fee in this batch, or
- * the fee's BCID. The flat fees go first, so a fee is saved before the work under it.
+ * the fee's BCID. The flat fees go first, so a fee is saved before the work under it. An Expense Recovery (tool patch 11)
+ * is sent as it is; one a flat fee covers carries `includedInRef` too and is saved after the fees, as work is.
  */
 import type { ToolHost } from '@krhomebase/tool-sdk/frame'
 import { refusalWords, type ReadyEntry, type SavedEntry } from './homebase.ts'
@@ -31,9 +32,10 @@ export interface BatchFacts {
 
 export const entryKeyOf = (row: number): string => `row-${row}`
 
-/** The entries in the order they are saved: everything but Flat Fee Work first, each group in file order. */
-export function saveOrder<T extends { kind: string }>(entries: readonly T[]): T[] {
-  return [...entries.filter((entry) => entry.kind !== 'Flat Fee Work'), ...entries.filter((entry) => entry.kind === 'Flat Fee Work')]
+/** The entries in the order they are saved: everything not under a fee first, then what is (Flat Fee Work, covered expenses), each group in file order. */
+export function saveOrder<T extends { kind: string; includedIn?: unknown }>(entries: readonly T[]): T[] {
+  const under = (entry: T) => entry.kind === 'Flat Fee Work' || Boolean(entry.includedIn)
+  return [...entries.filter((entry) => !under(entry)), ...entries.filter(under)]
 }
 
 /** Refusals worth another try: nobody has to change anything first. */

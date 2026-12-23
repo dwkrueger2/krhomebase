@@ -79,9 +79,27 @@ export function feeForMatter(includedIn: string | null | undefined, fees: readon
  *
  * @param fee - The fee, with the API's `includedHours` and `includedValue`.
  */
-export function includedWorkTip(fee: Pick<BillingTimeEntry, 'includedHours' | 'includedValue'>): string {
+export function includedWorkTip(fee: Pick<BillingTimeEntry, 'includedHours' | 'includedValue' | 'includedExpenses'>): string {
   const hours = fee.includedHours ?? 0
-  return `${hours.toFixed(1)} ${hours === 1 ? 'hour' : 'hours'} of Flat Fee Work, worth ${formatAccountingAmount(fee.includedValue ?? 0)} at standard rates (not billed).`
+  const work = `${hours.toFixed(1)} ${hours === 1 ? 'hour' : 'hours'} of Flat Fee Work, worth ${formatAccountingAmount(fee.includedValue ?? 0)} at standard rates (not billed).`
+  // Web patch 715 (docs/26 stage A5): the expenses the fee covers.
+  const costs = fee.includedExpenses ? ` Covers ${formatAccountingAmount(fee.includedExpenses)} of expenses (not billed).` : ''
+  return hours > 0 ? `${work}${costs}` : costs.trim()
+}
+
+/**
+ * The words on a fee's row for what it includes (web patches 709 and 715): "3.8 h work", "$45.00 costs", both joined
+ * by " · ", or '' when it includes nothing.
+ *
+ * @param fee - The flat fee entry, with the API's `includedHours` and `includedExpenses`.
+ */
+export function includedWorkLabel(fee: Pick<BillingTimeEntry, 'includedHours' | 'includedExpenses'>): string {
+  return [fee.includedHours ? `${fee.includedHours.toFixed(1)} h work` : '', fee.includedExpenses ? `${formatAccountingAmount(fee.includedExpenses)} costs` : ''].filter(Boolean).join(' · ')
+}
+
+/** True when the entry is an Expense Recovery its flat fee covers (docs/26 stage A5, web patch 715). */
+export function isCoveredExpense(entry: Pick<BillingTimeEntry, 'kind' | 'includedIn'>): boolean {
+  return entry.kind === 'Expense Recovery' && Boolean(entry.includedIn)
 }
 
 // ----------------------------------------------------------------------------------------------------------

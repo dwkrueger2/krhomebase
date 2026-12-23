@@ -73,6 +73,11 @@ function lineRow(line: InvoiceReportLine, index: number): string {
   </tr>${includedWorkHtml(line.includedWork, 'columns', 5, background)}`
 }
 
+/** Docs/26 stage A5: an expense the fee covers shows its cost ("$45.00 cost"), work its hours. */
+function workMeasure(row: { hours: number; cost?: number }): string {
+  return row.cost !== undefined ? `${money(row.cost)} cost` : workHours(row.hours)
+}
+
 /** "1.50 hrs", as the Time lines show their hours. */
 function workHours(hours: number): string {
   return `${hours.toFixed(2)} hrs`
@@ -85,7 +90,8 @@ function workSummary(work: InvoiceIncludedWork): string {
 
 /**
  * Flat Fee Work (docs/26 stage A2): the rows under a flat fee in the email, as the printed invoice draws them
- * (`includedWork.tsx`): each piece of work (Work detail) and the summary. Never a rate or an amount. '' when none.
+ * (`includedWork.tsx`): each piece of work (Work detail) and the summary. Never a rate or an amount; an expense the
+ * fee covers (stage A5) shows its cost. '' when none.
  */
 function includedWorkHtml(work: InvoiceIncludedWork | undefined, layout: 'columns' | 'span', span: number, background = '#ffffff'): string {
   if (!work) return ''
@@ -93,8 +99,8 @@ function includedWorkHtml(work: InvoiceIncludedWork | undefined, layout: 'column
   const rows = work.rows
     .map((row) =>
       layout === 'columns'
-        ? `<tr style="background:${background};"><td style="${cell}white-space:nowrap;">${escapeHtml(row.date)}</td><td style="${cell}white-space:nowrap;">${escapeHtml(row.staff ?? '')}</td><td colspan="${span - 2}" style="${cell}padding-left:20px;">${escapeHtml(row.description)} — ${workHours(row.hours)}</td></tr>`
-        : `<tr><td colspan="${span}" style="${cell}padding-left:20px;">${escapeHtml(row.date)}${row.staff ? ` · ${escapeHtml(row.staff)}` : ''} · ${escapeHtml(row.description)} — ${workHours(row.hours)}</td></tr>`,
+        ? `<tr style="background:${background};"><td style="${cell}white-space:nowrap;">${escapeHtml(row.date)}</td><td style="${cell}white-space:nowrap;">${escapeHtml(row.staff ?? '')}</td><td colspan="${span - 2}" style="${cell}padding-left:20px;">${escapeHtml(row.description)} — ${workMeasure(row)}</td></tr>`
+        : `<tr><td colspan="${span}" style="${cell}padding-left:20px;">${escapeHtml(row.date)}${row.staff ? ` · ${escapeHtml(row.staff)}` : ''} · ${escapeHtml(row.description)} — ${workMeasure(row)}</td></tr>`,
     )
     .join('')
   const summaryCell = `padding:2px 8px 6px 20px;font-size:11px;font-style:italic;color:${NAVY};border-bottom:1px solid ${LINE};`
@@ -108,7 +114,7 @@ function includedWorkHtml(work: InvoiceIncludedWork | undefined, layout: 'column
 /** The same work in the plain-text email, one line each, indented under its fee. */
 function includedWorkText(work: InvoiceIncludedWork | undefined): string {
   if (!work) return ''
-  const rows = work.rows.map((row) => `\n    ${row.date}  ${row.staff ?? ''}  ${row.description} (${workHours(row.hours)})`).join('')
+  const rows = work.rows.map((row) => `\n    ${row.date}  ${row.staff ?? ''}  ${row.description} (${workMeasure(row)})`).join('')
   return `${rows}\n    ${workSummary(work)}`
 }
 

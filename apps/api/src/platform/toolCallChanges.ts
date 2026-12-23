@@ -44,4 +44,12 @@ export const TOOL_CALL_CHANGES: readonly ToolCallChange[] = [
     effect: 'keeps-tools',
     what: 'timeEntries[].kind may now be "Expense Recovery" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6).',
   },
+  {
+    call: 'GET /v1/billing/time-entry-batches/{batchId}',
+    callNumber: 1,
+    date: '2026-12-23',
+    apiPatch: '146',
+    effect: 'keeps-tools',
+    what: 'entries[].kind may now be "Expense Recovery" (docs/26 stage A6: a tool may save an expense). A batch holds only the entries its own tool saved, and a tool built before could not save an expense (it was refused), so its batches never hold one; its hours, rate and amount mean what they meant.',
+  },
 ]

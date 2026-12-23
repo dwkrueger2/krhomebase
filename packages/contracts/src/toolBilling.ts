@@ -14,6 +14,8 @@
  *  - **Flat Fee Work** (docs/26 stage A4, API patch 145): an entry names the flat fee that includes it with
  *    `includedInRef`, the fee's BCID or the entry key of a flat fee saved earlier in the same batch (a tool does not know
  *    ids before saving, so it saves a batch's fees before the work under them). Never `includedIn` (an id).
+ *  - **Expenses** (docs/26 stages A5 and A6, API patch 146): kind Expense Recovery, quantity in `hours` and unit cost
+ *    in `rate`; billed, its amount is quantity x unit cost; with `includedInRef` it is included in the fee at 0.00.
  * A tool can never set an entry to Billed, change an entry, or touch invoices, payments or trust.
  *
  * Where it is kept (columns that already existed): `import_batch` (one row a batch) and `time_entry.source_system`,
@@ -21,7 +23,7 @@
  */
 
 import { z } from 'zod'
-import { BillingStatus, ToolBillingEntryKind, TimeEntryBody, type TimeEntryBody as TimeEntryBodyType } from './billing.ts'
+import { BillingEntryKind, BillingStatus, TimeEntryBody, type TimeEntryBody as TimeEntryBodyType } from './billing.ts'
 
 /** Most entries one batch may hold. */
 export const TOOL_BATCH_MAX_ENTRIES = 500
@@ -73,7 +75,7 @@ export type ToolIncludedInRef = z.infer<typeof ToolIncludedInRef>
 export const TimeEntryCreateBody = TimeEntryBody.extend({
   tracking: ToolTimeEntryTracking.optional().describe('Outside tools only, and required for them. Left out by people.'),
   includedInRef: ToolIncludedInRef.optional().describe(
-    "Outside tools only (docs/26 stage A4): makes this entry Flat Fee Work, included in the flat fee named here (one of bcid or entryKey). Needs kind Time, hours above 0, amount 0.00 and Not Billable; the rate is kept as the work's value, and a rate of 0 is filled with the staff member's standard rate. Left out: ordinary time. People send includedIn instead.",
+    "Outside tools only (docs/26 stages A4 and A6): includes this entry in the flat fee named here (one of bcid or entryKey): kind Time makes it Flat Fee Work, kind Expense Recovery an expense the fee covers. Needs hours (an expense's quantity) above 0, amount 0.00 and Not Billable; the rate (an expense's unit cost) is kept as its value, and a Time entry's rate of 0 is filled with the staff member's standard rate. Left out: an ordinary entry. People send includedIn instead.",
   ),
 })
 export type TimeEntryCreateBody = z.infer<typeof TimeEntryCreateBody>
@@ -119,8 +121,6 @@ export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: Tool
   if (tracking.rowNumber > tracking.rowCount) return { field: 'tracking', message: 'The row number is past the number of entries in the file.' }
   // Flat Fee Work (docs/26 stage A4): a tool names its fee with includedInRef, never by id.
   if (body.includedIn !== undefined) return { field: 'includedIn', message: 'An outside tool names the flat fee with includedInRef (its BCID, or the entry key of a fee in the same batch), never with includedIn.' }
-  // Expense Recovery (API patch 144) reaches tools in stage A6 of docs/26.
-  if (body.kind === 'Expense Recovery') return { field: 'kind', message: 'An outside tool may not record Expense Recovery yet.' }
   if (!(TOOL_ENTRY_STATUSES as readonly string[]).includes(body.billingStatus)) return { field: 'billingStatus', message: `A tool may use only: ${TOOL_ENTRY_STATUSES.join(', ')}.` }
   if (!isRealDate(body.date)) return { field: 'date', message: 'The date is not a real day.' }
   if (!body.description.trim()) return { field: 'description', message: 'Write what the entry is for.' }
@@ -129,13 +129,25 @@ export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: Tool
   if (!twoDecimals(body.hours) || body.hours > 24) return { field: 'hours', message: 'Hours are 24 or less, with at most two decimals.' }
   if (!twoDecimals(body.rate) || body.rate > 10_000) return { field: 'rate', message: 'The rate is 10,000 or less, with at most two decimals.' }
   if (!twoDecimals(body.amount) || body.amount > 1_000_000) return { field: 'amount', message: 'The amount is 1,000,000 or less, with at most two decimals.' }
+  // Expense Recovery (docs/26 stage A6; the requester, Dec 23, 2026): quantity in hours, unit cost in rate, never
+  // tracked time; billed it is quantity x unit cost, included in a flat fee (below) it is 0.00 and its cost is kept.
+  const expense = body.kind === 'Expense Recovery'
+  if (expense) {
+    if (body.internalTimeTracked) return { field: 'kind', message: 'An expense has no tracked time.' }
+    if (!(body.hours > 0)) return { field: 'hours', message: 'An expense needs a quantity above zero (in hours).' }
+    if (!(body.rate > 0)) return { field: 'rate', message: 'An expense needs its unit cost (in rate).' }
+  }
   if (includedInRef) {
     if (!includedInRef.bcid === !includedInRef.entryKey) return { field: 'includedInRef', message: 'Name the flat fee with one of bcid or entryKey.' }
     if (includedInRef.entryKey === tracking.entryKey) return { field: 'includedInRef', message: 'An entry cannot be included in itself: name the flat fee\'s own entry key.' }
-    if (body.kind !== 'Time') return { field: 'kind', message: 'Flat Fee Work is time: only a Time entry is included in a flat fee.' }
+    if (body.kind === 'Flat Fee Service') return { field: 'kind', message: 'Only a Time entry (Flat Fee Work) or an Expense Recovery is included in a flat fee.' }
     if (!(body.hours > 0)) return { field: 'hours', message: 'Flat Fee Work needs its hours.' }
-    if (cents(body.amount) !== 0) return { field: 'amount', message: 'Flat Fee Work is included in its fee: its amount is 0.00.' }
-    if (body.billingStatus !== 'Not Billable') return { field: 'billingStatus', message: 'Flat Fee Work is Not Billable: its fee is billed, not the work.' }
+    if (cents(body.amount) !== 0) return { field: 'amount', message: 'An entry included in its fee has an amount of 0.00.' }
+    if (body.billingStatus !== 'Not Billable') return { field: 'billingStatus', message: 'An entry included in its fee is Not Billable: its fee is billed, not the entry.' }
+    return null
+  }
+  if (expense) {
+    if (Math.abs(cents(body.amount) - cents(body.hours * body.rate)) > 1) return { field: 'amount', message: 'An expense\'s amount must be quantity times unit cost.' }
     return null
   }
   if (body.kind === 'Time') {
@@ -197,7 +209,7 @@ export const ToolBatchEntry = z.object({
   date: z.string().describe('Date of the work, `MM/DD/YYYY`.'),
   description: z.string().describe('What it is for.'),
   activityCategory: z.string().describe('Activity category.'),
-  kind: ToolBillingEntryKind.describe('Time or Flat Fee Service.'),
+  kind: BillingEntryKind.describe('Time, Flat Fee Service or Expense Recovery (stage A6: a tool may save an expense, quantity in hours and unit cost in rate).'),
   hours: z.number().describe('Hours.'),
   rate: z.number().describe('Rate.'),
   amount: z.number().describe('Amount.'),

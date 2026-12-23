@@ -28,7 +28,7 @@
  */
 
 import { billToHeading, INCLUDED_WORK_NOTE, includedWorkViewOf, invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry, type IncludedWorkView } from '@krhomebase/contracts'
-import { addDaysLong, formatLongDate, formatShortDate, readCalendarDate, isoDateOf, roundMoney } from './format.ts'
+import { addDaysLong, formatLongDate, formatMoney, formatShortDate, readCalendarDate, isoDateOf, roundMoney } from './format.ts'
 import type { InvoiceIncludedWork, InvoiceLineKind, InvoicePlanProgress, InvoicePlanSection, InvoicePlanSummary, InvoiceReportData, InvoiceReportLine, LetterheadProfile, PayOnlineInfo } from './types.ts'
 
 export { formatLongDate, formatShortDate, roundMoney }
@@ -163,9 +163,14 @@ export function includedHoursText(hours: number): string {
   return rVal
 }
 
-/** "Work included in this fee: 12.4 hours." */
-export function includedWorkSummary(hours: number): string {
-  return `Work included in this fee: ${includedHoursText(hours)}.`
+/**
+ * "Work included in this fee: 12.4 hours." With expenses covered by the fee (docs/26 stage A5) it adds "Costs
+ * included: $45.00."; with expenses alone it reads "Costs included in this fee: $45.00."
+ */
+export function includedWorkSummary(hours: number, costs = 0): string {
+  const costText = formatMoney(costs)
+  if (!(hours > 0) && costs > 0) return `Costs included in this fee: ${costText}.`
+  return costs > 0 ? `Work included in this fee: ${includedHoursText(hours)}. Costs included: ${costText}.` : `Work included in this fee: ${includedHoursText(hours)}.`
 }
 
 /**
@@ -182,9 +187,16 @@ export function includedWorkOf(feeId: string, view: IncludedWorkView, work: read
     .filter((entry) => entry.includedIn === feeId && entry.hours > 0)
     .sort((a, b) => sortableDate(a.date).localeCompare(sortableDate(b.date)) || a.id.localeCompare(b.id))
   if (!own.length) return undefined
-  const hours = Math.round(own.reduce((sum, entry) => sum + entry.hours, 0) * 100) / 100
-  const rows = view === 'detail' ? own.map((entry) => ({ id: entry.id, date: formatShortDate(entry.date), staff: staffOf(entry) || undefined, description: entry.description, hours: entry.hours })) : []
-  const rVal: InvoiceIncludedWork = { view, hours, rows, summary: includedWorkSummary(hours), note: INCLUDED_WORK_NOTE }
+  // Docs/26 stage A5: an included expense's quantity is not hours; it counts as its cost.
+  const isExpense = (entry: InvoiceEntrySource) => entry.kind === 'Expense Recovery'
+  const costOf = (entry: InvoiceEntrySource) => roundMoney(entry.hours * entry.rate)
+  const hours = Math.round(own.filter((entry) => !isExpense(entry)).reduce((sum, entry) => sum + entry.hours, 0) * 100) / 100
+  const costs = roundMoney(own.filter(isExpense).reduce((sum, entry) => sum + costOf(entry), 0))
+  const rows =
+    view === 'detail'
+      ? own.map((entry) => ({ id: entry.id, date: formatShortDate(entry.date), staff: staffOf(entry) || undefined, description: entry.description, hours: isExpense(entry) ? 0 : entry.hours, ...(isExpense(entry) ? { cost: costOf(entry) } : {}) }))
+      : []
+  const rVal: InvoiceIncludedWork = { view, hours, costs, rows, summary: includedWorkSummary(hours, costs), note: INCLUDED_WORK_NOTE }
   return rVal
 }
 

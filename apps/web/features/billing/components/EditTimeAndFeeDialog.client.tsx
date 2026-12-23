@@ -20,6 +20,10 @@
 //    banner (`STYLES.headerExpense`) with "- Expense" after the title. It locks on an invoice as time does.
 //  - Flat Fee Work is free again when its fee is invoiced ("I need flexibility with those work"): it is never on an
 //    invoice itself, so its lock is an open padlock that only says where its fee is; Move, Delete and the fields stay on.
+// Web patch 715 (docs/26 stage A5; the requester, Dec 23, 2026: "use your recommendation to Use Expense Recovery"):
+//  - An Expense Recovery whose matter has a flat fee shows **Covered by FFS**: Not covered (billed, as before) or one of
+//    the matter's fees. Covered, it is 0.00 to the client and Not Billable, its quantity × unit cost kept and shown as
+//    "$45.00 cost, not billed"; it is saved with `includedIn`, as Flat Fee Work is. Changing the matter uncovers it.
 // Billing part 7f (Nov 16, 2026, audit item 5): `readOnly` (a billing reader) shows the entry with every field off and
 // only a Close button: no Move, Copy, Delete or Save.
 // FB-0009 (the requester, Nov 16, 2026): the Billing description box is taller (about seven lines), and Pop out moves
@@ -393,6 +397,8 @@ export default function EditTimeAndFeeDialog({
   const isWork = draft.kind === 'Time' && draft.includedIn != null
   // Web patch 713: a cost the client repays, quantity (hours) × unit cost (rate).
   const isExpense = draft.kind === 'Expense Recovery'
+  // Web patch 715 (docs/26 stage A5): an expense its flat fee covers, 0.00 to the client, its cost kept.
+  const isCoveredExpense = isExpense && Boolean(draft.includedIn)
   // Web patch 712: the invoice the entry is on, or, for saved Flat Fee Work, the invoice its fee is on.
   const savedFee = entry?.includedIn ? (flatFees ?? []).find((fee) => fee.id === entry.includedIn) : undefined
   const feeInvoice = !attachedInvoice && savedFee?.invoiceId ? (invoices ?? []).find((invoice) => invoice.id === savedFee.invoiceId) ?? null : null
@@ -410,10 +416,10 @@ export default function EditTimeAndFeeDialog({
   const offerWork = Boolean(flatFees) || isWork
   const effectiveHours = isFlatFee && !draft.internalTimeTracked ? 0 : draft.hours
   // The work's standard value (hours × rate), shown and kept, never billed.
-  const workValue = isWork ? effectiveHours * draft.rate : 0
+  const workValue = isWork || isCoveredExpense ? effectiveHours * draft.rate : 0
   const total = useMemo(
-    () => (isFlatFee ? draft.amount : isWork ? 0 : effectiveHours * draft.rate),
-    [draft.amount, draft.rate, effectiveHours, isFlatFee, isWork],
+    () => (isFlatFee ? draft.amount : isWork || isCoveredExpense ? 0 : effectiveHours * draft.rate),
+    [draft.amount, draft.rate, effectiveHours, isFlatFee, isWork, isCoveredExpense],
   )
   // Track Time (internal) shows only on a flat fee saved with tracked time (decision D5).
   const showTrackTime = isFlatFee && Boolean(initial.kind === 'Flat Fee Service' && initial.internalTimeTracked)
@@ -561,8 +567,10 @@ export default function EditTimeAndFeeDialog({
         hours: effectiveHours,
         rate: isFlatFee ? 0 : draft.rate,
         amount: total,
-        // Web patch 709: an ordinary entry carries no fee; Flat Fee Work keeps its own.
-        includedIn: isWork ? draft.includedIn : null,
+        // Web patch 709: an ordinary entry carries no fee; Flat Fee Work keeps its own, and (web patch 715) so does an
+        // expense its fee covers.
+        includedIn: isWork || isCoveredExpense ? draft.includedIn : null,
+        ...(isCoveredExpense ? { billingStatus: 'Not Billable' as BillingStatus } : {}),
       })
     } finally {
       setBusy(false)
@@ -651,7 +659,10 @@ export default function EditTimeAndFeeDialog({
                 // Web patch 709: Flat Fee Work follows its matter to that matter's newest fee.
                 isWork
                   ? { matterNumber: event.target.value, includedIn: feeForMatter(draft.includedIn, flatFeesOfMatter(flatFees ?? [], event.target.value)) }
-                  : { matterNumber: event.target.value },
+                  : // Web patch 715: a covered expense's fee is of the old matter, so it is billed again until one is chosen.
+                    isCoveredExpense
+                    ? { matterNumber: event.target.value, includedIn: null }
+                    : { matterNumber: event.target.value },
               )
             }
           >
@@ -744,6 +755,29 @@ export default function EditTimeAndFeeDialog({
                   </span>
                 )}
               </label>
+            ) : isExpense && (matterFees.length || draft.includedIn) ? (
+              // Web patch 715 (docs/26 stage A5): an expense may be covered by a flat fee of the matter (0.00 to the
+              // client, its cost kept and shown under the fee), or billed as usual.
+              <label className={`${STYLES.label} ${LAYOUT_STYLES.wideField}`}>
+                Covered by FFS
+                <select
+                  className={STYLES.field}
+                  data-kr-element="edit-time-fee-expense-included-in"
+                  title="Choose the Flat Fee Service (FFS) that covers this expense: the client is not charged for it, and its cost shows under the fee. Not covered: billed to the client as quantity × unit cost."
+                  value={draft.includedIn ?? ''}
+                  onChange={(event) => update({ includedIn: event.target.value || null, billingStatus: (event.target.value ? 'Not Billable' : 'Bill Next Invoice') as BillingStatus })}
+                >
+                  <option value="">Not covered (billed to the client)</option>
+                  {matterFees.some((fee) => fee.id === draft.includedIn) || !draft.includedIn ? null : (
+                    <option value={draft.includedIn}>The fee saved with this expense</option>
+                  )}
+                  {matterFees.map((fee) => (
+                    <option key={fee.id} value={fee.id}>
+                      {feeOptionLabel(fee)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             ) : showTrackTime ? (
               <div className={LAYOUT_STYLES.checkboxColumn}>
                 <span className="h-[13px]" aria-hidden="true">
@@ -826,8 +860,8 @@ export default function EditTimeAndFeeDialog({
             <label className={STYLES.label}>
               Billing status
               {/* Web patch 709: Flat Fee Work is never billed; its fee is. */}
-              {isWork ? (
-                <span className={`${STYLES.field} ${STYLES.fixedValue}`} data-kr-element="edit-time-fee-work-status" title="Flat Fee Work is never billed on its own: it shows under its fee.">
+              {isWork || isCoveredExpense ? (
+                <span className={`${STYLES.field} ${STYLES.fixedValue}`} data-kr-element="edit-time-fee-work-status" title={isWork ? 'Flat Fee Work is never billed on its own: it shows under its fee.' : 'A covered expense is never billed on its own: its cost shows under its fee.'}>
                   Included in the fee
                 </span>
               ) : (
@@ -1005,9 +1039,9 @@ export default function EditTimeAndFeeDialog({
             <div className={`${STYLES.calculated}`} data-kr-element="edit-time-fee-calculated-amount">
               <span>Calculated amount</span>
               {/* Web patch 709: Flat Fee Work is 0.00, with its standard value beside it */}
-              {isWork ? (
+              {isWork || isCoveredExpense ? (
                 <span className={`${LAYOUT_STYLES.workValue} ${STYLES.workValue}`} data-kr-element="edit-time-fee-work-value">
-                  {`${formatAccountingAmount(workValue)} value, not billed`}
+                  {`${formatAccountingAmount(workValue)} ${isWork ? 'value' : 'cost'}, not billed`}
                 </span>
               ) : null}
               <strong>{formatAccountingAmount(total)}</strong>

@@ -135,11 +135,12 @@ export const BILLING_TIME_ENTRY_NARRATION: NarrationScript = {
     {
       id: 'type',
       title: 'What kind of entry',
-      body: 'Time is billed by the hour. Flat Fee Service is one fixed price. Flat Fee Work records hours under a fee, at no charge (teal, FFW). Expense Recovery bills a cost: quantity times unit cost.',
+      body: 'Time is billed by the hour. Flat Fee Service is one fixed price. Flat Fee Work records hours under a fee, at no charge (teal, FFW). Expense Recovery bills quantity times unit cost, or a flat fee covers it.',
       say:
         'Next, choose the entry type. Time is billed by the hour. A flat fee service is one fixed price for the whole service. ' +
         'And flat fee work records the hours you spend on a flat fee service. It is never charged on its own. When you choose it, the top of the window turns teal and the title ends in F F W. ' +
-        'And expense recovery bills a cost the client owes, such as a filing fee or postage: a quantity times a unit cost.',
+        'And expense recovery bills a cost the client owes, such as a filing fee or postage: a quantity times a unit cost. ' +
+        'When a flat fee covers the cost, choose that fee under Covered by F F S, and the client is not charged for it.',
     },
     {
       id: 'fee',

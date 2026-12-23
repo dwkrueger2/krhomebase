@@ -324,9 +324,22 @@ describe('Flat Fee Work from a tool (docs/26 stage A4)', () => {
     expect(problem({ entryKey: 'fee-1', bcid: 'ABC1234' })?.field).toBe('includedInRef')
     expect(problem({ entryKey: 'work-1' })?.field).toBe('includedInRef')
     expect(problem({ entryKey: 'fee-1' }, { kind: 'Flat Fee Service' })?.field).toBe('kind')
+    expect(problem({ entryKey: 'fee-1' }, { kind: 'Expense Recovery', rate: 45 })).toBeNull()
     expect(problem({ entryKey: 'fee-1' }, { hours: 0 })?.field).toBe('hours')
     expect(problem({ entryKey: 'fee-1' }, { amount: 50 })?.field).toBe('amount')
     expect(problem({ entryKey: 'fee-1' }, { billingStatus: 'Delay Bill' })?.field).toBe('billingStatus')
+  })
+
+  // Docs/26 stage A6 (API patch 146): a tool's expense, billed or included in a fee of the batch.
+  it('saves an expense billed to the client, and one included in a fee of the same batch', async () => {
+    const saved = await send('POST', ROUTE, fee())
+    const billed = await send('POST', ROUTE, entry({ kind: 'Expense Recovery', activityCategory: 'Postage', description: 'Certified mail', hours: 2, rate: 8.5, amount: 17 }, { entryKey: 'exp-1', rowNumber: 2 }))
+    expect(billed.status, JSON.stringify(billed.body)).toBe(201)
+    const covered = await send('POST', ROUTE, work({ entryKey: 'fee-1' }, { kind: 'Expense Recovery', activityCategory: 'Filing fees', description: 'Recording fee', hours: 1, rate: 45 }, { entryKey: 'exp-2', rowNumber: 2 }))
+    expect(covered.status, JSON.stringify(covered.body)).toBe(201)
+    const kind = (id: string) => (env.sqlite.prepare('SELECT entry_kind, amount_ex_tax, included_in_entry_id, rate FROM time_entry WHERE id = ?1').get(id) as Json)
+    expect(kind(billed.body.data.id)).toEqual({ entry_kind: 'expense_recovery', amount_ex_tax: 17, included_in_entry_id: null, rate: 8.5 })
+    expect(kind(covered.body.data.id)).toEqual({ entry_kind: 'expense_recovery', amount_ex_tax: 0, included_in_entry_id: saved.body.data.id, rate: 45 })
   })
 
   it("refuses includedInRef from a person's save", async () => {

@@ -117,6 +117,23 @@ describe('Flat Fee Work on the invoice', () => {
     expect(buildInvoiceEmailText({ report, message: 'Hello' })).toContain('    Work included in this fee: 3.9 hours.')
   })
 
+  // Docs/26 stage A5: an expense the fee covers prints its cost, never as hours, and adds to the summary.
+  it('an included expense prints its cost under the fee and in the summary, never as hours or a total', () => {
+    const expense = entry({ id: 'te-x', date: '02/04/2026', kind: 'Expense Recovery', description: 'Recording fee', hours: 2, rate: 22.5, includedIn: 'te-f' })
+    const build = (view: 'total' | 'detail') =>
+      invoiceReportFromRecord({ invoice: { ...INVOICE, includedWorkView: view }, entries: [...ENTRIES, expense], clientNumber: '130', staffOptions: [], letterhead: TX, matters: [] })
+    const total = build('total')
+    expect(total.lines.find((line) => line.id === 'te-f')!.includedWork).toMatchObject({ hours: 3.9, costs: 45, summary: 'Work included in this fee: 3.9 hours. Costs included: $45.00.' })
+    expect(total.totalAmount).toBe(reportFor('total').totalAmount)
+    const detail = build('detail')
+    expect(detail.lines.find((line) => line.id === 'te-f')!.includedWork!.rows.find((row) => row.id === 'te-x')).toMatchObject({ hours: 0, cost: 45 })
+    for (const Template of [InvoiceReportOption1, InvoiceReportOption2]) {
+      expect(renderToStaticMarkup(<Template data={detail} />)).toContain('Recording fee — $45.00 cost')
+    }
+    expect(buildInvoiceEmailHtml({ report: detail, message: 'Hello' })).toContain('Recording fee — $45.00 cost')
+    expect(buildInvoiceEmailText({ report: detail, message: 'Hello' })).toContain('Recording fee ($45.00 cost)')
+  })
+
   it('work detail lists each piece of work and its hours, never a rate or an amount', () => {
     const report = reportFor('detail')
     const work = report.lines.find((line) => line.id === 'te-f')!.includedWork!

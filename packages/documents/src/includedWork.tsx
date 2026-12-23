@@ -7,13 +7,16 @@
  *  - Total hours: one row, "Work included in this fee: 12.4 hours."
  *  - Work detail: one row for each piece of work (date, staff, description and its hours; never a rate or an amount),
  *    then the same row with "Included in the flat fee; no additional charge."
+ *  - An expense the fee covers (docs/26 stage A5) prints its cost in place of hours ("Recording fee — $45.00 cost"),
+ *    and the summary adds "Costs included: $45.00."
  *
  * Two shapes, one look: `columns` fills the itemized table's Date, Staff and Description columns (both invoice
  * options); `span` puts each row in one cell across a plan table. Pure (no hooks, no browser APIs), so the API renders
  * the same rows for the PDF. Each row is a `<tr>` of the table it sits in, so pagination keeps it whole.
  */
 
-import type { InvoiceIncludedWork } from './types.ts'
+import { formatMoney } from './format.ts'
+import type { InvoiceIncludedWork, InvoiceIncludedWorkRow } from './types.ts'
 
 const STYLES = {
   workCell: 'px-[6pt] py-[1.5pt] align-top text-[7.1pt] leading-[1.35] text-[var(--kr-print-secondary-text)]',
@@ -29,6 +32,11 @@ const LAYOUT_STYLES = {
 /** "1.50 hrs", as the Time lines print their hours. */
 function hoursText(hours: number): string {
   return `${hours.toFixed(2)} hrs`
+}
+
+/** "2.50 hrs" for work; "$45.00 cost" for an included expense (stage A5). */
+function measureText(row: InvoiceIncludedWorkRow): string {
+  return row.cost !== undefined ? `${formatMoney(row.cost)} cost` : hoursText(row.hours)
 }
 
 /** The summary row's words: the hours, and in the detail view the note. */
@@ -55,7 +63,7 @@ export function IncludedWorkRows({ work, layout, span }: IncludedWorkRowsProps) 
             <td className={STYLES.workCell}>{row.date}</td>
             <td className={STYLES.workCell}>{row.staff ?? ''}</td>
             <td className={`${LAYOUT_STYLES.indent} ${STYLES.workCell}`} colSpan={span - 2}>
-              {row.description} — {hoursText(row.hours)}
+              {row.description} — {measureText(row)}
             </td>
           </tr>
         ) : (
@@ -63,7 +71,7 @@ export function IncludedWorkRows({ work, layout, span }: IncludedWorkRowsProps) 
             <td className={`${LAYOUT_STYLES.indent} ${STYLES.workCell}`} colSpan={span}>
               <span className={STYLES.workText}>
                 {row.date}
-                {row.staff ? ` · ${row.staff}` : ''} · {row.description} — {hoursText(row.hours)}
+                {row.staff ? ` · ${row.staff}` : ''} · {row.description} — {measureText(row)}
               </span>
             </td>
           </tr>

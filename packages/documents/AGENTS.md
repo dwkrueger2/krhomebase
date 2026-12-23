@@ -1,7 +1,7 @@
 # Documents Agent Guide
 
-<small>Version 2.1</small><br>
-<small>Updated Dec 22, 2026 9:57am</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 23, 2026 12:45am</small>
 
 ## Purpose
 
@@ -47,7 +47,7 @@ Billing plans (the requester, Dec 4, 2026, repository patch 116): `invoiceReport
 
 ## Flat Fee Work
 
-Flat Fee Work (docs/26 stage A2; the requester, Dec 21, 2026): `invoiceReportFromRecord` takes the record's `matters` and works out the view with contracts `includedWorkViewOf` (the invoice's own `includedWorkView`, else its matter's, else hidden). With Total hours or Work detail, each flat-fee line, plan part and plan phase whose fee has Time entries with `includedIn` gets `includedWork` (`InvoiceIncludedWork`: the hours, the summary "Work included in this fee: 3.9 hours.", the note `INCLUDED_WORK_NOTE`, and for Work detail each piece of work's date, staff code, description and hours, never a rate or an amount). `includedWork.tsx` draws the rows under the fee in both invoice options and under the phase in `planInvoice.tsx`; `invoiceEmail.ts` adds them to the HTML and the plain text. The work is never a line and never in a total; Hidden builds nothing. Tests: `includedWork.test.tsx`.
+Flat Fee Work (docs/26 stage A2; the requester, Dec 21, 2026): `invoiceReportFromRecord` takes the record's `matters` and works out the view with contracts `includedWorkViewOf` (the invoice's own `includedWorkView`, else its matter's, else hidden). With Total hours or Work detail, each flat-fee line, plan part and plan phase whose fee has Time entries with `includedIn` gets `includedWork` (`InvoiceIncludedWork`: the hours, the summary "Work included in this fee: 3.9 hours.", the note `INCLUDED_WORK_NOTE`, and for Work detail each piece of work's date, staff code, description and hours, never a rate or an amount). An Expense Recovery under a fee (stage A5, repository patch 173) is a row with its cost (`cost`, "$45.00 cost", never hours), its cost summed in `costs` and the summary ("Costs included: $45.00.", or "Costs included in this fee: $45.00." with no hours); its quantity is never counted as hours. `includedWork.tsx` draws the rows under the fee in both invoice options and under the phase in `planInvoice.tsx`; `invoiceEmail.ts` adds them to the HTML and the plain text. The work is never a line and never in a total; Hidden builds nothing. Tests: `includedWork.test.tsx`.
 
 ## Expenses
 

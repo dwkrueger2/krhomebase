@@ -24028,7 +24028,7 @@
                                   "string",
                                   "null"
                                 ],
-                                "description": "Flat Fee Work: the flat-fee entry (its id) whose fee includes this work. Such an entry is always 0.00, keeps its hours and its rate as the value of the work, and is never on an invoice; its billing status is its fee's. Null or left out: an ordinary entry."
+                                "description": "Flat Fee Work, or an Expense Recovery included in a fee (docs/26 stage A5): the flat-fee entry (its id) whose fee includes it. Such an entry is always 0.00, keeps its hours and rate (an expense: its quantity and unit cost) as its value, and is never on an invoice; its billing status is its fee's. Null or left out: an ordinary entry."
                               },
                               "includedHours": {
                                 "type": "number",
@@ -24037,6 +24037,10 @@
                               "includedValue": {
                                 "type": "number",
                                 "description": "On a flat-fee entry: the value of its Flat Fee Work (hours times the rate saved on each), never billed. Left out on other entries and by an older API."
+                              },
+                              "includedExpenses": {
+                                "type": "number",
+                                "description": "On a flat-fee entry: the cost of the Expense Recovery entries included in it (quantity times unit cost on each), never billed; their quantity is not counted in includedHours. Left out when it has none and by an older API."
                               }
                             },
                             "required": [
@@ -26207,9 +26211,10 @@
                                 "type": "string",
                                 "enum": [
                                   "Time",
-                                  "Flat Fee Service"
+                                  "Flat Fee Service",
+                                  "Expense Recovery"
                                 ],
-                                "description": "Time or Flat Fee Service."
+                                "description": "Time, Flat Fee Service or Expense Recovery (stage A6: a tool may save an expense, quantity in hours and unit cost in rate)."
                               },
                               "hours": {
                                 "type": "number",
@@ -26638,7 +26643,7 @@
                     ],
                     "minLength": 1,
                     "maxLength": 120,
-                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."
+                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time, or (stage A5) this Expense Recovery. Needs kind Time or Expense Recovery and hours (a quantity) above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."
                   },
                   "tracking": {
                     "type": "object",
@@ -26703,7 +26708,7 @@
                       }
                     },
                     "additionalProperties": false,
-                    "description": "Outside tools only (docs/26 stage A4): makes this entry Flat Fee Work, included in the flat fee named here (one of bcid or entryKey). Needs kind Time, hours above 0, amount 0.00 and Not Billable; the rate is kept as the work's value, and a rate of 0 is filled with the staff member's standard rate. Left out: ordinary time. People send includedIn instead."
+                    "description": "Outside tools only (docs/26 stages A4 and A6): includes this entry in the flat fee named here (one of bcid or entryKey): kind Time makes it Flat Fee Work, kind Expense Recovery an expense the fee covers. Needs hours (an expense's quantity) above 0, amount 0.00 and Not Billable; the rate (an expense's unit cost) is kept as its value, and a Time entry's rate of 0 is filled with the staff member's standard rate. Left out: an ordinary entry. People send includedIn instead."
                   }
                 },
                 "required": [
@@ -27185,7 +27190,7 @@
                     ],
                     "minLength": 1,
                     "maxLength": 120,
-                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."
+                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time, or (stage A5) this Expense Recovery. Needs kind Time or Expense Recovery and hours (a quantity) above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."
                   }
                 },
                 "required": [

@@ -57,8 +57,6 @@ export const BillingStatus = z.enum(['Delay Bill', 'Bill Next Invoice', 'Billed'
 export type BillingStatus = z.infer<typeof BillingStatus>
 // API patch 144 (the requester, Dec 22, 2026): Expense Recovery, a cost the client repays (quantity x unit cost).
 export const BillingEntryKind = z.enum(['Time', 'Flat Fee Service', 'Expense Recovery'])
-/** The kinds an outside tool may send and read: Expense Recovery waits for docs/26 stage A6. */
-export const ToolBillingEntryKind = z.enum(['Time', 'Flat Fee Service'])
 export type BillingEntryKind = z.infer<typeof BillingEntryKind>
 export const BillingInvoiceStatus = z.enum(['Paid', 'Unpaid', 'Partially paid', 'Void'])
 export type BillingInvoiceStatus = z.infer<typeof BillingInvoiceStatus>
@@ -104,7 +102,7 @@ export const BillingTimeEntry = z.object({
     .string()
     .nullable()
     .optional()
-    .describe('Flat Fee Work: the flat-fee entry (its id) whose fee includes this work. Such an entry is always 0.00, keeps its hours and its rate as the value of the work, and is never on an invoice; its billing status is its fee\'s. Null or left out: an ordinary entry.'),
+    .describe('Flat Fee Work, or an Expense Recovery included in a fee (docs/26 stage A5): the flat-fee entry (its id) whose fee includes it. Such an entry is always 0.00, keeps its hours and rate (an expense: its quantity and unit cost) as its value, and is never on an invoice; its billing status is its fee\'s. Null or left out: an ordinary entry.'),
   includedHours: z
     .number()
     .optional()
@@ -113,6 +111,11 @@ export const BillingTimeEntry = z.object({
     .number()
     .optional()
     .describe('On a flat-fee entry: the value of its Flat Fee Work (hours times the rate saved on each), never billed. Left out on other entries and by an older API.'),
+  /** Docs/26 stage A5: expenses included in a flat fee. */
+  includedExpenses: z
+    .number()
+    .optional()
+    .describe('On a flat-fee entry: the cost of the Expense Recovery entries included in it (quantity times unit cost on each), never billed; their quantity is not counted in includedHours. Left out when it has none and by an older API.'),
 })
 export type BillingTimeEntry = z.infer<typeof BillingTimeEntry>
 
@@ -359,7 +362,7 @@ export const TimeEntryBody = z
     includedIn: id
       .nullable()
       .optional()
-      .describe("Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."),
+      .describe("Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time, or (stage A5) this Expense Recovery. Needs kind Time or Expense Recovery and hours (a quantity) above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."),
   })
   .strict()
 export type TimeEntryBody = z.infer<typeof TimeEntryBody>

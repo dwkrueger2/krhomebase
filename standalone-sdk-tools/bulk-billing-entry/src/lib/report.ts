@@ -1,6 +1,6 @@
 // file: src/lib/report.ts
 /** The files this tool gives the person: the results report, the client package for the GPT, and a download. */
-import { USUAL_CATEGORIES, type Finding } from './format.ts'
+import { EXPENSE_CATEGORIES, USUAL_CATEGORIES, type Finding } from './format.ts'
 import type { ClientRecord, ReadyEntry } from './homebase.ts'
 import type { RowResult } from './run.ts'
 
@@ -103,7 +103,7 @@ export function referenceSheet(record: ClientRecord, when: Date = new Date()): s
     '',
     '## Flat fees already in KR Homebase',
     '',
-    'Time the notes say is part of one of these fees is Flat Fee Work (rule 18) with `includedIn` `{ "bcid": "<BCID>" }`, on the fee\'s matter.',
+    'Time the notes say is part of one of these fees is Flat Fee Work (rule 18), and a cost it covers an Expense Recovery (rule 19), with `includedIn` `{ "bcid": "<BCID>" }`, on the fee\'s matter.',
     '',
     ...(fees.length
       ? ['| BCID | Matter | Date | Fee |', '|---|---|---|---|', ...fees.map((item) => `| ${item.bcid} | ${item.matterNumber} | ${item.date} | ${cell(item.description)} |`)]
@@ -112,6 +112,10 @@ export function referenceSheet(record: ClientRecord, when: Date = new Date()): s
     '## Activity categories',
     '',
     USUAL_CATEGORIES.join(', '),
+    '',
+    '## Expense categories',
+    '',
+    `${EXPENSE_CATEGORIES.join(', ')} (rule 19).`,
     '',
   ].join('\n')
 }

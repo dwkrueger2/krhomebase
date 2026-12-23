@@ -9,7 +9,7 @@ import { BUILT_IN_BILLING_RATE_CLASSES } from '@krhomebase/contracts'
 import AddOpenTimeFeesDialog from './components/AddOpenTimeFeesDialog.client'
 import EditTimeAndFeeDialog from './components/EditTimeAndFeeDialog.client'
 import TimeAndFeesLedger from './components/TimeAndFeesLedger.client'
-import { FLAT_FEE_WORK, entryNamesFee, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkTip, isFlatFeeWork, moveCandidates, suggestedFee } from './flatFeeWork'
+import { FLAT_FEE_WORK, entryNamesFee, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkLabel, includedWorkTip, isCoveredExpense, isFlatFeeWork, moveCandidates, suggestedFee } from './flatFeeWork'
 import MoveUnderFeeDialog from './components/MoveUnderFeeDialog.client'
 import { newTimeEntryBody } from './newTimeEntryBody'
 import type { BillingTimeEntry } from './types'
@@ -231,6 +231,50 @@ describe('EditTimeAndFeeDialog: Expense Recovery (web patch 713)', () => {
     const html = render({ entry: entry({ kind: 'Expense Recovery', invoiceId: 'inv-1' }), attachedInvoice: { id: 'inv-1', invoiceNumber: '1042', locked: true, status: 'Unpaid' } })
     expect(html).toMatch(/data-kr-element="edit-time-fee-fields" disabled=""/)
     expect(html).toMatch(/>Close</)
+  })
+})
+
+// Web patch 715 (docs/26 stage A5; the requester, Dec 23, 2026: "use your recommendation to Use Expense Recovery").
+describe('Expenses covered by a flat fee (stage A5, web patch 715)', () => {
+  const COVERED = entry({ id: 'exp-1', kind: 'Expense Recovery', description: 'Recording fee', activityCategory: 'Filing fees', hours: 1, rate: 45, amount: 0, billingStatus: 'Not Billable', includedIn: 'fee-new' })
+  const render = (props: Partial<Parameters<typeof EditTimeAndFeeDialog>[0]>) =>
+    renderToStaticMarkup(
+      <EditTimeAndFeeDialog billingRates={{ classes: BUILT_IN_BILLING_RATE_CLASSES, viewerUserId: 'u-amy' }} matterNumbers={['501.1', '501.2']} staffOptions={staff} onCancel={() => {}} onSave={async () => {}} {...props} />,
+    )
+
+  it('knows a covered expense, and names what a fee includes', () => {
+    expect(isCoveredExpense(COVERED)).toBe(true)
+    expect(isCoveredExpense({ ...COVERED, includedIn: null })).toBe(false)
+    expect(isFlatFeeWork(COVERED)).toBe(false)
+    expect(includedWorkLabel({ includedHours: 3.8, includedExpenses: 45 })).toBe('3.8 h work · $45.00 costs')
+    expect(includedWorkLabel({ includedExpenses: 45 })).toBe('$45.00 costs')
+    expect(includedWorkTip({ includedExpenses: 45 })).toBe('Covers $45.00 of expenses (not billed).')
+  })
+
+  it('offers Covered by FFS on an expense whose matter has a fee, and shows a covered one at 0.00 with its cost', () => {
+    const open = render({ entry: entry({ kind: 'Expense Recovery', hours: 2, rate: 10, amount: 20, activityCategory: 'Postage' }), flatFees: ENTRIES })
+    expect(open).toMatch(/data-kr-element="edit-time-fee-expense-included-in"[^]*?<option value="" selected="">Not covered \(billed to the client\)/)
+    const html = render({ entry: COVERED, flatFees: ENTRIES })
+    expect(html).toMatch(/<option value="fee-new" selected="">/)
+    expect(html).toMatch(/data-kr-element="edit-time-fee-work-value"[^>]*>\$45\.00 cost, not billed</)
+    expect(html).toContain('data-kr-element="edit-time-fee-work-status"')
+    expect(render({ entry: entry({ kind: 'Expense Recovery', matterNumber: '501.9' }), flatFees: ENTRIES, matterNumbers: ['501.9'] })).not.toContain('edit-time-fee-expense-included-in')
+  })
+
+  it('sends its fee on save, and Time & Fees shows it as Covered and the fee with its costs', () => {
+    const record = { matters: [{ id: 'm1', matterNumber: '501.1', title: 'Estate' }] }
+    expect(newTimeEntryBody(record, COVERED)).toMatchObject({ kind: 'Expense Recovery', includedIn: 'fee-new', amount: 0 })
+    const fee = { ...NEW_FEE, includedExpenses: 45 }
+    const html = renderToStaticMarkup(
+      <TimeAndFeesLedger clientDisplayName="Ann Client" clientNumber="501" entries={[fee, COVERED]} matterNumbers={['501.1']} staffOptions={staff} onDelete={async () => {}} onSave={async () => {}} />,
+    )
+    expect(html).toMatch(/data-kr-element="time-fee-covered-chip"[^>]*title="Covered by flat fee #NEWFEE1: costs \$45\.00, not billed"[^>]*>Covered</)
+    expect(html).toMatch(/data-kr-element="time-fee-included-hours"[^>]*>3\.8 h work · \$45\.00 costs</)
+  })
+
+  it('is never offered for an invoice', () => {
+    const html = renderToStaticMarkup(<AddOpenTimeFeesDialog entries={[NEW_FEE, COVERED]} invoiceMatter="501.1" onAdd={() => undefined} onCancel={() => undefined} />)
+    expect(html).not.toContain('Recording fee')
   })
 })
 

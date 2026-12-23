@@ -226,14 +226,22 @@ export const entryAmount = (row: Pick<TimeEntryRow, 'amount_inc_tax' | 'amount_e
   // Flat Fee Work (docs/26 stage A1, `no_charge`) is always 0.00: its hours and rate are the value of the work, never a charge.
   row.billing_mode === 'no_charge' ? 0 : row.billing_mode?.startsWith('flat_fee') ? num(row.amount_inc_tax || row.amount_ex_tax) : num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
 
-/** Hours and value (hours × the rate saved on each) of the Flat Fee Work included in each fee, by fee id (docs/26 stage A1). */
-export function includedWorkTotals(entries: readonly TimeEntryRow[]): Map<string, { hours: number; value: number }> {
-  const totals = new Map<string, { hours: number; value: number }>()
+/**
+ * Hours and value (hours × the rate saved on each) of the Flat Fee Work included in each fee, and the cost of the
+ * expenses included in it (quantity × unit cost), by fee id (docs/26 stages A1 and A5). An included expense's quantity
+ * is not hours, so it is counted only as a cost.
+ */
+export function includedWorkTotals(entries: readonly TimeEntryRow[]): Map<string, { hours: number; value: number; expenses: number }> {
+  const totals = new Map<string, { hours: number; value: number; expenses: number }>()
   for (const entry of entries) {
     if (!entry.included_in_entry_id) continue
-    const total = totals.get(entry.included_in_entry_id) ?? { hours: 0, value: 0 }
-    total.hours = Math.round((total.hours + num(entry.hours)) * 100) / 100
-    total.value = Math.round((total.value + num(entry.hours) * num(entry.rate)) * 100) / 100
+    const total = totals.get(entry.included_in_entry_id) ?? { hours: 0, value: 0, expenses: 0 }
+    if (entry.entry_kind === 'expense_recovery') {
+      total.expenses = Math.round((total.expenses + num(entry.hours) * num(entry.rate)) * 100) / 100
+    } else {
+      total.hours = Math.round((total.hours + num(entry.hours)) * 100) / 100
+      total.value = Math.round((total.value + num(entry.hours) * num(entry.rate)) * 100) / 100
+    }
     totals.set(entry.included_in_entry_id, total)
   }
   return totals
@@ -291,7 +299,7 @@ function projectTimeEntry(
   invoiceByEntry: Map<string, string>,
   plan: BillingTimeEntryPlan | null = null,
   wsids: Map<string, string> = new Map(),
-  included: Map<string, { hours: number; value: number }> = new Map(),
+  included: Map<string, { hours: number; value: number; expenses: number }> = new Map(),
 ): BillingTimeEntry {
   const flatFee = row.billing_mode === 'flat_fee_billable' || row.billing_mode === 'flat_fee_tracked'
   const work = flatFee ? included.get(row.id) : undefined
@@ -321,7 +329,8 @@ function projectTimeEntry(
     wsid: row.workstream_activity_id ? (wsids.get(row.workstream_activity_id) ?? null) : null,
     // Docs/26 stage A1: Flat Fee Work names its fee; a fee carries the hours and value of its work.
     includedIn: row.included_in_entry_id ?? null,
-    ...(work ? { includedHours: work.hours, includedValue: work.value } : {}),
+    // Docs/26 stage A5: a fee with expenses under it carries their cost too.
+    ...(work ? { includedHours: work.hours, includedValue: work.value, ...(work.expenses ? { includedExpenses: work.expenses } : {}) } : {}),
   }
 }
 
@@ -668,7 +677,9 @@ function timeEntryValues(
   includedIn: string | null = null,
 ): Parameters<BillingQueries['insertTimeEntry']>[2] {
   if (includedIn) {
-    // Flat Fee Work (docs/26 stage A1): 0.00, Not Billable, the hours and the rate kept as the value of the work.
+    // Flat Fee Work (docs/26 stage A1): 0.00, Not Billable, the hours and the rate kept as the value of the work. An
+    // included expense (stage A5) is the same with its quantity and unit cost kept as its cost.
+    const includedExpense = body.kind === 'Expense Recovery'
     return {
       matterId: body.matterId,
       userId: body.staffId || current?.user_id || actor.userId,
@@ -681,10 +692,10 @@ function timeEntryValues(
       billingMode: 'no_charge',
       billingStatus: 'not_billable',
       feeArrangement: 'flat_fee',
-      description: body.description.trim() || current?.description || 'Flat fee work',
+      description: body.description.trim() || current?.description || (includedExpense ? 'Expense' : 'Flat fee work'),
       workstreamActivityId: link,
       includedInEntryId: includedIn,
-      entryKind: 'service',
+      entryKind: includedExpense ? 'expense_recovery' : 'service',
       now,
     }
   }
@@ -721,20 +732,24 @@ function timeEntryValues(
 /**
  * The flat fee a time entry's work is included in (docs/26 stage A1; the requester, Dec 21, 2026): `includedIn` left
  * out keeps what a Time entry had (`current`), null makes it ordinary again, an id must be a flat-fee entry of the same
- * matter. Flat Fee Work is kind Time with hours above 0 and an amount of 0.00.
+ * matter. Flat Fee Work is kind Time with hours above 0 and an amount of 0.00. Since stage A5 (the requester, Dec 23,
+ * 2026: "use your recommendation to Use Expense Recovery") an Expense Recovery may be included too, with a quantity
+ * above 0, its unit cost kept and an amount of 0.00; left out, it keeps its fee while it stays Expense Recovery.
  *
  * @throws BillingError `VALIDATION_INCLUDED_FEE_NOT_FOUND`, `VALIDATION_INCLUDED_ENTRY_INVALID`, `VALIDATION_INCLUDED_ENTRY_AMOUNT` (422).
  */
 async function entryFee(queries: BillingQueries, body: TimeEntryBody, current?: TimeEntryRow): Promise<string | null> {
-  const wanted = body.includedIn === undefined ? (body.kind === 'Time' ? (current?.included_in_entry_id ?? null) : null) : body.includedIn
+  const expense = body.kind === 'Expense Recovery'
+  const sameKind = current ? (current.entry_kind === 'expense_recovery') === expense : false
+  const wanted = body.includedIn === undefined ? (body.kind !== 'Flat Fee Service' && sameKind ? (current?.included_in_entry_id ?? null) : null) : body.includedIn
   if (!wanted) return null
-  if (body.kind !== 'Time') throw new BillingError('VALIDATION_INCLUDED_ENTRY_INVALID', 422, 'Flat Fee Work is time: a flat fee cannot be included in another fee.', { field: 'kind' })
+  if (body.kind === 'Flat Fee Service') throw new BillingError('VALIDATION_INCLUDED_ENTRY_INVALID', 422, 'Flat Fee Work is time or an expense: a flat fee cannot be included in another fee.', { field: 'kind' })
   const fee = wanted === current?.id ? null : await queries.timeEntryById(wanted)
-  if (!fee || !fee.billing_mode.startsWith('flat_fee') || fee.matter_id !== body.matterId) {
+  if (!fee || !fee.billing_mode.startsWith('flat_fee') || fee.entry_kind === 'expense_recovery' || fee.matter_id !== body.matterId) {
     throw new BillingError('VALIDATION_INCLUDED_FEE_NOT_FOUND', 422, 'Choose a flat fee of the same matter for this work.', { field: 'includedIn' })
   }
-  if (!(body.hours > 0)) throw new BillingError('VALIDATION_INCLUDED_ENTRY_INVALID', 422, 'Flat Fee Work needs its hours.', { field: 'hours' })
-  if (Math.round(body.amount * 100) !== 0) throw new BillingError('VALIDATION_INCLUDED_ENTRY_AMOUNT', 422, 'Flat Fee Work is included in its fee: its amount is 0.00.', { field: 'amount' })
+  if (!(body.hours > 0)) throw new BillingError('VALIDATION_INCLUDED_ENTRY_INVALID', 422, expense ? 'An included expense needs its quantity.' : 'Flat Fee Work needs its hours.', { field: 'hours' })
+  if (Math.round(body.amount * 100) !== 0) throw new BillingError('VALIDATION_INCLUDED_ENTRY_AMOUNT', 422, expense ? 'An included expense is covered by its fee: its amount is 0.00.' : 'Flat Fee Work is included in its fee: its amount is 0.00.', { field: 'amount' })
   return fee.id
 }
 

@@ -8,6 +8,10 @@
  * Flat Fee Work (tool patch 10, KR Homebase docs/26 stage A4): time worked under a flat fee, saved at 0.00 with its
  * hours and rate kept as the work's value. `includedIn` names the fee: `{ "row": 3 }`, a Flat Fee Service of the same
  * matter in this file, or `{ "bcid": "B7K2QXA" }`, a flat fee already in Billing. Its status is always Not Billable.
+ *
+ * Expense Recovery (tool patch 11, KR Homebase docs/26 stage A6): a cost the client repays, `hours` the quantity and
+ * `rate` the unit cost; billed, its amount is quantity times unit cost. With `includedIn` a flat fee covers it: 0.00,
+ * Not Billable, its cost kept and shown under the fee. Never tracked time.
  */
 
 export const FORMAT_NAME = 'krhomebase-bulk-billing'
@@ -23,10 +27,12 @@ export const ALLOWED_STATUSES = ['Delay Bill', 'Bill Next Invoice', 'Not Billabl
 /** The statuses a Time entry of 0 hours may have. */
 export const ZERO_HOUR_STATUSES: readonly (typeof ALLOWED_STATUSES)[number][] = ['Delay Bill', 'Not Billable']
 export type AllowedStatus = (typeof ALLOWED_STATUSES)[number]
-export const KINDS = ['Time', 'Flat Fee Service', 'Flat Fee Work'] as const
+export const KINDS = ['Time', 'Flat Fee Service', 'Flat Fee Work', 'Expense Recovery'] as const
 export type EntryKind = (typeof KINDS)[number]
 /** KR Homebase's usual categories. Another one is allowed, with a warning. */
 export const USUAL_CATEGORIES = ['EP Work', 'Review', 'Drafting', 'Client communication', 'Accounting', 'Administration', 'General'] as const
+/** KR Homebase's expense categories (tool patch 11). Another one is allowed, with a warning. */
+export const EXPENSE_CATEGORIES = ['Filing fees', 'Postage', 'Printing', 'Travel recovery'] as const
 
 export interface Finding {
   level: 'error' | 'warning'
@@ -52,11 +58,11 @@ export interface FileEntry {
   amount: number | null
   internalTimeTracked: boolean
   billingStatus: AllowedStatus
-  /** Flat Fee Work only: the fee it is included in (a row of this file, or a fee already in Billing); else null. */
+  /** Flat Fee Work, or an Expense Recovery a flat fee covers: the fee (a row of this file, or a fee already in Billing); else null. */
   includedIn: IncludedIn | null
 }
 
-/** The flat fee a Flat Fee Work entry is included in. */
+/** The flat fee a Flat Fee Work entry, or a covered expense, is included in. */
 export type IncludedIn = { row: number } | { bcid: string }
 
 /** The words for where a Flat Fee Work entry's fee is ("row 3", "BCID B7K2QXA"). */
@@ -138,7 +144,8 @@ export function parseFile(text: string, today: string): { ok: true; file: Parsed
 }
 
 /**
- * Flat Fee Work that names a row of the file: that row must be a Flat Fee Service of the same matter, with no error.
+ * Flat Fee Work, or a covered expense, that names a row of the file: that row must be a Flat Fee Service of the same
+ * matter, with no error.
  * An entry that fails is taken out (null) with its error.
  */
 function checkFees(entries: (FileEntry | null)[], findings: Finding[]): void {
@@ -146,11 +153,11 @@ function checkFees(entries: (FileEntry | null)[], findings: Finding[]): void {
     if (!entry?.includedIn || !('row' in entry.includedIn)) return
     const fee = entries[entry.includedIn.row - 1]
     const why = !fee
-      ? `Row ${entry.includedIn.row} has an error, so this work has no fee to go under.`
+      ? `Row ${entry.includedIn.row} has an error, so this entry has no fee to go under.`
       : fee.kind !== 'Flat Fee Service'
         ? `Row ${entry.includedIn.row} is not a "Flat Fee Service".`
         : fee.matterNumber.toLowerCase() !== entry.matterNumber.toLowerCase()
-          ? `Row ${entry.includedIn.row} is on matter ${fee.matterNumber}; the work must be on the fee's matter.`
+          ? `Row ${entry.includedIn.row} is on matter ${fee.matterNumber}; the entry must be on the fee's matter.`
           : ''
     if (!why) return
     findings.push({ level: 'error', row: entry.row, field: 'includedIn', message: why })
@@ -201,10 +208,11 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
   const matterNumber = text('matterNumber', 40)
   const staffCode = text('staffCode', 40)
   const activityCategory = text('activityCategory', 120)
-  if (activityCategory && !(USUAL_CATEGORIES as readonly string[]).some((item) => item.toLowerCase() === activityCategory.toLowerCase())) warn('activityCategory', `Not one of the usual ones (${USUAL_CATEGORIES.join(', ')}).`)
   const description = text('description', 4000)
 
   const kind = value.kind
+  const categories: readonly string[] = kind === 'Expense Recovery' ? EXPENSE_CATEGORIES : USUAL_CATEGORIES
+  if (activityCategory && !categories.some((item) => item.toLowerCase() === activityCategory.toLowerCase())) warn('activityCategory', `Not one of the usual ones (${categories.join(', ')}).`)
   if (!(KINDS as readonly unknown[]).includes(kind)) error('kind', `Must be ${KINDS.map((item) => `"${item}"`).join(', ')}.`)
   const billingStatus = value.billingStatus
   if (!(ALLOWED_STATUSES as readonly unknown[]).includes(billingStatus)) error('billingStatus', `Must be ${ALLOWED_STATUSES.map((item) => `"${item}"`).join(', ')}.`)
@@ -235,14 +243,31 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
     if (internalTimeTracked) error('internalTimeTracked', 'Only for a flat fee.')
   }
   const includedIn = readIncludedIn(value.includedIn, kind, row, rowCount, error)
+  let expenseAmount: number | null = null
+  if (kind === 'Expense Recovery') {
+    // Tool patch 11: quantity in hours, unit cost in rate; billed it is quantity x unit cost, covered by a fee 0.00.
+    if (hours === null || hours === 0) error('hours', 'An expense needs its quantity (in "hours"), above 0.')
+    if (rate === null || rate === 0) error('rate', 'An expense needs its unit cost (in "rate"), above 0.')
+    if (internalTimeTracked) error('internalTimeTracked', 'Only for a flat fee.')
+    if (value.includedIn !== undefined && value.includedIn !== null) {
+      if ((amount ?? 0) !== 0) error('amount', 'An expense its fee covers has an amount of 0.')
+      if (billingStatus !== 'Not Billable') error('billingStatus', 'An expense its fee covers is always "Not Billable": its fee is billed, not the expense.')
+      expenseAmount = 0
+    } else if (hours !== null && rate !== null) {
+      expenseAmount = cents(hours * rate) / 100
+      if (amount !== null && Math.abs(cents(amount) - cents(hours * rate)) > 1) error('amount', `Must be quantity times unit cost: ${expenseAmount.toFixed(2)}.`)
+    }
+  }
   if (failed) return null
-  return { row, date, matterNumber, staffCode, activityCategory, description, kind: kind as EntryKind, hours: hours ?? 0, rate, amount: kind === 'Flat Fee Work' ? 0 : amount, internalTimeTracked, billingStatus: billingStatus as AllowedStatus, includedIn }
+  const kept = kind === 'Flat Fee Work' ? 0 : kind === 'Expense Recovery' ? expenseAmount : amount
+  return { row, date, matterNumber, staffCode, activityCategory, description, kind: kind as EntryKind, hours: hours ?? 0, rate, amount: kept, internalTimeTracked, billingStatus: billingStatus as AllowedStatus, includedIn }
 }
 
-/** Reads `includedIn`: needed for Flat Fee Work, refused on any other kind. */
+/** Reads `includedIn`: needed for Flat Fee Work, allowed on an Expense Recovery (tool patch 11), refused on any other kind. */
 function readIncludedIn(raw: unknown, kind: unknown, row: number, rowCount: number, error: (field: string, message: string) => void): IncludedIn | null {
-  if (kind !== 'Flat Fee Work') {
-    if (raw !== undefined && raw !== null) error('includedIn', 'Only for "Flat Fee Work".')
+  if (kind === 'Expense Recovery' && (raw === undefined || raw === null)) return null
+  if (kind !== 'Flat Fee Work' && kind !== 'Expense Recovery') {
+    if (raw !== undefined && raw !== null) error('includedIn', 'Only for "Flat Fee Work" or an "Expense Recovery" a flat fee covers.')
     return null
   }
   const shape = 'Write { "row": <the fee\'s row> } or { "bcid": "<the fee\'s BCID>" }.'

@@ -14,9 +14,10 @@ export const TIME_ENTRY_TOUR_ID = 'billing-time-entry'
 
 export const timeEntryTour: TrainerTour = {
   id: TIME_ENTRY_TOUR_ID,
-  version: 3,
+  version: 4,
   changes: [{ version: 2, date: 'Dec 22, 2026', what: 'Flat Fee Work has a teal banner and FFW title; a lock shows an entry on an invoice.' },
     { version: 3, date: 'Dec 22, 2026', what: 'Expense Recovery is a new type; Flat Fee Work stays free when its fee is invoiced.' },
+    { version: 4, date: 'Dec 23, 2026', what: 'An expense may be covered by a flat fee (Covered by FFS).' },
   ],
   name: 'Entering time and fees',
   area: 'Billing',
@@ -33,7 +34,7 @@ export const timeEntryTour: TrainerTour = {
       id: 'type',
       target: ['edit-time-fee-entry-type'],
       title: 'What kind of entry',
-      body: '**Time** is billed by the hour. **Flat Fee Service** is one fixed price. **Flat Fee Work** records hours under a fee, at no charge (teal, FFW). **Expense Recovery** bills a cost: quantity times unit cost.',
+      body: '**Time** is billed by the hour. **Flat Fee Service** is one fixed price. **Flat Fee Work** records hours under a fee, at no charge (teal, FFW). **Expense Recovery** bills quantity times unit cost, or a flat fee covers it.',
       summary: { text: 'Time, a flat fee, work under a fee, or an expense.', place: 'below' },
     },
     {

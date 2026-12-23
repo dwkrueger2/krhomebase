@@ -230,9 +230,58 @@ describe('Expense Recovery (migration 171)', () => {
     expect((await send('PATCH', `${base}/time-entries/${other}`, entry({ hours: 1, rate: 200, amount: 200 }))).status).toBe(200)
     expect(row<{ entry_kind: string }>('SELECT entry_kind FROM time_entry WHERE id = ?', other).entry_kind).toBe('service')
   })
-  it('is refused to an outside tool until stage A6', () => {
+  // Docs/26 stage A6 (API patch 146): a tool may send one; its amount must be quantity x unit cost.
+  it('is open to an outside tool from stage A6, checked as quantity x unit cost', () => {
     const tracking = { batchKey: 'b1', entryKey: 'e1', rowNumber: 1, rowCount: 1, fileName: 'notes.json', fileSha256: 'a'.repeat(64) }
-    expect(toolTimeEntryProblem({ ...expense(), tracking } as unknown as TimeEntryCreateBody)?.field).toBe('kind')
+    const problem = (over: Record<string, unknown> = {}) => toolTimeEntryProblem({ ...expense({ billingStatus: 'Bill Next Invoice', ...over }), tracking } as unknown as TimeEntryCreateBody)
+    expect(problem()).toBeNull()
+    expect(problem({ amount: 40 })?.field).toBe('amount')
+    expect(problem({ hours: 0, amount: 0 })?.field).toBe('hours')
+    expect(problem({ rate: 0, amount: 0 })?.field).toBe('rate')
+  })
+})
+
+// Docs/26 stage A5 (API patch 146; the requester, Dec 23, 2026: "use your recommendation to Use Expense Recovery"): an
+// expense covered by a flat fee is an Expense Recovery with includedIn, 0.00, its quantity and unit cost kept as cost.
+describe('Expenses included in a flat fee (stage A5)', () => {
+  const included = (feeId: string, over: Record<string, unknown> = {}) =>
+    entry({ kind: 'Expense Recovery', description: 'Recording fee', activityCategory: 'Filing fees', hours: 1, rate: 45, amount: 0, billingStatus: 'Not Billable', includedIn: feeId, ...over })
+
+  it('saves it at 0.00 under its fee, keeps its cost, and counts it as a cost, not hours', async () => {
+    const feeId = await created(fee())
+    const id = await created(included(feeId, { hours: 2 }))
+    await created(entry({ includedIn: feeId, hours: 1.5, amount: 0, billingStatus: 'Not Billable' }))
+    expect(row<Record<string, unknown>>('SELECT entry_kind, billing_mode, billing_status, amount_ex_tax, rate, included_in_entry_id FROM time_entry WHERE id = ?', id)).toEqual({
+      entry_kind: 'expense_recovery', billing_mode: 'no_charge', billing_status: 'not_billable', amount_ex_tax: 0, rate: 45, included_in_entry_id: feeId,
+    })
+    const entries = (await record()).timeEntries
+    expect(entries.find((item) => item.id === id)).toMatchObject({ kind: 'Expense Recovery', includedIn: feeId, amount: 0, hours: 2, rate: 45 })
+    expect(entries.find((item) => item.id === feeId)).toMatchObject({ includedHours: 1.5, includedExpenses: 90 })
+  })
+
+  it('refuses an amount, no quantity, or a fee that is not a flat fee of the matter', async () => {
+    const feeId = await created(fee())
+    expect(await code(await send('POST', `${base}/time-entries`, included(feeId, { amount: 45 })))).toBe('VALIDATION_INCLUDED_ENTRY_AMOUNT')
+    expect(await code(await send('POST', `${base}/time-entries`, included(feeId, { hours: 0 })))).toBe('VALIDATION_INCLUDED_ENTRY_INVALID')
+    const billed = await created(entry({ kind: 'Expense Recovery', activityCategory: 'Postage', hours: 1, rate: 10, amount: 10 }))
+    expect(await code(await send('POST', `${base}/time-entries`, included(billed)))).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+    expect(await code(await send('POST', `${base}/time-entries`, included(feeId, { matterId: 'm-pat-1' })))).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+  })
+
+  it('keeps its fee on a change that leaves includedIn out, and is billed again with null', async () => {
+    const feeId = await created(fee())
+    const id = await created(included(feeId))
+    const { includedIn: _left, ...withoutFee } = included(feeId, { description: 'Recording fee (county)' }) as Record<string, unknown>
+    expect((await send('PATCH', `${base}/time-entries/${id}`, withoutFee)).status).toBe(200)
+    expect(row<{ included_in_entry_id: string | null }>('SELECT included_in_entry_id FROM time_entry WHERE id = ?', id).included_in_entry_id).toBe(feeId)
+    expect((await send('PATCH', `${base}/time-entries/${id}`, included(feeId, { includedIn: null, amount: 45, billingStatus: 'Bill Next Invoice' }))).status).toBe(200)
+    expect(row<Record<string, unknown>>('SELECT included_in_entry_id, entry_kind, amount_ex_tax FROM time_entry WHERE id = ?', id)).toEqual({ included_in_entry_id: null, entry_kind: 'expense_recovery', amount_ex_tax: 45 })
+  })
+
+  it('is never put on an invoice', async () => {
+    const feeId = await created(fee())
+    const id = await created(included(feeId))
+    expect(await code(await send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds: [id] }))).toBe('VALIDATION_INVOICE_ENTRY_INCLUDED')
   })
 })
 

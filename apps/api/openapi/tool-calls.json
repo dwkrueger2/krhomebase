@@ -69,6 +69,7 @@
           "reply.data.timeEntries[].includedIn": {"required":false,"type":["null","string"]},
           "reply.data.timeEntries[].includedHours": {"required":false,"type":["number"]},
           "reply.data.timeEntries[].includedValue": {"required":false,"type":["number"]},
+          "reply.data.timeEntries[].includedExpenses": {"required":false,"type":["number"]},
           "reply.data.invoices": {"required":true,"type":["array"]},
           "reply.data.invoices[]": {"required":true,"type":["object"]},
           "reply.data.invoices[].id": {"required":true,"type":["string"]},
@@ -723,7 +724,7 @@
           "reply.data.entries[].date": {"required":true,"type":["string"]},
           "reply.data.entries[].description": {"required":true,"type":["string"]},
           "reply.data.entries[].activityCategory": {"required":true,"type":["string"]},
-          "reply.data.entries[].kind": {"required":true,"type":["string"],"enum":["Time","Flat Fee Service"]},
+          "reply.data.entries[].kind": {"required":true,"type":["string"],"enum":["Time","Flat Fee Service","Expense Recovery"]},
           "reply.data.entries[].hours": {"required":true,"type":["number"]},
           "reply.data.entries[].rate": {"required":true,"type":["number"]},
           "reply.data.entries[].amount": {"required":true,"type":["number"]},
@@ -3912,6 +3913,7 @@
     }
   },
   "changes": [
-    {"call":"GET /v1/billing/clients/{clientId}","callNumber":1,"date":"2026-12-22","apiPatch":"144","effect":"keeps-tools","what":"timeEntries[].kind may now be \"Expense Recovery\" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6)."}
+    {"call":"GET /v1/billing/clients/{clientId}","callNumber":1,"date":"2026-12-22","apiPatch":"144","effect":"keeps-tools","what":"timeEntries[].kind may now be \"Expense Recovery\" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6)."},
+    {"call":"GET /v1/billing/time-entry-batches/{batchId}","callNumber":1,"date":"2026-12-23","apiPatch":"146","effect":"keeps-tools","what":"entries[].kind may now be \"Expense Recovery\" (docs/26 stage A6: a tool may save an expense). A batch holds only the entries its own tool saved, and a tool built before could not save an expense (it was refused), so its batches never hold one; its hours, rate and amount mean what they meant."}
   ]
 }

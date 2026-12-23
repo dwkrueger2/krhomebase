@@ -114,6 +114,8 @@ export interface InvoiceIncludedWorkRow {
   staff?: string
   description: string
   hours: number
+  /** An included expense (docs/26 stage A5): its cost (quantity × unit cost); its row prints the cost, never hours. */
+  cost?: number
 }
 
 /**
@@ -123,11 +125,13 @@ export interface InvoiceIncludedWorkRow {
 export interface InvoiceIncludedWork {
   /** `total`: the hours only. `detail`: each piece of work, then the hours. (Hidden is never built.) */
   view: 'total' | 'detail'
-  /** The hours of the work together. */
+  /** The hours of the work together (included expenses are not hours). */
   hours: number
+  /** The cost of the expenses included in the fee (docs/26 stage A5); 0 when none. Never billed. */
+  costs: number
   /** Each piece of work, oldest first; empty in the total view. */
   rows: InvoiceIncludedWorkRow[]
-  /** "Work included in this fee: 12.4 hours." */
+  /** "Work included in this fee: 12.4 hours.", with "Costs included: $45.00." when the fee covers expenses. */
   summary: string
   /** "Included in the flat fee; no additional charge." (`INCLUDED_WORK_NOTE`). */
   note: string

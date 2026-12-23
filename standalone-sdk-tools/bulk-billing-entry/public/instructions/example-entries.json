@@ -73,6 +73,20 @@
       "billingStatus": "Not Billable",
       "includedIn": { "row": 3 },
       "source": "Nov 6: Jordan finished the trust draft, 1.2 hours, part of the flat fee."
+    },
+    {
+      "row": 6,
+      "date": "2026-11-12",
+      "matterNumber": "901.1",
+      "staffCode": "JS",
+      "activityCategory": "Filing fees",
+      "description": "Recording fee.",
+      "kind": "Expense Recovery",
+      "hours": 1,
+      "rate": 35,
+      "amount": 35,
+      "billingStatus": "Bill Next Invoice",
+      "source": "Nov 12: Recording fee 35.00."
     }
   ]
 }
