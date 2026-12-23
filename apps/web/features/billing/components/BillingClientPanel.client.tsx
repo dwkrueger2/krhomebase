@@ -308,6 +308,8 @@ export default function BillingClientPanel() {
       ...(invoice.officeId !== undefined ? { officeId: invoice.officeId } : {}),
       // Flat Fee Work (docs/26 stage A2): the invoice's own choice of what the client sees; null follows the matter.
       ...(invoice.includedWorkView !== undefined ? { includedWorkView: invoice.includedWorkView } : {}),
+      // Stage A7 (web patch 716): the work this invoice leaves out; left out, the API keeps the saved list.
+      ...(invoice.includedWorkOmitted !== undefined ? { includedWorkOmitted: invoice.includedWorkOmitted } : {}),
     }
     if (billing.invoices.some((current) => current.id === invoice.id)) await updateInvoice(clientId, invoice.id, body)
     else {

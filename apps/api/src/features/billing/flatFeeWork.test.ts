@@ -214,6 +214,39 @@ describe('What the client sees of Flat Fee Work (stage A2, migration 170)', () =
   })
 })
 
+describe('Work left off one invoice (stage A7, migration 174)', () => {
+  const omittedOf = (id: string) => row<{ included_work_omitted_json: string | null }>('SELECT included_work_omitted_json FROM invoice WHERE id = ?1', id).included_work_omitted_json
+  const newInvoice = (entryIds: string[], over: Record<string, unknown> = {}) => send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds, ...over })
+
+  it('saves the list once and sorted, keeps it when left out, empties it with [], and changes no work or total', async () => {
+    const feeId = await created(fee())
+    const a = await created(work(feeId, { hours: 2, rate: 300 }))
+    const b = await created(work(feeId, { hours: 1, rate: 300 }))
+    const { id } = await data<{ id: string }>(await newInvoice([feeId], { includedWorkView: 'detail', includedWorkOmitted: [b, a, b] }))
+    expect(JSON.parse(omittedOf(id)!)).toEqual([a, b].sort())
+    const read = (await record()).invoices.find((item) => item.id === id)!
+    expect(read).toMatchObject({ amountDue: 2500, entryIds: [feeId], includedWorkOmitted: [a, b].sort() })
+    const save = (over: Record<string, unknown> = {}) => send('PATCH', `${base}/invoices/${id}`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds: [feeId], ...over })
+    expect((await save()).status).toBe(200)
+    expect(JSON.parse(omittedOf(id)!)).toEqual([a, b].sort())
+    expect((await save({ includedWorkOmitted: [a] })).status).toBe(200)
+    expect(JSON.parse(omittedOf(id)!)).toEqual([a])
+    expect((await save({ includedWorkOmitted: [] })).status).toBe(200)
+    expect(omittedOf(id)).toBeNull()
+    expect((await record()).invoices.find((item) => item.id === id)!.includedWorkOmitted).toBeUndefined()
+    // The work itself is untouched: still under its fee, never on the invoice.
+    expect(row<Record<string, unknown>>('SELECT included_in_entry_id, invoice_id FROM time_entry WHERE id = ?1', a)).toEqual({ included_in_entry_id: feeId, invoice_id: null })
+  })
+
+  it('refuses an id that is not Flat Fee Work of the matter', async () => {
+    const feeId = await created(fee())
+    const hourly = await created(entry({ hours: 1, rate: 300, amount: 300 }))
+    const refused = await send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds: [feeId], includedWorkOmitted: [hourly] })
+    expect(await code(refused)).toBe('VALIDATION_INCLUDED_WORK_UNKNOWN')
+    expect(await code(await newInvoice([feeId], { includedWorkOmitted: ['te_missing'] }))).toBe('VALIDATION_INCLUDED_WORK_UNKNOWN')
+  })
+})
+
 // API patch 144 (the requester, Dec 22, 2026): Expense Recovery, quantity x unit cost, its own kind and invoice line.
 describe('Expense Recovery (migration 171)', () => {
   const expense = (over: Record<string, unknown> = {}) => entry({ kind: 'Expense Recovery', description: 'Certified mail', activityCategory: 'Postage', hours: 3, rate: 12.5, amount: 37.5, ...over })

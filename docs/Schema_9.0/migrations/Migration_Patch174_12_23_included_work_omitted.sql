@@ -1,0 +1,41 @@
+-- file: docs/Schema_9.0/migrations/Migration_Patch174_12_23_included_work_omitted.sql
+--
+-- Migration 174 (repository patch 174, Dec 23, 2026): the work one invoice leaves out, stage A7 of
+-- docs/26_Flat_Fee_Work_Plan.md (the requester, Dec 22, 2026: "we need to move the work on or off the invoice";
+-- choice (a); Dec 23, 2026: "Let's move to stage A7").
+--
+-- What changes:
+--   invoice   New column included_work_omitted_json (TEXT, nullable): a JSON list of time entry ids, the pieces of
+--             Flat Fee Work (and covered expenses) under this invoice's fees that its printed and emailed copies leave
+--             out (Total hours and Work detail). NULL, or an empty list, leaves nothing out, so every invoice prints
+--             what it prints today. The work itself never changes and never goes on an invoice (decision D2).
+--
+-- Expected starting state. Check first (read-only, from apps\api):
+--   pnpm.cmd exec wrangler d1 execute $Db --remote --config kr-api-wrangler.jsonc --command "SELECT id FROM kr_schema_migration WHERE id IN ('170', '174') ORDER BY id; SELECT COUNT(*) AS invoice_has FROM pragma_table_info('invoice') WHERE name = 'included_work_omitted_json';"
+--     must list 170 only and invoice_has = 0.
+--
+-- Rows preserved: no row is changed or removed; ADD COLUMN keeps every row with NULL. Nothing is dropped or renamed.
+-- Foreign-key order: no foreign key is added (an id of a work entry deleted later is ignored when the invoice prints).
+-- Outside tools: the billing record read (billing:read) gains an optional field on each invoice; no tool call stops
+-- (pnpm deploy:check-tools). Invoice saves are closed to tools.
+--
+-- Deploy order: this migration first, then the API of patch 147 (it reads the column on every billing read). Before
+-- it, the API of patch 147 would fail every billing read: apply the migration first.
+--
+-- Apply (the requester; PowerShell):
+--   $SetLocation = "D:\Repos\krhomebase"
+--   $Api  = Join-Path $SetLocation "apps\api"
+--   $Db   = "krhomebase"
+--   $File = Join-Path $SetLocation "docs\Schema_9.0\migrations\Migration_Patch174_12_23_included_work_omitted.sql"
+--   Set-Location $Api
+--   pnpm.cmd exec wrangler d1 execute $Db --remote --config kr-api-wrangler.jsonc --file $File
+--
+-- Verify afterwards (read-only):
+--   pnpm.cmd exec wrangler d1 execute $Db --remote --config kr-api-wrangler.jsonc --command "SELECT id, applied_at FROM kr_schema_migration WHERE id = '174'; SELECT name, type FROM pragma_table_info('invoice') WHERE name = 'included_work_omitted_json';"
+--     must list 174 and the column (TEXT).
+--
+-- Afterwards, regenerate the Schema 9.0 pages (docs/Schema_9.0/README.md, "Regenerating").
+INSERT INTO kr_schema_migration (id, file_name, applied_at, recorded_at, applied_by, summary) VALUES
+  ('174', 'Migration_Patch174_12_23_included_work_omitted.sql', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'wrangler d1 execute --file (the requester)', 'invoice.included_work_omitted_json (the Flat Fee Work one invoice leaves out of what it prints).');
+
+ALTER TABLE invoice ADD COLUMN included_work_omitted_json TEXT;

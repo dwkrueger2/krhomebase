@@ -121,6 +121,8 @@
           "reply.data.invoices[].officeId": {"required":false,"type":["null","string"]},
           "reply.data.invoices[].letterheadOfficeId": {"required":false,"type":["null","string"]},
           "reply.data.invoices[].includedWorkView": {"required":false,"type":["null","string"],"enum":["hidden","total","detail",null]},
+          "reply.data.invoices[].includedWorkOmitted": {"required":false,"type":["array"]},
+          "reply.data.invoices[].includedWorkOmitted[]": {"required":true,"type":["string"]},
           "reply.data.payments": {"required":true,"type":["array"]},
           "reply.data.payments[]": {"required":true,"type":["object"]},
           "reply.data.payments[].id": {"required":true,"type":["string"]},

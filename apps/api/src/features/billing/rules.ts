@@ -43,7 +43,7 @@
 
 import type { BillingWipData, BillingWipGroup, BillingWipQuery } from '@krhomebase/contracts'
 import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
-import { billToJson, includedWorkViewOf, nextPracticeInvoiceNumber, parseBillTo, readIncludedWorkView, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
+import { billToJson, includedWorkOmittedJson, includedWorkViewOf, normalIncludedWorkOmitted, readIncludedWorkOmitted, nextPracticeInvoiceNumber, parseBillTo, readIncludedWorkView, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
 import { generatePublicCode } from '../contact-edits/rules.ts'
@@ -374,6 +374,8 @@ function projectInvoice(
     letterheadOfficeId,
     // Flat Fee Work on invoices (docs/26 stage A2): this invoice's own choice; null, its matter's.
     includedWorkView: readIncludedWorkView(row.included_work_view),
+    // Work left off this invoice (docs/26 stage A7, migration 174); left out when none.
+    ...(readIncludedWorkOmitted(row.included_work_omitted_json).length ? { includedWorkOmitted: readIncludedWorkOmitted(row.included_work_omitted_json) } : {}),
   }
 }
 
@@ -1300,12 +1302,13 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
   }
   let invoiceNumber = requested || (practice ? nextPracticeInvoiceNumber(await queries.practiceInvoiceNumbers()) : String((await queries.highestInvoiceNumber()) + 1))
   const lineStatements = await invoiceLineStatements(queries, id, body.matterId, client, entries, parts, amounts, total, subtotal, actor, now, true)
+  const omitted = await checkedIncludedWorkOmitted(queries, body.matterId, body.includedWorkOmitted ?? [])
   const audit = auditor(queries, actor, client.id)
 
   for (let attempt = 1; ; attempt += 1) {
     try {
       await runWithPublicCode(queries, 'invoice', 'ivid', (ivid) => [
-        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), officeId, includedWorkView: body.includedWorkView ?? null, now }),
+        queries.insertInvoice({ id, ivid, matterId: body.matterId, clientId: client.id, invoiceNumber, invoiceDate, dueDate: dateForDatabase(body.dueDate, invoiceDate), subtotal, discount: writeOff, tax, total, notes, billToJson: billToJson(billTo), officeId, includedWorkView: body.includedWorkView ?? null, includedWorkOmittedJson: includedWorkOmittedJson(omitted), now }),
         audit('CREATE', 'invoice', id, body.matterId, {
           invoiceNumber,
           ivid,
@@ -1316,6 +1319,7 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
           ...(billTo ? { billTo: billTo.name } : {}),
           ...(officeId ? { officeId } : {}),
           ...(body.includedWorkView ? { includedWorkView: body.includedWorkView } : {}),
+          ...(omitted.length ? { includedWorkOmitted: omitted } : {}),
           entryIds: entries.map((entry) => entry.id),
           ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}),
           ...(amounts.length ? { planAmounts: amounts.map((item) => ({ planId: item.plan.id, amount: item.amount })) } : {}),
@@ -1330,6 +1334,24 @@ export async function createInvoice(queries: BillingQueries, clientId: string, b
       invoiceNumber = practice ? `P${Number(invoiceNumber.slice(1)) + 1}` : String(Number(invoiceNumber) + 1)
     }
   }
+}
+
+/**
+ * Work left off an invoice (docs/26 stage A7): each id must be Flat Fee Work or a covered expense (an entry with
+ * `includedIn`) of the invoice's matter. Work under a fee the invoice does not bill may be named (the fees can change
+ * in the same save); it prints nowhere either way. The work itself is not changed.
+ *
+ * @returns The ids, each once and sorted.
+ */
+async function checkedIncludedWorkOmitted(queries: BillingQueries, matterId: string, ids: readonly string[]): Promise<string[]> {
+  const list = normalIncludedWorkOmitted(ids)
+  if (!list.length) return []
+  const found = await queries.timeEntriesByIds(list)
+  const unknown = list.filter((id) => !found.some((entry) => entry.id === id && entry.included_in_entry_id && entry.matter_id === matterId))
+  if (unknown.length) {
+    throw new BillingError('VALIDATION_INCLUDED_WORK_UNKNOWN', 422, "Only Flat Fee Work or covered costs of this invoice's matter can be left off it.", { field: 'includedWorkOmitted', entryIds: unknown.slice(0, 10).join(', ') })
+  }
+  return list
 }
 
 async function requireClientInvoice(queries: BillingQueries, client: ClientRow, invoiceId: string): Promise<InvoiceRow> {
@@ -1368,6 +1390,10 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
   // Flat Fee Work on invoices (docs/26 stage A2): left out, the saved choice stays; null follows the matter.
   const savedView = current.included_work_view ?? null
   const includedWorkView = body.includedWorkView === undefined ? savedView : body.includedWorkView
+  // Work left off this invoice (docs/26 stage A7): left out, the saved list stays; empty, nothing is left out.
+  const savedOmitted = readIncludedWorkOmitted(current.included_work_omitted_json)
+  const omitted = body.includedWorkOmitted === undefined ? savedOmitted : await checkedIncludedWorkOmitted(queries, body.matterId, body.includedWorkOmitted)
+  const omittedChanged = omitted.join('\n') !== savedOmitted.join('\n')
   const total = Math.max(0, round(subtotal + tax - writeOff))
   const now = new Date().toISOString()
   const invoiceDate = dateForDatabase(body.invoiceDate, current.invoice_date)
@@ -1388,6 +1414,7 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
       billToJson: billToJson(billTo),
       officeId,
       includedWorkView,
+      includedWorkOmittedJson: includedWorkOmittedJson(omitted),
       now,
     }),
     audit('UPDATE', 'invoice', invoiceId, body.matterId, {
@@ -1398,6 +1425,7 @@ export async function updateInvoice(queries: BillingQueries, clientId: string, i
       ...(billToChanged ? { billTo: billTo?.name ?? null } : {}),
       ...(officeChanged ? { officeId } : {}),
       ...(includedWorkView !== savedView ? { includedWorkView } : {}),
+      ...(omittedChanged ? { includedWorkOmitted: omitted } : {}),
       ...(body.notes !== undefined ? { notesChanged: true } : {}),
       entryIds: entries.map((entry) => entry.id),
       ...(parts.length ? { planParts: parts.map((part) => ({ planLineId: part.line.id, amount: part.amount })) } : {}),

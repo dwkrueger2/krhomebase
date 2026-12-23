@@ -160,6 +160,21 @@ describe('Flat Fee Work on the invoice', () => {
     expect(reportFor('hidden', 'total').lines.find((line) => line.id === 'te-f')!.includedWork?.view).toBe('total')
   })
 
+  it('leaves out the work the invoice omits, from the rows and the hours; all omitted prints nothing (stage A7)', () => {
+    const build = (view: 'total' | 'detail', omitted: string[]) =>
+      invoiceReportFromRecord({ invoice: { ...INVOICE, includedWorkView: view, includedWorkOmitted: omitted }, entries: ENTRIES, clientNumber: '130', staffOptions: [], letterhead: TX, matters: [] })
+    const detail = build('detail', ['te-w2'])
+    const work = detail.lines.find((line) => line.id === 'te-f')!.includedWork!
+    expect(work.rows.map((row) => row.id)).toEqual(['te-w1'])
+    expect(work.summary).toBe('Work included in this fee: 2.5 hours.')
+    expect(renderToStaticMarkup(<InvoiceReportOption1 data={detail} />)).not.toContain('Signing meeting')
+    expect(buildInvoiceEmailText({ report: detail, message: 'Hello' })).not.toContain('Signing meeting')
+    expect(build('total', ['te-w2']).lines.find((line) => line.id === 'te-f')!.includedWork!.hours).toBe(2.5)
+    const none = build('total', ['te-w1', 'te-w2'])
+    expect(none.lines.find((line) => line.id === 'te-f')!.includedWork).toBeUndefined()
+    expect(none.totalAmount).toBe(reportFor('total').totalAmount)
+  })
+
   it('writes hours as the plan says', () => {
     expect(includedHoursText(12.4)).toBe('12.4 hours')
     expect(includedHoursText(1)).toBe('1 hour')

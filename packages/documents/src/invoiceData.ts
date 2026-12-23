@@ -25,6 +25,8 @@
  *    invoice's own choice, else its matter's; `includedWorkViewOf`), each flat-fee line, plan part and plan phase gets
  *    `includedWork`: the hours of the Time entries included in that fee and, for Work detail, each one (date, staff,
  *    description, hours). Hidden builds nothing. The work is never a line and never counted in a total.
+ *  - Work left off one invoice (docs/26 stage A7; the requester, Dec 22, 2026): `invoiceReportFromRecord` leaves the
+ *    invoice's `includedWorkOmitted` out of the work it passes, so the hours, costs and rows count only what is shown.
  */
 
 import { billToHeading, INCLUDED_WORK_NOTE, includedWorkViewOf, invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry, type IncludedWorkView } from '@krhomebase/contracts'
@@ -38,7 +40,7 @@ export type InvoiceSource = Pick<
   BillingInvoice,
   'id' | 'matterNumber' | 'invoiceNumber' | 'dateInvoiced' | 'dueDate' | 'clientLabel' | 'amountDue' | 'writeOff' | 'taxAmount' | 'locked' | 'status' | 'billTo'
 > &
-  Partial<Pick<BillingInvoice, 'includedWorkView'>>
+  Partial<Pick<BillingInvoice, 'includedWorkView' | 'includedWorkOmitted'>>
 
 /** The time entry fields the builder reads. `staffCode` may be missing (the web app's placeholder rows). */
 export type InvoiceEntrySource = Pick<BillingTimeEntry, 'id' | 'date' | 'description' | 'kind' | 'hours' | 'rate' | 'amount' | 'staffId' | 'staff'> & {
@@ -535,7 +537,8 @@ export function invoiceReportFromRecord({ invoice, entries, clientNumber, staffO
     accountInvoices,
     billToEmail,
     includedWorkView,
-    includedEntries: entries.filter((entry) => entry.includedIn),
+    // Docs/26 stage A7: the pieces of work this invoice leaves out are not printed (the work itself is unchanged).
+    includedEntries: entries.filter((entry) => entry.includedIn && !(invoice.includedWorkOmitted ?? []).includes(entry.id)),
     staffInitialsFor: (staffId, fallback) => {
       const option = staffOptions.find((candidate) => candidate.id === staffId)
       return option?.staffCode ?? deriveStaffCode(option?.label ?? fallback)

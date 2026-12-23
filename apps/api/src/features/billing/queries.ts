@@ -96,6 +96,8 @@ export type InvoiceRow = {
   office_location_id: string | null
   /** Flat Fee Work on invoices (migration 170): this invoice's own choice; null, its matter's. */
   included_work_view?: string | null
+  /** Work left off this invoice (migration 174, docs/26 stage A7): a JSON list of time entry ids; null, none. */
+  included_work_omitted_json?: string | null
 }
 /** `billing_plan_id` (migration 118): set on a line that bills a plan as a whole (no time entry). */
 export type InvoiceLineRow = { id: string; invoice_id: string; time_entry_id: string | null; display_on_invoice: number | null; total_amount: number | null; billing_plan_id: string | null }
@@ -185,7 +187,7 @@ const ENTRY_BATCH_SELECT = `SELECT b.id, b.source_system, b.source_file_name, b.
   LEFT JOIN individual i ON i.id = u.individual_id
   LEFT JOIN client cl ON cl.id = json_extract(b.notes, '$.clientId')`
 const INVOICE_COLUMNS =
-  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id, included_work_view'
+  'id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount, amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id, included_work_view, included_work_omitted_json'
 const INVOICE_LINE_COLUMNS = 'id, invoice_id, time_entry_id, display_on_invoice, total_amount, billing_plan_id'
 const PLAN_COLUMNS = 'id, client_id, matter_id, title, notes, created_at, updated_at, allotment'
 const PAYMENT_COLUMNS =
@@ -260,6 +262,8 @@ export type NewInvoice = {
   officeId: string | null
   /** Flat Fee Work on invoices (migration 170): the invoice's own choice, or null for its matter's. */
   includedWorkView: string | null
+  /** Work left off the invoice (migration 174): the JSON list of time entry ids, or null for none. */
+  includedWorkOmittedJson: string | null
   now: string
 }
 
@@ -489,7 +493,7 @@ export interface BillingQueries {
   markTimeEntryBilled(id: string, invoiceId: string, now: string): D1PreparedStatement
   releaseTimeEntries(entryIds: string[], now: string): D1PreparedStatement
   insertInvoice(row: NewInvoice): D1PreparedStatement
-  updateInvoiceDraft(id: string, values: { matterId: string; invoiceDate: string; dueDate: string; subtotal: number; discount: number; tax: number; total: number; balance: number; notes: string | null; billToJson: string | null; officeId: string | null; includedWorkView: string | null; now: string }): D1PreparedStatement
+  updateInvoiceDraft(id: string, values: { matterId: string; invoiceDate: string; dueDate: string; subtotal: number; discount: number; tax: number; total: number; balance: number; notes: string | null; billToJson: string | null; officeId: string | null; includedWorkView: string | null; includedWorkOmittedJson: string | null; now: string }): D1PreparedStatement
   /** Office state (migration 118): the office chosen for a client's documents, or null. */
   setClientOffice(clientId: string, officeId: string | null, now: string): D1PreparedStatement
   setInvoiceStatus(id: string, status: string, now: string): D1PreparedStatement
@@ -905,19 +909,19 @@ export function createBillingQueries(db: D1Database): BillingQueries {
       return db
         .prepare(
           `INSERT INTO invoice (id, matter_id, billed_to_client_id, invoice_number, invoice_date, due_date, subtotal_amount, discount_amount, tax_amount, total_amount,
-             amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id, included_work_view, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?10, 'draft', ?11, ?12, ?14, ?15, ?16, ?13, ?13)`,
+             amount_paid, balance_due, status, notes, ivid, bill_to_json, office_location_id, included_work_view, included_work_omitted_json, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?10, 'draft', ?11, ?12, ?14, ?15, ?16, ?17, ?13, ?13)`,
         )
-        .bind(r.id, r.matterId, r.clientId, r.invoiceNumber, r.invoiceDate, r.dueDate, r.subtotal, r.discount, r.tax, r.total, r.notes, r.ivid, r.now, r.billToJson, r.officeId, r.includedWorkView)
+        .bind(r.id, r.matterId, r.clientId, r.invoiceNumber, r.invoiceDate, r.dueDate, r.subtotal, r.discount, r.tax, r.total, r.notes, r.ivid, r.now, r.billToJson, r.officeId, r.includedWorkView, r.includedWorkOmittedJson)
     },
     updateInvoiceDraft(id, v) {
       return db
         .prepare(
           `UPDATE invoice SET matter_id = ?2, invoice_date = ?3, due_date = ?4, subtotal_amount = ?5, discount_amount = ?6, total_amount = ?7, balance_due = ?8, updated_at = ?9,
-             tax_amount = ?10, notes = ?11, bill_to_json = ?12, office_location_id = ?13, included_work_view = ?14
+             tax_amount = ?10, notes = ?11, bill_to_json = ?12, office_location_id = ?13, included_work_view = ?14, included_work_omitted_json = ?15
             WHERE id = ?1 AND status = 'draft'`,
         )
-        .bind(id, v.matterId, v.invoiceDate, v.dueDate, v.subtotal, v.discount, v.total, v.balance, v.now, v.tax, v.notes, v.billToJson, v.officeId, v.includedWorkView)
+        .bind(id, v.matterId, v.invoiceDate, v.dueDate, v.subtotal, v.discount, v.total, v.balance, v.now, v.tax, v.notes, v.billToJson, v.officeId, v.includedWorkView, v.includedWorkOmittedJson)
     },
     setClientOffice(clientId, officeId, now) {
       return db.prepare('UPDATE client SET office_location_id = ?2, updated_at = ?3 WHERE id = ?1').bind(clientId, officeId, now)

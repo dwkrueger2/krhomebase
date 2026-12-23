@@ -1,7 +1,7 @@
 # Outstanding Task List: API Patch 146
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 23, 2026 12:45am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 23, 2026 8:44am</small>
 
 **Track:** API  **Version:** 1.2.0  **Patch:** 146  **Patch date:** 12-23
 **Previous list:** `Outstanding Task List_Patch145_12_23.md`
@@ -18,6 +18,6 @@
 
 ## Still open
 
-- Raise `GET /v1/billing/clients/{clientId}` to call 2 when the outside tools are updated (docs/26, A6 last step): the requester's decision.
+- Raise `GET /v1/billing/clients/{clientId}` to call 2 when the outside tools are updated (docs/26, A6 last step): the requester decided Dec 23, 2026 to wait until the bulk billing entry tool's patch 11 is live.
 - Stage A7 (choose which work shows on one invoice): planned, not designed.
 - Not deployed (API patches 141 to 146).

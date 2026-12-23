@@ -41,7 +41,7 @@
 import { z } from 'zod'
 import { BillingRateClass } from './billingRates.ts'
 import { BillTo } from './billTo.ts'
-import { IncludedWorkView, MOVE_UNDER_FEE_MAX } from './includedWork.ts'
+import { INCLUDED_WORK_OMITTED_MAX, IncludedWorkView, MOVE_UNDER_FEE_MAX } from './includedWork.ts'
 import { BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingPlan, BillingTimeEntryPlan, InvoicePlanAmount, InvoicePlanPart } from './billingPlans.ts'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -169,6 +169,11 @@ export const BillingInvoice = z.object({
   includedWorkView: IncludedWorkView.nullable()
     .optional()
     .describe("This invoice's own choice of what the client sees of Flat Fee Work. Null or left out: the matter's choice."),
+  /** Work left off one invoice (docs/26 stage A7, migration 174). */
+  includedWorkOmitted: z
+    .array(z.string())
+    .optional()
+    .describe("Ids of the Flat Fee Work (and covered expenses) under this invoice's fees that its printed and emailed copies leave out. Left out or empty: none."),
 })
 export type BillingInvoice = z.infer<typeof BillingInvoice>
 
@@ -471,6 +476,12 @@ export const InvoiceBody = z
     includedWorkView: IncludedWorkView.nullable()
       .optional()
       .describe("What the client sees of Flat Fee Work on this invoice. Null: the matter's choice. Left out: the matter's on create, the saved one on a save."),
+    /** Work left off one invoice (docs/26 stage A7, migration 174). */
+    includedWorkOmitted: z
+      .array(z.string().min(1).max(64))
+      .max(INCLUDED_WORK_OMITTED_MAX)
+      .optional()
+      .describe("Ids of Flat Fee Work (or covered expenses) of the invoice's matter that this invoice leaves out of what it prints (Total hours and Work detail); the work itself does not change. Left out: none on create, the saved list on a save; empty: none."),
   })
   .strict()
 export type InvoiceBody = z.infer<typeof InvoiceBody>

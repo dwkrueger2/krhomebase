@@ -24336,6 +24336,13 @@
                                   null
                                 ],
                                 "description": "This invoice's own choice of what the client sees of Flat Fee Work. Null or left out: the matter's choice."
+                              },
+                              "includedWorkOmitted": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Ids of the Flat Fee Work (and covered expenses) under this invoice's fees that its printed and emailed copies leave out. Left out or empty: none."
                               }
                             },
                             "required": [
@@ -28311,7 +28318,7 @@
     "/v1/billing/clients/{clientId}/invoices": {
       "post": {
         "summary": "Create a draft invoice from unbilled entries of one matter, parts of its billing plan lines and amounts toward its plans as a whole, with its lines and ledger posting. The number is the firm-wide highest plus one unless given.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_NUMBER_PRACTICE, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_ENTRY_INCLUDED, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry; Marks the entries billed (time_entry; a plan entry once its line, or its whole plan, is fully billed); Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_NUMBER_TAKEN, VALIDATION_INVOICE_NUMBER_PRACTICE, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_ENTRY_INCLUDED, VALIDATION_INCLUDED_WORK_UNKNOWN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -28520,6 +28527,16 @@
                       null
                     ],
                     "description": "What the client sees of Flat Fee Work on this invoice. Null: the matter's choice. Left out: the matter's on create, the saved one on a save."
+                  },
+                  "includedWorkOmitted": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 500,
+                    "description": "Ids of Flat Fee Work (or covered expenses) of the invoice's matter that this invoice leaves out of what it prints (Total hours and Work detail); the work itself does not change. Left out: none on create, the saved list on a save; empty: none."
                   }
                 },
                 "required": [
@@ -28875,7 +28892,7 @@
     "/v1/billing/clients/{clientId}/invoices/{invoiceId}": {
       "patch": {
         "summary": "Save a draft invoice: dates, write-off, office, entries, billing plan parts and amounts toward plans. Removed entries become billable again. Refused when locked.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_ENTRY_INCLUDED, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes invoice, invoice_line_item, ledger_entry, time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INVOICE_NOT_FOUND, VALIDATION_LOCKED_INVOICE, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_INVOICE_ENTRY_MISMATCH, VALIDATION_INVOICE_ENTRY_ON_PLAN, VALIDATION_INVOICE_ENTRY_INCLUDED, VALIDATION_INCLUDED_WORK_UNKNOWN, VALIDATION_INVOICE_PLAN_PART_DUPLICATE, VALIDATION_INVOICE_PLAN_PART_MISMATCH, VALIDATION_INVOICE_PLAN_PART_OVER, VALIDATION_INVOICE_PLAN_AMOUNT_DUPLICATE, VALIDATION_INVOICE_PLAN_AMOUNT_MISMATCH, VALIDATION_INVOICE_PLAN_AMOUNT_OVER, VALIDATION_OFFICE_UNKNOWN, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],
@@ -29094,6 +29111,16 @@
                       null
                     ],
                     "description": "What the client sees of Flat Fee Work on this invoice. Null: the matter's choice. Left out: the matter's on create, the saved one on a save."
+                  },
+                  "includedWorkOmitted": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "maxItems": 500,
+                    "description": "Ids of Flat Fee Work (or covered expenses) of the invoice's matter that this invoice leaves out of what it prints (Total hours and Work detail); the work itself does not change. Left out: none on create, the saved list on a save; empty: none."
                   }
                 },
                 "required": [

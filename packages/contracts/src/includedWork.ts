@@ -45,6 +45,48 @@ export function readIncludedWorkView(value: string | null | undefined): Included
 }
 
 // ----------------------------------------------------------------------------------------------------------
+// Work left off one invoice (docs/26 stage A7; the requester, Dec 22, 2026: "we need to move the work on or off the
+// invoice", choice (a); migration 174)
+
+/**
+ * Most pieces of work one invoice may leave out. The work stays off every invoice (decision D2); an invoice only
+ * chooses which pieces under its fees its Total hours and Work detail leave out. Hidden prints none either way.
+ */
+export const INCLUDED_WORK_OMITTED_MAX = 500
+
+/**
+ * The stored list (`invoice.included_work_omitted_json`) as ids: sorted, each once. Text that is not a JSON list, or
+ * an entry that is not text, reads as nothing left out (an entry that is not text is dropped), so a damaged value never
+ * hides work by mistake.
+ *
+ * @param value - The stored JSON text, or null.
+ * @returns The ids left out; empty when none.
+ */
+export function readIncludedWorkOmitted(value: string | null | undefined): string[] {
+  let parsed: unknown = null
+  try {
+    parsed = value ? JSON.parse(value) : null
+  } catch {
+    parsed = null
+  }
+  const rVal = Array.isArray(parsed) ? normalIncludedWorkOmitted(parsed.filter((item): item is string => typeof item === 'string')) : []
+  return rVal
+}
+
+/** A list of ids as it is stored and compared: each once, sorted, no empty text. */
+export function normalIncludedWorkOmitted(ids: readonly string[]): string[] {
+  const rVal = [...new Set(ids.map((id) => id.trim()).filter(Boolean))].sort()
+  return rVal
+}
+
+/** The JSON text to store: null when nothing is left out. */
+export function includedWorkOmittedJson(ids: readonly string[]): string | null {
+  const list = normalIncludedWorkOmitted(ids)
+  const rVal = list.length ? JSON.stringify(list) : null
+  return rVal
+}
+
+// ----------------------------------------------------------------------------------------------------------
 // Moving entries under a fee (docs/26 stage A3; the requester, Dec 21, 2026)
 
 /** Most entries one Move under a fee may take. */

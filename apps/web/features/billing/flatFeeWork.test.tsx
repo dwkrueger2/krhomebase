@@ -9,8 +9,9 @@ import { BUILT_IN_BILLING_RATE_CLASSES } from '@krhomebase/contracts'
 import AddOpenTimeFeesDialog from './components/AddOpenTimeFeesDialog.client'
 import EditTimeAndFeeDialog from './components/EditTimeAndFeeDialog.client'
 import TimeAndFeesLedger from './components/TimeAndFeesLedger.client'
-import { FLAT_FEE_WORK, entryNamesFee, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkLabel, includedWorkTip, isCoveredExpense, isFlatFeeWork, moveCandidates, suggestedFee } from './flatFeeWork'
+import { FLAT_FEE_WORK, chooseWorkLabel, entryNamesFee, invoiceFeeWork, shownWorkHours, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkLabel, includedWorkTip, isCoveredExpense, isFlatFeeWork, moveCandidates, suggestedFee } from './flatFeeWork'
 import MoveUnderFeeDialog from './components/MoveUnderFeeDialog.client'
+import InvoiceWorkPicker from './components/InvoiceWorkPicker.client'
 import { newTimeEntryBody } from './newTimeEntryBody'
 import type { BillingTimeEntry } from './types'
 
@@ -332,5 +333,34 @@ describe('Move under a fee (stage A3, web patch 714)', () => {
     const html = renderToStaticMarkup(<EditTimeAndFeeDialog flatFees={ALL} matterNumbers={['501.1']} prefill={{ kind: 'Time', includedIn: 'fee-old', matterNumber: '501.1' }} staffOptions={staff} onCancel={() => {}} onSave={async () => {}} />)
     expect(html).toContain('- FFW')
     expect(html).toContain('<option value="fee-old" selected="">')
+  })
+})
+
+describe('Work left off one invoice (stage A7, web patch 716)', () => {
+  const EARLY = entry({ id: 'work-0', date: '11/20/2026', description: 'First meeting', kind: 'Time', includedIn: 'fee-new', hours: 1.3, rate: 300, amount: 0, billingStatus: 'Not Billable' })
+  const COST = entry({ id: 'cost-1', date: '12/02/2026', description: 'Recording fee', kind: 'Expense Recovery', includedIn: 'fee-new', hours: 1, rate: 45, amount: 0, billingStatus: 'Not Billable' })
+  const ALL = [...ENTRIES, EARLY, COST]
+
+  it('groups the invoice fees that have work, oldest work first, and counts shown hours only', () => {
+    const groups = invoiceFeeWork(['fee-new', 'time-1', 'fee-old', 'fee-new'], ALL)
+    expect(groups.map((group) => group.fee.id)).toEqual(['fee-new'])
+    expect(groups[0]!.work.map((item) => item.id)).toEqual(['work-0', 'work-1', 'cost-1'])
+    expect(shownWorkHours(groups[0]!.work, [])).toBe(3.8)
+    expect(shownWorkHours(groups[0]!.work, ['work-1'])).toBe(1.3)
+    expect(chooseWorkLabel(groups, [])).toBe('Choose work')
+    expect(chooseWorkLabel(groups, ['work-1', 'cost-1', 'not-here'])).toBe('Choose work · 2 left out')
+  })
+
+  it('ticks the work shown and draws a left-out piece struck through, with Done only when it may change', () => {
+    const groups = invoiceFeeWork(['fee-new'], ALL)
+    const html = renderToStaticMarkup(<InvoiceWorkPicker groups={groups} omitted={['work-1']} readOnly={false} onCancel={() => {}} onDone={() => {}} />)
+    expect(html).toContain('2 of 3 shown')
+    expect(html).toContain('1.3 h shown')
+    expect(html).toContain('$45.00 cost')
+    expect(html).toContain('line-through')
+    expect(html).toContain('invoice-work-picker-done')
+    const readOnly = renderToStaticMarkup(<InvoiceWorkPicker groups={groups} omitted={[]} readOnly onCancel={() => {}} onDone={() => {}} />)
+    expect(readOnly).not.toContain('invoice-work-picker-done')
+    expect(readOnly).toContain('3 of 3 shown')
   })
 })

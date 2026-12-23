@@ -71,8 +71,10 @@ import { addShellLeaveGuard } from '@/components/shell/shellHistory'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import EditTimeAndFeeDialog from './EditTimeAndFeeDialog.client'
 import AddOpenTimeFeesDialog from './AddOpenTimeFeesDialog.client'
+import InvoiceWorkPicker from './InvoiceWorkPicker.client'
 import AccountingDatePicker, { formatAccountingDate, parseAccountingDate } from './AccountingDatePicker.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
+import { chooseWorkLabel, invoiceFeeWork, shownWorkHours } from '../flatFeeWork'
 import InvoiceLockConfirm, { type InvoiceConfirmMode } from './InvoiceLockConfirm.client'
 import InvoicePrintIntent from './InvoicePrintIntent.client'
 import SendInvoiceDialog from './SendInvoiceDialog.client'
@@ -92,6 +94,11 @@ const STYLES = {
   field:
     'px-1.5 py-1 w-full rounded border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[9pt]',
   label: 'gap-1 grid text-[9pt] font-semibold text-[var(--kr-theme-text-muted,#526172)]',
+  // Stage A7 (web patch 716): Choose work, as tall as the fields beside it; a teal edge while work is left out.
+  chooseWork:
+    'px-1.5 py-1 w-full rounded-[3px] border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-left text-[9pt] font-semibold text-[var(--kr-theme-text,#243142)] disabled:opacity-50',
+  chooseWorkActive:
+    'px-1.5 py-1 w-full rounded-[3px] border border-l-[3px] border-(--kr-theme-teal) bg-(--kr-theme-card-surface) text-left text-[9pt] font-semibold text-[var(--kr-theme-text,#243142)] disabled:opacity-50',
   mutedBox:
     'p-2 rounded border border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#f7f9fb)]',
   button:
@@ -274,6 +281,8 @@ export default function InvoiceEditDialog({
   const [expanded, setExpanded] = useState(false)
   const [openTimeFees, setOpenTimeFees] = useState(false)
   const [editingEntry, setEditingEntry] = useState<BillingTimeEntry | null>(null)
+  /** Stage A7: the Choose work pop-up is open. */
+  const [choosingWork, setChoosingWork] = useState(false)
   // Write-off is held as a positive dollar amount for the currency input; it is saved as a negative adjustment.
   const [writeOff, setWriteOff] = useState(Math.abs(invoice.writeOff || 0))
   // Tax line: tax is held as a positive dollar amount and added to the invoice total.
@@ -396,6 +405,16 @@ export default function InvoiceEditDialog({
       .reduce((sum, id) => sum + (allEntries.find((entry) => entry.id === id)?.includedHours ?? 0), 0) * 100,
   ) / 100
   const matterView: IncludedWorkView = includedWorkViewOf(null, matterIncludedWork?.[draft.matterNumber])
+  /** Docs/26 stage A7 (web patch 716): this invoice's fees with work under them, and the pieces it leaves out. */
+  const feeWork = invoiceFeeWork([...entries.map((entry) => entry.id), ...planParts.map((part) => part.timeEntryId)], allEntries)
+  const omittedWork = draft.includedWorkOmitted ?? []
+  const omittedKey = (ids: readonly string[] | undefined) => [...(ids ?? [])].sort().join()
+  /** A fee's Time cell: "3.9 h work", or "2.5 of 3.9 h work" while this invoice leaves some of it out. */
+  const includedHoursCell = (feeId: string, hours: number) => {
+    const group = feeWork.find((item) => item.fee.id === feeId)
+    const shown = group ? shownWorkHours(group.work, omittedWork) : hours
+    return shown === hours ? `${hours.toFixed(1)} h work` : `${shown.toFixed(1)} of ${hours.toFixed(1)} h work`
+  }
   /** Office state: the office the invoice prints with now (its own, else the client's). */
   const officeNow = draft.officeId ?? clientOfficeId ?? null
   const clientOfficeLabel = offices?.find((office) => office.id === clientOfficeId)?.label ?? offices?.find((office) => office.isPrimary)?.label ?? 'primary'
@@ -428,6 +447,9 @@ export default function InvoiceEditDialog({
       planPartsKey(planParts) !== planPartsKey(invoice.planParts ?? []) ||
       planAmountsKey(planAmounts) !== planAmountsKey(invoice.planAmounts ?? []) ||
       (draft.officeId ?? null) !== (invoice.officeId ?? null) ||
+      // Flat Fee Work (stages A2 and A7): the client's view and the work left out count as changes.
+      (draft.includedWorkView ?? null) !== (invoice.includedWorkView ?? null) ||
+      omittedKey(draft.includedWorkOmitted) !== omittedKey(invoice.includedWorkOmitted) ||
       [...savedEntryIds].sort().join() !== entries.map((entry) => entry.id).sort().join())
   useReportUnsavedChanges('invoice-edit', dirty)
   /** Cancel, Close, Back or a link out: at once when nothing changed, else after "Leave without saving?". */
@@ -789,6 +811,22 @@ export default function InvoiceEditDialog({
               </select>
             </label>
           ) : null}
+          {/* Stage A7 (web patch 716): choose which pieces of the fees' work this invoice prints. */}
+          {feeWork.length ? (
+            <div className={STYLES.label}>
+              Work shown
+              <button
+              className={omittedWork.length ? STYLES.chooseWorkActive : STYLES.chooseWork}
+              data-kr-element="invoice-included-work-choose"
+              disabled={busy}
+              title="Choose which pieces of the work under this invoice's fees print on it (Total hours and Work detail). The work is not changed and is never billed."
+              type="button"
+              onClick={() => setChoosingWork(true)}
+            >
+              {chooseWorkLabel(feeWork, omittedWork)}
+              </button>
+            </div>
+          ) : null}
         </div>
 
         {/* Bill to row: who the bill is titled to and who pays it; the client unless someone else is named. */}
@@ -880,7 +918,7 @@ export default function InvoiceEditDialog({
                   data-kr-element={entry.includedHours ? 'invoice-entry-included-hours' : undefined}
                   title={entry.includedHours ? `${entry.includedHours.toFixed(1)} hours of work included in this fee, not billed` : undefined}
                 >
-                  {entry.includedHours ? `${entry.includedHours.toFixed(1)} h work` : `${entry.hours.toFixed(1)} h`}
+                  {entry.includedHours ? includedHoursCell(entry.id, entry.includedHours) : `${entry.hours.toFixed(1)} h`}
                 </span>
                 <span className={`${LAYOUT_STYLES.cellRight} font-semibold tabular-nums`}>
                   {formatAccountingAmount(entry.amount)}
@@ -1042,6 +1080,19 @@ export default function InvoiceEditDialog({
             matterTitles={matterTitles}
             onAdd={attach}
             onCancel={() => setOpenTimeFees(false)}
+          />
+        ) : null}
+        {/* Stage A7 (web patch 716): which pieces of the fees' work this invoice prints. */}
+        {choosingWork ? (
+          <InvoiceWorkPicker
+            groups={feeWork}
+            omitted={omittedWork}
+            readOnly={reviewOnly || isVoid}
+            onCancel={() => setChoosingWork(false)}
+            onDone={(ids) => {
+              setDraft((current) => ({ ...current, includedWorkOmitted: ids }))
+              setChoosingWork(false)
+            }}
           />
         ) : null}
         {editingEntry ? (

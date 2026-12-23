@@ -1,7 +1,7 @@
 # Outstanding Task List: Repository Patch 173
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 23, 2026 12:45am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 23, 2026 8:44am</small>
 
 **Track:** Repository  **Version:** 1.2.0  **Patch:** 173  **Patch date:** 12-23
 **Previous list:** `Outstanding Task List_Patch172_12_23.md`
@@ -20,7 +20,7 @@
 
 ## Still open
 
-- **The billing record's call number:** docs/26 says to raise `GET /v1/billing/clients/{clientId}` to call 2 when the outside tools are updated. The requester decides when (after the tool's patch 11 is live is the natural time).
+- **The billing record's call number:** docs/26 says to raise `GET /v1/billing/clients/{clientId}` to call 2 when the outside tools are updated. The requester decided (Dec 23, 2026: "Wait until live"): raise it only after the bulk billing entry tool's patch 11 is deployed live.
 - **Record the narration again:** `pnpm narrations:record` (the requester runs it).
 - Stage A7 (choose which work shows on one invoice): planned, not designed.
 - Nothing deployed. Deploy order: API and web together (`pnpm deploy:hotDelay3`; API 146 holds 141 to 146, web 715), then the sandbox (`pnpm deploy:sandbox`), then the tool (`pnpm.cmd run deploy:sandbox`, then `deploy:live` in its folder).

@@ -156,3 +156,52 @@ export function suggestedFee(entries: readonly BillingTimeEntry[], fees: readonl
   }
   return best ?? [...fees].sort((a, b) => entryTime(b.date) - entryTime(a.date) || b.id.localeCompare(a.id))[0]
 }
+
+// ----------------------------------------------------------------------------------------------------------
+// Work left off one invoice (docs/26 stage A7; the requester, Dec 22, 2026: "we need to move the work on or off the
+// invoice"; web patch 716). The work stays off every invoice; an invoice only chooses which pieces under its fees its
+// Total hours and Work detail print.
+
+/** One fee on an invoice and the work under it, oldest first. */
+export interface InvoiceFeeWork {
+  fee: BillingTimeEntry
+  work: BillingTimeEntry[]
+}
+
+/**
+ * The fees an invoice bills (its entries and the fees its plan parts bill) that have work under them, each with its work.
+ *
+ * @param feeIds - The invoice's entry ids and its plan parts' fee ids, in the editor's order.
+ * @param entries - The client's entries (the billing record's).
+ */
+export function invoiceFeeWork(feeIds: readonly string[], entries: readonly BillingTimeEntry[]): InvoiceFeeWork[] {
+  const rVal = [...new Set(feeIds)]
+    .map((id) => entries.find((entry) => entry.id === id))
+    .filter((fee): fee is BillingTimeEntry => Boolean(fee))
+    .map((fee) => ({
+      fee,
+      work: entries.filter((entry) => entry.includedIn === fee.id).sort((a, b) => sortableDate(a.date).localeCompare(sortableDate(b.date)) || a.id.localeCompare(b.id)),
+    }))
+    .filter((group) => group.work.length > 0)
+  return rVal
+}
+
+/** The hours of a fee's work that the invoice still shows (covered expenses are costs, never hours). */
+export function shownWorkHours(work: readonly BillingTimeEntry[], omitted: readonly string[]): number {
+  const rVal = Math.round(work.filter((entry) => !omitted.includes(entry.id) && !isCoveredExpense(entry)).reduce((sum, entry) => sum + entry.hours, 0) * 100) / 100
+  return rVal
+}
+
+/** What the Choose work button says: "Choose work", or "Choose work · 2 left out". */
+export function chooseWorkLabel(groups: readonly InvoiceFeeWork[], omitted: readonly string[]): string {
+  const left = groups.flatMap((group) => group.work).filter((entry) => omitted.includes(entry.id)).length
+  const rVal = left ? `Choose work · ${left} left out` : 'Choose work'
+  return rVal
+}
+
+/** MM/DD/YYYY or YYYY-MM-DD as YYYY-MM-DD, for sorting; the text itself otherwise. */
+function sortableDate(value: string): string {
+  const us = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
+  const rVal = us ? `${us[3]}-${us[1]}-${us[2]}` : value
+  return rVal
+}

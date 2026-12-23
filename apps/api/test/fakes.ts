@@ -92,6 +92,8 @@ export const FLAT_FEE_WORK_MIGRATION = join(MIGRATIONS, 'Migration_Patch169_12_2
 export const FLAT_FEE_WORK_VIEW_MIGRATION = join(MIGRATIONS, 'Migration_Patch170_12_21_flat_fee_work_view.sql')
 /** Migration 171: `time_entry.entry_kind`, Expense Recovery (API patch 144). Built with fullSchema until Schema 9.0 is regenerated with it. */
 export const EXPENSE_RECOVERY_MIGRATION = join(MIGRATIONS, 'Migration_Patch171_12_22_expense_recovery.sql')
+/** Migration 174 (docs/26 stage A7): the work one invoice leaves out. */
+export const INCLUDED_WORK_OMITTED_MIGRATION = join(MIGRATIONS, 'Migration_Patch174_12_23_included_work_omitted.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -320,6 +322,9 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     // Migration 171, the same way: skipped once time_entry has entry_kind.
     const hasEntryKind = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('time_entry') WHERE name = 'entry_kind'").get() as { n: number }
     if (!hasEntryKind.n) sqlite.exec(withoutOpeningLogRow(readFileSync(EXPENSE_RECOVERY_MIGRATION, 'utf8')))
+    // Migration 174, the same way: skipped once invoice has included_work_omitted_json.
+    const hasOmitted = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('invoice') WHERE name = 'included_work_omitted_json'").get() as { n: number }
+    if (!hasOmitted.n) sqlite.exec(withoutOpeningLogRow(readFileSync(INCLUDED_WORK_OMITTED_MIGRATION, 'utf8')))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))
