@@ -1,7 +1,7 @@
 {
   "name": "@krhomebase/tool-sdk",
-  "version": "1.4.1",
-  "patchNum": "13",
+  "version": "1.4.2",
+  "patchNum": "14",
   "patchDate": "12-23",
   "private": true,
   "type": "module",

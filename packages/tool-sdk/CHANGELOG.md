@@ -1,9 +1,16 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 2.0</small><br>
-<small>Updated Dec 23, 2026 9:53am</small>
+<small>Version 2.1</small><br>
+<small>Updated Dec 23, 2026 11:20am</small>
 
 Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit can still connect. From 1.4.0 on, each call has a number; see 1.4.0.
+
+## 1.4.2 (Dec 23, 2026)
+
+**Changed**
+
+- **The guide is current for a tool's time entries** (section 6.1). It now describes what KR Homebase and the sandbox already accept: `Expense Recovery` entries (quantity in `hours`, unit cost in `rate`, the amount their product), and work or costs a flat fee includes, named with `includedInRef` (the fee's `bcid`, or the `entryKey` of a fee saved earlier in the same batch; amount 0.00 and `Not Billable`). It also lists the refusal `VALIDATION_INCLUDED_FEE_NOT_FOUND` (section 8), says how to read covered entries in the billing record (call 2), and names the sandbox's sample fee `BCSBX03`.
+- Nothing else. The code and the call numbers are the same as in 1.4.1, so a tool built with 1.4.1 does not need to be rebuilt.
 
 ## 1.4.1 (Dec 23, 2026)
 

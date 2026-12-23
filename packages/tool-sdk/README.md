@@ -1,10 +1,10 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 2.9</small><br>
-<small>Updated Dec 23, 2026 9:53am</small>
+<small>Version 3.0</small><br>
+<small>Updated Dec 23, 2026 11:20am</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
-**Kit version:** 1.4.1 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
+**Kit version:** 1.4.2 (`TOOL_SDK_VERSION` in `@krhomebase/tool-sdk/version`). What changed in each release: `CHANGELOG.md`.
 
 **What you build:** a web page you host yourself. A KR Homebase super admin adds it to the left menu. When someone opens it, KR Homebase shows your page in its workspace inside a sealed frame, and in its own window when the person pops it out. Your page reads and writes KR Homebase data only through this kit and only within the permissions the super admin granted.
 
@@ -60,13 +60,13 @@ The super admin needs from you: the label, description, version, your page's add
 
 ## 3. Install
 
-The kit is delivered as a file, `krhomebase-tool-sdk-1.4.1.tgz`, inside the release zip (section 0). Copy it into your project and install it:
+The kit is delivered as a file, `krhomebase-tool-sdk-1.4.2.tgz`, inside the release zip (section 0). Copy it into your project and install it:
 
 ```powershell
-pnpm add ./krhomebase-tool-sdk-1.4.1.tgz
+pnpm add ./krhomebase-tool-sdk-1.4.2.tgz
 ```
 
-`npm install ./krhomebase-tool-sdk-1.4.1.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
+`npm install ./krhomebase-tool-sdk-1.4.2.tgz` works too. The kit has no other dependencies. It ships JavaScript modules with TypeScript types.
 
 | Import | Use |
 |---|---|
@@ -279,7 +279,7 @@ A permission is `<area>:read` (look) or `<area>:write` (create, change, delete).
 
 ### 6.1 Saving Time & Fees entries (`billing:write`)
 
-A tool with `billing:write` may save time and flat-fee entries, one call each, see the ones it saved, and delete them. **Frame only**, so the signed-in person's own billing rights apply. It cannot mark an entry Billed, change an entry, or touch invoices, payments or trust.
+A tool with `billing:write` may save time, flat-fee and expense entries, one call each, see the ones it saved, and delete them. **Frame only**, so the signed-in person's own billing rights apply. It cannot mark an entry Billed, change an entry, or touch invoices, payments or trust.
 
 | Call | What it does |
 |---|---|
@@ -307,9 +307,32 @@ const reply = await host.api.post('/v1/billing/clients/' + clientId + '/time-ent
 
 - **Send it again when you are not sure.** After a time-out you cannot know whether the entry was saved. Send the same entry with the same `batchKey` and `entryKey`: if it was saved, KR Homebase answers that entry with `created: false` and saves nothing. You can also pick up an interrupted batch this way (the list gives its `batchKey`).
 - **Retry** `BRIDGE_TIMEOUT`, `BILLING_UNAVAILABLE`, `RATE_LIMITED` and any HTTP 5xx. Other refusals need a change first.
-- **Rules:** `billingStatus` is `Delay Bill`, `Bill Next Invoice` or `Not Billable`; the description, activity category and staff member are required; the date is a real day; a `Time` entry has hours above zero and an amount equal to hours times rate (to the cent); a no-charge call or text may have 0 hours and a 0 amount, as `Delay Bill` (it waits for an invoice, at $0.00) or as `Not Billable` (a record only), never as `Bill Next Invoice`; a `Flat Fee Service` has no hours unless `internalTimeTracked` is true. A broken rule is `VALIDATION_TOOL_ENTRY_REFUSED`, and `details.field` names the field. Read the client's matters, staff and rates from `GET /v1/billing/clients/{clientId}` (`billing:read`).
+- **Rules:** `billingStatus` is `Delay Bill`, `Bill Next Invoice` or `Not Billable`; the description, activity category and staff member are required; the date is a real day; hours are 24 or less, the rate 10,000 or less and the amount 1,000,000 or less, each with at most two decimals. By `kind`:
+
+| `kind` | `hours` | `rate` | `amount` |
+|---|---|---|---|
+| `Time` | Above zero. A no-charge call or text may have 0 hours and a 0 amount, as `Delay Bill` (it waits for an invoice, at $0.00) or as `Not Billable` (a record only), never as `Bill Next Invoice`. | The hourly rate | Hours times rate, to the cent |
+| `Flat Fee Service` | 0, unless `internalTimeTracked` is true | Any; KR Homebase saves 0 | The fee |
+| `Expense Recovery` (filing fees, postage, printing, travel) | The quantity, above zero | The unit cost, above zero | Quantity times unit cost, to the cent. Never `internalTimeTracked`. |
+
+  A broken rule is `VALIDATION_TOOL_ENTRY_REFUSED`, and `details.field` names the field. Read the client's matters, staff and rates from `GET /v1/billing/clients/{clientId}` (`billing:read`).
+- **Work and costs a flat fee includes.** Time worked under a flat fee, or a cost the fee covers, is saved under that fee: it keeps its hours and rate as its value, but it is never billed and never goes on an invoice (the fee is billed). Name the fee in `includedInRef`, with exactly one of:
+  - `{ bcid: 'BC4K9QW' }`, a flat fee already saved on the same matter (Billing shows its BCID; your own saved fee's reply gives it);
+  - `{ entryKey: 'row-1' }`, a flat fee saved earlier in the same batch. Save a batch's fees before the work under them.
+
+  A `Time` entry with `includedInRef` is Flat Fee Work, an `Expense Recovery` a covered cost. Send its hours (an expense's quantity) above zero, an amount of 0.00 and `Not Billable`; the rate (an expense's unit cost) is kept as its value, and a `Time` entry's rate of 0 is filled with the staff member's standard rate. A `Flat Fee Service` is never included in a fee. A fee that is not a flat fee of the entry's matter, or an entry key that names no fee saved before, is `VALIDATION_INCLUDED_FEE_NOT_FOUND` (`details.field` is `includedInRef`). Never send `includedIn` (an id: people's saves use it).
+
+  ```ts
+  // 2.5 hours of work under the flat fee saved earlier in this batch as row-1
+  { matterId, date: '2026-11-03', description: 'Met with the client about the trust.', activityCategory: 'EP Work',
+    kind: 'Time', hours: 2.5, rate: 0, amount: 0, billingStatus: 'Not Billable', staffId,
+    includedInRef: { entryKey: 'row-1' },
+    tracking: { batchKey, entryKey: 'row-2', rowNumber: 2, rowCount: 24, fileName: 'entries.json', fileSha256 } }
+  ```
+
+- **Reading the record (call 2 since kit 1.4.1).** In `GET /v1/billing/clients/{clientId}`, an entry with `includedIn` is work or a cost covered by that fee, at amount 0. Leave those entries out when you total hours or values, or count billable time. Each flat fee carries `includedHours`, `includedValue` and `includedExpenses`; an `Expense Recovery` entry's `hours` is a quantity, never time.
 - **Not undoable.** Saving a batch cannot be taken back in one step; tell the person before they start. Entries on an invoice can no longer be deleted (`VALIDATION_BILLED_TIME_ENTRY_LOCKED`).
-- **In the sandbox** nothing is saved, so the history always shows the one sample batch. An entry whose description contains `[sandbox fail]` is refused, to try your failure report.
+- **In the sandbox** nothing is saved, so the history always shows the one sample batch, and an `entryKey` in `includedInRef` is taken as named. The sample flat fee `BCSBX03` (client `cl_sbx_901`, matter `mat_sbx_901_1`) takes `includedInRef: { bcid: 'BCSBX03' }`; any other BCID is refused. An entry whose description contains `[sandbox fail]` is refused, to try your failure report.
 
 ## 7. Your server (path B)
 
@@ -352,6 +375,8 @@ When your server needs the emails currently permitted for its registration, gran
 | `BRIDGE_TIMEOUT`, `BRIDGE_CLOSED`, `BAD_PATH` | Made by the kit: no answer, disconnected, or a path outside `/v1/`. | Check the path; reload the tool. |
 | `NETWORK_FAILED`, `REQUEST_TIMEOUT` | Made by the kit's server client: KR Homebase could not be reached, or did not answer in time. | Try again later. |
 | `VALIDATION_TOOL_ENTRY_REFUSED`, `VALIDATION_TOOL_ENTRY_NOT_OWN`, `VALIDATION_TOOL_BATCH_MISMATCH` | A time entry broke a rule, is not one your tool saved, or reuses a batch key for another client or file. | Section 6.1. |
+| `VALIDATION_INCLUDED_FEE_NOT_FOUND` | `includedInRef` names no flat fee of the entry's matter (or no fee saved earlier in the batch). | Section 6.1. |
+| `VALIDATION_BILLED_TIME_ENTRY_LOCKED` | The entry you tried to delete is on an invoice. | Leave it; section 6.1. |
 
 `details.reason` for `TOOL_FORBIDDEN`: `tool_unknown`, `tool_disabled`, `role_not_allowed` (the person's role may not use the tool), `user_not_allowed` (the person's email is not on the registration, or the list is empty), `developers_only` (the tool is shown only to Internal Developers), `tool_sandbox_only` (registered as Sandbox only: use the tool sandbox), `tool_local_only` (registered as Local development only: it works only in a KR Homebase run with `pnpm dev`), `route_not_open_to_tools`, `scope_not_granted` (`details.needs` names the permission), `tool_channel_not_allowed` (the route works on the other path only: write routes only in the frame, `GET /v1/tools/permitted-users` only from a server; `details.availableChannels` names it), `server_access_disabled`, `ip_not_allowed`.
 
@@ -384,7 +409,7 @@ When the tool works in the sandbox, host it at its https address and send the re
 
 ```powershell
 $Example = "C:\path\to\hello-tool"   # copy the example folder out of the kit
-Copy-Item .\krhomebase-tool-sdk-1.4.1.tgz $Example
+Copy-Item .\krhomebase-tool-sdk-1.4.2.tgz $Example
 Set-Location $Example
 pnpm install
 pnpm dev        # serves http://localhost:5173
