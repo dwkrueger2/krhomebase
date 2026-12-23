@@ -1,7 +1,7 @@
 # 00_PromptMemoryStart
 
-<small>Version 2.6</small><br>
-<small>Updated Dec 21, 2026 10:43pm</small>
+<small>Version 2.7</small><br>
+<small>Updated Dec 23, 2026 2:42pm</small>
 
 **Purpose:** Read and follow this file at the start of every new prompt in this repository.
 
@@ -13,16 +13,16 @@
 
 ## 1. Response Header (required on every response)
 
-Begin every response with these four lines, as plain text (since Dec 21, 2026, repository patch 168: the requester's shared header, "Rules 1.2"):
+Begin every response with these four lines, not in a code block, each label in markdown bold (since Dec 21, 2026, repository patch 168: the requester's shared header; bold labels since Dec 23, 2026, patch 177):
 
 ```text
-<square> Session: <name> · <where> · Git: <branch>, pushed / not pushed (<what is waiting>)
-Matter: KR Homebase (WEB) · Folder: <working directory>
-Subject: <main goal of the chat> · Detail: <current subtopic and step>
-Response time: <YYYY-MM-DD HH:MM> · Handoff: logged / not logged / n/a · Rules 1.2 · <source>
+<square> **Session:** <name> · <where> · **Git:** <branch>, pushed / not pushed (<what is waiting>)
+**Matter:** KR Homebase (KRH) · **Folder:** <working directory>
+**Subject:** <main goal of the chat> · **Detail:** <current subtopic and step>
+**Response time:** <YYYY-MM-DD HH:MM> · **Handoff:** logged / not logged / n/a · Rules <version> · <source>
 ```
 
-`AGENTS.md`, "Response Header - Every Response", says what each part means: the squares and computers, the source tag, the session names (`H-WEB.4`, a fork `H-WEB.4a`, a GPT session `G-WEB.2`) and the registry they come from. This command reads every value the header needs; write "unknown" for any it cannot read, never a guess:
+`AGENTS.md`, "Response Header - Every Response", says what each part means: the squares and computers, the source tag, the session names (`H-KRH.4`, a fork `H-KRH.4a`, a GPT session `G-KRH.2`) and the registry they come from. This command reads every value the header needs; write "unknown" for any it cannot read, never a guess:
 
 ```powershell
 $SetLocation = "D:\Repos\KrhomebaseGPT"

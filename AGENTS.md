@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.88</small><br>
-<small>Updated Dec 21, 2026 10:45pm</small>
+<small>Version 2.89</small><br>
+<small>Updated Dec 23, 2026 2:42pm</small>
 
 ## Agent Guide Index
 
@@ -36,22 +36,22 @@
 
 ## Response Header - Every Response
 
-Since Dec 21, 2026 (the requester, repository patch 168), every chat in this repository, Claude Code or GPT (Codex), uses the same header as the requester's own shared rules ("Rules 1.2", kept in their claude.ai Instructions and their global `CLAUDE.md`). If a session also has those rules, it follows them once; this section only fills them in for this repository. Begin every response with these four lines, as plain text (not in a code block):
+Since Dec 21, 2026 (the requester, repository patch 168), every chat in this repository, Claude Code or GPT (Codex), uses the same header as the requester's own shared rules ("Rules 1.3" since Dec 23, 2026, kept in their claude.ai Instructions and their global `CLAUDE.md`). If a session also has those rules, it follows them once; this section only fills them in for this repository. Begin every response with these four lines, not in a code block, each label in markdown bold so it stands out (the requester, Dec 23, 2026):
 
 ```text
-<square> Session: <name> · <where> · Git: <branch>, pushed / not pushed (<what is waiting>)
-Matter: KR Homebase (WEB) · Folder: <working directory>
-Subject: <main goal of the chat> · Detail: <current subtopic and step>
-Response time: <YYYY-MM-DD HH:MM> · Handoff: logged / not logged / n/a · Rules 1.2 · <source>
+<square> **Session:** <name> · <where> · **Git:** <branch>, pushed / not pushed (<what is waiting>)
+**Matter:** KR Homebase (KRH) · **Folder:** <working directory>
+**Subject:** <main goal of the chat> · **Detail:** <current subtopic and step>
+**Response time:** <YYYY-MM-DD HH:MM> · **Handoff:** logged / not logged / n/a · Rules <version> · <source>
 ```
 
-For example:
+For example (as typed; the reply shows the labels in bold):
 
 ```text
-🟦 Session: H-WEB.4a Open time fees · SMOKIN_ELISA (Home) · Git: impeccable-11-09, not pushed (2 commits ahead)
-Matter: KR Homebase (WEB) · Folder: D:\Repos\krhomebase
-Subject: Billing, Add Open Time & Fees · Detail: web patch 672, waiting on deploy
-Response time: 2026-12-21 22:40 · Handoff: n/a · Rules 1.2 · CLAUDE.md
+🟦 **Session:** H-KRH.4a Open time fees · SMOKIN_ELISA (Home) · **Git:** impeccable-11-09, not pushed (2 commits ahead)
+**Matter:** KR Homebase (KRH) · **Folder:** D:\Repos\krhomebase
+**Subject:** Billing, Add Open Time & Fees · **Detail:** web patch 672, waiting on deploy
+**Response time:** 2026-12-21 22:40 · **Handoff:** n/a · Rules 1.3 · CLAUDE.md
 ```
 
 - **Check every value.** Write "unknown" rather than guess, and "n/a" when a part does not apply.
@@ -65,25 +65,26 @@ Response time: 2026-12-21 22:40 · Handoff: n/a · Rules 1.2 · CLAUDE.md
   | Code in the Cloud (Linux, or no C: drive) | 🟪 | `Cloud` | `C-` |
   | Any other computer | none | ask the requester which machine it is | ask |
 
-- **Git.** The branch, then "pushed" when `git status -sb` shows nothing ahead and no changed files; otherwise "not pushed" with what is waiting, for example "(3 files, 2 commits ahead)". A Claude Code session shows `impeccable-11-09` and `D:\Repos\krhomebase`; a GPT session shows `GPTWork1` and `D:\Repos\KrhomebaseGPT`.
+- **Git.** Always shown in this repository, because it is a coding project (the requester, Dec 23, 2026: "if it's a coding project I need to be able to see the branch"). The branch, then "pushed" when `git status -sb` shows nothing ahead and no changed files; otherwise "not pushed" with what is waiting, for example "(3 files, 2 commits ahead)". A Claude Code session shows `impeccable-11-09` and `D:\Repos\krhomebase`; a GPT session shows `GPTWork1` and `D:\Repos\KrhomebaseGPT`.
 - **Response time** (the requester, Nov 25, 2026; format changed Dec 21, 2026): the computer's local time when the response is written, read from the clock (PowerShell `Get-Date -Format 'yyyy-MM-dd HH:mm'`), never guessed or copied from an earlier response. A session that cannot read the clock writes the date alone and says "time not read".
 - **Source** (end of line 4): "CLAUDE.md" when the shared rules reached the session in a `CLAUDE.md` file (this repository's `CLAUDE.md` loads this guide), "claude.ai" when they came from the requester's account Instructions, "both" when both, and "AGENTS.md" when this guide is the only place the session read them (a GPT session).
 - **Handoff** says whether this session's move between computers is written in the handoff log: logged, not logged, or n/a.
+- **Rules version** is the version of the requester's shared rules that the session has (1.3 since Dec 23, 2026; it goes up when the requester changes them).
 
 `docs/00_PromptMemoryStart.md` section 1 holds the commands for these values and the PowerShell command format (every command block starts with `Set-Location` and uses `$SetLocation` for the working path).
 
 ### Session names
 
-- **The pattern.** `<letter>-WEB.<n> <short description>`: the letter from the table above, the code `WEB` for work in this repository, and `<n>` the next number for `WEB` in the registry at the top of `I:\My Drive\002 Claude Handoff\handoff-log.md`. A GPT (Codex) session uses the letter `G-` instead (`G-WEB.2`), so its sessions never take a Claude number. A session that cannot read the registry writes `?` for the number.
+- **The pattern.** `<letter>-KRH.<n> <short description>`: the letter from the table above, the code `KRH` for work in this repository (the requester, Dec 23, 2026; `WEB` is the K&R website, not KR Homebase), and `<n>` the next number for `KRH` in the registry at the top of `I:\My Drive\002 Claude Handoff\handoff-log.md`. A GPT (Codex) session uses the letter `G-` instead (`G-KRH.2`), so its sessions never take a Claude number. A session that cannot read the registry writes `?` for the number.
 - **Claude Code sets the title** and writes the number back to the registry at once (the one write Hard Rule 1 allows there). A session that cannot set its own title reminds the requester to rename it.
-- **Forks add a letter.** `H-WEB.4a`, then `H-WEB.4b`; they take no new number. One topic per chat.
+- **Forks add a letter.** `H-KRH.4a`, then `H-KRH.4b`; they take no new number. One topic per chat.
 
 ## Closing a Chat or Fork
 
 The requester (Dec 2, 2026) may close a chat or a fork, so that nobody keeps typing in it by mistake.
 
 1. **When.** The requester says to close this chat, session or fork ("close", "close this chat", "close the fork"), or says that the work of this fork or chat is completed. "Close" about something else (a dialog, a file, a pull request) is not this. When it is not clear, ask.
-2. **The closed name.** A closed session gets an X in front of its letter: `H-WEB.4a` becomes `XH-WEB.4a`. Claude Code sets the new title; a session that cannot set it reminds the requester to rename it.
+2. **The closed name.** A closed session gets an X in front of its letter: `H-KRH.4a` becomes `XH-KRH.4a`. Claude Code sets the new title; a session that cannot set it reminds the requester to rename it.
 3. **What to answer.** After the four header lines, a bullet summary in plain language of the work done in this chat or fork, then bullets for anything not finished: not committed, not deployed, not tested, or set aside. Nothing new is started. A fork, side session or split-off ends with these two lines, in bold, naming the session to go back to, with nothing after them (the requester's shared rule 7; the red squares replaced the red circles on Dec 21, 2026):
 
    **🟥 THIS FORK'S TASKS ARE COMPLETE. 🟥**
