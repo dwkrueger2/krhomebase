@@ -23699,7 +23699,7 @@
     "/v1/billing/clients/{clientId}": {
       "get": {
         "summary": "One client's billing record: matters, time and fees, invoices, payments, the register, trust and the account totals.",
-        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.\n\nSide effects: None.\n\nOutside tools: tools granted billing:read.\n\nCall number: 2.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
         ],

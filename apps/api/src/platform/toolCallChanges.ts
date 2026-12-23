@@ -52,4 +52,12 @@ export const TOOL_CALL_CHANGES: readonly ToolCallChange[] = [
     effect: 'keeps-tools',
     what: 'entries[].kind may now be "Expense Recovery" (docs/26 stage A6: a tool may save an expense). A batch holds only the entries its own tool saved, and a tool built before could not save an expense (it was refused), so its batches never hold one; its hours, rate and amount mean what they meant.',
   },
+  {
+    call: 'GET /v1/billing/clients/{clientId}',
+    callNumber: 2,
+    date: '2026-12-23',
+    apiPatch: '148',
+    effect: 'stops-tools',
+    what: 'Flat Fee Work (docs/26): a time entry with includedIn is work or a cost covered by that flat fee, saved at amount 0 and never billed; a fee carries includedHours, includedValue and includedExpenses; timeEntries[].kind may be "Expense Recovery" (quantity in hours, unit cost in rate); an invoice may carry includedWorkView and includedWorkOmitted. A tool that totals hours or values, or treats every Time entry as billable time, must leave covered entries out (raised by the requester, Dec 23, 2026, once the bulk billing entry tool was updated).',
+  },
 ]

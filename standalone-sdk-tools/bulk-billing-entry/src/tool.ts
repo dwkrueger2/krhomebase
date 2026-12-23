@@ -21,7 +21,9 @@ export const HOST_ORIGINS: Record<ToolMode, string[]> = {
 export const CALLS = {
   'GET /v1/tools/context': 1,
   'GET /v1/clients': 1,
-  'GET /v1/billing/clients/{clientId}': 1,
+  // Call 2 (kit 1.4.1, Dec 23, 2026): covered work and costs are in the record. The tool only finds matters, staff,
+  // rates, fees by BCID and entries already saved in it; it never totals hours or values, so nothing else changed.
+  'GET /v1/billing/clients/{clientId}': 2,
   'GET /v1/billing/time-entry-batches': 1,
   'GET /v1/billing/time-entry-batches/{batchId}': 1,
   'POST /v1/billing/clients/{clientId}/time-entries': 1,

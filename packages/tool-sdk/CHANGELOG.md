@@ -1,9 +1,16 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 1.9</small><br>
-<small>Updated Dec 3, 2026 2:19pm</small>
+<small>Version 2.0</small><br>
+<small>Updated Dec 23, 2026 9:53am</small>
 
 Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit can still connect. From 1.4.0 on, each call has a number; see 1.4.0.
+
+## 1.4.1 (Dec 23, 2026)
+
+**Changed**
+
+- **`GET /v1/billing/clients/{clientId}` is call 2.** The billing record now holds Flat Fee Work: a time entry with `includedIn` is work, or a cost, covered by that flat fee. It is saved at amount 0 and never billed, but keeps its hours and rate as its value. A fee carries `includedHours`, `includedValue` and `includedExpenses`. `timeEntries[].kind` may be `Expense Recovery` (quantity in `hours`, unit cost in `rate`). An invoice may carry `includedWorkView` and `includedWorkOmitted`. **Before you list call 2:** if your tool totals hours or values, or treats every Time entry as billable time, leave the entries with `includedIn` out. Then change the number in your list. A tool still listing 1 keeps working for now, but KR Homebase's check before a deploy names it as a tool that would stop.
+- The kit's code is the same as in 1.4.0; only the numbers (`TOOL_CALLS`, `tool-calls.json`) changed.
 
 ## 1.4.0 (Dec 3, 2026)
 

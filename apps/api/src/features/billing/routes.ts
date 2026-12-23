@@ -182,7 +182,8 @@ export const billingRecordRoute = defineRoute({
   summary: "One client's billing record: matters, time and fees, invoices, payments, the register, trust and the account totals.",
   access: { roles: BILLING_READ_ROLES },
   toolAccess: 'billing:read',
-  callNumber: 1,
+  // Call 2 (API patch 148, docs/26): Flat Fee Work, covered expenses and Expense Recovery in the record (toolCallChanges.ts).
+  callNumber: 2,
   errors: ['VALIDATION_CLIENT_NOT_FOUND', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', UNAVAILABLE],
   sideEffects: ['None'],
   request: { params: BillingClientParams, query: BillingRecordQuery },

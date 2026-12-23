@@ -3,7 +3,7 @@
   "everyCallTables": ["kr_maintenance_gate","lookup","role_set","role_set_permission","role_set_permission_scope","user_permission_override","user_role_set","workspace_tool","workspace_tool_audit","workspace_tool_call_list","workspace_tool_open_list","workspace_tool_token","workspace_tool_watch"],
   "calls": {
     "GET /v1/billing/clients/{clientId}": {
-      "callNumber": 1,
+      "callNumber": 2,
       "tools": "tools granted billing:read.",
       "people": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, front_end_author.",
       "tables": ["address","audit_log","billing_plan","billing_plan_line","client","employee","entity_address","individual","individual_address","invoice","invoice_line_item","ledger_entry","matter","matter_party","payment","payment_application","time_entry","trust_request","user","workstream_activity"],
@@ -3916,6 +3916,7 @@
   },
   "changes": [
     {"call":"GET /v1/billing/clients/{clientId}","callNumber":1,"date":"2026-12-22","apiPatch":"144","effect":"keeps-tools","what":"timeEntries[].kind may now be \"Expense Recovery\" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6)."},
-    {"call":"GET /v1/billing/time-entry-batches/{batchId}","callNumber":1,"date":"2026-12-23","apiPatch":"146","effect":"keeps-tools","what":"entries[].kind may now be \"Expense Recovery\" (docs/26 stage A6: a tool may save an expense). A batch holds only the entries its own tool saved, and a tool built before could not save an expense (it was refused), so its batches never hold one; its hours, rate and amount mean what they meant."}
+    {"call":"GET /v1/billing/time-entry-batches/{batchId}","callNumber":1,"date":"2026-12-23","apiPatch":"146","effect":"keeps-tools","what":"entries[].kind may now be \"Expense Recovery\" (docs/26 stage A6: a tool may save an expense). A batch holds only the entries its own tool saved, and a tool built before could not save an expense (it was refused), so its batches never hold one; its hours, rate and amount mean what they meant."},
+    {"call":"GET /v1/billing/clients/{clientId}","callNumber":2,"date":"2026-12-23","apiPatch":"148","effect":"stops-tools","what":"Flat Fee Work (docs/26): a time entry with includedIn is work or a cost covered by that flat fee, saved at amount 0 and never billed; a fee carries includedHours, includedValue and includedExpenses; timeEntries[].kind may be \"Expense Recovery\" (quantity in hours, unit cost in rate); an invoice may carry includedWorkView and includedWorkOmitted. A tool that totals hours or values, or treats every Time entry as billable time, must leave covered entries out (raised by the requester, Dec 23, 2026, once the bulk billing entry tool was updated)."}
   ]
 }
