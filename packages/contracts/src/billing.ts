@@ -41,7 +41,7 @@
 import { z } from 'zod'
 import { BillingRateClass } from './billingRates.ts'
 import { BillTo } from './billTo.ts'
-import { IncludedWorkView } from './includedWork.ts'
+import { IncludedWorkView, MOVE_UNDER_FEE_MAX } from './includedWork.ts'
 import { BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingPlan, BillingTimeEntryPlan, InvoicePlanAmount, InvoicePlanPart } from './billingPlans.ts'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -359,10 +359,33 @@ export const TimeEntryBody = z
     includedIn: id
       .nullable()
       .optional()
-      .describe("Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools may not send it yet."),
+      .describe("Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."),
   })
   .strict()
 export type TimeEntryBody = z.infer<typeof TimeEntryBody>
+
+/**
+ * Move under a fee (docs/26 stage A3; the requester, Dec 21, 2026): entries recorded the interim way (Time at rate 0,
+ * Not Billable, "[Flat fee: ...]" in the words) become Flat Fee Work under one flat fee of the same matter.
+ */
+export const MoveUnderFeeBody = z
+  .object({
+    feeId: id.describe('The flat-fee entry (its id) the work goes under.'),
+    entryIds: z
+      .array(id)
+      .min(1)
+      .max(MOVE_UNDER_FEE_MAX)
+      .describe(`The Time entries to move, at most ${MOVE_UNDER_FEE_MAX}. Each must be of the fee's matter, have hours, be on no invoice and no billing plan, and not be billed. Flat Fee Work under another fee of the matter moves too.`),
+  })
+  .strict()
+export type MoveUnderFeeBody = z.infer<typeof MoveUnderFeeBody>
+
+export const MoveUnderFeeData = z.object({
+  feeId: z.string().describe('The fee the work is now under.'),
+  moved: z.number().int().describe('How many entries were moved.'),
+  rateFilled: z.number().int().describe("How many of them had no rate and were given their staff member's standard rate as the value of the work."),
+})
+export type MoveUnderFeeData = z.infer<typeof MoveUnderFeeData>
 
 /**
  * The WIP view (docs/21 stage B; the requester, Dec 9, 2026: "if it repeats the same client account lets just

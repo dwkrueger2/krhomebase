@@ -739,6 +739,37 @@ async function entryFee(queries: BillingQueries, body: TimeEntryBody, current?: 
 }
 
 /**
+ * A staff member's standard rate: the rate of their default class while it is on, else 0 (docs/26 stages A3 and A4,
+ * the value given to Flat Fee Work recorded at rate 0).
+ *
+ * @param ratesJson - The firm's rate classes, as `queries.billingRates()` reads them.
+ * @param userId - The staff member.
+ */
+export function standardRateOf(ratesJson: string | null, userId: string): number {
+  const rates = readBillingRateSchedule(ratesJson)
+  const classId = rates.defaults[userId]
+  return rates.classes.find((item) => item.id === classId && item.active)?.rate ?? 0
+}
+
+/**
+ * The flat fee a tool's Flat Fee Work names (docs/26 stage A4): by BCID, or by the entry key of a fee the same tool
+ * saved earlier in the same batch (its id is worked out as the fee's was). The fee must be a flat fee (not Expense
+ * Recovery) on the entry's matter, or the reference is refused.
+ *
+ * @throws BillingError `VALIDATION_INCLUDED_FEE_NOT_FOUND` (422).
+ */
+async function toolEntryFee(queries: BillingQueries, tool: ToolCallerRef, batchKey: string, body: TimeEntryCreateBody): Promise<string | null> {
+  const ref = body.includedInRef
+  if (!ref) return null
+  const fee = ref.bcid ? await queries.timeEntryByBcid(ref.bcid) : await queries.timeEntryById(await toolEntryId(tool, batchKey, ref.entryKey ?? ''))
+  if (!fee || !fee.billing_mode.startsWith('flat_fee') || fee.entry_kind === 'expense_recovery' || fee.matter_id !== body.matterId) {
+    const named = ref.bcid ? `BCID ${ref.bcid}` : `entry key ${ref.entryKey} of this batch`
+    throw new BillingError('VALIDATION_INCLUDED_FEE_NOT_FOUND', 422, `No flat fee of this matter has the ${named}. Save the batch's flat fees before the work under them.`, { field: 'includedInRef' })
+  }
+  return fee.id
+}
+
+/**
  * A flat fee with work included in it stays a flat fee on its matter, and cannot be deleted (docs/26 stage A1).
  * Left out `change`: the entry is being deleted.
  *
@@ -832,6 +863,7 @@ export async function readWip(queries: BillingQueries, query: BillingWipQuery, n
 export async function createTimeEntry(queries: BillingQueries, clientId: string, body: TimeEntryCreateBody, actor: Actor, tool: ToolCallerRef | null = null): Promise<TimeEntryCreateData> {
   if (tool) return createToolTimeEntry(queries, clientId, body, actor, tool)
   if (body.tracking) throw new BillingError('VALIDATION_TRACKING_TOOLS_ONLY', 422, 'Only an outside tool sends tracking.')
+  if (body.includedInRef) throw new BillingError('VALIDATION_TRACKING_TOOLS_ONLY', 422, 'Only an outside tool sends includedInRef; send includedIn (the fee\'s id).', { field: 'includedInRef' })
   const client = await requireClient(queries, clientId)
   await requireClientMatter(queries, body.matterId, client)
   const link = await entryLink(queries, client, body.wsid)
@@ -904,9 +936,12 @@ async function createToolTimeEntry(queries: BillingQueries, clientId: string, bo
   if (batch && (batchNotes(batch).clientId !== client.id || batch.file_sha256 !== tracking.fileSha256)) {
     throw new BillingError('VALIDATION_TOOL_BATCH_MISMATCH', 409, 'This batch key was used for another client or another file. Use a new one.')
   }
+  // Docs/26 stage A4: Flat Fee Work names its fee; a rate of 0 takes the staff member's standard rate as its value.
+  const includedIn = await toolEntryFee(queries, tool, tracking.batchKey, body)
+  const valued = includedIn && !(body.rate > 0) ? { ...body, rate: standardRateOf(await queries.billingRates(), staff.id) } : body
 
   const now = new Date().toISOString()
-  const values = timeEntryValues(body, actor, now)
+  const values = timeEntryValues(valued, actor, now, undefined, null, includedIn)
   const audit = auditor(queries, actor, client.id)
   const source = { sourceSystem: toolSourceSystem(tool), sourceRecordId: `${tracking.batchKey}/${tracking.entryKey}`, batchId, rowNumber: tracking.rowNumber }
   try {

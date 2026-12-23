@@ -480,6 +480,12 @@ export function billingRecord(clientId: string): BillingRecord | null {
         kind: 'Time', hours: 2, rate: 300, amount: 600, billingStatus: 'Bill Next Invoice', staffId: JORDAN.userId, staff: JORDAN.label, staffCode: JORDAN.staffCode,
         internalTimeTracked: false, invoiceId: null, bcid: 'BCSBX02',
       },
+      {
+        // Docs/26 stage A4: a flat fee a tool's Flat Fee Work can name by its BCID (includedInRef).
+        id: 'te_sbx_3', matterId: 'mat_sbx_901_1', date: '2026-11-20', matterNumber: '901.1', description: 'Estate plan package (sample)', activityCategory: 'EP Work',
+        kind: 'Flat Fee Service', hours: 0, rate: 0, amount: 2500, billingStatus: 'Bill Next Invoice', staffId: JORDAN.userId, staff: JORDAN.label, staffCode: JORDAN.staffCode,
+        internalTimeTracked: false, invoiceId: null, bcid: 'BCSBX03', includedIn: null, includedHours: 0, includedValue: 0,
+      },
     ],
     invoices: [
       {

@@ -26543,7 +26543,7 @@
     },
     "/v1/billing/clients/{clientId}/time-entries": {
       "post": {
-        "summary": "Add a time or flat-fee entry to one of the client's matters, optionally made from one of the client's WorkStream entries (wsid; the entry gets the WIP type), or as Flat Fee Work included in a flat fee of the same matter (includedIn; 0.00). An outside tool sends tracking, may not use Billed and may not send wsid or includedIn; the same batch key and entry key again answer the entry already saved.",
+        "summary": "Add a time or flat-fee entry to one of the client's matters, optionally made from one of the client's WorkStream entries (wsid; the entry gets the WIP type), or as Flat Fee Work included in a flat fee of the same matter (includedIn; 0.00). An outside tool sends tracking, may not use Billed and may not send wsid or includedIn: its Flat Fee Work names the fee with includedInRef (a BCID, or the entry key of a fee earlier in the batch; a rate of 0 takes the standard rate); the same batch key and entry key again answer the entry already saved.",
         "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes import_batch (an outside tool's entry); Writes workstream_activity_type and workstream_activity.updated_at (the WIP type of a linked entry); Writes audit_log.\n\nOutside tools: tools granted billing:write (frame channel only).\n\nCall number: 1.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT, VALIDATION_TRACKING_TOOLS_ONLY, VALIDATION_TOOL_ENTRY_REFUSED, VALIDATION_STAFF_NOT_FOUND, VALIDATION_TOOL_BATCH_MISMATCH, VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND, VALIDATION_INCLUDED_FEE_NOT_FOUND, VALIDATION_INCLUDED_ENTRY_INVALID, VALIDATION_INCLUDED_ENTRY_AMOUNT, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
         "tags": [
           "billing"
@@ -26638,7 +26638,7 @@
                     ],
                     "minLength": 1,
                     "maxLength": 120,
-                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools may not send it yet."
+                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."
                   },
                   "tracking": {
                     "type": "object",
@@ -26687,6 +26687,23 @@
                     ],
                     "additionalProperties": false,
                     "description": "Outside tools only, and required for them. Left out by people."
+                  },
+                  "includedInRef": {
+                    "type": "object",
+                    "properties": {
+                      "bcid": {
+                        "type": "string",
+                        "pattern": "^[A-Z0-9]{7}$",
+                        "description": "The Billing Code ID of a flat fee already saved on the same matter (Billing shows it; a batch's own fee answers it when saved)."
+                      },
+                      "entryKey": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                        "description": "The entry key of a flat fee in the same batch, saved before this entry. Not this entry's own key."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Outside tools only (docs/26 stage A4): makes this entry Flat Fee Work, included in the flat fee named here (one of bcid or entryKey). Needs kind Time, hours above 0, amount 0.00 and Not Billable; the rate is kept as the work's value, and a rate of 0 is filled with the staff member's standard rate. Left out: ordinary time. People send includedIn instead."
                   }
                 },
                 "required": [
@@ -27168,7 +27185,7 @@
                     ],
                     "minLength": 1,
                     "maxLength": 120,
-                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools may not send it yet."
+                    "description": "Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time. Needs kind Time and hours above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."
                   }
                 },
                 "required": [
@@ -27573,6 +27590,407 @@
                       },
                       "required": [
                         "id"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such client, or the record is not this client's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is locked or already in that state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A rule refused the write (VALIDATION_… code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached (BILLING_UNAVAILABLE), or Stripe is not configured (STRIPE_<ENV>_NOT_CONFIGURED, PAYMENT_PROVIDER_…).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error",
+                    "requestId"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/clients/{clientId}/time-entries/move-under-fee": {
+      "post": {
+        "summary": "Move Time entries under one flat fee of their matter as Flat Fee Work (0.00; a rate of 0 is filled with the staff member's standard rate as the work's value; the \"[Flat fee: ...]\" tag is taken off the words). Each entry must have hours, be on no invoice and no billing plan, and not be billed; one that may not move refuses the whole move.",
+        "description": "Roles: super_admin, admin, attorney, paralegal, staff, employee, billing, office_manager.\n\nSide effects: Writes time_entry; Writes audit_log.\n\nOutside tools: not allowed.\n\nError codes: VALIDATION_FAILED, UNAUTHENTICATED, FORBIDDEN, VALIDATION_CLIENT_NOT_FOUND, VALIDATION_INCLUDED_FEE_NOT_FOUND, VALIDATION_MOVE_ENTRY_INVALID, BILLING_UNAVAILABLE, INTERNAL_ERROR.",
+        "tags": [
+          "billing"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The client account id."
+            },
+            "required": true,
+            "description": "The client account id.",
+            "name": "clientId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "feeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "The flat-fee entry (its id) the work goes under."
+                  },
+                  "entryIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "description": "The Time entries to move, at most 100. Each must be of the fee's matter, have hours, be on no invoice and no billing plan, and not be billed. Flat Fee Work under another fee of the matter moves too."
+                  }
+                },
+                "required": [
+                  "feeId",
+                  "entryIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "feeId": {
+                          "type": "string",
+                          "description": "The fee the work is now under."
+                        },
+                        "moved": {
+                          "type": "integer",
+                          "description": "How many entries were moved."
+                        },
+                        "rateFilled": {
+                          "type": "integer",
+                          "description": "How many of them had no rate and were given their staff member's standard rate as the value of the work."
+                        }
+                      },
+                      "required": [
+                        "feeId",
+                        "moved",
+                        "rateFilled"
                       ]
                     },
                     "requestId": {

@@ -63,6 +63,7 @@ import {
   ErrorEnvelope,
   InvoiceCreateData,
   InvoiceEmailBody,
+  MoveUnderFeeData,
   PaymentApplyData,
   PaymentRefundRefreshData,
   PaymentVoidData,
@@ -77,6 +78,7 @@ import {
   type BillingStripeEnvironment,
   type InvoiceBody,
   type LedgerEntryBody,
+  type MoveUnderFeeBody,
   type PaymentApplyBody,
   type PaymentBody,
   type TimeEntryBody,
@@ -311,6 +313,10 @@ export function updateTimeEntry(clientId: string, entryId: string, body: TimeEnt
 }
 export function deleteTimeEntry(clientId: string, entryId: string) {
   return write(clientId, 'delete time entry', () => call(`${client(clientId)}/time-entries/${item(entryId)}`, BillingWriteData, { method: 'DELETE' }))
+}
+/** Move under a fee (docs/26 stage A3, web patch 714): Time entries become Flat Fee Work under one flat fee of their matter. */
+export function moveUnderFee(clientId: string, body: MoveUnderFeeBody) {
+  return write(clientId, 'move under fee', () => call(`${client(clientId)}/time-entries/move-under-fee`, MoveUnderFeeData, { method: 'POST', body }))
 }
 export function createInvoice(clientId: string, body: InvoiceBody) {
   return write(clientId, 'create invoice', () => call(`${client(clientId)}/invoices`, InvoiceCreateData, { method: 'POST', body }))

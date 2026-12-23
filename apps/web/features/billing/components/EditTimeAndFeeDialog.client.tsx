@@ -131,9 +131,11 @@ export interface EditTimeAndFeeDialogProps {
   readOnly?: boolean
   /**
    * A new entry's best-guess values (web patch 609, the AI billing note's "Create Billing Entry"): laid over the blank
-   * entry, so the form opens dirty and Save Changes shows at once. Ignored when `entry` is given.
+   * entry, so the form opens dirty and Save Changes shows at once. Ignored when `entry` is given. Web patch 714 (docs/26
+   * stage A3): a fee row's + Work gives `kind` Time and `includedIn` (the fee) with its matter, so the dialog opens as
+   * Flat Fee Work with that fee chosen.
    */
-  prefill?: Partial<Pick<BillingTimeEntry, 'matterNumber' | 'date' | 'description' | 'activityCategory' | 'hours' | 'wsid'>>
+  prefill?: Partial<Pick<BillingTimeEntry, 'matterNumber' | 'date' | 'description' | 'activityCategory' | 'hours' | 'wsid' | 'kind' | 'includedIn'>>
   /** Web patch 697: the client, for Tidy (the AI billing note). Left out, only the microphone shows. */
   tidy?: BillingTidyTarget
   /**
@@ -183,6 +185,7 @@ const STYLES = {
   // --kr-theme-accent2), in border-l-(...) and in the color-mix(...) fill; the 16% is how strong the fill is.
   headerExpense:
     'border-b border-l-[3px] border-[var(--kr-theme-line,#d7dee5)] border-l-(--kr-theme-accent2) bg-[color-mix(in_srgb,var(--kr-theme-accent2)_16%,var(--kr-theme-card-surface))] pl-[9px]',
+    //   'border-b border-l-[3px] border-[var(--kr-theme-line,#d7dee5)] border-l-(--kr-theme-danger) bg-[color-mix(in_srgb,var(--kr-theme-danger)_16%,var(--kr-theme-card-surface))] pl-[9px]',
   // Web patch 712: the lock beside the entry's id: muted while the invoice is a draft, amber once it is locked.
   lockButton: 'rounded-[2px] border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[var(--kr-theme-text-muted,#526172)] enabled:cursor-pointer enabled:hover:border-(--kr-theme-accent)',
   lockButtonLocked: 'rounded-[2px] border border-amber-400 bg-amber-50 text-amber-900 enabled:cursor-pointer enabled:hover:border-amber-600',

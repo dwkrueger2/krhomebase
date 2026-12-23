@@ -67,6 +67,8 @@ import {
   PaymentVoidData,
   successEnvelope,
   TimeEntryBody,
+  MoveUnderFeeBody,
+  MoveUnderFeeData,
   TimeEntryCreateBody,
   TimeEntryCreateData,
   ToolEntryBatchData,
@@ -92,6 +94,7 @@ import { CardPaymentError, paymentStripeFor, type CardPaymentContextEnv } from '
 import { payLinkContextFor, revokeInvoicePayLinks, type PayLinkEnv } from '../pay-links/rules.ts'
 import { asProviderError } from '../payment-providers/rules.ts'
 import { createBillingPlan, deleteBillingPlan, updateBillingPlan } from './billingPlans.ts'
+import { moveUnderFee } from './flatFeeWork.ts'
 import { billingQueriesFor, type BillingQueries } from './queries.ts'
 import {
   applyUnappliedPayment,
@@ -194,7 +197,7 @@ export const billingRecordRoute = defineRoute({
 export const createTimeEntryRoute = writeRoute({
   method: 'post',
   path: '/v1/billing/clients/{clientId}/time-entries',
-  summary: 'Add a time or flat-fee entry to one of the client\'s matters, optionally made from one of the client\'s WorkStream entries (wsid; the entry gets the WIP type), or as Flat Fee Work included in a flat fee of the same matter (includedIn; 0.00). An outside tool sends tracking, may not use Billed and may not send wsid or includedIn; the same batch key and entry key again answer the entry already saved.',
+  summary: 'Add a time or flat-fee entry to one of the client\'s matters, optionally made from one of the client\'s WorkStream entries (wsid; the entry gets the WIP type), or as Flat Fee Work included in a flat fee of the same matter (includedIn; 0.00). An outside tool sends tracking, may not use Billed and may not send wsid or includedIn: its Flat Fee Work names the fee with includedInRef (a BCID, or the entry key of a fee earlier in the batch; a rate of 0 takes the standard rate); the same batch key and entry key again answer the entry already saved.',
   errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_TRACKING_TOOLS_ONLY', 'VALIDATION_TOOL_ENTRY_REFUSED', 'VALIDATION_STAFF_NOT_FOUND', 'VALIDATION_TOOL_BATCH_MISMATCH', 'VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND', 'VALIDATION_INCLUDED_FEE_NOT_FOUND', 'VALIDATION_INCLUDED_ENTRY_INVALID', 'VALIDATION_INCLUDED_ENTRY_AMOUNT'],
   sideEffects: ['Writes time_entry', 'Writes import_batch (an outside tool\'s entry)', 'Writes workstream_activity_type and workstream_activity.updated_at (the WIP type of a linked entry)'],
   params: BillingClientParams,
@@ -224,6 +227,22 @@ export const deleteTimeEntryRoute = writeRoute({
   status: 200,
   data: BillingWriteData,
   tools: 1,
+})
+
+/**
+ * Move under a fee (docs/26 stage A3; the requester, Dec 21, 2026): Time entries recorded the interim way become Flat
+ * Fee Work under one flat fee of their matter. Closed to outside tools (stage A4 gives tools `includedInRef`).
+ */
+export const moveUnderFeeRoute = writeRoute({
+  method: 'post',
+  path: '/v1/billing/clients/{clientId}/time-entries/move-under-fee',
+  summary: "Move Time entries under one flat fee of their matter as Flat Fee Work (0.00; a rate of 0 is filled with the staff member's standard rate as the work's value; the \"[Flat fee: ...]\" tag is taken off the words). Each entry must have hours, be on no invoice and no billing plan, and not be billed; one that may not move refuses the whole move.",
+  errors: ['VALIDATION_INCLUDED_FEE_NOT_FOUND', 'VALIDATION_MOVE_ENTRY_INVALID'],
+  sideEffects: ['Writes time_entry'],
+  params: BillingClientParams,
+  body: MoveUnderFeeBody,
+  status: 200,
+  data: MoveUnderFeeData,
 })
 
 /**
@@ -651,6 +670,7 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
     await deleteTimeEntry(q, p.clientId, p.entryId, a, c.get('tool'))
     return { id: p.entryId }
   })
+  handleWrite(app, moveUnderFeeRoute, 200, 'time_entries_moved_under_fee', async (q, c, a) => moveUnderFee(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a))
   handleWrite(app, createInvoiceRoute, 201, 'invoice_created', async (q, c, a) => createInvoice(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a))
   handleWrite(app, updateInvoiceRoute, 200, 'invoice_updated', async (q, c, a) => {
     const p = valid<ClientP & { invoiceId: string }>(c, 'param')

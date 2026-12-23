@@ -4,6 +4,10 @@
  * page. The written description of the same format is `public/instructions/billing-instructions.md`; change both.
  *
  * Checks come in two kinds. An **error** keeps the entry out. A **warning** lets the person decide.
+ *
+ * Flat Fee Work (tool patch 10, KR Homebase docs/26 stage A4): time worked under a flat fee, saved at 0.00 with its
+ * hours and rate kept as the work's value. `includedIn` names the fee: `{ "row": 3 }`, a Flat Fee Service of the same
+ * matter in this file, or `{ "bcid": "B7K2QXA" }`, a flat fee already in Billing. Its status is always Not Billable.
  */
 
 export const FORMAT_NAME = 'krhomebase-bulk-billing'
@@ -19,10 +23,10 @@ export const ALLOWED_STATUSES = ['Delay Bill', 'Bill Next Invoice', 'Not Billabl
 /** The statuses a Time entry of 0 hours may have. */
 export const ZERO_HOUR_STATUSES: readonly (typeof ALLOWED_STATUSES)[number][] = ['Delay Bill', 'Not Billable']
 export type AllowedStatus = (typeof ALLOWED_STATUSES)[number]
-export const KINDS = ['Time', 'Flat Fee Service'] as const
+export const KINDS = ['Time', 'Flat Fee Service', 'Flat Fee Work'] as const
 export type EntryKind = (typeof KINDS)[number]
 /** KR Homebase's usual categories. Another one is allowed, with a warning. */
-export const USUAL_CATEGORIES = ['Review', 'Drafting', 'Client communication', 'Accounting', 'Administration', 'General'] as const
+export const USUAL_CATEGORIES = ['EP Work', 'Review', 'Drafting', 'Client communication', 'Accounting', 'Administration', 'General'] as const
 
 export interface Finding {
   level: 'error' | 'warning'
@@ -48,7 +52,15 @@ export interface FileEntry {
   amount: number | null
   internalTimeTracked: boolean
   billingStatus: AllowedStatus
+  /** Flat Fee Work only: the fee it is included in (a row of this file, or a fee already in Billing); else null. */
+  includedIn: IncludedIn | null
 }
+
+/** The flat fee a Flat Fee Work entry is included in. */
+export type IncludedIn = { row: number } | { bcid: string }
+
+/** The words for where a Flat Fee Work entry's fee is ("row 3", "BCID B7K2QXA"). */
+export const includedInWords = (value: IncludedIn): string => ('row' in value ? `row ${value.row}` : `BCID ${value.bcid}`)
 
 export interface ParsedFile {
   clientNumber: string
@@ -65,7 +77,7 @@ const twoDecimals = (value: number): boolean => Math.abs(value * 100 - cents(val
 
 const TOP_KEYS = new Set(['format', 'formatVersion', 'client', 'entries', 'notes'])
 const CLIENT_KEYS = new Set(['clientNumber', 'clientName'])
-const ENTRY_KEYS = new Set(['row', 'date', 'matterNumber', 'staffCode', 'activityCategory', 'description', 'kind', 'hours', 'rate', 'amount', 'internalTimeTracked', 'billingStatus', 'source'])
+const ENTRY_KEYS = new Set(['row', 'date', 'matterNumber', 'staffCode', 'activityCategory', 'description', 'kind', 'hours', 'rate', 'amount', 'internalTimeTracked', 'billingStatus', 'includedIn', 'source'])
 
 /** True when the text is a day that exists, written `YYYY-MM-DD`. */
 export function isRealDay(text: string): boolean {
@@ -108,7 +120,8 @@ export function parseFile(text: string, today: string): { ok: true; file: Parsed
   for (const key of Object.keys(root)) if (!TOP_KEYS.has(key)) findings.push({ level: 'error', row: 0, field: key, message: `"${key}" is not part of the format.` })
   for (const key of Object.keys(root.client)) if (!CLIENT_KEYS.has(key)) findings.push({ level: 'error', row: 0, field: `client.${key}`, message: `"client.${key}" is not part of the format.` })
 
-  const entries = root.entries.map((value, index) => checkEntry(value, index + 1, today, findings))
+  const entries = root.entries.map((value, index) => checkEntry(value, index + 1, today, findings, (root.entries as unknown[]).length))
+  checkFees(entries, findings)
   // The same entry twice in one file is usually a mistake in the source.
   const seen = new Map<string, number>()
   for (const entry of entries) {
@@ -124,8 +137,29 @@ export function parseFile(text: string, today: string): { ok: true; file: Parsed
   }
 }
 
+/**
+ * Flat Fee Work that names a row of the file: that row must be a Flat Fee Service of the same matter, with no error.
+ * An entry that fails is taken out (null) with its error.
+ */
+function checkFees(entries: (FileEntry | null)[], findings: Finding[]): void {
+  entries.forEach((entry, index) => {
+    if (!entry?.includedIn || !('row' in entry.includedIn)) return
+    const fee = entries[entry.includedIn.row - 1]
+    const why = !fee
+      ? `Row ${entry.includedIn.row} has an error, so this work has no fee to go under.`
+      : fee.kind !== 'Flat Fee Service'
+        ? `Row ${entry.includedIn.row} is not a "Flat Fee Service".`
+        : fee.matterNumber.toLowerCase() !== entry.matterNumber.toLowerCase()
+          ? `Row ${entry.includedIn.row} is on matter ${fee.matterNumber}; the work must be on the fee's matter.`
+          : ''
+    if (!why) return
+    findings.push({ level: 'error', row: entry.row, field: 'includedIn', message: why })
+    entries[index] = null
+  })
+}
+
 /** Checks one entry; adds its findings; answers it, or null when it has an error. */
-function checkEntry(value: unknown, row: number, today: string, findings: Finding[]): FileEntry | null {
+function checkEntry(value: unknown, row: number, today: string, findings: Finding[], rowCount: number): FileEntry | null {
   let failed = false
   const error = (field: string, message: string) => {
     failed = true
@@ -171,7 +205,7 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
   const description = text('description', 4000)
 
   const kind = value.kind
-  if (kind !== 'Time' && kind !== 'Flat Fee Service') error('kind', 'Must be "Time" or "Flat Fee Service".')
+  if (!(KINDS as readonly unknown[]).includes(kind)) error('kind', `Must be ${KINDS.map((item) => `"${item}"`).join(', ')}.`)
   const billingStatus = value.billingStatus
   if (!(ALLOWED_STATUSES as readonly unknown[]).includes(billingStatus)) error('billingStatus', `Must be ${ALLOWED_STATUSES.map((item) => `"${item}"`).join(', ')}.`)
   if (value.internalTimeTracked !== undefined && typeof value.internalTimeTracked !== 'boolean') error('internalTimeTracked', 'Must be true or false.')
@@ -192,9 +226,44 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
   } else if (kind === 'Flat Fee Service') {
     if (amount === null) error('amount', 'A flat fee needs its amount.')
     if ((hours ?? 0) > 0 && !internalTimeTracked) error('hours', 'A flat fee has hours only when internalTimeTracked is true.')
+  } else if (kind === 'Flat Fee Work') {
+    // Included in a flat fee: 0.00, its hours kept, Not Billable (the fee is billed, not the work).
+    if (hours === null || hours === 0) error('hours', 'Flat Fee Work needs its hours, above 0.')
+    else if (cents(hours) % 10 !== 0) warn('hours', 'Not in tenths of an hour.')
+    if ((amount ?? 0) !== 0) error('amount', 'Flat Fee Work is included in its fee: the amount is 0.')
+    if (billingStatus !== 'Not Billable') error('billingStatus', 'Flat Fee Work is always "Not Billable": its fee is billed, not the work.')
+    if (internalTimeTracked) error('internalTimeTracked', 'Only for a flat fee.')
   }
+  const includedIn = readIncludedIn(value.includedIn, kind, row, rowCount, error)
   if (failed) return null
-  return { row, date, matterNumber, staffCode, activityCategory, description, kind: kind as EntryKind, hours: hours ?? 0, rate, amount, internalTimeTracked, billingStatus: billingStatus as AllowedStatus }
+  return { row, date, matterNumber, staffCode, activityCategory, description, kind: kind as EntryKind, hours: hours ?? 0, rate, amount: kind === 'Flat Fee Work' ? 0 : amount, internalTimeTracked, billingStatus: billingStatus as AllowedStatus, includedIn }
+}
+
+/** Reads `includedIn`: needed for Flat Fee Work, refused on any other kind. */
+function readIncludedIn(raw: unknown, kind: unknown, row: number, rowCount: number, error: (field: string, message: string) => void): IncludedIn | null {
+  if (kind !== 'Flat Fee Work') {
+    if (raw !== undefined && raw !== null) error('includedIn', 'Only for "Flat Fee Work".')
+    return null
+  }
+  const shape = 'Write { "row": <the fee\'s row> } or { "bcid": "<the fee\'s BCID>" }.'
+  if (!isObject(raw) || Object.keys(raw).length !== 1) {
+    error('includedIn', `Name the flat fee this work is included in. ${shape}`)
+    return null
+  }
+  if ('row' in raw) {
+    const target = raw.row
+    if (typeof target !== 'number' || !Number.isInteger(target) || target < 1 || target > rowCount) error('includedIn', `"row" must be a row of this file, 1 to ${rowCount}.`)
+    else if (target === row) error('includedIn', 'An entry cannot be included in itself.')
+    else return { row: target }
+    return null
+  }
+  if ('bcid' in raw) {
+    if (typeof raw.bcid === 'string' && /^[A-Z0-9]{7}$/.test(raw.bcid.trim().toUpperCase())) return { bcid: raw.bcid.trim().toUpperCase() }
+    error('includedIn', 'A BCID is the seven letters and digits Billing shows for the fee.')
+    return null
+  }
+  error('includedIn', shape)
+  return null
 }
 
 /** SHA-256 of the file's bytes, lowercase hexadecimal. The file itself never leaves this page. */

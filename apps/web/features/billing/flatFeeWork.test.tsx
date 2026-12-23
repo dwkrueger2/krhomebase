@@ -1,13 +1,16 @@
 // file: apps/web/features/billing/flatFeeWork.test.tsx
 // Flat Fee Work in the screens (docs/26 stage A1, web patch 709): the helpers, the entry dialog's Fee list and fixed
-// status, the Time & Fees row and the fee's hours of work, and Add Open Time & Fees leaving the work out.
+// status, the Time & Fees row and the fee's hours of work, and Add Open Time & Fees leaving the work out. Web patch 714
+// (stage A3): which entries may move under a fee, the fee their "[Flat fee: ...]" words name, the Move under a fee
+// dialog, and + Work on a fee's row.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BUILT_IN_BILLING_RATE_CLASSES } from '@krhomebase/contracts'
 import AddOpenTimeFeesDialog from './components/AddOpenTimeFeesDialog.client'
 import EditTimeAndFeeDialog from './components/EditTimeAndFeeDialog.client'
 import TimeAndFeesLedger from './components/TimeAndFeesLedger.client'
-import { FLAT_FEE_WORK, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkTip, isFlatFeeWork } from './flatFeeWork'
+import { FLAT_FEE_WORK, entryNamesFee, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkTip, isFlatFeeWork, moveCandidates, suggestedFee } from './flatFeeWork'
+import MoveUnderFeeDialog from './components/MoveUnderFeeDialog.client'
 import { newTimeEntryBody } from './newTimeEntryBody'
 import type { BillingTimeEntry } from './types'
 
@@ -228,5 +231,62 @@ describe('EditTimeAndFeeDialog: Expense Recovery (web patch 713)', () => {
     const html = render({ entry: entry({ kind: 'Expense Recovery', invoiceId: 'inv-1' }), attachedInvoice: { id: 'inv-1', invoiceNumber: '1042', locked: true, status: 'Unpaid' } })
     expect(html).toMatch(/data-kr-element="edit-time-fee-fields" disabled=""/)
     expect(html).toMatch(/>Close</)
+  })
+})
+
+describe('Move under a fee (stage A3, web patch 714)', () => {
+  const interim = (patch: Partial<BillingTimeEntry>) => entry({ rate: 0, amount: 0, billingStatus: 'Not Billable', ...patch })
+  const TAGGED = interim({ id: 'tag-1', description: '[Flat fee: Estate plan] Drafted the trust.', hours: 1.5 })
+  const BY_CODE = interim({ id: 'tag-2', description: '[flat fee: #NEWFEE1] Signing meeting', hours: 1 })
+  const OLD_TAG = interim({ id: 'tag-3', description: '[Flat fee: Will package] Review', hours: 0.5 })
+  const NO_HOURS = interim({ id: 'tag-4', description: '[Flat fee: Estate plan] Call', hours: 0 })
+  const BILLED = interim({ id: 'tag-5', description: '[Flat fee: Estate plan] Mailed', invoiceId: 'inv-1' })
+  const ALL = [...ENTRIES, TAGGED, BY_CODE, OLD_TAG, NO_HOURS, BILLED]
+
+  it('reads the fee the words name: its description, its BCID, or nothing', () => {
+    expect(entryNamesFee(TAGGED, NEW_FEE)).toBe(true)
+    expect(entryNamesFee(BY_CODE, NEW_FEE)).toBe(true)
+    expect(entryNamesFee(OLD_TAG, NEW_FEE)).toBe(false)
+    expect(entryNamesFee(OLD_TAG, OLD_FEE)).toBe(true)
+    expect(entryNamesFee(entry({ description: 'Drafted the trust' }), NEW_FEE)).toBe(false)
+  })
+
+  it('offers only open Time entries of the matter with hours, not already under the fee', () => {
+    expect(moveCandidates(ALL, NEW_FEE).map((item) => item.id).sort()).toEqual(['tag-1', 'tag-2', 'tag-3', 'time-1'])
+    // Work under another fee may move to this one.
+    expect(moveCandidates(ALL, OLD_FEE).map((item) => item.id)).toContain('work-1')
+  })
+
+  it('suggests the fee most entries name', () => {
+    expect(suggestedFee(ALL, [OLD_FEE, NEW_FEE, OTHER_MATTER_FEE])?.id).toBe('fee-new')
+    expect(suggestedFee([OLD_FEE, NEW_FEE], [OLD_FEE, NEW_FEE])?.id).toBe('fee-new')
+  })
+
+  it('opens with the named entries ticked and Move shown', () => {
+    const html = renderToStaticMarkup(<MoveUnderFeeDialog entries={ALL} onClose={() => {}} onMove={async () => {}} />)
+    expect(html).toContain('data-kr-id="MoveUnderFeeDialog"')
+    expect(html).toContain('Move 2 under the fee')
+    expect(html).toContain('2 entries ticked · 2.5 h')
+    expect(html.match(/data-kr-element="move-under-fee-entry"/g)).toHaveLength(4)
+  })
+
+  it('says so when no entry can move', () => {
+    const html = renderToStaticMarkup(<MoveUnderFeeDialog entries={[OTHER_MATTER_FEE]} onClose={() => {}} onMove={async () => {}} />)
+    expect(html).toContain('No entry of matter 501.2 can move under this fee')
+  })
+
+  it("draws + Work on a fee's row and Move under a fee for a writer only", () => {
+    const ledger = (canWrite: boolean) =>
+      renderToStaticMarkup(<TimeAndFeesLedger canWrite={canWrite} clientDisplayName="Pat" clientNumber="501" entries={ALL} matterNumbers={['501.1', '501.2']} staffOptions={staff} onDelete={async () => {}} onMoveUnderFee={async () => {}} onSave={async () => {}} />)
+    expect(ledger(true).match(/data-kr-action="time-fee-add-work"/g)).toHaveLength(3)
+    expect(ledger(true)).toContain('data-kr-action="time-fee-move-under-fee"')
+    expect(ledger(false)).not.toContain('time-fee-add-work')
+    expect(ledger(false)).not.toContain('time-fee-move-under-fee')
+  })
+
+  it('opens the entry dialog as Flat Fee Work with the fee chosen (+ Work)', () => {
+    const html = renderToStaticMarkup(<EditTimeAndFeeDialog flatFees={ALL} matterNumbers={['501.1']} prefill={{ kind: 'Time', includedIn: 'fee-old', matterNumber: '501.1' }} staffOptions={staff} onCancel={() => {}} onSave={async () => {}} />)
+    expect(html).toContain('- FFW')
+    expect(html).toContain('<option value="fee-old" selected="">')
   })
 })

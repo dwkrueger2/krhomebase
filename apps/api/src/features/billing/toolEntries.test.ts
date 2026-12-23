@@ -4,7 +4,8 @@
  * copy of the real Schema 9.0. Made-up people, tools and amounts only. Checks: the entry is tracked; the same keys never
  * save twice, also when two calls meet; every refusal; nothing about the file is kept but its name and fingerprint; a
  * tool deletes only its own unbilled entries; the history counts; which billing routes stay closed to tools; and that a
- * person's save is unchanged.
+ * person's save is unchanged. Stage A4 of docs/26 (API patch 145): Flat Fee Work naming its fee by BCID or by the entry
+ * key of a fee earlier in the batch, the standard rate filled in, and the refusals.
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/billing/toolEntries.test.ts
  */
@@ -276,5 +277,61 @@ describe('toolTimeEntryProblem', () => {
     const body = TimeEntryCreateBody.parse(entry({ hours: 0.33, rate: 275.5, amount: 90.92 }))
     expect(toolTimeEntryProblem(body)).toBeNull()
     expect(toolTimeEntryProblem({ ...body, amount: 90.95 })?.field).toBe('amount')
+  })
+})
+
+describe('Flat Fee Work from a tool (docs/26 stage A4)', () => {
+  const fee = (over: Json = {}) => entry({ kind: 'Flat Fee Service', description: 'Estate plan', hours: 0, rate: 0, amount: 2500, billingStatus: 'Bill Next Invoice', ...over }, { entryKey: 'fee-1', rowNumber: 1 })
+  const work = (ref: Json, over: Json = {}, tracking: Json = {}) =>
+    entry({ hours: 2, rate: 0, amount: 0, billingStatus: 'Not Billable', includedInRef: ref, ...over }, { entryKey: 'work-1', rowNumber: 2, ...tracking })
+  const row = (id: string) => env.sqlite.prepare('SELECT included_in_entry_id, rate, amount_ex_tax, billing_mode, billing_status, included_in_flat_fee FROM time_entry WHERE id = ?1').get(id) as Json
+  const rates = () =>
+    env.sqlite
+      .prepare(`INSERT INTO lookup (id, category, value, label, description) VALUES ('lk_kr_billing_rate_classes', 'kr_billing_rate_classes', 'billing_rate_classes', 'Billing Rate Classes', ?1)`)
+      .run(JSON.stringify({ defaults: { 'user-staff': 'tx_attorney_jr' } }))
+
+  it('saves work under a fee of the same batch, by entry key, with the standard rate as its value', async () => {
+    rates()
+    const saved = await send('POST', ROUTE, fee())
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201)
+    const res = await send('POST', ROUTE, work({ entryKey: 'fee-1' }))
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(row(res.body.data.id)).toEqual({ included_in_entry_id: saved.body.data.id, rate: 225, amount_ex_tax: 0, billing_mode: 'no_charge', billing_status: 'not_billable', included_in_flat_fee: 1 })
+    // A retry answers the entry already saved.
+    expect((await send('POST', ROUTE, work({ entryKey: 'fee-1' }))).body.data).toMatchObject({ id: res.body.data.id, created: false })
+  })
+
+  it("saves work under a fee already saved, by its BCID, keeping the tool's rate", async () => {
+    const saved = await send('POST', ROUTE, fee(), TOOL_A)
+    const res = await send('POST', ROUTE, work({ bcid: saved.body.data.bcid }, { rate: 300 }, { batchKey: 'batch-key-0000000002' }))
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(row(res.body.data.id)).toMatchObject({ included_in_entry_id: saved.body.data.id, rate: 300, amount_ex_tax: 0 })
+  })
+
+  it('refuses a fee not saved yet, another tool\'s, another matter\'s, or an entry that is not a flat fee', async () => {
+    expect((await send('POST', ROUTE, work({ entryKey: 'fee-1' }))).body.error.code).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+    await send('POST', ROUTE, fee())
+    expect((await send('POST', ROUTE, work({ entryKey: 'fee-1' }), TOOL_B)).body.error.code).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+    const time = await send('POST', ROUTE, entry({}, { entryKey: 'time-1', rowNumber: 1 }))
+    expect((await send('POST', ROUTE, work({ bcid: time.body.data.bcid }))).body.error.code).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+    expect(entries()).toBe(2)
+  })
+
+  it('refuses work that is not Time with hours, 0.00 and Not Billable, or names no fee or itself', () => {
+    const problem = (ref: Json, over: Json = {}, tracking: Json = {}) => toolTimeEntryProblem(TimeEntryCreateBody.parse(work(ref, over, tracking)))
+    expect(problem({ entryKey: 'fee-1' })).toBeNull()
+    expect(problem({})?.field).toBe('includedInRef')
+    expect(problem({ entryKey: 'fee-1', bcid: 'ABC1234' })?.field).toBe('includedInRef')
+    expect(problem({ entryKey: 'work-1' })?.field).toBe('includedInRef')
+    expect(problem({ entryKey: 'fee-1' }, { kind: 'Flat Fee Service' })?.field).toBe('kind')
+    expect(problem({ entryKey: 'fee-1' }, { hours: 0 })?.field).toBe('hours')
+    expect(problem({ entryKey: 'fee-1' }, { amount: 50 })?.field).toBe('amount')
+    expect(problem({ entryKey: 'fee-1' }, { billingStatus: 'Delay Bill' })?.field).toBe('billingStatus')
+  })
+
+  it("refuses includedInRef from a person's save", async () => {
+    const res = await send('POST', ROUTE, entry({ hours: 2, rate: 0, amount: 0, billingStatus: 'Not Billable', includedInRef: { entryKey: 'fee-1' } }, null), null)
+    expect(res.status).toBe(422)
+    expect(res.body.error).toMatchObject({ code: 'VALIDATION_TRACKING_TOOLS_ONLY', details: { field: 'includedInRef' } })
   })
 })

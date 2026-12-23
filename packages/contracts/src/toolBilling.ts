@@ -11,6 +11,9 @@
  *  - **Validation.** `toolTimeEntryProblem` below: stricter than a person's save, shared by the API and the sandbox.
  *  - **Own deletes.** A tool may delete only entries it saved, and only while they are not on an invoice.
  *  - **History.** A tool reads its own batches (`GET /v1/billing/time-entry-batches`).
+ *  - **Flat Fee Work** (docs/26 stage A4, API patch 145): an entry names the flat fee that includes it with
+ *    `includedInRef`, the fee's BCID or the entry key of a flat fee saved earlier in the same batch (a tool does not know
+ *    ids before saving, so it saves a batch's fees before the work under them). Never `includedIn` (an id).
  * A tool can never set an entry to Billed, change an entry, or touch invoices, payments or trust.
  *
  * Where it is kept (columns that already existed): `import_batch` (one row a batch) and `time_entry.source_system`,
@@ -46,9 +49,32 @@ export const ToolTimeEntryTracking = z
   .strict()
 export type ToolTimeEntryTracking = z.infer<typeof ToolTimeEntryTracking>
 
+/**
+ * The flat fee a tool's Flat Fee Work goes under (docs/26 stage A4): exactly one of the two. Checked by
+ * `toolTimeEntryProblem` (one of them) and by KR Homebase (the fee exists, is a flat fee and is on the same matter).
+ */
+export const ToolIncludedInRef = z
+  .object({
+    bcid: z
+      .string()
+      .regex(/^[A-Z0-9]{7}$/, 'A BCID is seven capital letters and digits.')
+      .optional()
+      .describe("The Billing Code ID of a flat fee already saved on the same matter (Billing shows it; a batch's own fee answers it when saved)."),
+    entryKey: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Use 1 to 64 letters, digits, - or _.')
+      .optional()
+      .describe('The entry key of a flat fee in the same batch, saved before this entry. Not this entry\'s own key.'),
+  })
+  .strict()
+export type ToolIncludedInRef = z.infer<typeof ToolIncludedInRef>
+
 /** The body of a new time entry: a person's fields, and for an outside tool the tracking. */
 export const TimeEntryCreateBody = TimeEntryBody.extend({
   tracking: ToolTimeEntryTracking.optional().describe('Outside tools only, and required for them. Left out by people.'),
+  includedInRef: ToolIncludedInRef.optional().describe(
+    "Outside tools only (docs/26 stage A4): makes this entry Flat Fee Work, included in the flat fee named here (one of bcid or entryKey). Needs kind Time, hours above 0, amount 0.00 and Not Billable; the rate is kept as the work's value, and a rate of 0 is filled with the staff member's standard rate. Left out: ordinary time. People send includedIn instead.",
+  ),
 })
 export type TimeEntryCreateBody = z.infer<typeof TimeEntryCreateBody>
 
@@ -62,7 +88,7 @@ export type TimeEntryCreateData = z.infer<typeof TimeEntryCreateData>
 
 /** Where the first problem of a tool's entry is. */
 export interface ToolTimeEntryProblem {
-  field: 'tracking' | 'date' | 'description' | 'activityCategory' | 'staffId' | 'hours' | 'rate' | 'amount' | 'billingStatus' | 'includedIn' | 'kind'
+  field: 'tracking' | 'date' | 'description' | 'activityCategory' | 'staffId' | 'hours' | 'rate' | 'amount' | 'billingStatus' | 'includedIn' | 'includedInRef' | 'kind'
   message: string
 }
 
@@ -87,12 +113,12 @@ export function isRealDate(text: string): boolean {
  * @param body - The entry, already checked against `TimeEntryCreateBody`.
  * @returns The field and a plain sentence.
  */
-export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: ToolTimeEntryTracking }): ToolTimeEntryProblem | null {
-  const { tracking } = body
+export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: ToolTimeEntryTracking; includedInRef?: ToolIncludedInRef }): ToolTimeEntryProblem | null {
+  const { tracking, includedInRef } = body
   if (!tracking) return { field: 'tracking', message: 'An outside tool must send the tracking of each entry.' }
   if (tracking.rowNumber > tracking.rowCount) return { field: 'tracking', message: 'The row number is past the number of entries in the file.' }
-  // Flat Fee Work reaches tools in stage A4 of docs/26 (a fee named by BCID or by an entry of the same batch).
-  if (body.includedIn !== undefined) return { field: 'includedIn', message: 'An outside tool may not record Flat Fee Work yet.' }
+  // Flat Fee Work (docs/26 stage A4): a tool names its fee with includedInRef, never by id.
+  if (body.includedIn !== undefined) return { field: 'includedIn', message: 'An outside tool names the flat fee with includedInRef (its BCID, or the entry key of a fee in the same batch), never with includedIn.' }
   // Expense Recovery (API patch 144) reaches tools in stage A6 of docs/26.
   if (body.kind === 'Expense Recovery') return { field: 'kind', message: 'An outside tool may not record Expense Recovery yet.' }
   if (!(TOOL_ENTRY_STATUSES as readonly string[]).includes(body.billingStatus)) return { field: 'billingStatus', message: `A tool may use only: ${TOOL_ENTRY_STATUSES.join(', ')}.` }
@@ -103,6 +129,15 @@ export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: Tool
   if (!twoDecimals(body.hours) || body.hours > 24) return { field: 'hours', message: 'Hours are 24 or less, with at most two decimals.' }
   if (!twoDecimals(body.rate) || body.rate > 10_000) return { field: 'rate', message: 'The rate is 10,000 or less, with at most two decimals.' }
   if (!twoDecimals(body.amount) || body.amount > 1_000_000) return { field: 'amount', message: 'The amount is 1,000,000 or less, with at most two decimals.' }
+  if (includedInRef) {
+    if (!includedInRef.bcid === !includedInRef.entryKey) return { field: 'includedInRef', message: 'Name the flat fee with one of bcid or entryKey.' }
+    if (includedInRef.entryKey === tracking.entryKey) return { field: 'includedInRef', message: 'An entry cannot be included in itself: name the flat fee\'s own entry key.' }
+    if (body.kind !== 'Time') return { field: 'kind', message: 'Flat Fee Work is time: only a Time entry is included in a flat fee.' }
+    if (!(body.hours > 0)) return { field: 'hours', message: 'Flat Fee Work needs its hours.' }
+    if (cents(body.amount) !== 0) return { field: 'amount', message: 'Flat Fee Work is included in its fee: its amount is 0.00.' }
+    if (body.billingStatus !== 'Not Billable') return { field: 'billingStatus', message: 'Flat Fee Work is Not Billable: its fee is billed, not the work.' }
+    return null
+  }
   if (body.kind === 'Time') {
     // No-charge calls and texts are kept at 0.0 hours and 0.00 (the requester, Dec 3, 2026): as Delay Bill, which waits
     // for the client's invoice at $0.00, or as Not Billable, a record only.

@@ -1,13 +1,13 @@
 # Flat Fee Work: Plan
 
-<small>Version 1.5</small><br>
-<small>Updated Dec 22, 2026 9:57am</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 23, 2026 12:13am</small>
 
 **Asked for:** the requester, Dec 21, 2026: "I like the concept of marking time under work part of flat fee. I think we should also allow that for expenses. It is better for us to do better in tracking internal time on projects. We will need to consider the bulk billing entry tool as well since we are changing how items can be classified. ... But I need to do some bulk billing of flat fee work and need to record time."
 
 **Split (version 1.1, the requester, Dec 21, 2026):** "separate the financial reporting sections ... so that the financial reporting sits in its own document. And flat fee work will be in this and in 26." The financial reports are now `docs/27_Financial_Reports_Plan.md`; this file was `docs/26_Flat_Fee_Work_And_Financial_Reports_Plan.md`.
 
-**Status:** stage A1 is built (the requester, Dec 21, 2026: "go ahead and bring stage A to go ahead and implement that"; repository patch 169, API patch 141, web patch 709, migration 169), with the recommended answers of section 7. Stage A2 is built (the requester, Dec 21, 2026: "Let's move to the next stage of this project"; repository patch 170, API patch 142, web patch 710, migration 170). Neither is deployed: migrations 166 and 169 are applied; 170 goes before API 142. Stages A3 to A6 are planned.
+**Status:** stage A1 is built (the requester, Dec 21, 2026: "go ahead and bring stage A to go ahead and implement that"; repository patch 169, API patch 141, web patch 709, migration 169), with the recommended answers of section 7. Stage A2 is built (the requester, Dec 21, 2026: "Let's move to the next stage of this project"; repository patch 170, API patch 142, web patch 710, migration 170). Stages A3 and A4 are built (the requester, Dec 22, 2026: "continue on with A3-A6"; repository patch 172, API patch 145, web patch 714, bulk billing entry tool patch 10; no migration). None is deployed: migrations 166, 169 and 170 are applied; 171 goes before API 144. Stage A5 waits for the requester's choice in section 7 (D7); A6 follows it.
 
 ## Headline
 
@@ -104,6 +104,8 @@ The tool (`standalone-sdk-tools/bulk-billing-entry`) is built only with the rele
 4. **Kit release** (`pnpm release:tool-sdk`), then the tool: `src/lib/format.ts` (kind `Flat Fee Work`, field `includedIn`), `public/instructions/billing-instructions.md` (the GPT's rules: when notes say "flat fee", record the fee once and the sessions as Flat Fee Work under it), `example-entries.json`, the example notes and report, together (the tool's AGENTS rule 4).
 5. **Expenses** (after A5): kind `Expense`, with `includedIn` for an included one.
 
+- **As built (A4, API patch 145, tool patch 10):** `TimeEntryCreateBody.includedInRef` (contracts `ToolIncludedInRef`: exactly one of `bcid` or `entryKey`, never the entry's own key). `toolTimeEntryProblem` refuses `includedIn` from a tool and, with `includedInRef`, needs kind Time, hours above 0, amount 0 and Not Billable. The API (`toolEntryFee` in `rules.ts`) finds the fee by BCID, or by the id worked out from the tool, the batch key and the entry key, and refuses one that is not a flat fee of the entry's matter (another tool's entry key finds nothing); a rate of 0 takes the staff member's standard rate (`standardRateOf`, shared with A3). A person's save may not send `includedInRef` (`VALIDATION_TRACKING_TOOLS_ONLY`). `pnpm tool-calls` kept call 1 (a new optional field). The sandbox checks a BCID against its sample flat fee `BCSBX03` (client 901, matter 901.1) and takes an entry key as named. No kit release was needed: the kit holds no entry shapes, so the tool learned the field from the API reference. The tool: kind `Flat Fee Work` with `includedIn` `{ "row": n }` or `{ "bcid": ... }`, sent as Time with `includedInRef`, flat fees saved first, the client package listing the client's flat fees with their BCIDs, GPT rule 18, and the example's row 5.
+
 ## 3. Recording flat-fee time before the tool knows the kind
 
 Once A1 is live, Flat Fee Work can be entered by hand in Billing. For the bulk billing tool until A4:
@@ -128,10 +130,10 @@ A7: work on an invoice: choose which pieces of a fee's work show under it on one
 
 - **A1** (repository, API, web; migration): `time_entry.included_in_entry_id`. Routes: the time entry `POST` and `PATCH` take `includedIn`; the record carries each entry's `includedIn` and each fee's `includedHours`. Deleting a fee with work under it is refused (`VALIDATION_FEE_HAS_WORK`).
 - **A2** (repository, API, web, documents; migration for the two settings): the documents' builders take the included entries and the choice; `pnpm documents:css` after the templates change.
-- **A3** (API, web): **+ Work** on a fee's row (from A1), and `POST .../time-entries/move-under-fee` (one batch with audit rows; only open, not invoiced, same matter; refuses a fee of another matter).
+- **A3** (API, web): **+ Work** on a fee's row (from A1), and `POST .../time-entries/move-under-fee` (one batch with audit rows; only open, not invoiced, same matter; refuses a fee of another matter). **As built (API patch 145, web patch 714):** at most 100 entries (`MOVE_UNDER_FEE_MAX`); each must be Time with hours on the fee's matter, not under that fee already, not invoiced or billed and on no plan; a rate of 0 takes the person's standard rate; `[Flat fee: X]` is taken off the description; one `MOVE_UNDER_FEE` audit row each. Time & Fees has **Move under a fee** in its toolbar (`MoveUnderFeeDialog`: the fee, the matter's open Time entries ticked where their tag names the fee, Select all, Clear, the hours ticked) and **+ Work** at the end of each flat fee's row. Closed to outside tools.
 - **A4** (API, contracts, sandbox, tool kit, the tool): see 2.7.
 - **A5** (repository, API, web, documents; migration for the two `expense_entry` columns): expense routes beside time entries, expenses as a kind in Time & Fees (decision D6), expense lines on invoices and their register posting.
-- **A6:** the tool and its instructions.
+- **A6:** the tool and its instructions. **Last step (the requester, Dec 22, 2026):** when the outside tools are updated, raise the tool-calls compatibility number of `GET /v1/billing/clients/{clientId}` from 1 to 2 (a `stops-tools` entry in `apps/api/src/platform/toolCallChanges.ts`, then `pnpm tool-calls`), not before.
 - **A7** (the requester, Dec 22, 2026: "we need to move the work on or off the invoice"; choice (a), approved): work stays off invoices (decision D2); an invoice may leave chosen pieces of its fees' work out of what it prints (Work detail and Total hours), saved per invoice. Planned, not designed. Since web patch 713 (the requester, Dec 22, 2026) work whose fee is on an invoice stays free: an open padlock names the invoice, and it may be changed, moved or deleted.
 - **Expense Recovery (built ahead of A5, repository patch 171, API patch 144, web patch 713, migration 171; the requester, Dec 22, 2026):** a third entry type for costs the client owes (Filing fees, Postage, Printing, Travel recovery, Type your own): quantity × unit cost, `time_entry.entry_kind` `expense_recovery`, invoice line type `expense_recovery`, printed under "Expenses" after the services. Outside tools may not send it until stage A6.
 
@@ -145,10 +147,10 @@ Each stage advances its tracks and writes its task lists (`AGENTS_01`); migratio
 | A body with a non-zero amount, a fee of another matter, a fee that is not a flat fee, or a missing fee is refused with its code. | same |
 | An included entry is never attached to an invoice. | same |
 | Deleting a fee with work, turning it into Time or moving its matter is refused; deleting the work is allowed. | same |
-| A tool sending `includedIn` is refused until A4. | same |
+| A tool sending `includedIn` is refused; it sends `includedInRef` (A4). | same |
 | The invoice total, the register posting and the Statement of Account are the same with and without included work, for every view choice (A2). | `billing.test.ts`, `packages/documents` tests |
 | Each view prints what 2.4 says, in both layouts, the email (HTML and text) and the plan invoice; Hidden prints nothing new (A2). | `packages/documents/src/*.test.tsx` |
-| Move under a fee: moves only open, uninvoiced entries of the same matter, fills the standard rate, one audit row each (A3). | new `includedWork.test.ts` |
+| Move under a fee: moves only open, uninvoiced entries of the same matter, fills the standard rate, one audit row each (A3). | `flatFeeWork.test.ts` (API and web) |
 | Tool: an entry pointing at a fee by BCID or by entry key in the same batch saves; a reference to a later or missing fee is refused; a retry saves nothing twice (A4). | `toolEntries.test.ts`, the sandbox's compliance test |
 | Screens: the Flat Fee Work kind and its Fee list, the amount fixed at 0, Add Open Time & Fees leaving it out (A1). | `apps/web/features/billing/flatFeeWork.test.tsx` |
 
@@ -168,3 +170,4 @@ Taken as recommended for stage A1 (the requester, Dec 21, 2026: "go ahead"); eac
 | D4 | The default for what the client sees. | Hidden (no change for existing matters); set per matter. |
 | D5 | Hide Track Time (internal) on new flat fees once A1 is live? | Yes; old entries keep it. |
 | D6 | Expenses: a tab of their own in Billing, or a kind in Time & Fees? | A kind in Time & Fees, so one list holds all work. |
+| D7 | Stage A5 (open, Dec 23, 2026): included expenses on the Expense Recovery entry built in repository patch 171 (`time_entry.entry_kind` `expense_recovery` with `includedIn`, billed at 0.00, its cost kept as quantity × unit cost), or on a new `expense_entry` table as section 2.3 says? | Expense Recovery with `includedIn`: one list, one save, one invoice line type, and the Flat Fee Work rules already written; no new table. Section 2.3 is rewritten once chosen. |

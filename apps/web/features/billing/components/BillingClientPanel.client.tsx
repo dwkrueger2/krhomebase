@@ -65,6 +65,7 @@ import {
   updateInvoice,
   updateLedgerEntry,
   updateTimeEntry,
+  moveUnderFee,
   useBillingProjection,
   usePayLinks,
   voidPayment as voidPaymentCall,
@@ -273,6 +274,12 @@ export default function BillingClientPanel() {
     else await createTimeEntry(clientId, body)
     setStatus('Time and fee entry saved.')
   }
+  /** Web patch 714 (docs/26 stage A3): Move under a fee; the API refuses the whole move with a sentence, which the dialog shows. */
+  async function moveEntriesUnderFee(feeId: string, entryIds: string[]): Promise<void> {
+    if (!clientId) return
+    const result = await moveUnderFee(clientId, { feeId, entryIds })
+    setStatus(`${result.moved} ${result.moved === 1 ? 'entry' : 'entries'} moved under the fee as Flat Fee Work${result.rateFilled ? `; ${result.rateFilled} given the standard rate as its value` : ''}.`)
+  }
   async function removeTimeEntry(id: string): Promise<void> {
     if (!clientId) return
     await deleteTimeEntry(clientId, id)
@@ -415,6 +422,7 @@ export default function BillingClientPanel() {
                 }}
                 onSave={saveTimeEntry}
                 onDelete={removeTimeEntry}
+                onMoveUnderFee={moveEntriesUnderFee}
                 canWrite={canWrite}
                 tidy={clientId ? { clientId, matterIdOf: (matterNumber) => matterIdForNumber(matterNumber) || null } : undefined}
               />

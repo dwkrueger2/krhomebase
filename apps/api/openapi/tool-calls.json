@@ -613,7 +613,10 @@
         "body.tracking.rowNumber": {"required":true,"type":["integer"],"minimum":1,"maximum":500},
         "body.tracking.rowCount": {"required":true,"type":["integer"],"minimum":1,"maximum":500},
         "body.tracking.fileName": {"required":true,"type":["string"],"minLength":1,"maxLength":200},
-        "body.tracking.fileSha256": {"required":true,"type":["string"],"pattern":"^[a-f0-9]{64}$"}
+        "body.tracking.fileSha256": {"required":true,"type":["string"],"pattern":"^[a-f0-9]{64}$"},
+        "body.includedInRef": {"required":false,"type":["object"],"closed":true},
+        "body.includedInRef.bcid": {"required":false,"type":["string"],"pattern":"^[A-Z0-9]{7}$"},
+        "body.includedInRef.entryKey": {"required":false,"type":["string"],"pattern":"^[A-Za-z0-9_-]{1,64}$"}
       },
       "replies": {
         "201": {

@@ -43,3 +43,25 @@ export function readIncludedWorkView(value: string | null | undefined): Included
   const rVal = (INCLUDED_WORK_VIEWS as readonly string[]).includes(value ?? '') ? (value as IncludedWorkView) : null
   return rVal
 }
+
+// ----------------------------------------------------------------------------------------------------------
+// Moving entries under a fee (docs/26 stage A3; the requester, Dec 21, 2026)
+
+/** Most entries one Move under a fee may take. */
+export const MOVE_UNDER_FEE_MAX = 100
+
+/**
+ * The fee named at the start of a description written the interim way (docs/26 section 3): "[Flat fee: Phase I -
+ * Estate plan] Drafted the trust." gives `{ feeName: 'Phase I - Estate plan', rest: 'Drafted the trust.' }`. A
+ * description without it gives `feeName: null` and the description as it is. The words between the brackets are
+ * matched against the fees by the screens; the API takes the tag off when the entry moves under its fee, so the client
+ * never reads it in Work detail.
+ *
+ * @param description - The entry's description.
+ */
+export function flatFeeTagOf(description: string): { feeName: string | null; rest: string } {
+  const match = /^\s*\[\s*flat\s*fee\s*:\s*([^\]]*?)\s*\]\s*/i.exec(description)
+  if (!match) return { feeName: null, rest: description }
+  const rest = description.slice(match[0].length)
+  return { feeName: match[1] || null, rest: rest || description }
+}

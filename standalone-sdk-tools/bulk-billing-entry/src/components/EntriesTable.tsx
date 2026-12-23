@@ -1,5 +1,6 @@
 // file: src/components/EntriesTable.tsx
 /** The table of entries in the wizard: with tick boxes while validating, with the result of each while reviewing. */
+import { includedInWords } from '../lib/format.ts'
 import type { ReadyEntry } from '../lib/homebase.ts'
 import { STATE_WORDS } from '../lib/report.ts'
 import type { RowResult } from '../lib/run.ts'
@@ -62,7 +63,7 @@ export default function EntriesTable({ entries, results, choose, showResults }: 
                 <td className={LAYOUT_STYLES.cell} title={entry.staffLabel}>{entry.staffCode}</td>
                 <td className={LAYOUT_STYLES.cell}>{entry.activityCategory}</td>
                 <td className={LAYOUT_STYLES.cell}>{entry.description}</td>
-                <td className={LAYOUT_STYLES.cell}>{entry.kind}</td>
+                <td className={LAYOUT_STYLES.cell}>{entry.kind}{entry.includedIn ? ` (under ${includedInWords(entry.includedIn)})` : ''}</td>
                 <td className={`${LAYOUT_STYLES.cell} ${STYLES.number}`}>{entry.hours.toFixed(2)}</td>
                 <td className={`${LAYOUT_STYLES.cell} ${STYLES.number}`}>{money(entry.rate)}</td>
                 <td className={`${LAYOUT_STYLES.cell} ${STYLES.number}`}>{money(entry.amount)}</td>

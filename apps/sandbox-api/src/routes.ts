@@ -392,6 +392,12 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       if (!client) return NO_BILLING_CLIENT()
       if (findMatter(body.matterId)?.clientId !== client.id) return refuse(422, 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'That matter is not one of this client\'s matters in the sandbox.')
       if (!STAFF.some((row) => row.userId === body.staffId)) return refuse(422, 'VALIDATION_STAFF_NOT_FOUND', 'No such staff member in the sandbox.', { field: 'staffId' })
+      // Docs/26 stage A4: a BCID must be a sample flat fee of the entry's matter. Nothing is saved, so an entry key of the
+      // same batch is taken as named (KR Homebase refuses one whose fee was not saved first).
+      const ref = body.includedInRef
+      if (ref?.bcid && !billingRecord(client.id)?.timeEntries.some((item) => item.bcid === ref.bcid && item.kind === 'Flat Fee Service' && item.matterId === body.matterId)) {
+        return refuse(422, 'VALIDATION_INCLUDED_FEE_NOT_FOUND', `No flat fee of this matter has the BCID ${ref.bcid} in the sandbox (try BCSBX03).`, { field: 'includedInRef' })
+      }
       // So a developer can try failures: an entry whose description holds this text is always refused as unavailable.
       if (body.description.includes(SANDBOX_FAIL_TEXT)) return refuse(503, 'BILLING_UNAVAILABLE', 'Refused on purpose: the description asks the sandbox to fail.')
       const { batchKey, entryKey } = body.tracking

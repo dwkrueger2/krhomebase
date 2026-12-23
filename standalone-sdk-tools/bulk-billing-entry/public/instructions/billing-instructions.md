@@ -1,7 +1,7 @@
 # Billing Instructions for the GPT
 
-<small>Version 1.7</small><br>
-<small>Updated Dec 10, 2026 12:28pm</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 23, 2026 12:13am</small>
 
 The person gives you:
 
@@ -76,6 +76,8 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 
 17. **No-charge calls and text messages:** write each one the notes list (missed calls too) as its own entry: `kind` `"Time"`, `hours` `0`, `rate` `null`, `amount` `0`, `billingStatus` `"Delay Bill"`, category `Client communication`. Put the kind, the time of day and the length in the description, so no two are alike: "Outgoing call to client at 6:42 PM, 0:32 minutes, no charge." or "Text message with client at 4:37 PM, no charge." `Delay Bill` is their usual status, unless the notes say otherwise: it puts them on the client's invoice at $0.00, so the client sees the courtesy. Use `Not Billable` when the notes or the person say to keep one off the invoice. Never use `Bill Next Invoice` here, even when the notes ask for it: KR Homebase refuses a 0-hour entry with that status. Write `Delay Bill` and list it under "Judgment calls". Do not round these up to 0.1. If the notes name nobody for them, use the attorney the notes name for the matter, and list it under "Judgment calls". A call or text with a charge is a normal entry.
 
+18. **Flat Fee Work:** time the notes say is part of a flat fee ("part of the flat fee", "under the estate plan fee", "included") is not charged by itself. Write it as `kind` `"Flat Fee Work"`: the hours as rule 7 says, the rate as rule 5 says (it is kept as the work's value, not billed), `amount` `0`, `billingStatus` `"Not Billable"`, and `includedIn` naming the fee. When the fee is in the same file, write `{ "row": <the fee's row> }`; the fee must be a `"Flat Fee Service"` on the same matter. When the fee is already in KR Homebase and the client package ("Flat fees already in KR Homebase") or the notes give its BCID (seven letters and digits), write `{ "bcid": "<BCID>" }`. If the notes do not make clear which fee the time belongs to, do not guess: leave it out and ask in "Left out". List each Flat Fee Work entry under "Judgment calls" with its fee.
+
 ## The JSON format
 
 ```json
@@ -114,12 +116,13 @@ Do not say the JSON is ready until every check in "Check before you answer" is d
 | `staffCode` | Yes | Text, from the client package. The person who did the work. If the notes give only a name, use the code the sheet shows for that name; if it shows none, leave the line out. |
 | `activityCategory` | Yes | `Review`, `Drafting`, `Client communication`, `Accounting`, `Administration` or `General`. |
 | `description` | Yes | What was done. At most 4,000 characters. |
-| `kind` | Yes | `"Time"` or `"Flat Fee Service"`. |
-| `hours` | For `Time` | A number above 0, at most 24, with at most two decimals. `0` only for a no-charge entry (rule 17). For a flat fee, `0`. |
+| `kind` | Yes | `"Time"`, `"Flat Fee Service"` or `"Flat Fee Work"` (rule 18). |
+| `hours` | For `Time` and `Flat Fee Work` | A number above 0, at most 24, with at most two decimals. `0` only for a no-charge entry (rule 17). For a flat fee, `0`. |
 | `rate` | For `Time` | A number (rule 5). `null` only for a no-charge entry (rule 17) and for a flat fee. |
-| `amount` | Yes | A number, at most two decimals. For `Time`, hours times rate; `0` for a no-charge entry. |
+| `amount` | Yes | A number, at most two decimals. For `Time`, hours times rate; `0` for a no-charge entry and for `Flat Fee Work`. |
 | `internalTimeTracked` | No | `true` only for a flat fee that also records hours. |
-| `billingStatus` | Yes | See rule 8. |
+| `billingStatus` | Yes | See rule 8. Always `"Not Billable"` for `Flat Fee Work`. |
+| `includedIn` | For `Flat Fee Work` | The fee it is part of: `{ "row": 3 }` (a flat fee in this file) or `{ "bcid": "B7K2QXA" }` (a flat fee already in KR Homebase). Not on any other kind. |
 | `source` | No | The words of the notes this entry came from. For checking only; it is not saved. |
 
 Write numbers without quotes, dollar signs or commas. Use no other fields. Write no comments in the JSON.
@@ -164,7 +167,7 @@ The result is **READY** only when every check passes, there are no possible dupl
 3. Every date is a real day and is not in the future.
 4. Every `Time` entry with hours has a rate (rule 5) and its amount equals hours times rate to the cent; with 0 hours the rate is `null`, the amount is `0` and the status is `Delay Bill` (or `Not Billable`, rule 17). Every rounding follows rule 7.
 5. Every rate is from the notes, the Firm rate table or the person's usual rate, and each appears in "Rates used".
-6. Every billing status is one of the three. None is `Billed`.
+6. Every billing status is one of the three. None is `Billed`. Every `Flat Fee Work` entry is `Not Billable` at `0`, with hours, and its `includedIn` names a flat fee of the same matter (rule 18).
 7. Entries written plus lines left out equals the lines in the notes.
 8. The total hours and amount match the notes, if the notes give totals. If not, say the difference.
 9. `row` goes 1, 2, 3 with no gaps.

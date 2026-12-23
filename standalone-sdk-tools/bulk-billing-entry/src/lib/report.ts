@@ -56,7 +56,7 @@ export function checkReport(fileName: string, findings: readonly Finding[], tota
 
 /**
  * What the GPT needs to know about one client, as Markdown: matter numbers, staff codes with their usual rates, the
- * firm's rate table and the categories. KR Homebase has no rates for one client: a rate is a firm rate class, and each
+ * firm's rate table, the client's flat fees with their BCIDs (tool patch 10) and the categories. KR Homebase has no rates for one client: a rate is a firm rate class, and each
  * person may have a usual class (tool patch 9, Dec 10, 2026).
  *
  * @param record - The client's record from KR Homebase.
@@ -65,6 +65,8 @@ export function checkReport(fileName: string, findings: readonly Finding[], tota
 export function referenceSheet(record: ClientRecord, when: Date = new Date()): string {
   const rateOf = (id: string | null | undefined) => record.rateClasses?.find((item) => item.id === id)
   const classes = record.rateClasses ?? []
+  // Tool patch 10: the client's flat fees, so Flat Fee Work can name one by its BCID.
+  const fees = record.timeEntries.filter((item) => item.kind === 'Flat Fee Service' && item.bcid)
   return [
     `# Client package: client ${record.client.clientNumber} ${cell(record.client.displayName)}`,
     '',
@@ -98,6 +100,14 @@ export function referenceSheet(record: ClientRecord, when: Date = new Date()): s
     ...(classes.length
       ? ['| Rate class | Rate |', '|---|---:|', ...classes.map((item) => `| ${cell(item.label)} | ${item.rate.toFixed(2)} |`)]
       : ['KR Homebase gave no rate classes. Ask the person for every rate the notes do not give.']),
+    '',
+    '## Flat fees already in KR Homebase',
+    '',
+    'Time the notes say is part of one of these fees is Flat Fee Work (rule 18) with `includedIn` `{ "bcid": "<BCID>" }`, on the fee\'s matter.',
+    '',
+    ...(fees.length
+      ? ['| BCID | Matter | Date | Fee |', '|---|---|---|---|', ...fees.map((item) => `| ${item.bcid} | ${item.matterNumber} | ${item.date} | ${cell(item.description)} |`)]
+      : ['None.']),
     '',
     '## Activity categories',
     '',

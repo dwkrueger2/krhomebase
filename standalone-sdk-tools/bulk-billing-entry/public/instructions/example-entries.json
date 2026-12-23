@@ -58,6 +58,21 @@
       "amount": 0,
       "billingStatus": "Delay Bill",
       "source": "Nov 5: Outgoing call from Jordan to the client at 6:42 PM, 0:32 minutes, no charge."
+    },
+    {
+      "row": 5,
+      "date": "2026-11-06",
+      "matterNumber": "901.1",
+      "staffCode": "JS",
+      "activityCategory": "Drafting",
+      "description": "Finished drafting the revocable trust.",
+      "kind": "Flat Fee Work",
+      "hours": 1.2,
+      "rate": 300,
+      "amount": 0,
+      "billingStatus": "Not Billable",
+      "includedIn": { "row": 3 },
+      "source": "Nov 6: Jordan finished the trust draft, 1.2 hours, part of the flat fee."
     }
   ]
 }

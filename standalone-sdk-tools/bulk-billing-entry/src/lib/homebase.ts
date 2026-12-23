@@ -10,7 +10,7 @@ import { cents, type FileEntry, type Finding, type ParsedFile } from './format.t
 export interface ClientRecord {
   client: { id: string; clientNumber: string; displayName: string }
   matters: { id: string; matterNumber: string; title: string }[]
-  timeEntries: { id: string; date: string; matterNumber: string; description: string; hours: number; amount: number; billingStatus: string; staffId: string }[]
+  timeEntries: { id: string; date: string; matterNumber: string; description: string; hours: number; amount: number; billingStatus: string; staffId: string; kind?: string; bcid?: string | null }[]
   staffOptions: { id: string; label: string; staffCode: string | null; defaultRateClassId?: string | null }[]
   rateClasses?: { id: string; label: string; rate: number }[]
   viewer: { canWrite: boolean }
@@ -142,9 +142,20 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
     const person = people.length === 1 ? people[0]! : undefined
     if (!person) error('staffCode', people.length ? `More than one person has staff code ${entry.staffCode}.` : `No active person has staff code ${entry.staffCode}. Codes: ${record.staffOptions.map((item) => item.staffCode).filter(Boolean).join(', ')}.`)
 
+    // Flat Fee Work naming a fee already in Billing: that BCID must be a flat fee of the same matter (tool patch 10).
+    const named = entry.includedIn && 'bcid' in entry.includedIn ? entry.includedIn.bcid : null
+    if (named && matter) {
+      const fee = record.timeEntries.find((item) => (item.bcid ?? '').toUpperCase() === named)
+      if (!fee) error('includedIn', `Client ${record.client.clientNumber} has no entry with BCID ${named}.`)
+      else if (fee.kind !== undefined && fee.kind !== 'Flat Fee Service') error('includedIn', `BCID ${named} is not a flat fee.`)
+      else if (!same(fee.matterNumber, matter.matterNumber)) error('includedIn', `BCID ${named} is on matter ${fee.matterNumber}; the work must be on the fee's matter.`)
+    }
+
     let rate = entry.rate
     // A no-charge entry (0 hours) needs no rate.
     if (rate === null && entry.kind === 'Time' && entry.hours === 0) rate = 0
+    // Flat Fee Work keeps a rate as its value; with none, the person's usual rate (KR Homebase does the same).
+    if (rate === null && entry.kind === 'Flat Fee Work') rate = record.rateClasses?.find((item) => person && item.id === person.defaultRateClassId)?.rate ?? 0
     if (rate === null && entry.kind === 'Time' && person) {
       const usual = record.rateClasses?.find((item) => item.id === person.defaultRateClassId)
       if (usual) {

@@ -3,6 +3,9 @@
  * Saves the chosen entries one at a time and keeps track of each. Every entry is sent with the batch key and its own
  * key, so sending it again (after a lost answer, or with Retry) can never save it twice: KR Homebase answers the entry
  * already saved.
+ *
+ * Flat Fee Work (tool patch 10) is sent as a Time entry with `includedInRef`: the entry key of its fee in this batch, or
+ * the fee's BCID. The flat fees go first, so a fee is saved before the work under it.
  */
 import type { ToolHost } from '@krhomebase/tool-sdk/frame'
 import { refusalWords, type ReadyEntry, type SavedEntry } from './homebase.ts'
@@ -28,6 +31,11 @@ export interface BatchFacts {
 
 export const entryKeyOf = (row: number): string => `row-${row}`
 
+/** The entries in the order they are saved: everything but Flat Fee Work first, each group in file order. */
+export function saveOrder<T extends { kind: string }>(entries: readonly T[]): T[] {
+  return [...entries.filter((entry) => entry.kind !== 'Flat Fee Work'), ...entries.filter((entry) => entry.kind === 'Flat Fee Work')]
+}
+
 /** Refusals worth another try: nobody has to change anything first. */
 const RETRY_CODES = new Set(['BRIDGE_TIMEOUT', 'BILLING_UNAVAILABLE', 'RATE_LIMITED', 'BAD_REPLY', 'SESSION_VALIDATION_UNAVAILABLE'])
 /** Refusals that would meet every other entry too: the run stops. */
@@ -46,7 +54,7 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
  * @returns A sentence when the run stopped early; otherwise null.
  */
 export async function saveEntries(host: ToolHost, batch: BatchFacts, entries: readonly ReadyEntry[], onRow: (row: number, result: RowResult) => void, isStopped: () => boolean): Promise<string | null> {
-  for (const entry of entries) {
+  for (const entry of saveOrder(entries)) {
     if (isStopped()) return 'Stopped. Entries not sent yet are still waiting; press Save to go on.'
     let attempts = 0
     for (;;) {
@@ -57,13 +65,14 @@ export async function saveEntries(host: ToolHost, batch: BatchFacts, entries: re
         date: entry.date,
         description: entry.description,
         activityCategory: entry.activityCategory,
-        kind: entry.kind,
+        kind: entry.kind === 'Flat Fee Work' ? 'Time' : entry.kind,
         hours: entry.hours,
         rate: entry.rate,
         amount: entry.amount,
         billingStatus: entry.billingStatus,
         staffId: entry.staffId,
         ...(entry.internalTimeTracked ? { internalTimeTracked: true } : {}),
+        ...(entry.includedIn ? { includedInRef: 'row' in entry.includedIn ? { entryKey: entryKeyOf(entry.includedIn.row) } : { bcid: entry.includedIn.bcid } } : {}),
         tracking: { batchKey: batch.batchKey, entryKey: entryKeyOf(entry.row), rowNumber: entry.row, rowCount: batch.rowCount, fileName: batch.fileName, fileSha256: batch.fileSha256 },
       })
       if (reply.ok) {

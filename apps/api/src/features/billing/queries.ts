@@ -413,6 +413,8 @@ export interface BillingQueries {
 
   // ---- reads: for writes
   timeEntryById(entryId: string): Promise<TimeEntryRow | null>
+  /** Docs/26 stage A4: the entry with this BCID (a tool names its Flat Fee Work's fee by BCID). */
+  timeEntryByBcid(bcid: string): Promise<TimeEntryRow | null>
   timeEntriesByIds(entryIds: string[]): Promise<TimeEntryRow[]>
   timeEntriesOfInvoice(invoiceId: string): Promise<TimeEntryRow[]>
   invoiceById(invoiceId: string): Promise<InvoiceRow | null>
@@ -466,6 +468,11 @@ export interface BillingQueries {
   deleteTimeEntry(id: string): D1PreparedStatement
   /** Flat Fee Work (docs/26 stage A1): the entries included in any of these flat fees. */
   includedWorkOfFees(feeIds: string[]): Promise<TimeEntryRow[]>
+  /**
+   * Move under a fee (docs/26 stage A3): makes an entry Flat Fee Work under `feeId` at 0.00 with `rate` kept as its value,
+   * and its description without the interim "[Flat fee: ...]" tag. Only while it is on no invoice and not billed.
+   */
+  moveUnderFee(id: string, feeId: string, rate: number, description: string, now: string): D1PreparedStatement
   /** A WorkStream entry by its WSID, to link a time entry to it (docs/21 stage B). */
   activityByWsid(wsid: string): Promise<LinkableActivityRow | null>
   /** The WSIDs of WorkStream entries by row id. */
@@ -727,6 +734,9 @@ export function createBillingQueries(db: D1Database): BillingQueries {
     timeEntryById(entryId) {
       return db.prepare(`SELECT ${TIME_ENTRY_COLUMNS} FROM time_entry WHERE id = ?1`).bind(entryId).first<TimeEntryRow>()
     },
+    timeEntryByBcid(bcid) {
+      return db.prepare(`SELECT ${TIME_ENTRY_COLUMNS} FROM time_entry WHERE bcid = ?1`).bind(bcid).first<TimeEntryRow>()
+    },
     timeEntriesByIds(entryIds) {
       if (!entryIds.length) return Promise.resolve([])
       return all<TimeEntryRow>(db.prepare(`SELECT ${TIME_ENTRY_COLUMNS} FROM time_entry WHERE id IN (SELECT value FROM json_each(?1))`).bind(ids(entryIds)))
@@ -820,6 +830,15 @@ export function createBillingQueries(db: D1Database): BillingQueries {
              included_in_entry_id = ?14, included_in_flat_fee = CASE WHEN ?14 IS NULL THEN 0 ELSE 1 END, entry_kind = ?15 WHERE id = ?1`,
         )
         .bind(id, v.matterId, v.userId, v.activityCode, v.entryDate, v.hours, v.rate, v.amount, v.billingMode, v.billingStatus, v.description, v.now, v.workstreamActivityId, v.includedInEntryId, v.entryKind)
+    },
+    moveUnderFee(id, feeId, rate, description, now) {
+      return db
+        .prepare(
+          `UPDATE time_entry SET included_in_entry_id = ?2, included_in_flat_fee = 1, billing_mode = 'no_charge', billing_status = 'not_billable', fee_arrangement = 'flat_fee',
+             rate = ?3, amount_ex_tax = 0, amount_inc_tax = 0, description = ?4, activity_description = ?4, updated_at = ?5
+           WHERE id = ?1 AND invoice_id IS NULL AND COALESCE(is_billed, 0) = 0`,
+        )
+        .bind(id, feeId, rate, description, now)
     },
     includedWorkOfFees(feeIds) {
       if (!feeIds.length) return Promise.resolve([])

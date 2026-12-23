@@ -6,6 +6,7 @@
  * choose what the entry dialog and Time & Fees show.
  */
 
+import { flatFeeTagOf } from '@krhomebase/contracts'
 import { formatAccountingAmount } from './formatAccountingAmount'
 import type { BillingTimeEntry } from './types'
 
@@ -81,4 +82,59 @@ export function feeForMatter(includedIn: string | null | undefined, fees: readon
 export function includedWorkTip(fee: Pick<BillingTimeEntry, 'includedHours' | 'includedValue'>): string {
   const hours = fee.includedHours ?? 0
   return `${hours.toFixed(1)} ${hours === 1 ? 'hour' : 'hours'} of Flat Fee Work, worth ${formatAccountingAmount(fee.includedValue ?? 0)} at standard rates (not billed).`
+}
+
+// ----------------------------------------------------------------------------------------------------------
+// Move under a fee (docs/26 stage A3, web patch 714)
+
+/** Words as they are compared: lower case, one space, no "#". */
+function plainWords(text: string): string {
+  return text.replace(/#/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+/**
+ * True when an entry's "[Flat fee: ...]" words name this fee: its BCID ("B7K2QXA" or "#B7K2QXA"), its plan phase's
+ * label ("Phase I"), or words its description holds ("Estate plan"). An entry without the words names no fee.
+ *
+ * @param entry - The entry recorded the interim way (docs/26 section 3).
+ * @param fee - A flat fee of the entry's matter.
+ */
+export function entryNamesFee(entry: Pick<BillingTimeEntry, 'description'>, fee: Pick<BillingTimeEntry, 'bcid' | 'description'> & { plan?: { label: string } | null }): boolean {
+  const named = flatFeeTagOf(entry.description).feeName
+  if (!named) return false
+  const words = plainWords(named)
+  if (!words) return false
+  if (fee.bcid && plainWords(fee.bcid) === words) return true
+  if (fee.plan?.label && plainWords(fee.plan.label) === words) return true
+  return plainWords(fee.description).includes(words)
+}
+
+/**
+ * The entries that may move under this fee, as the API allows (`moveUnderFee`): Time entries of the fee's matter with
+ * hours, on no invoice, not billed, on no billing plan, and not already under this fee. Oldest first, as the work was done.
+ *
+ * @param entries - The client's time and fee entries.
+ * @param fee - The flat fee the work goes under.
+ */
+export function moveCandidates(entries: readonly BillingTimeEntry[], fee: Pick<BillingTimeEntry, 'id' | 'matterNumber'>): BillingTimeEntry[] {
+  return entries
+    .filter((entry) => !entry.isEmpty && entry.kind === 'Time' && entry.matterNumber === fee.matterNumber && entry.hours > 0)
+    .filter((entry) => !entry.invoiceId && entry.billingStatus !== 'Billed' && !entry.plan && entry.includedIn !== fee.id)
+    .sort((a, b) => entryTime(a.date) - entryTime(b.date) || a.id.localeCompare(b.id))
+}
+
+/**
+ * The fee to offer first: the one named by the most entries that may move under it, else the newest fee of the client.
+ *
+ * @param entries - The client's time and fee entries.
+ * @param fees - The client's flat fees (any matter).
+ */
+export function suggestedFee(entries: readonly BillingTimeEntry[], fees: readonly BillingTimeEntry[]): BillingTimeEntry | undefined {
+  let best: BillingTimeEntry | undefined
+  let bestCount = 0
+  for (const fee of fees) {
+    const count = moveCandidates(entries, fee).filter((entry) => entryNamesFee(entry, fee)).length
+    if (count > bestCount) [best, bestCount] = [fee, count]
+  }
+  return best ?? [...fees].sort((a, b) => entryTime(b.date) - entryTime(a.date) || b.id.localeCompare(a.id))[0]
 }

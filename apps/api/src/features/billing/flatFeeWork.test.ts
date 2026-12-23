@@ -6,7 +6,7 @@
  * its rate as value; the fee carries the hours and value of its work; every refusal (no fee, another matter's fee, a
  * fee that is not a flat fee, a flat fee as work, no hours, an amount); the fee is never turned into time, moved or
  * deleted while work is under it; work is never put on an invoice and the fee's invoice total is unchanged; making the
- * work ordinary again; and an outside tool may not send it yet.
+ * work ordinary again; and an outside tool may not send it by id (stage A4: it sends includedInRef).
  *
  * Run: pnpm --dir apps/api exec vitest run src/features/billing/flatFeeWork.test.ts
  */
@@ -160,7 +160,7 @@ describe('Flat Fee Work', () => {
     expect(JSON.parse(audit.new_json)).toMatchObject({ includedInEntryId: feeId, amount: 0, billingMode: 'no_charge' })
   })
 
-  it('is refused to an outside tool until stage A4', () => {
+  it('is refused to an outside tool by id: a tool sends includedInRef (stage A4, toolEntries.test.ts)', () => {
     const tracking = { batchKey: 'b1', entryKey: 'e1', rowNumber: 1, rowCount: 1, fileName: 'notes.json', fileSha256: 'a'.repeat(64) }
     const body = { ...work('fee-1'), tracking } as unknown as TimeEntryCreateBody
     expect(toolTimeEntryProblem(body)?.field).toBe('includedIn')
@@ -233,5 +233,56 @@ describe('Expense Recovery (migration 171)', () => {
   it('is refused to an outside tool until stage A6', () => {
     const tracking = { batchKey: 'b1', entryKey: 'e1', rowNumber: 1, rowCount: 1, fileName: 'notes.json', fileSha256: 'a'.repeat(64) }
     expect(toolTimeEntryProblem({ ...expense(), tracking } as unknown as TimeEntryCreateBody)?.field).toBe('kind')
+  })
+})
+
+describe('Move under a fee (stage A3)', () => {
+  const move = (feeId: string, entryIds: string[]) => send('POST', `${base}/time-entries/move-under-fee`, { feeId, entryIds })
+  // Entries recorded the interim way (docs/26 section 3): Time at rate 0, Not Billable, the fee named in the words.
+  const interim = (over: Record<string, unknown> = {}) => entry({ description: '[Flat fee: Estate plan] Drafted the trust.', rate: 0, amount: 0, billingStatus: 'Not Billable', ...over })
+  const rates = () =>
+    env.sqlite
+      .prepare(`INSERT INTO lookup (id, category, value, label, description) VALUES ('lk_kr_billing_rate_classes', 'kr_billing_rate_classes', 'billing_rate_classes', 'Billing Rate Classes', ?1)`)
+      .run(JSON.stringify({ defaults: { 'user-staff': 'tx_attorney_jr' } }))
+
+  it('makes interim entries Flat Fee Work: 0.00, the standard rate as value, the tag taken off, one audit row each', async () => {
+    rates()
+    const feeId = await created(fee())
+    const first = await created(interim())
+    const second = await created(interim({ hours: 0.5, rate: 150, amount: 0, description: 'Called the client' }))
+    const res = await move(feeId, [first, second])
+    expect(res.status).toBe(200)
+    expect(await data(res)).toEqual({ feeId, moved: 2, rateFilled: 1 })
+    const entries = (await record()).timeEntries
+    expect(entries.find((item) => item.id === first)).toMatchObject({ includedIn: feeId, amount: 0, rate: 225, description: 'Drafted the trust.', billingStatus: 'Not Billable' })
+    expect(entries.find((item) => item.id === second)).toMatchObject({ includedIn: feeId, rate: 150 })
+    expect(entries.find((item) => item.id === feeId)).toMatchObject({ includedHours: 2, includedValue: 412.5 })
+    const audit = env.sqlite.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'MOVE_UNDER_FEE'`).get() as { n: number }
+    expect(audit.n).toBe(2)
+  })
+
+  it('refuses the whole move for one entry that may not move, and moves nothing', async () => {
+    const feeId = await created(fee())
+    const good = await created(interim())
+    const otherMatter = await created(interim({ matterId: 'm-pat-1' }))
+    const noHours = await created(interim({ hours: 0 }))
+    const otherFee = await created(fee({ description: 'Second fee' }))
+    for (const bad of [otherMatter, noHours, otherFee, 'time_missing']) {
+      expect(await code(await move(feeId, [good, bad]))).toBe('VALIDATION_MOVE_ENTRY_INVALID')
+    }
+    expect((await record()).timeEntries.find((item) => item.id === good)?.includedIn ?? null).toBeNull()
+    expect(await code(await move(good, [noHours]))).toBe('VALIDATION_INCLUDED_FEE_NOT_FOUND')
+  })
+
+  it('refuses an entry on an invoice, and an entry already under that fee; moves work from one fee to another', async () => {
+    const feeId = await created(fee())
+    const billed = await created(entry())
+    expect((await send('POST', `${base}/invoices`, { matterId: 'm-pat-0', invoiceDate: '03/05/2026', writeOff: 0, entryIds: [billed] })).status).toBe(201)
+    expect(await code(await move(feeId, [billed]))).toBe('VALIDATION_MOVE_ENTRY_INVALID')
+    const workId = await created(work(feeId))
+    expect(await code(await move(feeId, [workId]))).toBe('VALIDATION_MOVE_ENTRY_INVALID')
+    const second = await created(fee({ description: 'Second fee' }))
+    expect((await move(second, [workId])).status).toBe(200)
+    expect((await record()).timeEntries.find((item) => item.id === workId)?.includedIn).toBe(second)
   })
 })
