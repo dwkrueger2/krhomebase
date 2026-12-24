@@ -12,6 +12,11 @@
  * Expense Recovery (tool patch 11, KR Homebase docs/26 stage A6): a cost the client repays, `hours` the quantity and
  * `rate` the unit cost; billed, its amount is quantity times unit cost. With `includedIn` a flat fee covers it: 0.00,
  * Not Billable, its cost kept and shown under the fee. Never tracked time.
+ *
+ * No Charge and Pro Bono (tool patch 14, KR Homebase API patch 150): time given away, saved at 0.00 with its real hours
+ * and its rate kept as the work's value. No Charge is a courtesy on a paying matter; Pro Bono is the same, kept apart so
+ * its hours can be totaled. It goes on the invoice, so it takes any of the three statuses. A Time entry of 0 hours stays
+ * for a no-charge call or text whose notes give no time.
  */
 
 export const FORMAT_NAME = 'krhomebase-bulk-billing'
@@ -27,8 +32,15 @@ export const ALLOWED_STATUSES = ['Delay Bill', 'Bill Next Invoice', 'Not Billabl
 /** The statuses a Time entry of 0 hours may have. */
 export const ZERO_HOUR_STATUSES: readonly (typeof ALLOWED_STATUSES)[number][] = ['Delay Bill', 'Not Billable']
 export type AllowedStatus = (typeof ALLOWED_STATUSES)[number]
-export const KINDS = ['Time', 'Flat Fee Service', 'Flat Fee Work', 'Expense Recovery'] as const
+export const KINDS = ['Time', 'No Charge', 'Pro Bono', 'Flat Fee Service', 'Flat Fee Work', 'Expense Recovery'] as const
 export type EntryKind = (typeof KINDS)[number]
+/** The two kinds of time that bill nothing (tool patch 14). KR Homebase saves them as Time with `noChargeReason`. */
+export const NO_CHARGE_KINDS = ['No Charge', 'Pro Bono'] as const
+export type NoChargeKind = (typeof NO_CHARGE_KINDS)[number]
+/** True for time that keeps its hours and bills nothing. */
+export const isNoChargeKind = (kind: unknown): kind is NoChargeKind => (NO_CHARGE_KINDS as readonly unknown[]).includes(kind)
+/** A length of time written in a description ("0:32 minutes", "1.5 hours"); a time of day ("6:42 PM") is not one. */
+const LENGTH_WORDS = /\b\d+(?:[.:]\d+)?\s*(?:minutes?|mins?|hours?|hrs?)\b/i
 /** KR Homebase's usual categories. Another one is allowed, with a warning. */
 export const USUAL_CATEGORIES = ['EP Work', 'Review', 'Drafting', 'Client communication', 'Accounting', 'Administration', 'General'] as const
 /** KR Homebase's expense categories (tool patch 11). Another one is allowed, with a warning. */
@@ -52,7 +64,7 @@ export interface FileEntry {
   description: string
   kind: EntryKind
   hours: number
-  /** Null: use the staff member's usual rate from KR Homebase. Since tool patch 9 the GPT writes the rate; null stays for older files and no-charge entries. */
+  /** Null: use the staff member's usual rate from KR Homebase. Since tool patch 9 the GPT writes the rate; null stays for older files and entries of 0 hours. */
   rate: number | null
   /** Null: work it out from hours and rate (Time only). */
   amount: number | null
@@ -223,14 +235,24 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
   const rate = number('rate', 10_000)
   const amount = number('amount', 1_000_000)
   if (kind === 'Time') {
-    // A no-charge call or text is kept at 0 hours and 0.00: "Delay Bill" to show it on an invoice at $0.00, "Not Billable"
-    // for a record only (KR Homebase refuses it otherwise).
-    if (hours === null) error('hours', 'Missing. For a no-charge call or text write 0 and "Delay Bill".')
-    else if (hours === 0 && !(ZERO_HOUR_STATUSES as readonly unknown[]).includes(billingStatus)) error('hours', 'A no-charge entry (0 hours) must be "Delay Bill" to show on the invoice at $0.00, or "Not Billable".')
+    // A no-charge call or text with no time in the notes is kept at 0 hours and 0.00: "Delay Bill" to show it on an
+    // invoice at $0.00, "Not Billable" for a record only (KR Homebase refuses it otherwise).
+    if (hours === null) error('hours', 'Missing. For a no-charge call or text with no time in the notes write 0 and "Delay Bill".')
+    else if (hours === 0 && !(ZERO_HOUR_STATUSES as readonly unknown[]).includes(billingStatus)) error('hours', 'An entry of 0 hours must be "Delay Bill" to show on the invoice at $0.00, or "Not Billable". When the notes give the time, use "No Charge" or "Pro Bono" with its hours.')
+    const length = hours === 0 ? LENGTH_WORDS.exec(description)?.[0] : undefined
+    if (length) warn('hours', `The description gives a time ("${length}") but the hours are 0. For work not charged use "No Charge" or "Pro Bono" with its hours.`)
     if (hours === 0 && (amount ?? 0) > 0) error('amount', 'With 0 hours the amount must be 0.')
     if (hours !== null && cents(hours) % 10 !== 0) warn('hours', 'Not in tenths of an hour.')
     if (hours !== null && rate !== null && amount !== null && Math.abs(cents(amount) - cents(hours * rate)) > 1) error('amount', `Must be hours times rate: ${(cents(hours * rate) / 100).toFixed(2)}.`)
     if (internalTimeTracked) error('internalTimeTracked', 'Only for a flat fee.')
+  } else if (isNoChargeKind(kind)) {
+    // Tool patch 14: real hours at 0.00, whatever the rate; any of the three statuses, because it goes on the invoice.
+    if (hours === null || hours === 0) error('hours', `${kind} needs the hours worked, above 0. With no time in the notes, use "Time" with 0 hours.`)
+    else if (cents(hours) % 10 !== 0) warn('hours', 'Not in tenths of an hour.')
+    if ((amount ?? 0) !== 0) error('amount', `${kind} bills nothing: the amount is 0.`)
+    if (internalTimeTracked) error('internalTimeTracked', 'Only for a flat fee.')
+    const length = LENGTH_WORDS.exec(description)?.[0]
+    if (length) warn('description', `Says "${length}". The invoice already shows the hours: leave the length out if it is this work's.`)
   } else if (kind === 'Flat Fee Service') {
     if (amount === null) error('amount', 'A flat fee needs its amount.')
     if ((hours ?? 0) > 0 && !internalTimeTracked) error('hours', 'A flat fee has hours only when internalTimeTracked is true.')
@@ -259,7 +281,7 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
     }
   }
   if (failed) return null
-  const kept = kind === 'Flat Fee Work' ? 0 : kind === 'Expense Recovery' ? expenseAmount : amount
+  const kept = kind === 'Flat Fee Work' || isNoChargeKind(kind) ? 0 : kind === 'Expense Recovery' ? expenseAmount : amount
   return { row, date, matterNumber, staffCode, activityCategory, description, kind: kind as EntryKind, hours: hours ?? 0, rate, amount: kept, internalTimeTracked, billingStatus: billingStatus as AllowedStatus, includedIn }
 }
 

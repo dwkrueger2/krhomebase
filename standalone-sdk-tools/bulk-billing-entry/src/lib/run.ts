@@ -7,8 +7,10 @@
  * Flat Fee Work (tool patch 10) is sent as a Time entry with `includedInRef`: the entry key of its fee in this batch, or
  * the fee's BCID. The flat fees go first, so a fee is saved before the work under it. An Expense Recovery (tool patch 11)
  * is sent as it is; one a flat fee covers carries `includedInRef` too and is saved after the fees, as work is.
+ * No Charge and Pro Bono (tool patch 14) are sent as a Time entry with `noChargeReason`, their real hours and 0.00.
  */
 import type { ToolHost } from '@krhomebase/tool-sdk/frame'
+import { isNoChargeKind } from './format.ts'
 import { refusalWords, type ReadyEntry, type SavedEntry } from './homebase.ts'
 
 export type RowState = 'waiting' | 'saving' | 'saved' | 'already_saved' | 'failed' | 'deleted'
@@ -67,7 +69,8 @@ export async function saveEntries(host: ToolHost, batch: BatchFacts, entries: re
         date: entry.date,
         description: entry.description,
         activityCategory: entry.activityCategory,
-        kind: entry.kind === 'Flat Fee Work' ? 'Time' : entry.kind,
+        kind: entry.kind === 'Flat Fee Work' || isNoChargeKind(entry.kind) ? 'Time' : entry.kind,
+        ...(isNoChargeKind(entry.kind) ? { noChargeReason: entry.kind } : {}),
         hours: entry.hours,
         rate: entry.rate,
         amount: entry.amount,

@@ -24,6 +24,7 @@ interface SaveBody {
   hours: number
   rate: number
   amount: number
+  noChargeReason?: string | null
   billingStatus: string
   staffId: string
   tracking: { batchKey: string; entryKey: string; rowNumber: number; rowCount: number; fileName: string; fileSha256: string }
@@ -107,6 +108,7 @@ export function practiceHost(host: ToolHost, userName: string): ToolHost {
       hours: entry.hours,
       rate: entry.rate,
       amount: entry.amount,
+      noChargeReason: entry.noChargeReason ?? null,
       billingStatus: entry.billingStatus,
       staffId: entry.staffId,
       staff: record?.staffOptions.find((item) => item.id === entry.staffId)?.label ?? '',

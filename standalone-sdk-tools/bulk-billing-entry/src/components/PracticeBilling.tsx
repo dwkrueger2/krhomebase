@@ -2,7 +2,7 @@
 /** The sandbox's stand-in for a client's Time & Fees: what Billing would show, with the practice entries marked. */
 import type { ToolHost } from '@krhomebase/tool-sdk/frame'
 import { useEffect, useState } from 'react'
-import { dayKey, readClient, refusalWords, type ClientRecord } from '../lib/homebase.ts'
+import { dayKey, readClient, refusalWords, statusWords, type ClientRecord } from '../lib/homebase.ts'
 import { Button, Dialog, Notice } from './parts.tsx'
 
 const LAYOUT_STYLES = {
@@ -67,7 +67,7 @@ export default function PracticeBilling({ host, clientId, onClose }: { host: Too
                   <td className={LAYOUT_STYLES.cell}>{entry.description}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.number}`}>{entry.hours.toFixed(2)}</td>
                   <td className={`${LAYOUT_STYLES.cell} ${STYLES.number}`}>{entry.amount.toFixed(2)}</td>
-                  <td className={LAYOUT_STYLES.cell}>{entry.billingStatus}</td>
+                  <td className={LAYOUT_STYLES.cell}>{statusWords(entry)}</td>
                 </tr>
               )
             })}

@@ -2,7 +2,7 @@
 /** History: every batch this tool saved, the entries of one batch, and deleting those that are on no invoice. */
 import type { ToolHost } from '@krhomebase/tool-sdk/frame'
 import { useCallback, useEffect, useState } from 'react'
-import { deleteEntry, listBatches, readBatch, refusalWords, timeAndFeesAddress, type Batch, type BatchEntry } from '../lib/homebase.ts'
+import { deleteEntry, listBatches, readBatch, refusalWords, statusWords, timeAndFeesAddress, type Batch, type BatchEntry } from '../lib/homebase.ts'
 import { entriesText } from '../lib/report.ts'
 import { Button, Card, Dialog, Notice, TabLink } from './parts.tsx'
 
@@ -154,7 +154,7 @@ export default function HistoryTab({ host, environment, version }: { host: ToolH
                       <td className={LAYOUT_STYLES.cell}>{entry.description}</td>
                       <td className={`${LAYOUT_STYLES.cell} ${STYLES.number}`}>{entry.hours.toFixed(2)}</td>
                       <td className={`${LAYOUT_STYLES.cell} ${STYLES.number}`}>{money(entry.amount)}</td>
-                      <td className={LAYOUT_STYLES.cell}>{entry.billingStatus}</td>
+                      <td className={LAYOUT_STYLES.cell}>{statusWords(entry)}</td>
                       <td className={LAYOUT_STYLES.cell}>
                         {entry.onInvoice ? 'On an invoice: cannot be deleted. ' : ''}{entry.changed ? 'Changed in Billing. ' : ''}
                         {failures.has(entry.id) && <span className={STYLES.bad}>{failures.get(entry.id)}</span>}

@@ -5,12 +5,12 @@
  */
 import type { ToolHost } from '@krhomebase/tool-sdk/frame'
 import type { ApiReply } from '@krhomebase/tool-sdk/types'
-import { cents, type FileEntry, type Finding, type ParsedFile } from './format.ts'
+import { cents, isNoChargeKind, type FileEntry, type Finding, type ParsedFile } from './format.ts'
 
 export interface ClientRecord {
   client: { id: string; clientNumber: string; displayName: string }
   matters: { id: string; matterNumber: string; title: string }[]
-  timeEntries: { id: string; date: string; matterNumber: string; description: string; hours: number; amount: number; billingStatus: string; staffId: string; kind?: string; bcid?: string | null }[]
+  timeEntries: { id: string; date: string; matterNumber: string; description: string; hours: number; amount: number; billingStatus: string; staffId: string; kind?: string; bcid?: string | null; noChargeReason?: string | null }[]
   staffOptions: { id: string; label: string; staffCode: string | null; defaultRateClassId?: string | null }[]
   rateClasses?: { id: string; label: string; rate: number }[]
   viewer: { canWrite: boolean }
@@ -46,6 +46,8 @@ export interface BatchEntry {
   hours: number
   rate: number
   amount: number
+  /** "No Charge" or "Pro Bono"; null or missing for any other entry (tool patch 14). */
+  noChargeReason?: string | null
   billingStatus: string
   staff: string
   onInvoice: boolean
@@ -67,6 +69,9 @@ export interface ReadyEntry extends FileEntry {
   rate: number
   amount: number
 }
+
+/** An entry's billing status, with why it bills nothing: "Bill Next Invoice (Pro Bono)". */
+export const statusWords = (entry: { billingStatus: string; noChargeReason?: string | null }): string => `${entry.billingStatus}${entry.noChargeReason ? ` (${entry.noChargeReason})` : ''}`
 
 const path = (text: string) => encodeURIComponent(text)
 
@@ -125,9 +130,10 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
   if (file.clientName && !same(file.clientName, record.client.displayName)) {
     findings.push({ level: 'warning', row: 0, field: 'client', message: `The file says "${file.clientName}". Client ${record.client.clientNumber} is "${record.client.displayName}". Check that this is the right client.` })
   }
-  // No-charge entries (0 hours, 0 amount) differ only in their words, so those count too.
+  // Entries of 0.00 (no charge, pro bono, Flat Fee Work, covered expenses) are often short and alike on one day, so
+  // their words count too.
   const sameKey = (date: string, matterNumber: string, staffId: string, hours: number, amount: number, description: string) =>
-    [date, matterNumber, staffId, cents(hours), cents(amount), hours === 0 && amount === 0 ? description.trim().toLowerCase() : ''].join('|')
+    [date, matterNumber, staffId, cents(hours), cents(amount), amount === 0 ? description.trim().toLowerCase() : ''].join('|')
   const already = new Set(record.timeEntries.map((entry) => sameKey(dayKey(entry.date), entry.matterNumber, entry.staffId, entry.hours, entry.amount, entry.description)))
   const ready = file.entries.map((entry): ReadyEntry | null => {
     if (!entry) return null
@@ -153,10 +159,11 @@ export function matchToClient(file: ParsedFile, record: ClientRecord): { ready: 
     }
 
     let rate = entry.rate
-    // A no-charge entry (0 hours) needs no rate.
+    // An entry of 0 hours needs no rate.
     if (rate === null && entry.kind === 'Time' && entry.hours === 0) rate = 0
-    // Flat Fee Work keeps a rate as its value; with none, the person's usual rate (KR Homebase does the same).
-    if (rate === null && entry.kind === 'Flat Fee Work') rate = record.rateClasses?.find((item) => person && item.id === person.defaultRateClassId)?.rate ?? 0
+    // Flat Fee Work, No Charge and Pro Bono keep a rate as their value; with none, the person's usual rate (KR Homebase
+    // does the same).
+    if (rate === null && (entry.kind === 'Flat Fee Work' || isNoChargeKind(entry.kind))) rate = record.rateClasses?.find((item) => person && item.id === person.defaultRateClassId)?.rate ?? 0
     if (rate === null && entry.kind === 'Time' && person) {
       const usual = record.rateClasses?.find((item) => item.id === person.defaultRateClassId)
       if (usual) {
