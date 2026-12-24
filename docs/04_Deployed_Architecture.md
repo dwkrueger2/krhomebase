@@ -1,7 +1,7 @@
 # Deployed Architecture
 
-<small>Version 4.4</small><br>
-<small>Updated Dec 12, 2026 11:26am</small>
+<small>Version 4.5</small><br>
+<small>Updated Dec 23, 2026 6:01pm</small>
 
 **Status:** live since Nov 6, 2026. Read this file before any work that touches a Worker, a binding, a web address, a secret or a deploy command. Update it in the same change as any of those.
 
@@ -158,4 +158,15 @@ When an item goes live, move its line into sections 1 to 4.
 3. Is reachable by the API: a public address, or a service binding from `krhomebase-api`.
 4. Is added to the catalog with `versionSource: 'health-route'` and its `healthUrl`.
 
-Today eight Workers have a way to report a version: `krhomebase-api`, `krhomebase-web`, `kr-pay-worker-live`, `krhomebase-feedback-viewer`, `krhomebase-sandbox-api` (answers `1.2.0 p94`, checked Dec 3, 2026), `krhomebase-bulk-billing` and `krhomebase-bulk-billing-sandbox` (each answers `1.0.0` with `patchNum` 7, checked Dec 3, 2026; **not in the IT Overview catalog or its diagram yet**: that is an app change with a deploy, the requester's open decision) and `krhomebase-gpt-models-worker` (since repository patch 82, the repository track; it has no public address, so the API reads it through its `GPT_WORKER` binding, catalog address `https://gpt-models-worker.internal/health-check`). Five do not, and the IT Overview says so for each: `krhomebase-crud-worker`, `krhomebase-session-worker`, `krhomebase-crud-worker-pub-inquiry`, `krhomebase-external-api` and `krhomebase-public-article-worker`. Giving them the route is open work (each needs the requester's go-ahead: the copied Workers are not edited without it, root `AGENTS.md`, "Workers").
+Today eight Workers have a way to report a version: `krhomebase-api`, `krhomebase-web`, `kr-pay-worker-live`, `krhomebase-feedback-viewer`, `krhomebase-sandbox-api` (answers `1.2.0 p94`, checked Dec 3, 2026), `krhomebase-bulk-billing` and `krhomebase-bulk-billing-sandbox` (each answers `1.0.0` with `patchNum` 7, checked Dec 3, 2026; **not in the IT Overview catalog or its diagram yet**: that is an app change with a deploy, the requester's open decision) and `krhomebase-gpt-models-worker` (since repository patch 82, the repository track; it has no public address, so the API reads it through its `GPT_WORKER` binding, catalog address `https://gpt-models-worker.internal/health-check`). Five do not, and the IT Overview says so for each: `krhomebase-crud-worker`, `krhomebase-session-worker`, `krhomebase-crud-worker-pub-inquiry`, `krhomebase-external-api` and `krhomebase-public-article-worker`. Giving them the route is open work (each needs the requester's go-ahead: the copied Workers are not edited without it, root `AGENTS.md`, "Workers").
+
+**The dependency tree (repository patch 178, the requester, Dec 23, 2026: "build a dependency tree so that we know the next time the API shape changes, that this is one of the things in the tree that needs to get updated").** Some Workers are built from the API or the tool kit and must be deployed again when what they are built from changes. They are listed in the same catalog, `IT_DEPENDENTS` (`packages/contracts/src/it.ts`): the Worker, what it is built from, the folders it is built from and its deploy command. `pnpm deploy:check-dependents` (`apps/api/scripts/check-dependents.ts`, read-only) reads each one's health route and compares it with this folder; the deploy script runs it after the API goes live and prints the commands. A Worker built from the API is named only when a file it is built from changed since the commit of the API patch it reports; one built with the kit is named when its kit is older, or when it does not say (`meta.compatibility.toolKit`).
+
+| Worker | Built from | Watched | Deploy |
+|---|---|---|---|
+| `krhomebase-sandbox-api` | the API and the kit (its health answer's `meta.compatibility`: `api` and `toolKit`) | `apps/sandbox-api/src`, `packages/contracts/src`, `apps/api/openapi/tool-calls.json`, `packages/tool-sdk/package.json` | `pnpm deploy:sandbox` |
+| `krhomebase-ai-connector` | the API (`meta.version`, `meta.patchNum`) | `apps/ai-connector/src`, `packages/contracts/src` | `pnpm deploy:ai-connector` |
+| `krhomebase-external-api` | the API; reports no version, so always "not sure" | `apps/external-api/src`, `packages/contracts/src` | `pnpm deploy:external` |
+| `krhomebase-feedback-viewer` | the kit (`meta.compatibility.toolKit`) | `workers/feedback-viewer/src`, `workers/feedback-viewer/public` | `pnpm deploy:feedback-viewer` |
+
+A new Worker built from the API or the kit is added to `IT_DEPENDENTS` in the same change (`it.test.ts` checks each entry against `IT_WORKERS`, its folders and the root scripts). Outside tools registered in Plugins, the bulk billing entry tool among them, are not in the table: the check before a deploy (`pnpm deploy:check-tools`) reads their call numbers and the kit their health route names.

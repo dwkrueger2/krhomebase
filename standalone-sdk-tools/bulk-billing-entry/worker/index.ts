@@ -26,7 +26,8 @@ export default {
       // A page built for the other place would look right and fail quietly, so the health route says so.
       if (build?.mode !== mode) return Response.json({ status: 'wrong_build', expected: mode, found: build?.mode ?? null }, { status: 500 })
       return Response.json(
-        { ...healthDocument(tool), meta: { mode, version: packageJson.version, patchNum: packageJson.patchNum, deploymentId: env.CF_VERSION_METADATA?.id ?? null, deployedAt: env.CF_VERSION_METADATA?.timestamp ?? null } },
+        // Kit 1.5.0: the kit writes meta.compatibility.toolKit, which KR Homebase requires; the tool's own facts go beside it.
+        healthDocument(tool, { mode, version: packageJson.version, patchNum: packageJson.patchNum, deploymentId: env.CF_VERSION_METADATA?.id ?? null, deployedAt: env.CF_VERSION_METADATA?.timestamp ?? null }),
         { headers: { 'cache-control': 'no-store' } },
       )
     }

@@ -10,6 +10,7 @@
 #   pnpm deploy:finish                   continue a warn deploy whose terminal was closed (or clear a stuck window)
 #   pnpm deploy:cancel                   end the warning; the uploaded versions are never made live
 #   pnpm deploy:check-tools              only say which outside tools a deploy would stop (changes nothing)
+#   pnpm deploy:check-dependents         only say which Workers built from the API or the tool kit are behind (also run after an API deploy)
 #   pnpm deploy:api                      the same as pnpm deploy:hot -Only api
 #
 # Options (after the command): -Only api|web (one Worker), -Restart (a new warn deploy restarts the countdown),
@@ -408,6 +409,29 @@ function Publish-Release($Release) {
     Write-Host "Live. Rollback, if needed (web first if a screen fails, the API if a route fails):" -ForegroundColor Green
     if ($Release.previousWeb) { Write-Host "  pnpm.cmd exec wrangler versions deploy $($Release.previousWeb)@100% --name $WebName --yes" }
     if ($Release.previousApi) { Write-Host "  (in apps\api) pnpm.cmd exec wrangler versions deploy $($Release.previousApi)@100% --config $Config --yes" }
+    if ($Release.api) { Show-Dependents }
+}
+
+<#
+.SYNOPSIS
+After the API goes live: which Workers built from the API or the tool kit are behind (repository patch 178,
+apps/api/scripts/check-dependents.ts; it only reads). It never stops or undoes the deploy: it prints the commands.
+#>
+function Show-Dependents {
+    Write-Host ""
+    Write-Host "== Workers built from the API or the tool kit (pnpm deploy:check-dependents) ==" -ForegroundColor Cyan
+    Push-Location $Api
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & pnpm.cmd exec tsx scripts/check-dependents.ts 2>&1 | ForEach-Object { Write-Host "$_" }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+        Pop-Location
+    }
+    if ($code -eq 10) { Write-Host "Deploy the Workers named above (the commands are listed)." -ForegroundColor Yellow }
+    elseif ($code -ne 0) { Write-Host "The check could not say for every Worker; read the lines above." -ForegroundColor Yellow }
 }
 
 <# Waits until the pending sign-out time, following changes to pending.json; returns $false when the deploy was cancelled. #>

@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { DatabaseSync } from 'node:sqlite'
-import { ErrorEnvelope, IT_BUCKETS, IT_DATABASES, IT_KEY_STORES, IT_WORKERS, ItOverviewData, type ItCatalogWorker } from '@krhomebase/contracts'
+import { ErrorEnvelope, IT_BUCKETS, IT_DATABASES, IT_DEPENDENTS, IT_KEY_STORES, IT_WORKERS, ItOverviewData, type ItCatalogWorker } from '@krhomebase/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../../app.ts'
 import { measureBucket, type BucketLister } from '../../platform/bucketUsage.ts'
@@ -388,6 +388,18 @@ describe('cloudflareReaderFor', () => {
     expect(await reader(answering({}, 404))?.workerDeployment('gone')).toEqual({ ok: false, reason: 'Cloudflare does not know this Worker (HTTP 404).' })
     expect(await reader(answering({ result: { deployments: [] } }))?.workerDeployment('new')).toEqual({ ok: false, reason: 'Cloudflare lists no deployment for this Worker.' })
     expect(await reader((async () => Promise.reject(new Error('dns'))) as unknown as typeof fetch)?.d1Database('id')).toEqual({ ok: false, reason: 'Cloudflare could not be reached.' })
+  })
+})
+
+describe('the dependency tree (repository patch 178)', () => {
+  it('names Workers of the catalog, folders that exist and root deploy commands', async () => {
+    const { existsSync } = await import('node:fs')
+    const scripts = (JSON.parse(readFileSync(join(REPOSITORY, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts
+    for (const dependent of IT_DEPENDENTS) {
+      expect(IT_WORKERS.map((worker) => worker.name), dependent.worker).toContain(dependent.worker)
+      for (const path of dependent.watch) expect(existsSync(join(REPOSITORY, path)), path).toBe(true)
+      expect(scripts[dependent.deployCommand.replace(/^pnpm /, '')], dependent.deployCommand).toBeTruthy()
+    }
   })
 })
 

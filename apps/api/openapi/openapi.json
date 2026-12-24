@@ -6631,6 +6631,13 @@
                           ],
                           "description": "The version the tool reported, or null."
                         },
+                        "toolKit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The tool kit the tool says it was built with (its health answer's meta.compatibility.toolKit, required since API patch 149), or null."
+                        },
                         "checkedAt": {
                           "type": "string",
                           "description": "When it was read (ISO time)."
@@ -7071,6 +7078,13 @@
                             "null"
                           ],
                           "description": "The version the tool reported, or null."
+                        },
+                        "toolKit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The tool kit the tool says it was built with (its health answer's meta.compatibility.toolKit, required since API patch 149), or null."
                         },
                         "checkedAt": {
                           "type": "string",

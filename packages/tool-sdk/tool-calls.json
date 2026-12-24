@@ -1,6 +1,6 @@
 {
   "about": "The KR Homebase calls open to tools in this kit release. Generated; do not edit. Compare your tool with it: krh-tool-calls (developer guide, section 5.4).",
-  "kit": "1.4.2",
+  "kit": "1.5.0",
   "calls": {
     "GET /v1/billing/clients/{clientId}": {"number":2,"tools":"tools granted billing:read"},
     "GET /v1/billing/clients/{clientId}/card-payment": {"number":1,"tools":"tools granted billing:read"},

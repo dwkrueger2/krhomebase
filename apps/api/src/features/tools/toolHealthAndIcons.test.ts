@@ -18,7 +18,8 @@ const app = createApp()
 const APP_BASE = 'https://krhomebase.example'
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h16"/></svg>'
 const ICON_STANDARD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h16"/></svg>'
-const HEALTH = { status: 'ok', version: '1.2.0', protocol: 1 }
+const KIT = { compatibility: { toolKit: '1.5.0' } }
+const HEALTH = { status: 'ok', version: '1.2.0', protocol: 1, meta: KIT }
 
 /** A stand-in tool server: answers each path from `routes` (status 404 for others) and records the addresses read. */
 function toolServer(routes: Record<string, { body: unknown; status?: number; type?: string }>) {
@@ -38,15 +39,17 @@ function toolServer(routes: Record<string, { body: unknown; status?: number; typ
 describe('checkToolHealth', () => {
   beforeEach(() => clearToolHealthCache())
 
-  it('accepts { status, version }, and reuses a good answer for 60 seconds', async () => {
+  it('accepts { status, version, meta.compatibility.toolKit }, and reuses a good answer for 60 seconds', async () => {
     const server = toolServer({ '/health-check': { body: HEALTH } })
     const first = await checkToolHealth('https://intake.example.com', { fetcher: server.fetcher, now: 1000 })
-    expect(first).toMatchObject({ state: 'ok', address: 'https://intake.example.com/health-check', problem: null, version: '1.2.0', response: null })
+    expect(first).toMatchObject({ state: 'ok', address: 'https://intake.example.com/health-check', problem: null, version: '1.2.0', toolKit: '1.5.0', response: null })
     await checkToolHealth('https://intake.example.com', { fetcher: server.fetcher, now: 30_000 })
     await checkToolHealth('https://intake.example.com', { fetcher: server.fetcher, now: 62_000 })
     expect(server.calls).toEqual(['https://intake.example.com/health-check', 'https://intake.example.com/health-check'])
+    // The remembered answer keeps the kit.
+    expect((await checkToolHealth('https://intake.example.com', { fetcher: server.fetcher, now: 63_000 })).toolKit).toBe('1.5.0')
     // The protocol is optional.
-    const plain = await checkToolHealth('https://plain.example.com', { fetcher: toolServer({ '/health-check': { body: { status: 'ok', version: '3' } } }).fetcher })
+    const plain = await checkToolHealth('https://plain.example.com', { fetcher: toolServer({ '/health-check': { body: { status: 'ok', version: '3', meta: KIT } } }).fetcher })
     expect(plain.state).toBe('ok')
   })
 
@@ -67,7 +70,13 @@ describe('checkToolHealth', () => {
     expect(notJson.response?.body).toBe('<html>')
     expect((await check({ status: 'down', version: '1' })).problem).toBe('The health route did not say "status": "ok".')
     expect((await check({ status: 'ok' })).problem).toBe('The health route gives no version (1 to 40 characters).')
-    expect((await check({ status: 'ok', version: '1', protocol: 2 })).problem).toBe('The tool speaks protocol 2; KR Homebase speaks 1.')
+    expect((await check({ status: 'ok', version: '1', protocol: 2, meta: KIT })).problem).toBe('The tool speaks protocol 2; KR Homebase speaks 1.')
+    // The kit the tool was built with is required (API patch 149): missing, empty or not a version.
+    const kitMissing = 'The health route does not say which tool kit the plugin was built with (meta.compatibility.toolKit). Rebuild it on tool kit 1.5.0 or later.'
+    expect((await check({ status: 'ok', version: '1' })).problem).toBe(kitMissing)
+    expect((await check({ status: 'ok', version: '1', meta: { mode: 'live' } })).problem).toBe(kitMissing)
+    expect((await check({ status: 'ok', version: '1', meta: { compatibility: { toolKit: 'latest' } } })).problem).toBe(kitMissing)
+    expect((await check({ status: 'ok', version: '1', meta: { compatibility: { toolKit: 150 } } })).problem).toBe(kitMissing)
     expect((await check('x'.repeat(5000))).problem).toBe('The health route answered more than 4096 bytes.')
     const moved = await checkToolHealth('https://intake.example.com', { fetcher: async () => new Response('', { status: 302, headers: { location: 'https://elsewhere.example' } }) })
     expect(moved.problem).toBe('The health route redirects (HTTP 302); it must answer itself.')

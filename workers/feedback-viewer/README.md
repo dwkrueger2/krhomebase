@@ -1,7 +1,7 @@
 # Homebase Feedback Viewer (an outside tool built with the tool kit)
 
-<small>Version 2.13</small><br>
-<small>Updated Dec 3, 2026 3:17pm</small>
+<small>Version 2.14</small><br>
+<small>Updated Dec 23, 2026 6:01pm</small>
 
 ## Read this first: this tool is a test of the KR Homebase tool kit
 
@@ -107,7 +107,7 @@ Server access (client secret): no
 - **Roles:** a person sees the tool when their account's role is any one of the ticked roles. Super admin is always ticked and locked (KR Homebase adds it to every tool). The real limit is the Internal Developer role set (check 4.5 above): a person with a listed role but without that role set is refused.
 - **Shown: Developers only** (KR Homebase repository patch 58, migration 058): tick it, so only people who hold the Internal Developer role set (`developer_tools` read) see the tool in the menu; without it everyone with a listed role saw the menu item and was refused inside. Since tool kit 1.1.0 `src/tool.ts` asks for it (`developersOnly: true`) and the sheet prints it on its `Shown:` line ("What this test found", item 9).
 - **Icon route:** the tool serves its own menu icon at `/tool-icon.svg` (`public/tool-icon.svg`): a speech bubble behind a magnifying glass with "FB" drawn in its lens, so it does not read as a search icon. KR Homebase reads it each time the registration is saved; nothing is pasted. The fallback is KR Homebase's default tool icon (the orange diamond). `src/tool.test.ts` checks the file passes `checkToolIcon`.
-- **Health route:** every tool must answer `/health-check` (kit guide). This tool serves `public/health-check`, `{ "status": "ok", "version": "1.8.0", "protocol": 1 }`; `src/tool.test.ts` checks it equals `healthDocument(tool)`. **Check health** on the registration form reads it (and the icon route), and **Details** shows the raw answer. When a person opens the tool and it does not answer, KR Homebase shows a notice in place of the tool, with Try again and Open anyway.
+- **Health route:** every tool must answer `/health-check` (kit guide). This tool serves `public/health-check`, `{ "status": "ok", "version": "1.8.1", "protocol": 1, "meta": { "compatibility": { "toolKit": "1.5.0" } } }` (the kit version is required since kit 1.5.0, the requester, Dec 23, 2026); `src/tool.test.ts` checks it equals `healthDocument(tool)`, so a new kit fails the test until the file is written again. **Check health** on the registration form reads it (and the icon route), and **Details** shows the raw answer. When a person opens the tool and it does not answer, KR Homebase shows a notice in place of the tool, with Try again and Open anyway.
 
 ## Files
 

@@ -165,6 +165,23 @@ export interface ToolHealthDocument {
   version: string
   /** Optional: the bridge protocol version the tool speaks (`PROTOCOL_VERSION`, now 1). When given, it must match. */
   protocol?: number
+  /**
+   * Required since kit 1.5.0: the tool's own facts, and `compatibility.toolKit`, the kit the tool was built with
+   * (`TOOL_SDK_VERSION`, for example `1.5.0`). KR Homebase refuses a health answer without it, and shows the kit on its
+   * Plugins screen. `healthDocument(tool, meta)` writes it.
+   */
+  meta: ToolHealthMeta
+}
+
+/** The `meta` of a health answer: the tool's own facts, and the kit it was built with. */
+export interface ToolHealthMeta {
+  /** What the tool was built to work with. */
+  compatibility: {
+    /** The kit version the tool was built with, for example `1.5.0` (`TOOL_SDK_VERSION`). */
+    toolKit: string
+  }
+  /** Anything else the tool reports about itself (its mode, its deployment). */
+  [fact: string]: unknown
 }
 
 export type ToolHealthState = 'ok' | 'failed' | 'not_checked'

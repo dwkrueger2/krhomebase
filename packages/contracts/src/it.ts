@@ -256,6 +256,67 @@ export const IT_WORKERS: readonly ItCatalogWorker[] = [
   },
 ]
 
+/** What a dependent Worker is built from: the API track (its contracts and routes) or the tool kit. */
+export type ItDependencySource = 'api' | 'tool-kit'
+
+/**
+ * One Worker that is built from the API or the tool kit and so must be deployed again when what it is built from
+ * changes (repository patch 178, the requester, Dec 23, 2026: "build a dependency tree so that we know the next time
+ * the API shape changes, that this is one of the things in the tree that needs to get updated"). Read by
+ * `apps/api/scripts/check-dependents.ts` (`pnpm deploy:check-dependents`, run by the deploy script after the API goes
+ * live), which reads the Worker's health route (`healthUrl` in `IT_WORKERS`) and compares what it says it was built
+ * from with this folder.
+ */
+export interface ItCatalogDependent {
+  /** The Worker's Cloudflare name, as in `IT_WORKERS`. */
+  worker: string
+  /** What it is built from. `api`: its health answer's API version and patch. `tool-kit`: its `meta.compatibility.toolKit`. */
+  builtFrom: readonly ItDependencySource[]
+  /** The folders and files it is built from, from the repository root. A change to one since its build means a deploy. */
+  watch: readonly string[]
+  /** The root command that deploys it (the requester runs it). */
+  deployCommand: string
+  /** Why it depends on what it does, in a few words. */
+  why: string
+}
+
+/**
+ * The dependency tree: every Worker in this repository built from the API or the tool kit. A new one is added here in
+ * the same change that adds it. Outside tools registered in Plugins are not listed: the check before a deploy
+ * (`pnpm deploy:check-tools`) reads their call numbers and tool kit. `it.test.ts` checks each entry against
+ * `IT_WORKERS` and the root scripts.
+ */
+export const IT_DEPENDENTS: readonly ItCatalogDependent[] = [
+  {
+    worker: 'krhomebase-sandbox-api',
+    builtFrom: ['api', 'tool-kit'],
+    watch: ['apps/sandbox-api/src', 'packages/contracts/src', 'apps/api/openapi/tool-calls.json', 'packages/tool-sdk/package.json'],
+    deployCommand: 'pnpm deploy:sandbox',
+    why: 'answers every route open to tools as the API does, with the contracts and call numbers of its build',
+  },
+  {
+    worker: 'krhomebase-ai-connector',
+    builtFrom: ['api'],
+    watch: ['apps/ai-connector/src', 'packages/contracts/src'],
+    deployCommand: 'pnpm deploy:ai-connector',
+    why: 'checks requests with the contracts of its build before forwarding them to the API',
+  },
+  {
+    worker: 'krhomebase-external-api',
+    builtFrom: ['api'],
+    watch: ['apps/external-api/src', 'packages/contracts/src'],
+    deployCommand: 'pnpm deploy:external',
+    why: 'the door for outside tool servers, built with the contracts; it reports no version, so it cannot be compared',
+  },
+  {
+    worker: 'krhomebase-feedback-viewer',
+    builtFrom: ['tool-kit'],
+    watch: ['workers/feedback-viewer/src', 'workers/feedback-viewer/public'],
+    deployCommand: 'pnpm deploy:feedback-viewer',
+    why: 'an outside tool built with the tool kit in this folder',
+  },
+]
+
 /** One D1 database the system uses. */
 export interface ItCatalogDatabase {
   /** The database's Cloudflare name. */

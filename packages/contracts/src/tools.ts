@@ -485,6 +485,7 @@ export const ToolHealthData = z.object({
   address: z.string().describe('The health route that was read.'),
   problem: z.string().nullable().describe('What was wrong, in plain words; null when the state is ok.'),
   version: z.string().nullable().describe('The version the tool reported, or null.'),
+  toolKit: z.string().nullable().optional().describe('The tool kit the tool says it was built with (its health answer\'s meta.compatibility.toolKit, required since API patch 149), or null.'),
   checkedAt: z.string().describe('When it was read (ISO time).'),
   response: ToolHealthResponse.nullable().describe('The raw answer (super admin check only; null on the menu route or when nothing answered).'),
   calls: z

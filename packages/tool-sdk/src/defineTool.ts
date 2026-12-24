@@ -23,6 +23,7 @@
 import { toolCallListProblem, type ToolCallList } from './calls.ts'
 import { defineWidget } from './defineWidget.ts'
 import { PROTOCOL_VERSION } from './protocol.ts'
+import { TOOL_SDK_VERSION } from './version.ts'
 import { TOOL_CALLS_PATH, TOOL_HEALTH_PATH, TOOL_ICON_PATH, TOOL_ICONS, TOOL_ROLES, TOOL_SCOPES, type ToolHealthDocument, type ToolIconName, type ToolRoleName, type ToolScopeName, type WidgetDefinition } from './types.ts'
 
 export { callsDocument, type ToolCallList, type ToolCallName, type ToolCallsDocument } from './calls.ts'
@@ -215,9 +216,16 @@ function shownOptions(manifest: Readonly<ToolManifest>): string {
  * shows a notice in place of the tool when the answer is missing or different. Serve it as JSON, from the same origin
  * as `entryUrl`; a static file written at build time is enough.
  *
+ * Since kit 1.5.0 (the requester, Dec 23, 2026) the answer must carry `meta.compatibility.toolKit`, the kit the tool
+ * was built with; KR Homebase refuses a health answer without it. This function always writes it. Pass the tool's own
+ * facts (its mode, its deployment) as `meta`: they are kept beside `compatibility`, and a `compatibility` of their own
+ * is never allowed to replace the kit's. Spreading the answer and writing `meta` after it (`{ ...healthDocument(tool),
+ * meta: {...} }`) would drop it; pass the facts here instead.
+ *
  * @param manifest - A value returned by `defineTool`.
- * @returns `{ status: 'ok', version, protocol }`.
+ * @param meta - Optional: the tool's own facts to report, for example `{ mode: 'live', deploymentId }`.
+ * @returns `{ status: 'ok', version, protocol, meta: { ...meta, compatibility: { toolKit } } }`.
  */
-export function healthDocument(manifest: Readonly<ToolManifest>): ToolHealthDocument {
-  return { status: 'ok', version: manifest.version, protocol: PROTOCOL_VERSION }
+export function healthDocument(manifest: Readonly<ToolManifest>, meta: Readonly<Record<string, unknown>> = {}): ToolHealthDocument {
+  return { status: 'ok', version: manifest.version, protocol: PROTOCOL_VERSION, meta: { ...meta, compatibility: { toolKit: TOOL_SDK_VERSION } } }
 }

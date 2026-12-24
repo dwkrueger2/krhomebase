@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.89</small><br>
-<small>Updated Dec 23, 2026 2:42pm</small>
+<small>Version 2.90</small><br>
+<small>Updated Dec 23, 2026 6:01pm</small>
 
 ## Agent Guide Index
 
@@ -202,7 +202,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `external-api` may import `contracts`. It must not import from either app.
 - `ai-connector` may import `contracts` and `zod`, and read `apps/api/package.json` (its version track); nothing else from the apps. Like `external-api`, it reaches `api` only through its `API` service binding and sets `x-kr-gateway: ai-connector`.
 - `web` reaches `apps/test` only through a lazy `@test/...` import behind `process.env.NODE_ENV === 'development'`, which the production build leaves out. `apps/test` may import `apps/web` (`@/...`) and what `web` may import; nothing else imports `apps/test`.
-- `sandbox-api` may import `contracts` and `zod`, and read `apps/api/package.json` (its version track); nothing else from the apps. Its tests read `apps/api/openapi/openapi.json`. It has no database, bucket, key store or service binding (`apps/sandbox-api/src/isolation.test.ts`).
+- `sandbox-api` may import `contracts` and `zod`, and read `apps/api/package.json` (its version track) and `packages/tool-sdk/package.json` (the kit version its health answer reports, repository patch 178); nothing else from the apps. Its tests read `apps/api/openapi/openapi.json`. It has no database, bucket, key store or service binding (`apps/sandbox-api/src/isolation.test.ts`).
 - `contracts` imports nothing from the apps and nothing but `zod`.
 - `documents` imports only `contracts` and `react` (a peer dependency); nothing from the apps. Its templates are pure (no hooks, no browser APIs) so they render in a Worker and in a browser.
 - `tool-sdk` has no runtime dependencies (it installs on its own from a `.tgz`); `contracts` is a development-only dependency for its sync test.
@@ -337,6 +337,7 @@ pnpm deploy:status    # pending deploy, deploy window, live versions (deploy:fin
 pnpm list:signins     # read-only: who is signed in now (name, last active, idle limit)
 pnpm signoutAll:hotDelay3  # sign everyone out after 3 minutes of the deploy banner, deploy nothing (signoutAll:hot now, :hotDelay5, :warn 10, :status, :finish, :cancel); the requester runs it
 pnpm deploy:check-tools  # read-only: which outside tools would a deploy, or a waiting migration, stop? (deploy:hot, deploy:warn and deploy:api run it first)
+pnpm deploy:check-dependents  # read-only: which Workers built from the API or the tool kit are behind (the sandbox, the AI connector...); run after every API deploy
 pnpm deploy:api       # the same as deploy:hot -Only api; the requester runs it
 pnpm deploy:web       # deploy the web Worker (apps/web); needs the cf sign-in
 pnpm deploy:external  # deploy the external-api Worker; the requester runs it, after deploy:api
@@ -375,6 +376,7 @@ pnpm listScripts      # show the root scripts
 | `dev:web` | `apps/web` | `vite dev --port 3011` |
 | `build:web` | `apps/web` | `vite build` |
 | `deploy:check-tools` | `apps/api` | `tsx scripts/check-tools-before-deploy.ts` (reads only; ends with 0 safe, 10 tools would stop, 20 not sure) |
+| `deploy:check-dependents` | `apps/api` | `tsx scripts/check-dependents.ts` (repository patch 178; reads only: the health routes of `IT_DEPENDENTS` and git; ends with 0 current, 10 to deploy again, 20 not sure). The deploy script runs it after the API goes live. |
 | `deploy:api` | root | `scripts/Deploy-Krhomebase.ps1 -Mode hot -Only api` (since repository patch 113, so no root command puts an API live without the tool check) |
 | `deploy:web` | `apps/web` | `vinext-cloudflare deploy` |
 | `dev:external` | `apps/external-api` | `wrangler dev --port 8793 --inspector-port 9342` |

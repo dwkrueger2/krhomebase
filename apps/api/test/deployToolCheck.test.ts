@@ -9,7 +9,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EXIT_CODES, callOfRequest, changedCalls, judgeTools, liveCommit, readToolList, reportLines, tryMigrations, verdictOf, waitingMigrations, type RegisteredTool, type SchemaObject } from '../scripts/deployToolCheck.ts'
+import { EXIT_CODES, callOfRequest, changedCalls, judgeTools, liveCommit, olderKit, readToolHealth, readToolList, reportLines, tryMigrations, verdictOf, waitingMigrations, type RegisteredTool, type SchemaObject } from '../scripts/deployToolCheck.ts'
 import { committedToolCalls } from '../scripts/toolCallRecord.ts'
 import type { ToolCalls } from '../scripts/toolCallShapes.ts'
 
@@ -105,6 +105,34 @@ describe('the tools a new API would stop', () => {
   })
   it('know a number raised more than once since the live API', () => {
     expect(changedCalls(LIVE, record({ 'GET /v1/contacts': [1, []], 'POST /v1/leads': [5, []] })).get('POST /v1/leads')).toBe('goes from number 2 to 5')
+  })
+})
+
+describe('the tool kit a tool was built with (API patch 149)', () => {
+  const withHealth = (health: RegisteredTool['health']): RegisteredTool => ({ ...listed('A', { 'GET /v1/contacts': 1 }), health })
+  const judge = (health: RegisteredTool['health']) => judgeTools({ live: LIVE, next: LIVE, tools: [withHealth(health)], tables: [], currentKit: '1.5.0' })[0]!
+
+  it('reads meta.compatibility.toolKit from the health answer', () => {
+    expect(readToolHealth('{"status":"ok","version":"1","meta":{"compatibility":{"toolKit":"1.5.0"}}}')).toEqual({ state: 'read', toolKit: '1.5.0' })
+    expect(readToolHealth('{"status":"ok","version":"1"}')).toEqual({ state: 'read', toolKit: null })
+    expect(readToolHealth('<html>')).toEqual({ state: 'read', toolKit: null })
+  })
+
+  it('stops a tool that does not name its kit, notes an older kit, and is not sure when the health was not read', () => {
+    expect(judge({ state: 'read', toolKit: null }).stops).toEqual(['Its health check does not say which tool kit it was built with (meta.compatibility.toolKit). Rebuild and deploy it on tool kit 1.5.0 or later first.'])
+    const older = judge({ state: 'read', toolKit: '1.4.1' })
+    expect(older.stops).toEqual([])
+    expect(older.notes).toEqual(['Built on tool kit 1.4.1; the kit here is 1.5.0. It keeps running while its call numbers match.'])
+    expect(judge({ state: 'read', toolKit: '1.5.0' })).toMatchObject({ stops: [], notes: [], unsure: [] })
+    expect(judge({ state: 'unreadable', why: 'HTTP 500' }).unsure).toHaveLength(1)
+    // Left out (older callers): nothing is said about the kit.
+    expect(judge(undefined)).toMatchObject({ stops: [], notes: [], unsure: [] })
+  })
+
+  it('compares kit versions by their numbers', () => {
+    expect(olderKit('1.4.1', '1.5.0')).toBe(true)
+    expect(olderKit('1.10.0', '1.9.0')).toBe(false)
+    expect(olderKit('1.5.0', '1.5.0')).toBe(false)
   })
 })
 

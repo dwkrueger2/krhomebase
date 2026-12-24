@@ -1,9 +1,18 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 2.1</small><br>
-<small>Updated Dec 23, 2026 11:20am</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 23, 2026 6:01pm</small>
 
 Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit can still connect. From 1.4.0 on, each call has a number; see 1.4.0.
+
+## 1.5.0 (Dec 23, 2026)
+
+**Changed (action needed)**
+
+- **The health route must say which kit your tool was built with.** `healthDocument(tool)` now answers `meta.compatibility.toolKit` (this kit's version) beside `status`, `version` and `protocol`. KR Homebase refuses a health answer without it ("The health route does not say which tool kit the plugin was built with"), so a tool that is not rebuilt cannot be opened once KR Homebase requires it. Rebuild your `/health-check` file with this kit and deploy it. Guide section 5.3.
+- `healthDocument(tool, meta)` takes the tool's own facts as an optional second argument; they are kept beside `compatibility` and cannot replace it. If your health route spreads `healthDocument(tool)` and then writes its own `meta`, pass that `meta` as the argument instead.
+- `ToolHealthDocument` has the required `meta` (`ToolHealthMeta`).
+- The call numbers are the same as in 1.4.1 and 1.4.2.
 
 ## 1.4.2 (Dec 23, 2026)
 

@@ -16,7 +16,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { EXIT_CODES, callOfRequest, judgeTools, liveCommit, plainText, readToolList, reportLines, tryMigrations, verdictOf, waitingMigrations, type RegisteredTool, type SchemaObject, type ToolList, type WorkerVersion } from './deployToolCheck.ts'
+import { EXIT_CODES, callOfRequest, judgeTools, liveCommit, plainText, readToolHealth, readToolList, reportLines, tryMigrations, verdictOf, waitingMigrations, type RegisteredTool, type SchemaObject, type ToolHealthRead, type ToolList, type WorkerVersion } from './deployToolCheck.ts'
 import { committedToolCalls, currentToolCalls } from './toolCallRecord.ts'
 import { toolCallsText, type ToolCalls } from './toolCallShapes.ts'
 
@@ -55,6 +55,32 @@ async function fetchList(origin: string): Promise<ToolList> {
       }
       const bytes = new Uint8Array(await response.arrayBuffer())
       return bytes.length > LIST_LIMIT ? { state: 'none' } : readToolList(new TextDecoder().decode(bytes))
+    } catch (error) {
+      why = plainText(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return { state: 'unreadable', why }
+}
+
+/** Reads a tool's health answer (API patch 149: the kit it was built with). Only over https, no redirect, 4096 bytes. */
+async function fetchHealth(origin: string): Promise<ToolHealthRead> {
+  let address: URL
+  try {
+    address = new URL('/health-check', origin)
+  } catch {
+    return { state: 'unreadable', why: 'its address is not valid' }
+  }
+  if (address.protocol !== 'https:') return { state: 'unreadable', why: 'its address is not https' }
+  let why = ''
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const response = await fetch(address, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10_000) })
+      if (!response.ok) {
+        why = `HTTP ${response.status}`
+        continue
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      return bytes.length > 4096 ? { state: 'read', toolKit: null } : readToolHealth(new TextDecoder().decode(bytes))
     } catch (error) {
       why = plainText(error instanceof Error ? error.message : String(error))
     }
@@ -119,12 +145,13 @@ async function main(): Promise<number> {
     else if (tool.sandbox_only) skipped.push(`${label} (sandbox only: it does not use the live API)`)
     else {
       const used = requests.filter((row) => row.tool_id === tool.id).map((row) => callOfRequest(keys, row.method, row.path)).filter((call) => call !== null)
-      registered.push({ label, list: await fetchList(String(tool.origin)), used: [...new Set(used)].sort() })
+      registered.push({ label, list: await fetchList(String(tool.origin)), used: [...new Set(used)].sort(), health: await fetchHealth(String(tool.origin)) })
     }
   }
 
   // Without the live record, the numbers cannot be compared; the migrations still can.
-  const answers = judgeTools({ live: live ?? next, next, tools: registered, tables: tried.findings })
+  const currentKit = (JSON.parse(readFileSync(join(apiRoot, '..', '..', 'packages', 'tool-sdk', 'package.json'), 'utf8')) as { version: string }).version
+  const answers = judgeTools({ live: live ?? next, next, tools: registered, tables: tried.findings, currentKit })
   for (const line of reportLines({ liveCommit: liveHash, nextCommit, answers, problems, skipped, waiting })) console.log(line)
   return EXIT_CODES[verdictOf(answers, problems)]
 }

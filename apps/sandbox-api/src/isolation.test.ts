@@ -20,8 +20,9 @@ describe('the sandbox cannot reach firm data', () => {
     for (const key of forbidden) expect(config, key).not.toMatch(new RegExp(`"${key}"\\s*:`))
   })
 
-  it('imports only the contracts, zod, its own files and the API track\'s package.json (for its version)', () => {
-    const allowed = /^(@krhomebase\/contracts|zod|\.\/[A-Za-z]+\.ts|\.\.\/\.\.\/api\/package\.json)$/
+  // The tool kit's package.json (repository patch 178): only its version, for the health answer's compatibility.
+  it('imports only the contracts, zod, its own files and the API track\'s and tool kit\'s package.json (for their versions)', () => {
+    const allowed = /^(@krhomebase\/contracts|zod|\.\/[A-Za-z]+\.ts|\.\.\/\.\.\/api\/package\.json|\.\.\/\.\.\/\.\.\/packages\/tool-sdk\/package\.json)$/
     for (const file of readdirSync(here).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && name !== 'testSupport.ts')) {
       for (const match of read(file).matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) expect(match[1], `${file} imports ${match[1]}`).toMatch(allowed)
     }

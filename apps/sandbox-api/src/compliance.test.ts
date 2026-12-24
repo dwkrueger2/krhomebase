@@ -22,6 +22,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import apiPackage from '../../api/package.json'
+import toolKitPackage from '../../../packages/tool-sdk/package.json'
 import { SANDBOX_ROUTES, type SandboxRoute } from './routes.ts'
 import { ALL_SCOPES, TEST_CLIENT, TEST_NOW, call, signedSecret, tokenFor } from './testSupport.ts'
 
@@ -230,6 +231,11 @@ describe('the health route and the host page', () => {
   it('reports the API track it was built from, in the shape the IT Overview reads', async () => {
     const body = (await (await call('GET', '/health-check')).json()) as Json
     expect(body).toMatchObject({ status: 'ok', protocol: 1, meta: { track: 'api', version: apiPackage.version, patchNum: apiPackage.patchNum, patchDate: apiPackage.patchDate } })
+  })
+
+  it('says which API and tool kit it matches, for the check after a deploy', async () => {
+    const body = (await (await call('GET', '/health-check')).json()) as Json
+    expect(body.meta.compatibility).toEqual({ api: `${apiPackage.version} p${apiPackage.patchNum}`, toolKit: toolKitPackage.version })
   })
 
   it('serves the host page with a Content-Security-Policy that allows only its own script, by hash', async () => {

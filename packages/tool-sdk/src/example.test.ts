@@ -5,13 +5,14 @@
 import { describe, expect, it } from 'vitest'
 import { callsDocument } from './calls.ts'
 import { checkToolIcon } from './toolIcon.ts'
+import { TOOL_SDK_VERSION } from './version.ts'
 
 const fs: { readFileSync(path: URL, encoding: 'utf8'): string } = await import(['node', 'fs'].join(':'))
 const read = (name: string) => fs.readFileSync(new URL(`../examples/hello-tool/public/${name}`, import.meta.url), 'utf8')
 
 describe('the example tool', () => {
-  it('serves a health route with status, version and protocol', () => {
-    expect(JSON.parse(read('health-check'))).toEqual({ status: 'ok', version: '1.0.0', protocol: 1 })
+  it('serves a health route with status, version, protocol and the kit it was built with', () => {
+    expect(JSON.parse(read('health-check'))).toEqual({ status: 'ok', version: '1.0.0', protocol: 1, meta: { compatibility: { toolKit: TOOL_SDK_VERSION } } })
   })
 
   it('serves the list of calls it uses, the same one its code has', () => {

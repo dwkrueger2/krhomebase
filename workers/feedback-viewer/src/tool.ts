@@ -11,8 +11,8 @@
  *
  * Every tool answers its health route, `<origin>/health-check` (kit: `healthDocument`, `TOOL_HEALTH_PATH`), and serves
  * its icon at `<origin>/tool-icon.svg` (`TOOL_ICON_PATH`). This tool serves both as static files, `public/health-check`
- * and `public/tool-icon.svg`; `src/tool.test.ts` checks the first equals `healthDocument(tool)` and the second passes
- * `checkToolIcon`.
+ * and `public/tool-icon.svg`; `src/tool.test.ts` checks the first equals `healthDocument(tool)` (since kit 1.5.0 with
+ * `meta.compatibility.toolKit`, which KR Homebase requires) and the second passes `checkToolIcon`.
  */
 
 import { defineTool } from '@krhomebase/tool-sdk/manifest'

@@ -1,7 +1,7 @@
 {
   "name": "krhomebase",
   "version": "1.2.0",
-  "patchNum": "177",
+  "patchNum": "178",
   "patchDate": "12-23",
   "private": true,
   "description": "KR Homebase: web (Next.js on vinext) and api (Hono on Cloudflare Workers).",
@@ -24,6 +24,7 @@
     "build": "pnpm run build:web",
     "build:web": "pnpm --dir apps/web run build",
     "deploy:check-tools": "pnpm --dir apps/api run tool-calls:check-deploy",
+    "deploy:check-dependents": "pnpm --dir apps/api exec tsx scripts/check-dependents.ts",
     "deploy:api": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/Deploy-Krhomebase.ps1 -Mode hot -Only api",
     "deploy:web": "pnpm --dir apps/web run deploy",
     "deploy:external": "pnpm --dir apps/external-api run deploy",

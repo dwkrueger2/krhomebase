@@ -1,6 +1,6 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 3.0</small><br>
-<small>Updated Dec 23, 2026 11:20am</small>
+<small>Version 3.1</small><br>
+<small>Updated Dec 23, 2026 6:01pm</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
@@ -177,7 +177,7 @@ console.log(registrationSheet(tool)) // send this text to the super admin
 
 | Route | Serves | Section |
 |---|---|---|
-| `GET /health-check` (`TOOL_HEALTH_PATH`) | JSON `{ "status": "ok", "version": "1.0.0" }` (required) | 5.3 |
+| `GET /health-check` (`TOOL_HEALTH_PATH`) | JSON `{ "status": "ok", "version": "1.0.0", "meta": { "compatibility": { "toolKit": "1.5.0" } } }` (required) | 5.3 |
 | `GET /tool-icon.svg` (`TOOL_ICON_PATH`) | The tool's menu icon, a "tool icon" SVG (recommended) | 5.1 |
 
 ### 5.1 Your menu icon: `/tool-icon.svg`
@@ -209,10 +209,10 @@ Every KR Homebase account holds one role: `super_admin`, `attorney`, `paralegal`
 Every tool must answer `GET <your origin>/health-check` (`TOOL_HEALTH_PATH`) with JSON, no redirect, within 5 seconds and in at most 4096 bytes:
 
 ```json
-{ "status": "ok", "version": "1.0.0", "protocol": 1 }
+{ "status": "ok", "version": "1.0.0", "protocol": 1, "meta": { "compatibility": { "toolKit": "1.5.0" } } }
 ```
 
-`status` must be `ok` and `version` (1 to 40 characters) is your tool's version. `protocol` is optional; when given, it must be the bridge version KR Homebase speaks (1). `healthDocument(tool)` (`@krhomebase/tool-sdk/manifest`) returns exactly this from your `defineTool` values; write it to a static file at build time, or answer it from your server. KR Homebase reads it from its own server (so no CORS header is needed):
+`status` must be `ok` and `version` (1 to 40 characters) is your tool's version. `protocol` is optional; when given, it must be the bridge version KR Homebase speaks (1). **`meta.compatibility.toolKit` is required** (since kit 1.5.0): the kit version your tool was built with, for example `1.5.0`. KR Homebase refuses an answer without it, so the tool cannot be opened, and shows the kit on its Plugins screen. `healthDocument(tool)` (`@krhomebase/tool-sdk/manifest`) returns exactly this from your `defineTool` values and the installed kit; write it to a static file at build time, or answer it from your server. To report facts of your own (your mode, your deployment), pass them as the second argument, `healthDocument(tool, { mode: 'live' })`: they go into `meta` beside `compatibility`, which they can never replace. Do not write `{ ...healthDocument(tool), meta: {...} }`: that drops the kit version. Rebuild the static file whenever you move to a new kit. KR Homebase reads it from its own server (so no CORS header is needed):
 
 - when the super admin presses **Check health** while registering (it must say "Answers, version ..."; **Details** shows your raw answer);
 - each time a person opens your tool. The menu does not wait for it. If the answer is missing or different, KR Homebase shows a notice in place of your tool ("<label> is not answering", the problem, **Try again** and **Open anyway**). A good answer is reused for about a minute.

@@ -8,11 +8,16 @@
  *  - A waiting migration is tried on an empty copy of the live tables, in memory. A table or column it removes, or a
  *    rule it makes stricter, can stop every tool whose calls use that table.
  *
+ *  - A tool whose health check does not say which tool kit it was built with (`meta.compatibility.toolKit`, required
+ *    since API patch 149, the requester, Dec 23, 2026) cannot be opened by the new API, so it stops too. A tool built
+ *    on an older kit than this folder's is named in a note, and keeps running.
+ *
  * "Not sure" is said out loud; it never passes by itself. Development tooling: nothing here is bundled into the Worker.
  */
 
 import { DatabaseSync } from 'node:sqlite'
 import { parseToolCallList, plainText } from '../src/platform/toolCallList.ts'
+import { toolKitOf } from '../src/platform/toolHealth.ts'
 import type { ToolCalls } from './toolCallShapes.ts'
 
 export { plainText }
@@ -52,6 +57,29 @@ export function liveCommit(versions: readonly WorkerVersion[], liveId: string): 
  * The tools
  * ---------------------------------------------------------------------------------------------------------------- */
 
+/** What was read at `<tool origin>/health-check`: the kit it says it was built with (null: it does not say). */
+export type ToolHealthRead = { state: 'read'; toolKit: string | null } | { state: 'unreadable'; why: string }
+
+/** Reads a tool's health answer, as the API does: only the kit it was built with matters here. */
+export function readToolHealth(text: string): ToolHealthRead {
+  try {
+    return { state: 'read', toolKit: toolKitOf(JSON.parse(text)) }
+  } catch {
+    return { state: 'read', toolKit: null }
+  }
+}
+
+/** True when kit version `a` is older than `b` (`1.4.1` before `1.5.0`). */
+export function olderKit(a: string, b: string): boolean {
+  const left = a.split('.').map(Number)
+  const right = b.split('.').map(Number)
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0)
+    if (difference) return difference < 0
+  }
+  return false
+}
+
 /** What was read at `<tool origin>/tool-calls.json`. */
 export type ToolList = { state: 'listed'; kit: string; calls: Record<string, number> } | { state: 'none' } | { state: 'unreadable'; why: string }
 
@@ -60,6 +88,8 @@ export interface RegisteredTool {
   list: ToolList
   /** The calls KR Homebase has recorded for it (`workspace_tool_audit`), by call key. Used when it has no list. */
   used: string[]
+  /** Its health answer (left out: not read, as in older checks). */
+  health?: ToolHealthRead
 }
 
 /** Reads a tool's answer, as the API does. Anything that is not a list counts as no list. */
@@ -247,6 +277,8 @@ export interface CheckInput {
   next: ToolCalls
   tools: readonly RegisteredTool[]
   tables: readonly TableFinding[]
+  /** The tool kit in this folder (`packages/tool-sdk`), to name tools built on an older one. */
+  currentKit?: string
 }
 
 /** The calls whose number is not the same after the deploy, with the reason in words. */
@@ -295,6 +327,11 @@ export function judgeTools(input: CheckInput): ToolAnswer[] {
       for (const call of calls) if (changed.has(call)) answer.stops.push(`${call} ${changed.get(call)}`)
       if (!answer.stops.length && (changed.size || tablesThatMatter.length)) answer.unsure.push('Calls or tables change, and without a list nobody can say whether it uses them.')
     }
+
+    // The kit it was built with: required since API patch 149, so a tool that does not say cannot be opened.
+    if (tool.health?.state === 'unreadable') answer.unsure.push(`Its health check was not read (${plainText(tool.health.why)}), so nobody can say whether it names its tool kit.`)
+    else if (tool.health?.state === 'read' && !tool.health.toolKit) answer.stops.push('Its health check does not say which tool kit it was built with (meta.compatibility.toolKit). Rebuild and deploy it on tool kit 1.5.0 or later first.')
+    else if (tool.health?.state === 'read' && tool.health.toolKit && input.currentKit && olderKit(tool.health.toolKit, input.currentKit)) answer.notes.push(`Built on tool kit ${tool.health.toolKit}; the kit here is ${input.currentKit}. It keeps running while its call numbers match.`)
 
     for (const finding of tablesThatMatter) {
       const using = calls.filter((call) => tablesOf(call).has(finding.table) && (call in live.calls || call in next.calls))

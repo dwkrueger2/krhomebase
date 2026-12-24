@@ -1,8 +1,10 @@
 // file: apps/api/src/platform/toolHealth.ts
 /**
  * Reads two fixed routes every outside tool serves on its own origin (the tool kit's rules):
- *  - `GET <origin>/health-check` (`TOOL_HEALTH_PATH`): JSON `{ "status": "ok", "version": "1.2.0" }`, optionally with
- *    `"protocol": 1`; the kit's `healthDocument` writes it. `checkToolHealth` reads it for the registration check
+ *  - `GET <origin>/health-check` (`TOOL_HEALTH_PATH`): JSON `{ "status": "ok", "version": "1.2.0", "meta":
+ *    { "compatibility": { "toolKit": "1.5.0" } } }`, optionally with `"protocol": 1`; the kit's `healthDocument` writes
+ *    it. `meta.compatibility.toolKit` (the kit the tool was built with) is required since API patch 149 (the requester,
+ *    Dec 23, 2026: "Let's make that a requirement"); an answer without it fails, and the tool cannot be opened. `checkToolHealth` reads it for the registration check
  *    (super admin) and each time a person opens a tool (`features/tools/routes.ts`).
  *  - `GET <origin>/tool-icon.svg` (`TOOL_ICON_PATH`): the tool's own menu icon, a "tool icon" SVG (`checkToolIcon`).
  *    `fetchToolIcon` reads it for the registration check and when a registration is saved; the API stores it.
@@ -27,8 +29,8 @@ const MAX_BYTES = 4096
 const REMEMBER_MS = 60_000
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-/** Good health answers, by origin, with the time they stop counting and the version they reported. */
-const remembered = new Map<string, { until: number; version: string }>()
+/** Good health answers, by origin, with the time they stop counting and the versions they reported. */
+const remembered = new Map<string, { until: number; version: string; toolKit: string }>()
 
 /** Forgets remembered answers (tests). */
 export function clearToolHealthCache(): void {
@@ -78,19 +80,19 @@ export function placeOf(origin: string, path: string): { ok: true; url: URL } | 
  * @param origin - The tool's origin (scheme, host and port), as stored on the registration.
  * @param options - `fetcher` (defaults to `fetch`), `now`, and `detail` (true for the super admin check: the raw
  *   answer is returned in `response`, and the remembered answer is not used).
- * @returns The state, the address read, the problem (null when ok), the version, the time and, with `detail`, the
- *   raw answer. `icon` is always null here (see `fetchToolIcon`).
+ * @returns The state, the address read, the problem (null when ok), the version, the kit the tool was built with, the
+ *   time and, with `detail`, the raw answer. `icon` is always null here (see `fetchToolIcon`).
  */
 export async function checkToolHealth(origin: string, options: { fetcher?: Fetcher; now?: number; detail?: boolean } = {}): Promise<ToolHealthData> {
   const now = options.now ?? Date.now()
   const checkedAt = new Date(now).toISOString()
-  const base = { checkedAt, response: null, icon: null, version: null }
+  const base = { checkedAt, response: null, icon: null, version: null, toolKit: null }
   const place = placeOf(origin, TOOL_HEALTH_PATH)
   if (!place.ok) return { ...base, state: place.state, address: place.address, problem: place.problem }
   const address = place.url.href
 
   const known = remembered.get(place.url.origin)
-  if (!options.detail && known && known.until > now) return { ...base, state: 'ok', address, problem: null, version: known.version }
+  if (!options.detail && known && known.until > now) return { ...base, state: 'ok', address, problem: null, version: known.version, toolKit: known.toolKit }
 
   const read = await readLimited(address, 'application/json', options.fetcher, 'health route')
   if (!read.ok) {
@@ -108,13 +110,30 @@ export async function checkToolHealth(origin: string, options: { fetcher?: Fetch
   const response: ToolHealthResponse | null = options.detail ? { status: read.status, contentType: read.contentType, body: document } : null
   const fail = (problem: string): ToolHealthData => ({ ...base, state: 'failed', address, problem, response })
   if (!isJson) return fail('The health route did not answer with JSON.')
-  const value = document as { status?: unknown; version?: unknown; protocol?: unknown } | null
+  const value = document as { status?: unknown; version?: unknown; protocol?: unknown; meta?: { compatibility?: { toolKit?: unknown } } } | null
   if (value?.status !== 'ok') return fail('The health route did not say "status": "ok".')
   if (typeof value.version !== 'string' || !value.version.trim() || value.version.length > 40) return fail('The health route gives no version (1 to 40 characters).')
   if (value.protocol !== undefined && value.protocol !== PROTOCOL_VERSION) return fail(`The tool speaks protocol ${String(value.protocol)}; KR Homebase speaks ${PROTOCOL_VERSION}.`)
+  const toolKit = toolKitOf(value)
+  if (!toolKit) return fail(TOOL_KIT_MISSING)
 
-  remembered.set(place.url.origin, { until: now + REMEMBER_MS, version: value.version })
-  return { ...base, state: 'ok', address, problem: null, version: value.version, response }
+  remembered.set(place.url.origin, { until: now + REMEMBER_MS, version: value.version, toolKit })
+  return { ...base, state: 'ok', address, problem: null, version: value.version, toolKit, response }
+}
+
+/** The sentence for a health answer without the kit it was built with (also used by the check before a deploy). */
+export const TOOL_KIT_MISSING = 'The health route does not say which tool kit the plugin was built with (meta.compatibility.toolKit). Rebuild it on tool kit 1.5.0 or later.'
+
+/**
+ * The kit a health answer says the tool was built with: `meta.compatibility.toolKit`, a version such as `1.5.0`
+ * (digits and dots, 1 to 40 characters), or null when it is missing or not a version.
+ *
+ * @param answer - The parsed health answer.
+ * @returns The kit version, or null.
+ */
+export function toolKitOf(answer: unknown): string | null {
+  const kit = (answer as { meta?: { compatibility?: { toolKit?: unknown } } } | null)?.meta?.compatibility?.toolKit
+  return typeof kit === 'string' && kit.length <= 40 && /^[0-9]+(\.[0-9]+){1,3}$/.test(kit) ? kit : null
 }
 
 /**

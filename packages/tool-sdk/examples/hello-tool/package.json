@@ -10,7 +10,7 @@
     "calls": "krh-tool-calls public/tool-calls.json"
   },
   "dependencies": {
-    "@krhomebase/tool-sdk": "file:./krhomebase-tool-sdk-1.4.2.tgz"
+    "@krhomebase/tool-sdk": "file:./krhomebase-tool-sdk-1.5.0.tgz"
   },
   "devDependencies": {
     "typescript": "^6.0.3",

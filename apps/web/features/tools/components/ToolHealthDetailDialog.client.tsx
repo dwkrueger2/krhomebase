@@ -153,6 +153,8 @@ export default function ToolHealthDetailDialog({ result, onClose }: ToolHealthDe
               {result.problem ? ` (${result.problem})` : ''}
             </Fact>
             <Fact term="Version">{result.version ?? '-'}</Fact>
+            {/* The kit the plugin says it was built with (meta.compatibility.toolKit; required since API patch 149). */}
+            <Fact term="Tool kit">{result.toolKit ?? '-'}</Fact>
             <Fact term="HTTP status">{response ? response.status : '-'}</Fact>
             <Fact term="Content type">{response?.contentType ?? '-'}</Fact>
             <Fact term="Checked">{result.checkedAt}</Fact>

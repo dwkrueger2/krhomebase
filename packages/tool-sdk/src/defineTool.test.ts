@@ -1,6 +1,7 @@
 // file: packages/tool-sdk/src/defineTool.test.ts
 import { describe, expect, it } from 'vitest'
 import { defineTool, frameAncestors, healthDocument, registrationSheet, type ToolManifest } from './defineTool.ts'
+import { TOOL_SDK_VERSION } from './version.ts'
 
 const good: ToolManifest = {
   name: 'intake-helper',
@@ -56,6 +57,11 @@ describe('defineTool', () => {
   })
 
   it('writes the health document', () => {
-    expect(healthDocument(defineTool(good))).toEqual({ status: 'ok', version: '1.0.0', protocol: 1 })
+    expect(healthDocument(defineTool(good))).toEqual({ status: 'ok', version: '1.0.0', protocol: 1, meta: { compatibility: { toolKit: TOOL_SDK_VERSION } } })
+  })
+
+  it('keeps the tool\'s own facts beside the kit, and never lets them replace it', () => {
+    const answer = healthDocument(defineTool(good), { mode: 'live', compatibility: { toolKit: '0.0.1' } })
+    expect(answer.meta).toEqual({ mode: 'live', compatibility: { toolKit: TOOL_SDK_VERSION } })
   })
 })

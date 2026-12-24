@@ -16,7 +16,8 @@
  *    `<origin>/tool-icon.svg` (the kit's rules) and the API reads it on every save. The icon chosen in the first row is
  *    only the fallback (default `tool`, the orange diamond). The preview shows the icon last read, or the fallback.
  *  - **Check health** reads the tool's `/health-check` and `/tool-icon.svg` through the API (`checkToolAddressHealth`)
- *    and shows the result, the version and the icon found beside the address; **Details** opens
+ *    and shows the result, the version, the tool kit it was built with (web patch 718) and the icon found beside the
+ *    address; **Details** opens
  *    `ToolHealthDetailDialog` with the raw answer as formatted JSON. It does not block saving: when a person opens a
  *    tool that fails, the frame shows a notice instead (`ExternalToolFrame`).
  *  - Thin rules separate the Roles, Permissions and Server access sections.
@@ -359,7 +360,7 @@ export default function ToolRegistrationForm({ tool, busy, error, onSave, onCanc
           <span className={STYLES.label}>Health</span>
           <div className={LAYOUT_STYLES.healthResult} role="status">
             {healthBusy && <RainbowBusySpinner busy hideWhenIdle={false} label="Checking..." size={14} />}
-            {health?.state === 'ok' && <span className={STYLES.ok}>Answers, version {health.version}</span>}
+            {health?.state === 'ok' && <span className={STYLES.ok}>Answers, version {health.version}{health.toolKit ? `, tool kit ${health.toolKit}` : ''}</span>}
             {health?.state === 'not_checked' && <span className={STYLES.hint}>Not checked: {health.problem}</span>}
             {health?.state === 'failed' && <span className={STYLES.bad}>{health.problem}</span>}
             {health?.icon && !health.icon.svg && <span className={STYLES.hint}>No own icon: the fallback is used.</span>}

@@ -4,7 +4,8 @@
  *
  * Addresses:
  *   GET  /                       the host page: opens a frame tool against the sample data (`hostPage.ts`)
- *   GET  /health-check           `{ status, version, protocol, meta }`: the API track this Worker was built from
+ *   GET  /health-check           `{ status, version, protocol, meta }`: the API track this Worker was built from, and
+ *                                `meta.compatibility` (`api`, `toolKit`): what it matches, read by the check after a deploy
  *   POST /sandbox/frame-token    the host page trades the sandbox secret for a frame token (sandbox only)
  *   POST /v1/tools/token         a tool server trades its client id and sandbox secret for a server token
  *   *    /v1/...                 every route open to outside tools (`routes.ts`), answered from `sampleWorld.ts`
@@ -24,6 +25,7 @@
 import { TOOL_SANDBOX_HEADER, ToolTokenBody } from '@krhomebase/contracts'
 import { z } from 'zod'
 import apiPackage from '../../api/package.json'
+import toolKitPackage from '../../../packages/tool-sdk/package.json'
 import { hostPageResponse } from './hostPage.ts'
 import { matchRoute, type SandboxAnswer, type SandboxChannel } from './routes.ts'
 import { checkSandboxSecret, checkSandboxToken, makeSandboxToken, type SandboxCheckFailure } from './signing.ts'
@@ -38,6 +40,14 @@ export interface SandboxEnv {
 
 /** The API track this Worker belongs to (`AGENTS_01`), read from `apps/api/package.json` when it is bundled. */
 export const SANDBOX_TRACK = { version: String(apiPackage.version), patchNum: String(apiPackage.patchNum), patchDate: String(apiPackage.patchDate) }
+
+/**
+ * What this sandbox matches (repository patch 178, the requester, Dec 23, 2026: "build a dependency tree so that we
+ * know the next time the API shape changes"): the API it answers like (`<version> p<patch>`) and the tool kit of the
+ * same commit, both read when it is bundled. The check after a deploy (`scripts/Check-Dependents.ps1`) compares them
+ * with what is live and names this Worker when it is behind.
+ */
+export const SANDBOX_COMPATIBILITY = { api: `${SANDBOX_TRACK.version} p${SANDBOX_TRACK.patchNum}`, toolKit: String(toolKitPackage.version) }
 
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/
 const MAX_BODY_BYTES = 1_000_000
@@ -85,7 +95,7 @@ function healthResponse(env: SandboxEnv, requestId: string): Response {
       version,
       protocol: 1,
       service: 'krhomebase-sandbox-api',
-      meta: { worker: 'krhomebase-sandbox-api', track: 'api', ...SANDBOX_TRACK, deploymentId: env.CF_VERSION_METADATA?.id ?? null, deployedAt: env.CF_VERSION_METADATA?.timestamp ?? null },
+      meta: { worker: 'krhomebase-sandbox-api', track: 'api', ...SANDBOX_TRACK, deploymentId: env.CF_VERSION_METADATA?.id ?? null, deployedAt: env.CF_VERSION_METADATA?.timestamp ?? null, compatibility: SANDBOX_COMPATIBILITY },
     },
     requestId,
   )

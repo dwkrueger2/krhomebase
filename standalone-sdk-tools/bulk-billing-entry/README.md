@@ -5,7 +5,7 @@
 
 A KR Homebase outside tool. It reads a JSON file of Time & Fees entries, checks it, and saves the entries to one client, one at a time.
 
-It is built as an outside developer would build it: only with the released tool kit (`vendor/krhomebase-tool-sdk-1.4.1.tgz`). Nothing here imports KR Homebase code, and nothing in KR Homebase depends on this folder. It can be moved to another repository as it is.
+It is built as an outside developer would build it: only with the released tool kit (`vendor/krhomebase-tool-sdk-1.5.0.tgz`). Nothing here imports KR Homebase code, and nothing in KR Homebase depends on this folder. It can be moved to another repository as it is.
 
 ## What it does
 

@@ -122,7 +122,7 @@ describe('stopping plugins through the API', () => {
     vi.stubGlobal('fetch', async (input: unknown) => {
       const url = new Request(input as Request).url
       if (url.endsWith('/tool-calls.json')) return served()
-      if (url.endsWith('/health-check')) return json({ status: 'ok', version: '1.0.0' })
+      if (url.endsWith('/health-check')) return json({ status: 'ok', version: '1.0.0', meta: { compatibility: { toolKit: '1.5.0' } } })
       return new Response('not found', { status: 404 })
     })
     setUp()
