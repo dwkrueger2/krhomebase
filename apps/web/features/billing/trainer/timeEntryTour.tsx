@@ -4,10 +4,12 @@
  * tour for this page and develop a script for the audio file to read the tour"). A window the person opens on purpose,
  * so it goes first (`opensFirst`). The Assigned FFS step shows only for Flat Fee Work (a step whose part is not drawn
  * is left out). Version 2 (web patch 712): the teal FFW banner, the info box and the lock. The spoken script of the same steps is `billing-time-entry` in
- * `packages/contracts/src/narrations/billing.ts`; change the two together. How to write a tour:
+ * `packages/contracts/src/narrations/billing.ts`, played by the card's Listen (`narration`, web patch 721); change the two
+ * together. How to write a tour:
  * `components/trainer/Readme-trainer.md`.
  */
 
+import { BILLING_TIME_ENTRY_NARRATION } from '@krhomebase/contracts'
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
 
 export const TIME_ENTRY_TOUR_ID = 'billing-time-entry'
@@ -23,6 +25,7 @@ export const timeEntryTour: TrainerTour = {
   name: 'Entering time and fees',
   area: 'Billing',
   opensFirst: true,
+  narration: BILLING_TIME_ENTRY_NARRATION,
   steps: [
     {
       id: 'matter',

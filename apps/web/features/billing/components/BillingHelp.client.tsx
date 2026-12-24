@@ -18,10 +18,14 @@
 // Entry types (web patch 720; the requester, Dec 23, 2026): `BillingEntryTypesHelp`, between the two workflows, has a card
 // for each entry type in its own color, how to select entries, and Reclassify Selected. The definitions no longer repeat
 // Time entry and Fee entry; they gain Billing status.
+//
+// The entry types read aloud (web patch 721; the requester, Dec 24, 2026: "describe the billing categories. Users need
+// that explained"): that section has a guide of its own too, `billing-entry-types`, and a card for the categories. Three
+// guides now; starting one pauses the others.
 
-import type { KeyboardEvent, ReactNode } from 'react'
-import { BILLING_FLAT_FEES_NARRATION, BILLING_WORKFLOW_NARRATION } from '@krhomebase/contracts'
-import NarrationPlayer, { narrationCardLook } from '@/components/narration/NarrationPlayer.client'
+import type { ReactNode } from 'react'
+import { BILLING_ENTRY_TYPES_NARRATION, BILLING_FLAT_FEES_NARRATION, BILLING_WORKFLOW_NARRATION } from '@krhomebase/contracts'
+import NarrationPlayer, { narrationCardLook, narrationListenProps } from '@/components/narration/NarrationPlayer.client'
 import BillingEntryTypesHelp from './BillingEntryTypesHelp'
 import { useNarration, type Narration } from '@/components/narration/useNarration.client'
 
@@ -58,20 +62,7 @@ const LAYOUT_STYLES = {
 interface WorkflowStepProps { children: ReactNode; color: string; description: string; element?: string; look?: string; number: number; onListen?: () => void; reading?: boolean; title: string }
 
 function WorkflowStep({ children, color, description, element, look = '', number, onListen, reading = false, title }: WorkflowStepProps) {
-  const listen = onListen
-    ? {
-        'aria-current': reading ? ('step' as const) : undefined,
-        onClick: onListen,
-        onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return
-          event.preventDefault()
-          onListen()
-        },
-        role: 'button',
-        tabIndex: 0,
-        title: `Read step ${number} aloud`,
-      }
-    : {}
+  const listen = narrationListenProps(`step ${number}`, reading, onListen)
   return <article className={`${STYLES.card} ${onListen ? STYLES.listenable : ''} ${look}`} data-kr-element={element ?? `billing-workflow-step-${number}`} {...listen}><div className={`${LAYOUT_STYLES.cardHeader} ${color}`}><span className={STYLES.stepNumber}>{number}</span><h2 className={STYLES.title}>{title}</h2></div><div className={LAYOUT_STYLES.cardBody}><div className={LAYOUT_STYLES.graphic}>{children}</div><p className={STYLES.body}>{description}</p></div></article>
 }
 
@@ -90,10 +81,9 @@ const PLAN_LOOK: Record<string, { color: string; drawing: ReactNode }> = {
   collect: { color: 'bg-[#e6f1e8]', drawing: <PlanCollectGraphic /> },
 }
 
-/** Starts `guide` at `step`, pausing `other` first so only one voice is heard. */
-function startOnly(guide: Narration, other: Narration, step: number) {
-  if (other.playing) other.pause()
-  guide.jumpTo(step)
+/** Pauses whichever of `guides` is being read, so only one voice is heard. */
+function pauseAll(...guides: Narration[]) {
+  for (const guide of guides) if (guide.playing) guide.pause()
 }
 
 function TimeFeeGraphic() { return <svg aria-label="Time and fee entry illustration" height="82" viewBox="0 0 180 82" width="180"><rect fill="#dcecf1" height="82" rx="8" width="180" /><rect fill="#fff" height="48" rx="4" stroke="#21394f" width="124" x="28" y="17" /><rect fill="#8a715c" height="8" rx="2" width="40" x="38" y="28" /><rect fill="#c4ccd4" height="6" rx="2" width="92" x="38" y="45" /><circle cx="137" cy="28" fill="#e6f1e8" r="12" stroke="#31563a" /><path d="m132 28 4 4 7-8" fill="none" stroke="#31563a" strokeWidth="3" /></svg> }
@@ -113,21 +103,30 @@ export default function BillingHelp() {
   const flatFeeSteps = BILLING_FLAT_FEES_NARRATION.steps
   const workflowGuide = useNarration(workflowSteps, 'billing-workflow')
   const flatFeeGuide = useNarration(flatFeeSteps, 'billing-flat-fees')
+  const entryTypeGuide = useNarration(BILLING_ENTRY_TYPES_NARRATION.steps, 'billing-entry-types')
+  /** Starts `guide` at `step`; undefined while it has no voice, so the card is not a button. */
+  const listenAt = (guide: Narration, others: Narration[], step: number) =>
+    guide.supported
+      ? () => {
+          pauseAll(...others)
+          guide.jumpTo(step)
+        }
+      : undefined
   return <section className={`${LAYOUT_STYLES.root} ${STYLES.shell}`} data-kr-id="p33-billing-help" data-kr-component="P33BillingHelp">
     <header><h2 className={STYLES.pageTitle}>How Client Billing Works</h2><p className={STYLES.pageIntro}>Move work from time entry to a paid statement of account in five reviewable steps.</p></header>
-    <NarrationPlayer marker="billing-workflow-narration" narration={workflowGuide} steps={workflowSteps} listenLabel="Listen to how billing works" onBeforeStart={() => flatFeeGuide.playing && flatFeeGuide.pause()} />
+    <NarrationPlayer marker="billing-workflow-narration" narration={workflowGuide} steps={workflowSteps} listenLabel="Listen to how billing works" onBeforeStart={() => pauseAll(entryTypeGuide, flatFeeGuide)} />
     <div className={LAYOUT_STYLES.workflowGrid} data-kr-element="billing-workflow-graphics">
       {workflowSteps.map((step, index) => (
-        <WorkflowStep color={WORKFLOW_LOOK[step.id]!.color} description={step.body} key={step.id} look={narrationCardLook(workflowGuide, index)} number={index + 1} onListen={workflowGuide.supported ? () => startOnly(workflowGuide, flatFeeGuide, index) : undefined} reading={workflowGuide.step === index} title={step.title}>{WORKFLOW_LOOK[step.id]!.drawing}</WorkflowStep>
+        <WorkflowStep color={WORKFLOW_LOOK[step.id]!.color} description={step.body} key={step.id} look={narrationCardLook(workflowGuide, index)} number={index + 1} onListen={listenAt(workflowGuide, [entryTypeGuide, flatFeeGuide], index)} reading={workflowGuide.step === index} title={step.title}>{WORKFLOW_LOOK[step.id]!.drawing}</WorkflowStep>
       ))}
     </div>
-    <BillingEntryTypesHelp />
+    <BillingEntryTypesHelp guide={entryTypeGuide} onBeforeStart={() => pauseAll(workflowGuide, flatFeeGuide)} />
     {/* Billing plans (web patch 652): a flat fee billed in parts, in the same cards as the five steps above. Its own spoken guide (web patch 702). */}
     <header><h2 className={STYLES.pageTitle}>Billing a Flat Fee in Parts: Billing Plans</h2><p className={STYLES.pageIntro}>A deposit first, then the rest as each piece of work is done. Open the Billing Plans tab; its tour flag shows each part.</p></header>
-    <NarrationPlayer marker="billing-flat-fees-narration" narration={flatFeeGuide} steps={flatFeeSteps} listenLabel="Listen to flat fees in parts" onBeforeStart={() => workflowGuide.playing && workflowGuide.pause()} />
+    <NarrationPlayer marker="billing-flat-fees-narration" narration={flatFeeGuide} steps={flatFeeSteps} listenLabel="Listen to flat fees in parts" onBeforeStart={() => pauseAll(workflowGuide, entryTypeGuide)} />
     <div className={LAYOUT_STYLES.planGrid} data-kr-element="billing-plan-workflow-graphics">
       {flatFeeSteps.map((step, index) => (
-        <WorkflowStep color={PLAN_LOOK[step.id]!.color} description={step.body} element={`billing-plan-help-step-${index + 1}`} key={step.id} look={narrationCardLook(flatFeeGuide, index)} number={index + 1} onListen={flatFeeGuide.supported ? () => startOnly(flatFeeGuide, workflowGuide, index) : undefined} reading={flatFeeGuide.step === index} title={step.title}>{PLAN_LOOK[step.id]!.drawing}</WorkflowStep>
+        <WorkflowStep color={PLAN_LOOK[step.id]!.color} description={step.body} element={`billing-plan-help-step-${index + 1}`} key={step.id} look={narrationCardLook(flatFeeGuide, index)} number={index + 1} onListen={listenAt(flatFeeGuide, [workflowGuide, entryTypeGuide], index)} reading={flatFeeGuide.step === index} title={step.title}>{PLAN_LOOK[step.id]!.drawing}</WorkflowStep>
       ))}
     </div>
     <section className={STYLES.card} data-kr-element="billing-activity-definitions"><header className={`${LAYOUT_STYLES.definitionsHeader} ${STYLES.definitionsHeader}`}><h2 className="text-[11pt] font-bold text-[var(--kr-theme-text,#243142)]">Billing activity definitions</h2></header><div className={LAYOUT_STYLES.definitions}><div className={LAYOUT_STYLES.definitionItem}><p className={STYLES.definition}><strong>Billing status:</strong> Bill Next Invoice is ready to bill, Delay Bill waits, Not Billable is recorded only, and Billed is on an invoice.</p><p className={STYLES.definition}><strong>Invoice:</strong> A client-facing request for payment that groups selected billable entries and can become locked after approval or delivery.</p><p className={STYLES.definition}><strong>Payment:</strong> Money received from the client and posted against an invoice or as an other-account payment.</p><p className={STYLES.definition}><strong>Locked invoice:</strong> A finalized invoice. A payment can be posted only to a locked invoice; a draft can still change.</p><p className={STYLES.definition}><strong>Billing plan:</strong> One engagement on one matter, billed in parts: flat-fee entries listed as lines, billed by one or more invoices.</p></div><div className={LAYOUT_STYLES.definitionItem}><p className={STYLES.definition}><strong>Write-off:</strong> An approved negative adjustment that reduces an invoice or client-account balance without representing a payment.</p><p className={STYLES.definition}><strong>Statement of account:</strong> The Billing Overview history showing invoices, payments, write-offs, trust transfers, and the running balance.</p><p className={STYLES.definition}><strong>Trust request:</strong> A request or expected funding event that changes the trust view’s requested balance but does not post received or dispersed funds.</p><p className={STYLES.definition}><strong>Disbursement:</strong> Trust funds paid to a vendor, the client, or toward an invoice.</p><p className={STYLES.definition}><strong>Plan line:</strong> One flat-fee entry on a plan, with its label, fee, what is billed and what is left. It is never billed past its fee.</p><p className={STYLES.definition}><strong>Plan discount:</strong> Taken as the invoice’s Write Off, never on a plan line. An invoice has one Write Off.</p></div></div></section>

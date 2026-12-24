@@ -2,7 +2,7 @@
 // file: apps/web/components/narration/NarrationPlayer.client.tsx
 /**
  * The spoken guide's player bar (web patch 702; the requester, Dec 11, 2026), shared by every screen that reads a
- * guide aloud: How to use AI keys, and the billing Help tab's two guides ("Build the a separate audio for the flat fee
+ * guide aloud: How to use AI keys, and the billing Help tab's guides ("Build the a separate audio for the flat fee
  * portions"). Moved here from `AiKeysWalkthrough` with its look unchanged.
  *
  * Listen / Pause / Resume, Start over, the speeds (1×, 1.1×, 1.5×, 2×), the Voice list (the recorded "KR Homebase
@@ -16,6 +16,7 @@
  * Styling: Tailwind in the two maps below; no CSS file.
  */
 
+import type { KeyboardEvent } from 'react'
 import type { NarrationStep } from '@krhomebase/contracts'
 import { clockWords, NARRATION_SPEEDS } from '@/components/narration/narrationText'
 import type { Narration } from '@/components/narration/useNarration.client'
@@ -54,6 +55,26 @@ const CARD_LOOK = {
 export function narrationCardLook(narration: Pick<Narration, 'step'>, index: number): string {
   if (narration.step === null) return CARD_LOOK.base
   return `${CARD_LOOK.base} ${narration.step === index ? CARD_LOOK.active : CARD_LOOK.dim}`
+}
+
+/**
+ * What makes a step's card start its guide there: a press, Enter or Space (web patch 721: one copy for the billing Help
+ * tab's cards). Spread on the card. Nothing without `onListen` (no voice in this browser).
+ */
+export function narrationListenProps(name: string, reading: boolean, onListen?: () => void) {
+  if (!onListen) return {}
+  return {
+    'aria-current': reading ? ('step' as const) : undefined,
+    onClick: onListen,
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return
+      event.preventDefault()
+      onListen()
+    },
+    role: 'button',
+    tabIndex: 0,
+    title: `Read ${name} aloud`,
+  }
 }
 
 export interface NarrationPlayerProps {

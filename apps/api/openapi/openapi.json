@@ -58225,13 +58225,14 @@
               "enum": [
                 "ai-keys",
                 "billing-workflow",
+                "billing-entry-types",
                 "billing-flat-fees",
                 "billing-time-entry"
               ],
-              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
+              "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry)."
             },
             "required": true,
-            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry).",
+            "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry).",
             "name": "narrationId",
             "in": "path"
           }
@@ -58258,10 +58259,11 @@
                           "enum": [
                             "ai-keys",
                             "billing-workflow",
+                            "billing-entry-types",
                             "billing-flat-fees",
                             "billing-time-entry"
                           ],
-                          "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
+                          "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry)."
                         },
                         "version": {
                           "type": "string",
@@ -58279,10 +58281,11 @@
                               "enum": [
                                 "ai-keys",
                                 "billing-workflow",
+                                "billing-entry-types",
                                 "billing-flat-fees",
                                 "billing-time-entry"
                               ],
-                              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
+                              "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry)."
                             },
                             "version": {
                               "type": "string",
@@ -58581,13 +58584,14 @@
               "enum": [
                 "ai-keys",
                 "billing-workflow",
+                "billing-entry-types",
                 "billing-flat-fees",
                 "billing-time-entry"
               ],
-              "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
+              "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry)."
             },
             "required": true,
-            "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry).",
+            "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry).",
             "name": "narrationId",
             "in": "path"
           },
@@ -58904,10 +58908,11 @@
                                 "enum": [
                                   "ai-keys",
                                   "billing-workflow",
+                                  "billing-entry-types",
                                   "billing-flat-fees",
                                   "billing-time-entry"
                                 ],
-                                "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
+                                "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry)."
                               },
                               "title": {
                                 "type": "string",
@@ -58960,10 +58965,11 @@
                                     "enum": [
                                       "ai-keys",
                                       "billing-workflow",
+                                      "billing-entry-types",
                                       "billing-flat-fees",
                                       "billing-time-entry"
                                     ],
-                                    "description": "A spoken guide (ai-keys, billing-workflow, billing-flat-fees, billing-time-entry)."
+                                    "description": "A spoken guide (ai-keys, billing-workflow, billing-entry-types, billing-flat-fees, billing-time-entry)."
                                   },
                                   "version": {
                                     "type": "string",

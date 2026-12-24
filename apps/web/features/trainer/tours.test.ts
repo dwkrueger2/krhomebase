@@ -86,6 +86,19 @@ describe('help tours', () => {
     }
   })
 
+  // Spoken guidance (stage 8, web patch 721): the reading moves the tour by step id, so the two must stay the same.
+  it('with a spoken script say the same steps, in the same order and with the same card words', () => {
+    const spoken = TRAINER_TOURS.filter((tour) => tour.narration)
+    expect(spoken.map((tour) => tour.id)).toContain('billing-time-entry')
+    for (const tour of spoken) {
+      expect(tour.narration!.steps.map((step) => step.id)).toEqual(tour.steps.map((step) => step.id))
+      for (const [index, step] of tour.steps.entries()) {
+        expect(tour.narration!.steps[index]!.title).toBe(step.title)
+        expect(tour.narration!.steps[index]!.body).toBe((step.body ?? '').replaceAll('**', ''))
+      }
+    }
+  })
+
   it('are all in the list (app/trainerTours.ts)', () => {
     expect(TOUR_FILES.length).toBeGreaterThan(0)
     const list = read('../../app/trainerTours.ts')

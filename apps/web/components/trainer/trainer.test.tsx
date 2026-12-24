@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import TrainerBackdrop from './TrainerBackdrop.client'
-import TrainerCard, { cardWidth } from './TrainerCard.client'
+import TrainerCard, { cardWidth, type TrainerListen } from './TrainerCard.client'
 import TrainerHelpButton from './TrainerHelpButton.client'
 import TrainerSkipNotice from './TrainerSkipNotice.client'
 import TrainerSummary from './TrainerSummary.client'
@@ -56,6 +56,18 @@ describe('TrainerCard', () => {
     )
     expect(html).toContain('trainer-report')
     expect(html).toContain('trainer-pick')
+  })
+
+  it('has Listen only for a tour that can be read aloud (web patch 721)', () => {
+    expect(card(PLAIN, 0)).not.toContain('trainer-listen')
+    const listening = (listen: TrainerListen) =>
+      renderToStaticMarkup(<TrainerCard count={2} index={0} listen={listen} nextLabel="Next" onBack={nothing} onNext={nothing} onPicture={nothing} onSkip={nothing} picture={0} step={PLAIN} tourId="sample" width={340} />)
+    const html = listening({ label: 'Listen', status: '2:10 · AI-generated voice', playing: false, loading: false, onToggle: nothing })
+    expect(html).toContain('data-kr-action="trainer-listen"')
+    expect(html).toContain('AI-generated voice')
+    expect(html).not.toContain('disabled=""')
+    expect((html.match(/<button/g) ?? []).length).toBe((html.match(/type="button"/g) ?? []).length)
+    expect(listening({ label: 'Listen', status: 'Loading the recorded tour...', playing: false, loading: true, onToggle: nothing })).toContain('disabled=""')
   })
 
   it('has only buttons that cannot submit a form', () => {

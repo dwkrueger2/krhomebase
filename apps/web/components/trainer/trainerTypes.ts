@@ -5,6 +5,7 @@
  * `Readme-trainer.md` in this folder.
  */
 
+import type { NarrationScript } from '@krhomebase/contracts'
 import type { ReactNode } from 'react'
 
 /** Who sees a step or a picture. `developer`: holds developer access. `staff`: everyone else. Left out: everyone. */
@@ -82,6 +83,11 @@ export interface TrainerTour {
    * would otherwise go first in list order (web patch 650).
    */
   opensFirst?: boolean
+  /**
+   * The spoken script (stage 8, web patch 721): its steps have this tour's step ids, in the same order. The card then has
+   * **Listen**, and the tour moves on as each step is read. Nothing is read until the person presses it.
+   */
+  narration?: NarrationScript
 }
 
 /** A box in window pixels. */

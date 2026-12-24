@@ -1,7 +1,7 @@
 # Trainer (Help Tours) Plan
 
-<small>Version 1.6</small><br>
-<small>Updated Dec 13, 2026 9:28pm</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 24, 2026 12:24am</small>
 
 **Status:** stages 1 to 4 are built (Dec 2, 2026): look B, the shared tool, the saved setting, the Feedback tour, the ? button, Help tours in Preferences, no markers for staff, and Pick and Report for tours. Stage 5 (fix what the requester finds, then deploy) is next. The deploy waits until the requester is happy with the tool.
 
@@ -9,7 +9,7 @@
 
 **Billing Plans (web patch 652, Dec 4, 2026):** three more tours, asked for by the requester: the Billing Plans tab, the plan form and the Bill from plan window (section 10, rows 5 to 5b).
 
-**Stage 7, built (web patch 707, Dec 13, 2026):** versions with a line saying what changed, and a red dot on the flag in place of opening again (decision T6, changed). **Stage 8, to do:** spoken guidance for the tours (section 11).
+**Stage 7, built (web patch 707, Dec 13, 2026):** versions with a line saying what changed, and a red dot on the flag in place of opening again (decision T6, changed). **Stage 8, built for the first tour (web patch 721, Dec 24, 2026):** the time and fee entry tour is read aloud when the person presses **Listen** (section 11).
 
 **Headline:** a reusable help tour. It greys a window, lights up one part at a time, and explains it on a small card. The Feedback window is the test. Later screens add only a tour file. **No database change is needed.**
 
@@ -192,7 +192,7 @@ A tour is plain data, so an AI can write one and a test can check it:
 | 5 | Fix what the requester finds, then deploy to everyone at once | Approve the next screen |
 | 6 | The tour flag; several tours on one screen and Next tour; the Workstream tours (editor, feed, Entry Context, New contact) and the main overview (section 10) | Each tour, its flag and Next tour, on the Workstream and any other screen |
 | 7 | Versions with what changed, and the red dot on the flag (built, web patch 707) | The dot on a tour you have seen |
-| 8 | **To do:** spoken guidance for the tours (section 11) | One tour, heard from start to end |
+| 8 | Spoken guidance (built for the time and fee entry tour, web patch 721; section 11) | One tour, heard from start to end |
 
 **Versions:** stage 2 moves the API and web tracks; the others move the web track. Each stage ends with `pnpm check`, a look at 390, 640, 768 and 1280 pixels in light and dark, and a task list.
 
@@ -217,6 +217,7 @@ A tour is plain data, so an AI can write one and a test can check it:
 | T8 | Summary (new) | Every tour ends with one (section 4a). |
 | T9 | The tour button (Dec 4, 2026) | The teal tour flag (`tour-flag-teal`), beside the title of the part it teaches, at the top right. |
 | T10 | Several tours on one screen (Dec 4, 2026) | Each part gets its own tour and flag. A panel's tour shows how its items work (Entry Context: the client cards and the billing note); a box opened on purpose gets its own (New contact, +++). Finishing one offers the next. |
+| T11 | Spoken guidance (Dec 24, 2026: "Yes, build the narration. And implement them.") | Built for the time and fee entry tour, with the starting choices of section 11. |
 
 The three looks' pictures are in `apps/web/.impeccable/mocks/trainer/` (not kept in Git).
 
@@ -233,19 +234,19 @@ The three looks' pictures are in `apps/web/.impeccable/mocks/trainer/` (not kept
 | 5a | Making a billing plan (`billing-plan-form`) | Beside the plan form's title | Matter, title and notes; Add the flat-fee entries; labels and order; Save Changes |
 | 5b | Bill from plan (`bill-from-plan`) | Beside the window's title | Percent, Amount or By line; the amount and date; the preview; Create draft invoice, then lock it and post the payment |
 
-## 11. To do: spoken guidance (the requester, Dec 13, 2026)
+## 11. Spoken guidance (asked for Dec 13, 2026; built for the first tour Dec 24, 2026, web patch 721)
 
-Asked for as a future step: "Add to the todo to build in audio guidance to the tour in the future." Nothing is built.
+Asked for as a future step: "Add to the todo to build in audio guidance to the tour in the future." Then, Dec 24, 2026: "Yes, build the narration. And implement them." The time and fee entry tour is the first. How to give another tour a voice: `Readme-trainer.md`, "A tour that is read aloud".
 
-**What is already here to build on:** the spoken guides (AI keys, the billing Help tab) have recorded AI voices, a player and one command that records them (`packages/contracts/src/narrations/README.md`, `apps/web/components/narration/`). A tour would add to them, not start a second system.
+**What it is built on:** the spoken guides (AI keys, the billing Help tab) have recorded AI voices, a player and one command that records them (`packages/contracts/src/narrations/README.md`, `apps/web/components/narration/`). A tour adds to them; it is not a second system.
 
-**What it would do:** a tour card has a play button; each step is read aloud and the tour moves on when the words end; Back, Next and Skip keep working, and nothing plays until the person asks.
+**What it does:** the card has **Listen**; each step is read aloud and the tour moves on when the words end, then shows the summary; Back and Next take the reading with them, Skip stops it, and nothing plays until the person asks. A step the tour leaves out is not read.
 
-**To settle with the requester before building:**
+**The starting choices** (made while building, from the requester's earlier rules; each can be changed):
 
-| Question | Why it matters |
+| Question | Choice |
 |---|---|
-| Which tours first? | Every tour's spoken words are written and recorded; each recording costs a few cents. |
-| Does a tour start speaking by itself? | A voice in an office can surprise people. The spoken guides start only when pressed. |
-| Are the spoken words the card's words, or words of their own? | Spoken words read better when written for the ear; they are then kept true together with the card. |
-| What happens when a tour's version is raised? | Changed spoken words need a new recording; until then the browser's own voice reads them, as in the spoken guides. |
+| Which tours first? | The time and fee entry tour, whose words were already written. Every other tour needs its own words and a recording (a few cents each). |
+| Does a tour start speaking by itself? | No. Only when Listen is pressed, as the spoken guides do. |
+| Are the spoken words the card's words, or words of their own? | Words of their own, written for the ear. A test keeps the steps and the card words of the two the same. |
+| What happens when a tour's version is raised? | Nothing by itself. Changed spoken words need a new recording; until then the browser's own voice reads them, as in the spoken guides. |

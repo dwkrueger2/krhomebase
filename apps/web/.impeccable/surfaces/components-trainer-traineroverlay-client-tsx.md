@@ -7,7 +7,7 @@ related_targets: ["features/homebase-feedback/trainer/FeedbackTourPictures.tsx",
 
 # Help tour overlay surface brief
 
-Version 1.4, Dec 6, 2026 (the tour flag added; 1.2: the Workstream and main overview tours, and Next tour; 1.3: the three Billing Plans tours; 1.4: the contact editor tour, web patch 665). Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `components/trainer/DESIGN.md`.
+Version 1.5, Dec 24, 2026 (1.5: Listen, web patch 721; the tour flag added; 1.2: the Workstream and main overview tours, and Next tour; 1.3: the three Billing Plans tours; 1.4: the contact editor tour, web patch 665). Plan: `docs/15_Trainer_Help_Tours_Plan.md`. Design: `components/trainer/DESIGN.md`.
 
 ## Read this first
 
@@ -37,4 +37,4 @@ Version 1.4, Dec 6, 2026 (the tour flag added; 1.2: the Workstream and main over
 
 ## States
 
-Step, step with pictures, summary as notes, summary as a list, message after Skip, light, dark, reduced motion.
+Step, step with **Listen** (stopped, loading, playing, paused), step with pictures, summary as notes, summary as a list, message after Skip, light, dark, reduced motion.

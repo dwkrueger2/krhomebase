@@ -12,12 +12,14 @@
  */
 
 import type { BillingPlan, BillingRecord } from '@krhomebase/contracts'
-import { BILLING_FLAT_FEES_NARRATION, BILLING_WORKFLOW_NARRATION } from '@krhomebase/contracts'
+import { BILLING_ENTRY_TYPES_NARRATION, BILLING_FLAT_FEES_NARRATION, BILLING_WORKFLOW_NARRATION, TIME_ENTRY_ACTIVITY_CATEGORIES } from '@krhomebase/contracts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { billFromPlanParts, billFromPlanProblem, billFromPlanWhole, emptyPlanDraft, moveDraftLine, planAllotmentOf, removeDraftLine, planDraftChanged, planDraftOf, planDraftProblem, planEntryChoices, planNextStep } from './billingPlanDraft'
+import { ENTRY_TYPES } from './components/BillingEntryTypesHelp'
 import BillingHelp from './components/BillingHelp.client'
 import BillingPlansTab from './components/BillingPlansTab.client'
+import { EXPENSE_CATEGORIES } from './timeEntryChoices'
 import InvoiceEditDialog from './components/InvoiceEditDialog.client'
 import { planPartProblem } from './components/InvoicePlanPartRows.client'
 import type { BillingTimeEntry } from './types'
@@ -276,5 +278,21 @@ describe('easier to follow (web patch 652)', () => {
     expect(BILLING_WORKFLOW_NARRATION.steps).toHaveLength(5)
     expect(BILLING_FLAT_FEES_NARRATION.steps).toHaveLength(4)
     expect(BILLING_FLAT_FEES_NARRATION.steps[2]!.body).toContain('Press Bill from plan.')
+  })
+
+  // Web patch 721 (the requester, Dec 24, 2026: "describe the billing categories. Users need that explained").
+  it('gives the entry types and the categories a spoken guide, a card for each type and a line for each category', () => {
+    const html = renderToStaticMarkup(<BillingHelp />)
+    expect(html).toContain('data-kr-element="billing-entry-types-narration"')
+    expect(html).toContain('data-kr-element="billing-help-categories"')
+    // The guide reads the six types in the cards' order, then the categories.
+    expect(BILLING_ENTRY_TYPES_NARRATION.steps.map((step) => step.id)).toEqual([...ENTRY_TYPES.map((item) => item.step), 'categories'])
+    expect(BILLING_ENTRY_TYPES_NARRATION.steps.slice(0, 6).map((step) => step.title)).toEqual(ENTRY_TYPES.map((item) => item.type))
+    const said = BILLING_ENTRY_TYPES_NARRATION.steps[6]!.say.toLowerCase()
+    for (const category of TIME_ENTRY_ACTIVITY_CATEGORIES) {
+      expect(html).toContain(`${category}</dt>`)
+      expect(said).toContain(category === 'EP Work' ? 'e p work' : category.toLowerCase())
+    }
+    for (const category of EXPENSE_CATEGORIES) expect(html).toContain(`${category}</dt>`)
   })
 })

@@ -1,7 +1,7 @@
 # Help Tours: how to write one
 
-<small>Version 1.6</small><br>
-<small>Updated Dec 13, 2026 9:28pm</small>
+<small>Version 1.7</small><br>
+<small>Updated Dec 24, 2026 12:24am</small>
 
 A help tour greys a window, lights up one part at a time and explains it. The plan is `docs/15_Trainer_Help_Tours_Plan.md`; the design is `DESIGN.md` in this folder.
 
@@ -21,6 +21,7 @@ Every tour follows these. Changing one is the requester's decision.
 | Tour button | The teal tour flag, `<KRHomebaseIcon name="tour-flag-teal" className="size-[20px]" />` (Dec 4, 2026); purple and green, outlined or shaded, also exist. `DESIGN.md`, Components |
 | Changed tour | Does not open again by itself. Its flag shows a red dot, as the notification bell does, and the tip says what changed; playing or skipping the tour clears the dot (Dec 13, 2026) |
 | Markers and Pick | Taught to Internal Developers only. Staff rely on screenshots |
+| Read aloud | Only when the person presses **Listen**; the tour then moves on by itself (Dec 24, 2026) |
 | Promises | Say only what is true today. ("Detailed notes help us fix it sooner", not "moves you up the list") |
 | Pictures | Drawn with the shared pieces and made-up content. Never a screenshot |
 | Who writes it | An AI may write the file; a person reads it before a deploy |
@@ -63,6 +64,14 @@ Every tour follows these. Changing one is the requester's decision.
 - **Next tour.** A tour names the one after it (`next`). Its summary then offers **Next tour:** that tour, while it can start. A tour that names none offers a tour showing now that the person has not seen.
 - **Who opens first.** Only one tour opens by itself at a time. Of the tours on screen and not yet seen, the one first in `app/trainerTours.ts` goes first; a window or box the person opened (`opensFirst`) goes before them. After one tour, the others on that screen do not open by themselves until the screen is opened again; Next tour leads on instead.
 - **One row of a list.** A target written `marker:first` lights up only the first element with that marker (one entry of the feed).
+
+## A tour that is read aloud (stage 8, web patch 721, the requester, Dec 24, 2026)
+
+1. Write the script in `packages/contracts/src/narrations/` (its `README.md` says how). Its steps have the tour's step ids, in the same order; each `title` and `body` are the card's, without `**`. `pnpm check` compares them.
+2. Name it in the tour: `narration: BILLING_TIME_ENTRY_NARRATION`. The card then has **Listen**; nothing else is needed.
+3. Record it: `pnpm narrations:record`. Until then the browser's own voice reads it.
+
+What it does: Listen reads from the step on screen, and the tour moves on as each step ends, then to the summary. Next and Back take the reading with them; Pause, Skip, the summary and closing stop it. A step whose part is not on the screen is not read. Changing a spoken word needs a new recording; raising the tour's `version` does not. The first is `billing-time-entry`.
 
 ## A prompt to give an AI
 

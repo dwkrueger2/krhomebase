@@ -11,7 +11,9 @@ describe('spoken guides', () => {
   it('lists each id once, in step with NARRATION_IDS', () => {
     expect(NARRATIONS.map((script) => script.id)).toEqual([...NARRATION_IDS])
     expect(findNarration('ai-keys')?.steps).toHaveLength(5)
-    // The billing Help tab's two guides (web patch 702): the five-step workflow and the flat fee in parts, apart.
+    // The billing Help tab's guides: the five-step workflow and the flat fee in parts, apart (web patch 702), and the
+    // six entry types with the categories (web patch 721).
+    expect(findNarration('billing-entry-types')?.steps).toHaveLength(7)
     expect(findNarration('billing-workflow')?.steps).toHaveLength(5)
     expect(findNarration('billing-flat-fees')?.steps).toHaveLength(4)
     expect(findNarration('nope')).toBeNull()

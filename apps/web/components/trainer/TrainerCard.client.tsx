@@ -9,6 +9,10 @@
  * Web patch 694 (the requester, Dec 9, 2026: "Put a little "X" on the tab where it says "Step 6 of 7" that the user can
  * click to exit the tours"): the tab ends with a small X (`trainer-card-close`, the `close` icon) that ends the tour as
  * Skip tour does (`onSkip`, so the message after Skip is shown once, as before).
+ *
+ * Web patch 721 (stage 8, spoken guidance; the requester, Dec 24, 2026): a tour with a spoken script has a **Listen** row
+ * above the buttons (`listen`): Listen, Pause or Resume, and the time with "AI-generated voice" while the recording is used,
+ * as OpenAI's rules ask.
  */
 
 import type { CSSProperties, Ref } from 'react'
@@ -26,6 +30,8 @@ const LAYOUT_STYLES = {
   title: 'm-0 mb-[4px]',
   body: 'm-0',
   art: 'mt-[8px]',
+  listen: 'mt-[8px] gap-[8px] flex items-center',
+  listenIcon: 'mr-[4px] size-[11px]',
   actions: 'mt-[10px] gap-[6px] flex items-center',
   spacer: 'flex-1',
 } as const
@@ -37,6 +43,7 @@ const STYLES = {
   sheet: 'rounded-b-[4px] rounded-tr-[4px] border-t-[3px] border-t-(--kr-trainer-tab) bg-(--kr-trainer-paper)',
   title: 'text-[17px] leading-[1.2] font-bold',
   body: 'text-[13px] leading-[1.4]',
+  listenStatus: 'text-[11px] leading-[1.2] tabular-nums text-(color:--kr-trainer-muted)',
   // b1: ' border-red-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b2: ' border-blue-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
   // b3: ' border-green-800 border-4 border-dashed', //<-- Keep space between ' and border so that I can add the string to existing className
@@ -50,6 +57,17 @@ const STYLES = {
 
 /** The card's width in pixels: wider for pictures, never wider than the window. */
 export const cardWidth = (step: TrainerStep, hostWidth: number): number => Math.min(step.pictures?.length ? 420 : 340, hostWidth - 16)
+
+/** The Listen row of a tour with a spoken script. */
+export interface TrainerListen {
+  /** The button's word: Listen, Pause or Resume. */
+  label: string
+  /** The line beside it: the length, or the time read so far. */
+  status: string
+  playing: boolean
+  loading: boolean
+  onToggle: () => void
+}
 
 export interface TrainerCardProps {
   tourId: string
@@ -66,12 +84,14 @@ export interface TrainerCardProps {
   /** Internal Developers only. */
   onReport?: () => void
   onPick?: () => void
+  /** Left out: the tour has no spoken script, or the browser cannot read aloud. */
+  listen?: TrainerListen
   cardRef?: Ref<HTMLDivElement>
   style?: CSSProperties
 }
 
 /** Renders the card (`data-kr-element="trainer-step-<tour>-<step>"`, so a step can be named in feedback). */
-export default function TrainerCard({ tourId, step, index, count, picture, width, nextLabel, onNext, onBack, onSkip, onPicture, onReport, onPick, cardRef, style }: TrainerCardProps) {
+export default function TrainerCard({ tourId, step, index, count, picture, width, nextLabel, onNext, onBack, onSkip, onPicture, onReport, onPick, listen, cardRef, style }: TrainerCardProps) {
   const first = index === 0 && picture === 0
   return (
     <div
@@ -103,6 +123,18 @@ export default function TrainerCard({ tourId, step, index, count, picture, width
         ) : null}
         {step.art ? <div className={LAYOUT_STYLES.art}>{step.art}</div> : null}
         {step.pictures?.length ? <TrainerCascade current={picture} onChoose={onPicture} pictures={step.pictures} width={width - 28} /> : null}
+        {/* Listen: reads the tour aloud from this step; the tour moves on as each step ends */}
+        {listen ? (
+          <div className={LAYOUT_STYLES.listen} data-kr-element="trainer-card-listen">
+            <TrainerButton action="trainer-listen" disabled={listen.loading} look="secondary" onClick={listen.onToggle} title="Read this tour aloud from this step. It moves on as each step ends.">
+              <KRHomebaseIcon className={LAYOUT_STYLES.listenIcon} name={listen.playing ? 'pause' : 'play'} />
+              {listen.label}
+            </TrainerButton>
+            <span className={STYLES.listenStatus} data-kr-element="trainer-listen-status">
+              {listen.status}
+            </span>
+          </div>
+        ) : null}
         <div className={LAYOUT_STYLES.actions} data-kr-element="trainer-card-actions">
           <TrainerButton action="trainer-skip" look="quiet" onClick={onSkip}>
             Skip tour

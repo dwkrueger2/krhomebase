@@ -14,13 +14,21 @@
  * Web patch 664 (the requester, Dec 6, 2026: the contact editor's tour flag was "unresponsive"): a tour that teaches a
  * dialog (`layer="dialog"`) is drawn over that dialog's layer (1000) and still under any dialog opened from it (1010
  * and up), which closes the tour anyway. Before, it opened behind the dialog and could not be seen.
+ *
+ * Web patch 721 (stage 8; the requester, Dec 24, 2026): a tour with a spoken script (`tour.narration`) is read aloud when the
+ * person presses Listen, with the player of the spoken guides (`useNarration`). The reading leads: each step shows as it is
+ * reached, and the summary at the end. Next and Back move the reading along; anything else stops it. Steps left out of the
+ * tour are left out of the reading.
  */
 
+import type { NarrationStep } from '@krhomebase/contracts'
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { clockWords } from '@/components/narration/narrationText'
+import { useNarration } from '@/components/narration/useNarration.client'
 import { useShellPreferences } from '@/components/shell/shellPreferences'
 import TrainerBackdrop from './TrainerBackdrop.client'
-import TrainerCard, { cardWidth } from './TrainerCard.client'
+import TrainerCard, { cardWidth, type TrainerListen } from './TrainerCard.client'
 import { TrainerLines } from './TrainerParts.client'
 import TrainerSkipNotice from './TrainerSkipNotice.client'
 import TrainerSummary from './TrainerSummary.client'
@@ -83,6 +91,9 @@ const STYLES = {
 const STEP_PAD = 4
 const SUMMARY_PAD = 1
 
+/** A tour with no spoken script. One array, so the reading's effects do not run again on each draw. */
+const NO_STEPS: readonly NarrationStep[] = []
+
 /** React passes a press in a portal on to the parents in the tree; a tour's presses stay in it. */
 const keepInside = (event: SyntheticEvent): void => event.stopPropagation()
 
@@ -117,6 +128,13 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
   const [measured, setMeasured] = useState<Measured | null>(null)
   const step = steps[at.step]
 
+  // The spoken script, without the steps this tour leaves out. No script: nothing is loaded and no Listen shows.
+  const script = tour.narration
+  const said = script?.steps ?? NO_STEPS
+  const [unread] = useState<ReadonlySet<number>>(() => new Set(said.flatMap((item, index) => (steps.some((shown) => shown.id === item.id) ? [] : [index]))))
+  const voice = useNarration(said, script?.id ?? null, unread)
+  const spokenIndex = (position: TrainerPosition): number => said.findIndex((item) => item.id === steps[position.step]?.id)
+
   const end = (how: TrainerEnd): void => {
     if (ended.current) return
     ended.current = true
@@ -124,9 +142,43 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
   }
   const tick = useTrainerFrame(doc, rootRef, () => end('closed'))
 
-  const next = (): void => setAt((now) => nextPosition(now, steps))
-  const back = (): void => setAt((now) => backPosition(now, steps))
-  const skip = (): void => setAt((now) => skipPosition(now, noticeSeen))
+  /** The person moves: the reading goes to the new step, or stops where there is none. */
+  const moveTo = (to: TrainerPosition): void => {
+    setAt(to)
+    if (!voice.playing) return
+    if (to.phase !== 'step') voice.pause()
+    else if (to.step !== at.step) voice.jumpTo(spokenIndex(to))
+  }
+  const next = (): void => moveTo(nextPosition(at, steps))
+  const back = (): void => moveTo(backPosition(at, steps))
+  const skip = (): void => moveTo(skipPosition(at, noticeSeen))
+
+  // The reading moves: the tour follows to the step being read, and to the summary when the last one ends.
+  const readStep = voice.step
+  const readBefore = useRef<number | null>(null)
+  useEffect(() => {
+    if (readStep === readBefore.current) return
+    readBefore.current = readStep
+    const index = readStep === null ? -1 : steps.findIndex((item) => item.id === said[readStep]?.id)
+    setAt((now) => {
+      if (now.phase !== 'step') return now
+      if (readStep === null) return { ...now, phase: 'summary' }
+      return index < 0 || index === now.step ? now : { phase: 'step', step: index, picture: 0 }
+    })
+  }, [readStep, said, steps])
+
+  const midway = readStep !== null && readStep === spokenIndex(at)
+  const voiceNote = voice.recorded ? ' · AI-generated voice' : ''
+  const listen: TrainerListen | undefined = voice.supported
+    ? {
+        label: voice.playing ? 'Pause' : midway ? 'Resume' : 'Listen',
+        status: voice.loading ? 'Loading the recorded tour...' : voice.playing || midway ? `${clockWords(voice.elapsed)} / ${clockWords(voice.total)}${voiceNote}` : `${clockWords(voice.total)}${voiceNote}`,
+        playing: voice.playing,
+        loading: voice.loading,
+        // Listen reads from the step on screen; Resume goes on where it was paused.
+        onToggle: () => (voice.playing || midway ? voice.toggle() : voice.jumpTo(spokenIndex(at))),
+      }
+    : undefined
   useTrainerFocus(doc, rootRef, `${at.phase}-${at.step}-${measured === null}`, { onNext: next, onBack: back, onSkip: skip }, hold)
 
   /** Closes the tour (it may open again another time) and hands its marker to a feedback request. */
@@ -200,7 +252,7 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
 
     const result: Measured = { host: hostBox, parts, card, summary }
     setMeasured((before) => (JSON.stringify(before) === JSON.stringify(result) ? before : result))
-  }, [at, cover, doc, host, measured, step, steps, tick])
+  }, [at, cover, doc, host, measured, step, steps, tick, voice.supported])
 
   if (!steps.length || at.phase === 'done' || at.phase === 'skipped') return null
   const hostBox = measured?.host ?? { left: 0, top: 0, width: 0, height: 0 }
@@ -230,6 +282,7 @@ export default function TrainerOverlay({ tour, host, cover, isDeveloper, noticeS
             count={steps.length}
             index={at.step}
             key={step.id}
+            listen={listen}
             nextLabel={nextIsSummary(at, steps) ? 'See it all' : 'Next'}
             onBack={back}
             onNext={next}

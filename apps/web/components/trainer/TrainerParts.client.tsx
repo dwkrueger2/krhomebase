@@ -15,7 +15,7 @@ const LAYOUT_STYLES = {
 
 const STYLES = {
   button:
-    'rounded-[3px] border text-[12px] font-bold whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--kr-trainer-tab)',
+    'rounded-[3px] border text-[12px] font-bold whitespace-nowrap cursor-pointer disabled:cursor-default disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--kr-trainer-tab)',
   primary: 'border-(--kr-trainer-tab) bg-(--kr-trainer-tab) text-(color:--kr-trainer-on-tab) hover:brightness-110',
   secondary: 'border-(--kr-trainer-rule) bg-transparent text-(color:--kr-trainer-text) hover:border-(--kr-trainer-tab)',
   quiet:
@@ -38,13 +38,14 @@ export interface TrainerButtonProps {
   /** `data-kr-action` value. */
   action: string
   title?: string
+  disabled?: boolean
 }
 
 /** A help tour button. `type="button"`, so it never submits the form underneath in the React tree. */
-export function TrainerButton({ children, onClick, look, action, title }: TrainerButtonProps) {
+export function TrainerButton({ children, onClick, look, action, title, disabled }: TrainerButtonProps) {
   const classes = look === 'quiet' ? `${LAYOUT_STYLES.quiet} ${STYLES.quiet}` : `${LAYOUT_STYLES.button} ${STYLES.button} ${STYLES[look]}`
   return (
-    <button className={classes} data-kr-action={action} onClick={onClick} title={title} type="button">
+    <button className={classes} data-kr-action={action} disabled={disabled} onClick={onClick} title={title} type="button">
       {children}
     </button>
   )

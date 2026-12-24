@@ -13,7 +13,8 @@
  *   stop part way in Chrome), so a pause, a new speed, a new voice or a jump starts again at the sentence it was on.
  *   An online voice (Edge's Natural voices, Google's) sends these help words to the browser's maker to be spoken.
  *
- * Shared by every screen that reads a guide aloud (AI keys; the billing Help tab's two guides), moved here from
+ * Shared by every screen that reads a guide aloud (AI keys; the billing Help tab's guides; a help tour with a spoken
+ * script, web patch 721, which may leave steps out with `skipped`), moved here from
  * `features/ai-connector` in the same patch. The choice is kept in this browser (`localStorage` `kr.helpNarration.voice`). A recording that fails to load or play
  * falls back to the best browser voice. Only the walkthrough's own fixed words are read; nothing typed is spoken.
  */
@@ -23,6 +24,8 @@ import type { NarrationId, NarrationRecording, NarrationStep } from '@krhomebase
 import { narrationSeconds, pickVoice, rankVoices, sentencesOf, stepAtTime, voiceLabel, type NarrationSpeed } from '@/components/narration/narrationText'
 import { fetchNarration, fetchNarrationAudio } from '@/lib/narrations.client'
 import { L } from '@/lib/KRUtilities'
+
+const SKIP_NOTHING: ReadonlySet<number> = new Set()
 
 const VOICE_STORAGE_KEY = 'kr.helpNarration.voice'
 
@@ -74,7 +77,14 @@ function recordedLabel(recording: NarrationRecording): string {
   return `KR Homebase voice: ${recording.voice.charAt(0).toUpperCase()}${recording.voice.slice(1)} (AI)`
 }
 
-export function useNarration(steps: readonly NarrationStep[], narrationId: NarrationId): Narration {
+/**
+ * @param steps - The guide's steps, all of them, in the recording's order.
+ * @param narrationId - The guide; null for a screen with nothing to read (a help tour with no script): not supported.
+ * @param skipped - Steps never read, by index: a help tour leaves out the steps whose part is not on the screen. The
+ *   recording holds every step, so the reading jumps over them. `total` still counts them.
+ * @returns The reading's state and controls. `step` goes back to null only when the reading reaches the end.
+ */
+export function useNarration(steps: readonly NarrationStep[], narrationId: NarrationId | null, skipped: ReadonlySet<number> = SKIP_NOTHING): Narration {
   const [speechSupported, setSpeechSupported] = useState(false)
   const [recording, setRecording] = useState<NarrationRecording | null>(null)
   const [audioFailed, setAudioFailed] = useState(false)
@@ -101,16 +111,17 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
   useEffect(() => {
     chosenRef.current = storedVoice()
     setChosen(chosenRef.current)
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+    if (!narrationId || typeof window === 'undefined' || !('speechSynthesis' in window)) return
     setSpeechSupported(true)
     const read = () => setVoices(window.speechSynthesis.getVoices())
     read()
     window.speechSynthesis.addEventListener('voiceschanged', read)
     return () => window.speechSynthesis.removeEventListener('voiceschanged', read)
-  }, [])
+  }, [narrationId])
 
   // Is the guide's current version recorded? A failure leaves the browser voices.
   useEffect(() => {
+    if (!narrationId) return
     let live = true
     fetchNarration(narrationId)
       .then((data) => {
@@ -121,6 +132,25 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
       live = false
     }
   }, [narrationId])
+
+  /** The step to read when `index` is asked for: itself, or the next one that is not left out (`steps.length`: none). */
+  const readable = useCallback(
+    (index: number): number => {
+      let at = index
+      while (at < steps.length && skipped.has(at)) at += 1
+      return at
+    },
+    [skipped, steps.length],
+  )
+
+  /** The reading reached the end: back to the start, with no step lit. */
+  const finish = useCallback(() => {
+    setPlaying(false)
+    setStep(null)
+    setElapsed(0)
+    placeRef.current = { step: 0, sentence: 0 }
+    if (audioRef.current) audioRef.current.currentTime = 0
+  }, [])
 
   const stopVoice = useCallback(() => {
     turnRef.current += 1
@@ -137,11 +167,12 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
   const speakFrom = useCallback(
     (stepIndex: number, sentence: number) => {
       stopVoice()
+      if (skipped.has(stepIndex)) {
+        speakFrom(readable(stepIndex), 0)
+        return
+      }
       if (stepIndex >= steps.length) {
-        setPlaying(false)
-        setStep(null)
-        setElapsed(0)
-        placeRef.current = { step: 0, sentence: 0 }
+        finish()
         return
       }
       const parts = sentencesOf(steps[stepIndex]!.say)
@@ -170,7 +201,7 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
       window.speechSynthesis.resume()
       window.speechSynthesis.speak(utterance)
     },
-    [steps, stopVoice],
+    [finish, readable, skipped, steps, stopVoice],
   )
 
   // The browser voice's elapsed time is an estimate: half-second ticks at the reading speed.
@@ -185,7 +216,7 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
   /** The audio element, loaded on first use. Null when it could not be loaded (the browser voice takes over). */
   const loadAudio = useCallback(async (): Promise<HTMLAudioElement | null> => {
     if (audioRef.current) return audioRef.current
-    if (!recording) return null
+    if (!recording || !narrationId) return null
     setLoading(true)
     try {
       const blob = await fetchNarrationAudio(narrationId, recording.version)
@@ -194,15 +225,22 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
       const audio = new Audio(url)
       audio.preservesPitch = true
       audio.ontimeupdate = () => {
+        const now = stepAtTime(recording.starts, audio.currentTime)
+        const read = readable(now)
+        // A step left out: go on to the next one read, or end there when none is left.
+        if (read >= steps.length) {
+          audio.pause()
+          finish()
+          return
+        }
+        if (read !== now) {
+          audio.currentTime = recording.starts[read]!
+          return
+        }
         setElapsed(audio.currentTime)
-        setStep(stepAtTime(recording.starts, audio.currentTime))
+        setStep(now)
       }
-      audio.onended = () => {
-        setPlaying(false)
-        setStep(null)
-        setElapsed(0)
-        audio.currentTime = 0
-      }
+      audio.onended = finish
       audio.onerror = () => {
         L('[NARRATIONS_PLAYER:198] recording_play_failed; using the browser voice')
         setAudioFailed(true)
@@ -216,7 +254,7 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
     } finally {
       setLoading(false)
     }
-  }, [narrationId, recording])
+  }, [finish, narrationId, readable, recording, steps.length])
 
   const playRecording = useCallback(
     async (fromStep: number | null) => {
@@ -225,7 +263,7 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
         setPlaying(false)
         return
       }
-      if (fromStep !== null) audio.currentTime = recording!.starts[fromStep] ?? 0
+      if (fromStep !== null) audio.currentTime = recording!.starts[readable(fromStep)] ?? 0
       audio.playbackRate = speedRef.current
       setStep(stepAtTime(recording!.starts, audio.currentTime))
       try {
@@ -235,7 +273,7 @@ export function useNarration(steps: readonly NarrationStep[], narrationId: Narra
         setPlaying(false)
       }
     },
-    [loadAudio, recording],
+    [loadAudio, readable, recording],
   )
 
   // Stop everything and let go of the loaded file when the walkthrough closes.
