@@ -6,7 +6,7 @@
  * choose what the entry dialog and Time & Fees show.
  */
 
-import { flatFeeTagOf } from '@krhomebase/contracts'
+import { flatFeeTagOf, type RemoveFromFeeBody } from '@krhomebase/contracts'
 import { formatAccountingAmount } from './formatAccountingAmount'
 import type { BillingTimeEntry } from './types'
 
@@ -155,6 +155,48 @@ export function suggestedFee(entries: readonly BillingTimeEntry[], fees: readonl
     if (count > bestCount) [best, bestCount] = [fee, count]
   }
   return best ?? [...fees].sort((a, b) => entryTime(b.date) - entryTime(a.date) || b.id.localeCompare(a.id))[0]
+}
+
+// ----------------------------------------------------------------------------------------------------------
+// Reclassify Selected (web patch 720; the requester, Dec 23, 2026)
+
+/** What an entry becomes when it leaves its flat fee, and the billing status it gets. */
+export type RemoveFromFeeChoice = Pick<RemoveFromFeeBody, 'as' | 'billingStatus'>
+
+/**
+ * Why an entry cannot be included in a flat fee, or '' when it can: the API's rules (`moveUnderFee`), in a few words
+ * for the Reclassify dialog's list.
+ *
+ * @param entry - The entry.
+ * @param fee - The fee chosen.
+ */
+export function includeProblem(entry: BillingTimeEntry, fee: Pick<BillingTimeEntry, 'id' | 'matterNumber'>): string {
+  if (moveCandidates([entry], fee).length) return ''
+  if (entry.kind === 'Flat Fee Service') return 'A flat fee itself'
+  if (entry.kind === 'Expense Recovery') return 'An expense, not time'
+  if (entry.includedIn === fee.id) return 'Already in this fee'
+  if (entry.matterNumber !== fee.matterNumber) return `On matter ${entry.matterNumber}`
+  if (entry.invoiceId || entry.billingStatus === 'Billed') return 'Already invoiced'
+  if (entry.plan) return 'On a billing plan'
+  return 'Has no hours'
+}
+
+/** Why an entry cannot be removed from a flat fee, or '' when it can (the API's `removeFromFee`). */
+export function removeProblem(entry: BillingTimeEntry): string {
+  if (entry.kind === 'Expense Recovery' && entry.includedIn) return 'An expense, not time'
+  if (!isFlatFeeWork(entry)) return 'Not in a flat fee'
+  return entry.invoiceId || entry.billingStatus === 'Billed' ? 'Already invoiced' : ''
+}
+
+/** The entries that Reclassify Selected may change: into a flat fee of their matter, or out of the one they are in. */
+export function reclassifiable(chosen: readonly BillingTimeEntry[], entries: readonly BillingTimeEntry[]): BillingTimeEntry[] {
+  const fees = entries.filter((entry) => entry.kind === 'Flat Fee Service' && !entry.isEmpty)
+  return chosen.filter((entry) => !entry.isEmpty && (!removeProblem(entry) || fees.some((fee) => !includeProblem(entry, fee))))
+}
+
+/** What the entries bill as ordinary Time: each entry's hours x its saved rate, to the cent, as the API saves it. */
+export function amountAsTime(entries: readonly Pick<BillingTimeEntry, 'hours' | 'rate'>[]): number {
+  return entries.reduce((cents, entry) => cents + Math.round(entry.hours * entry.rate * 100), 0) / 100
 }
 
 // ----------------------------------------------------------------------------------------------------------

@@ -66,6 +66,7 @@ import {
   updateLedgerEntry,
   updateTimeEntry,
   moveUnderFee,
+  removeFromFee,
   useBillingProjection,
   usePayLinks,
   voidPayment as voidPaymentCall,
@@ -73,6 +74,8 @@ import {
 } from '../api.client'
 import { BILLING_TAB_PARAM, billingTabFromAddress, forgetRequestedBillingTab, onBillingTabRequest, requestedBillingTab } from '../billingAddress'
 import { noChargeReasonOf } from '../noCharge'
+import type { RemoveFromFeeChoice } from '../flatFeeWork'
+import { formatAccountingAmount } from '../formatAccountingAmount'
 import { billingMenuLabel } from '../openBillingClient'
 import type { BillingInvoice, BillingPayment, BillingRecord, BillingTimeEntry, ClientAccountingLedgerEntry } from '../types'
 import BillingHelp from './BillingHelp.client'
@@ -278,11 +281,17 @@ export default function BillingClientPanel() {
     else await createTimeEntry(clientId, body)
     setStatus('Time and fee entry saved.')
   }
-  /** Web patch 714 (docs/26 stage A3): Move under a fee; the API refuses the whole move with a sentence, which the dialog shows. */
+  /** Web patch 714 (docs/26 stage A3): Reclassify Selected includes entries in a flat fee; the API refuses the whole move with a sentence, which the dialog shows. */
   async function moveEntriesUnderFee(feeId: string, entryIds: string[]): Promise<void> {
     if (!clientId) return
     const result = await moveUnderFee(clientId, { feeId, entryIds })
     setStatus(`${result.moved} ${result.moved === 1 ? 'entry' : 'entries'} moved under the fee as Flat Fee Work${result.rateFilled ? `; ${result.rateFilled} given the standard rate as its value` : ''}.`)
+  }
+  /** Web patch 720: Reclassify Selected takes Flat Fee Work out of its fee. */
+  async function removeEntriesFromFee(change: RemoveFromFeeChoice, entryIds: string[]): Promise<void> {
+    if (!clientId) return
+    const result = await removeFromFee(clientId, { ...change, entryIds })
+    setStatus(`${result.removed} ${result.removed === 1 ? 'entry' : 'entries'} removed from the flat fee, now ${change.as}${result.amount ? ` (${formatAccountingAmount(result.amount)}, ${change.billingStatus})` : ''}.`)
   }
   async function removeTimeEntry(id: string): Promise<void> {
     if (!clientId) return
@@ -428,7 +437,8 @@ export default function BillingClientPanel() {
                 }}
                 onSave={saveTimeEntry}
                 onDelete={removeTimeEntry}
-                onMoveUnderFee={moveEntriesUnderFee}
+                onIncludeInFee={moveEntriesUnderFee}
+                onRemoveFromFee={removeEntriesFromFee}
                 canWrite={canWrite}
                 tidy={clientId ? { clientId, matterIdOf: (matterNumber) => matterIdForNumber(matterNumber) || null } : undefined}
               />

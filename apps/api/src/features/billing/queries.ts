@@ -478,6 +478,8 @@ export interface BillingQueries {
    * and its description without the interim "[Flat fee: ...]" tag. Only while it is on no invoice and not billed.
    */
   moveUnderFee(id: string, feeId: string, rate: number, description: string, now: string): D1PreparedStatement
+  /** Takes Flat Fee Work out of its fee (API patch 152). Only while it is under a fee, on no invoice and not billed. */
+  removeFromFee(id: string, values: { rate: number; amount: number; billingMode: string; billingStatus: string; now: string }): D1PreparedStatement
   /** A WorkStream entry by its WSID, to link a time entry to it (docs/21 stage B). */
   activityByWsid(wsid: string): Promise<LinkableActivityRow | null>
   /** The WSIDs of WorkStream entries by row id. */
@@ -844,6 +846,15 @@ export function createBillingQueries(db: D1Database): BillingQueries {
            WHERE id = ?1 AND invoice_id IS NULL AND COALESCE(is_billed, 0) = 0`,
         )
         .bind(id, feeId, rate, description, now)
+    },
+    removeFromFee(id, v) {
+      return db
+        .prepare(
+          `UPDATE time_entry SET included_in_entry_id = NULL, included_in_flat_fee = 0, fee_arrangement = 'hourly', rate = ?2, amount_ex_tax = ?3, amount_inc_tax = ?3,
+             billing_mode = ?4, billing_status = ?5, updated_at = ?6
+           WHERE id = ?1 AND included_in_entry_id IS NOT NULL AND invoice_id IS NULL AND COALESCE(is_billed, 0) = 0`,
+        )
+        .bind(id, v.rate, v.amount, v.billingMode, v.billingStatus, v.now)
     },
     includedWorkOfFees(feeIds) {
       if (!feeIds.length) return Promise.resolve([])

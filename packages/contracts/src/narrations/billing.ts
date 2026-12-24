@@ -30,7 +30,7 @@ export const BILLING_WORKFLOW_NARRATION: NarrationScript = {
     {
       id: 'enter',
       title: 'Enter Time & Fees',
-      body: 'Record billable time or a flat-fee service against the correct Client 120 matter.',
+      body: 'Record billable time or a flat-fee service against the client’s correct matter.',
       say:
         "Here is how client billing works, from the first time entry to a paid statement. Step one: enter time and fees. In the Time and Fees tab, record billable time, or a flat-fee service, against the client's correct matter. " +
         'Every entry needs a date, a description and an activity category.',

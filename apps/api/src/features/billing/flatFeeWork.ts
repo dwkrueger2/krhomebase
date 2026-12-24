@@ -20,10 +20,14 @@
  *
  * A No Charge or Pro Bono entry (API patch 150) may be moved too: it becomes Flat Fee Work and loses its reason, because
  * an entry has either a fee or a reason. The audit row keeps the reason it had.
+ *
+ * `removeFromFee` (API patch 152; the requester, Dec 23, 2026) is the way back: Flat Fee Work becomes Time, No Charge or
+ * Pro Bono, all entries or none, one `REMOVE_FROM_FEE` audit row each. As Time a rate of 0 stays 0, so no charge appears
+ * that the person was not shown.
  */
 
-import { flatFeeTagOf, type MoveUnderFeeBody, type MoveUnderFeeData } from '@krhomebase/contracts'
-import { auditor, BillingError, matterBelongsToClient, noChargeReasonOf, requireClient, standardRateOf, type Actor } from './rules.ts'
+import { flatFeeTagOf, type MoveUnderFeeBody, type MoveUnderFeeData, type RemoveFromFeeBody, type RemoveFromFeeData } from '@krhomebase/contracts'
+import { auditor, BillingError, billingStatusForDatabase, matterBelongsToClient, NO_CHARGE_MODES, noChargeReasonOf, requireClient, standardRateOf, type Actor } from './rules.ts'
 import type { BillingQueries, TimeEntryRow } from './queries.ts'
 
 /** The refusal for one entry, naming it so the screen can point at it. */
@@ -84,4 +88,45 @@ export async function moveUnderFee(queries: BillingQueries, clientId: string, bo
   })
   await queries.run(statements)
   return { feeId: fee.id, moved: wanted.length, rateFilled }
+}
+
+/**
+ * Takes Flat Fee Work out of its fee. Reads first, refuses the whole change on the first entry that may not change, then
+ * writes every entry and its audit row in one batch.
+ *
+ * @throws BillingError `VALIDATION_CLIENT_NOT_FOUND` (404), `VALIDATION_MOVE_ENTRY_INVALID` (422).
+ */
+export async function removeFromFee(queries: BillingQueries, clientId: string, body: RemoveFromFeeBody, actor: Actor): Promise<RemoveFromFeeData> {
+  const client = await requireClient(queries, clientId)
+  const wanted = [...new Set(body.entryIds)]
+  const [entries, billedParts, ratesJson] = await Promise.all([queries.timeEntriesByIds(wanted), queries.billedPartsOfEntries(wanted), queries.billingRates()])
+  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const onInvoice = new Set(billedParts.map((part) => part.time_entry_id))
+  const matters = new Map<string, boolean>()
+  for (const entryId of wanted) {
+    const entry = byId.get(entryId)
+    if (entry && !matters.has(entry.matter_id)) matters.set(entry.matter_id, Boolean(await matterBelongsToClient(queries, entry.matter_id, client)))
+    // Another client's entry reads as missing: the answer says nothing about it.
+    if (!entry || !matters.get(entry.matter_id)) throw new BillingError('VALIDATION_MOVE_ENTRY_INVALID', 422, 'One of the entries no longer exists. Read the client again.', { entryId })
+    if (!entry.included_in_entry_id || entry.entry_kind === 'expense_recovery') throw refuse(entry, 'Only Flat Fee Work can be taken out of a flat fee.')
+    if (entry.invoice_id || Number(entry.is_billed) === 1 || entry.billing_status === 'billed' || onInvoice.has(entry.id)) throw refuse(entry, 'This entry is billed or on an invoice. Take it off the invoice first.')
+  }
+
+  const reason = body.as === 'Time' ? null : body.as
+  const now = new Date().toISOString()
+  const audit = auditor(queries, actor, client.id)
+  let cents = 0
+  let rateFilled = 0
+  const statements = wanted.flatMap((entryId) => {
+    const entry = byId.get(entryId)!
+    const saved = Number(entry.rate) || 0
+    const rate = reason && saved <= 0 ? standardRateOf(ratesJson, entry.user_id) : saved
+    if (rate !== saved) rateFilled += 1
+    const entryCents = reason ? 0 : Math.round(Number(entry.hours) * rate * 100)
+    cents += entryCents
+    const values = { rate, amount: entryCents / 100, billingMode: reason ? NO_CHARGE_MODES[reason] : 'hourly_billable', billingStatus: billingStatusForDatabase(body.billingStatus), now }
+    return [queries.removeFromFee(entry.id, values), audit('REMOVE_FROM_FEE', 'time_entry', entry.id, entry.matter_id, { previousFeeId: entry.included_in_entry_id, as: body.as, ...values })]
+  })
+  await queries.run(statements)
+  return { removed: wanted.length, amount: cents / 100, rateFilled }
 }

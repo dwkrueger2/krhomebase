@@ -233,7 +233,7 @@ export const entryAmount = (row: Pick<TimeEntryRow, 'amount_inc_tax' | 'amount_e
   row.billing_mode === 'no_charge' || row.billing_mode === 'pro_bono' ? 0 : row.billing_mode?.startsWith('flat_fee') ? num(row.amount_inc_tax || row.amount_ex_tax) : num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
 
 /** How each reason is stored in `time_entry.billing_mode` (API patch 150). */
-const NO_CHARGE_MODES = { 'No Charge': 'no_charge', 'Pro Bono': 'pro_bono' } as const satisfies Record<NoChargeReason, string>
+export const NO_CHARGE_MODES = { 'No Charge': 'no_charge', 'Pro Bono': 'pro_bono' } as const satisfies Record<NoChargeReason, string>
 
 /**
  * Why a Time entry bills nothing, or null for any other entry. Flat Fee Work is stored as `no_charge` too, but it names

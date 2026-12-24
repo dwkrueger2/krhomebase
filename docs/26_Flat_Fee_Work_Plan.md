@@ -1,7 +1,7 @@
 # Flat Fee Work: Plan
 
-<small>Version 2.1</small><br>
-<small>Updated Dec 23, 2026 9:53am</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 23, 2026 10:04pm</small>
 
 **Asked for:** the requester, Dec 21, 2026: "I like the concept of marking time under work part of flat fee. I think we should also allow that for expenses. It is better for us to do better in tracking internal time on projects. We will need to consider the bulk billing entry tool as well since we are changing how items can be classified. ... But I need to do some bulk billing of flat fee work and need to record time."
 
@@ -113,7 +113,7 @@ Once A1 is live, Flat Fee Work can be entered by hand in Billing. For the bulk b
 1. **The fee:** one `Flat Fee Service` entry per fee or phase, as today (`internalTimeTracked` left out).
 2. **Each session:** a `Time` entry, the real date, staff and hours, **rate 0, amount 0, status Not Billable**, the description starting with the fee's name: `[Flat fee: Phase I - Estate plan] Drafted the trust.` The tool already accepts this (a Time entry's amount must be hours × rate, and 0 × hours is 0).
 3. **Do not add these to an invoice.** Add Open Time & Fees lists Not Billable entries; leave them unticked.
-4. **Stage A3** gives Time & Fees **Move under a fee**: tick entries, choose the fee, and they become Flat Fee Work with the person's standard rate filled in. The `[Flat fee: ...]` words let the screen suggest the fee.
+4. **Stage A3** gives Time & Fees **Move under a fee** (since web patch 720, **Reclassify Selected**): select entries, choose the fee, and they become Flat Fee Work with the person's standard rate filled in. The `[Flat fee: ...]` words let the screen suggest the fee.
 
 ## 4. Stages
 
@@ -130,7 +130,7 @@ A7: work on an invoice: choose which pieces of a fee's work show under it on one
 
 - **A1** (repository, API, web; migration): `time_entry.included_in_entry_id`. Routes: the time entry `POST` and `PATCH` take `includedIn`; the record carries each entry's `includedIn` and each fee's `includedHours`. Deleting a fee with work under it is refused (`VALIDATION_FEE_HAS_WORK`).
 - **A2** (repository, API, web, documents; migration for the two settings): the documents' builders take the included entries and the choice; `pnpm documents:css` after the templates change.
-- **A3** (API, web): **+ Work** on a fee's row (from A1), and `POST .../time-entries/move-under-fee` (one batch with audit rows; only open, not invoiced, same matter; refuses a fee of another matter). **As built (API patch 145, web patch 714):** at most 100 entries (`MOVE_UNDER_FEE_MAX`); each must be Time with hours on the fee's matter, not under that fee already, not invoiced or billed and on no plan; a rate of 0 takes the person's standard rate; `[Flat fee: X]` is taken off the description; one `MOVE_UNDER_FEE` audit row each. Time & Fees has **Move under a fee** in its toolbar (`MoveUnderFeeDialog`: the fee, the matter's open Time entries ticked where their tag names the fee, Select all, Clear, the hours ticked) and **+ Work** at the end of each flat fee's row. Closed to outside tools.
+- **A3** (API, web): **+ Work** on a fee's row (from A1), and `POST .../time-entries/move-under-fee` (one batch with audit rows; only open, not invoiced, same matter; refuses a fee of another matter). **As built (API patch 145, web patch 714):** at most 100 entries (`MOVE_UNDER_FEE_MAX`); each must be Time with hours on the fee's matter, not under that fee already, not invoiced or billed and on no plan; a rate of 0 takes the person's standard rate; `[Flat fee: X]` is taken off the description; one `MOVE_UNDER_FEE` audit row each. Time & Fees has **Move under a fee** in its toolbar (`MoveUnderFeeDialog`: the fee, the matter's open Time entries ticked where their tag names the fee, Select all, Clear, the hours ticked) and **+ Work** at the end of each flat fee's row. Closed to outside tools. **Changed (API patch 152, web patch 720; the requester, Dec 23, 2026):** Move under a fee became **Reclassify Selected**: select entries in Time & Fees, then include them in a flat fee or remove them from one (`POST .../time-entries/remove-from-fee`, as Time, No Charge or Pro Bono, one `REMOVE_FROM_FEE` audit row each).
 - **A4** (API, contracts, sandbox, tool kit, the tool): see 2.7.
 - **A5** (repository, API, web, documents; no migration, decision D7): see 2.3.
 - **A6:** the tool and its instructions. **As built (API patch 146, tool patch 11):** `toolTimeEntryProblem` lets a tool send Expense Recovery: quantity and unit cost above 0, the amount their product, never tracked time; with `includedInRef` amount 0 and Not Billable (a Flat Fee Service may not name a fee). `ToolBatchEntry.kind` is now every entry kind; `GET /v1/billing/time-entry-batches/{batchId}` kept call 1 (a `keeps-tools` entry: an older tool could not save an expense, so its batches hold none). The tool: kind `Expense Recovery` (quantity in `hours`, unit cost in `rate`, `includedIn` for a covered one), the expense categories in the client package, GPT rule 19, and the example's row 6 (the recording fee the example used to leave out). **Last step (the requester, Dec 22, 2026):** when the outside tools are updated, raise the tool-calls compatibility number of `GET /v1/billing/clients/{clientId}` from 1 to 2 (a `stops-tools` entry in `apps/api/src/platform/toolCallChanges.ts`, then `pnpm tool-calls`), not before. **Done** (API patch 148, Dec 23, 2026): call 2, kit 1.4.1, the tool's patch 12.

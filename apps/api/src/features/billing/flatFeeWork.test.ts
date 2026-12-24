@@ -368,3 +368,50 @@ describe('Move under a fee (stage A3)', () => {
     expect((await record()).timeEntries.find((item) => item.id === workId)?.includedIn).toBe(second)
   })
 })
+
+describe('Remove from a flat fee (API patch 152)', () => {
+  const remove = (entryIds: string[], over: Record<string, unknown> = {}) => send('POST', `${base}/time-entries/remove-from-fee`, { entryIds, as: 'Time', billingStatus: 'Delay Bill', ...over })
+  const saved = (id: string) => row('SELECT hours, rate, amount_inc_tax, amount_ex_tax, billing_mode, billing_status, fee_arrangement, included_in_flat_fee, included_in_entry_id FROM time_entry WHERE id = ?1', id)
+
+  it('makes work Time again at its hours x its saved rate, with the status chosen and one audit row each', async () => {
+    const feeId = await created(fee())
+    const first = await created(work(feeId, { hours: 2.5, rate: 300 }))
+    const second = await created(work(feeId, { hours: 1, rate: 120 }))
+    expect(await data(await remove([first, second, first]))).toEqual({ removed: 2, amount: 870, rateFilled: 0 })
+    expect(saved(first)).toEqual({ hours: 2.5, rate: 300, amount_inc_tax: 750, amount_ex_tax: 750, billing_mode: 'hourly_billable', billing_status: 'held', fee_arrangement: 'hourly', included_in_flat_fee: 0, included_in_entry_id: null })
+    expect(row<{ n: number }>("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'REMOVE_FROM_FEE'").n).toBe(2)
+    const result = await record()
+    expect(result.timeEntries.find((item) => item.id === first)).toMatchObject({ kind: 'Time', amount: 750, billingStatus: 'Delay Bill', includedIn: null })
+    expect(result.timeEntries.find((item) => item.id === feeId)?.includedHours ?? 0).toBe(0)
+  })
+
+  it('makes work Pro Bono or No Charge at 0.00, its rate kept', async () => {
+    const feeId = await created(fee())
+    for (const [as, mode] of [['Pro Bono', 'pro_bono'], ['No Charge', 'no_charge']] as const) {
+      const id = await created(work(feeId, { hours: 2, rate: 300 }))
+      expect(await data(await remove([id], { as, billingStatus: 'Bill Next Invoice' }))).toEqual({ removed: 1, amount: 0, rateFilled: 0 })
+      expect(saved(id)).toMatchObject({ hours: 2, rate: 300, amount_inc_tax: 0, billing_mode: mode, included_in_entry_id: null })
+      expect((await record()).timeEntries.find((item) => item.id === id)).toMatchObject({ noChargeReason: as, amount: 0 })
+    }
+  })
+
+  it('refuses the whole change for an entry that is not Flat Fee Work, is billed, or is not there', async () => {
+    const feeId = await created(fee())
+    const workId = await created(work(feeId))
+    const timeId = await created(entry())
+    const billed = await created(work(feeId))
+    env.sqlite.prepare("UPDATE time_entry SET is_billed = 1 WHERE id = ?1").run(billed)
+    for (const other of [timeId, feeId, billed, 'no-such-entry']) expect(await code(await remove([workId, other]))).toBe('VALIDATION_MOVE_ENTRY_INVALID')
+    expect(saved(workId)).toMatchObject({ included_in_entry_id: feeId, amount_inc_tax: 0 })
+    // The status must be chosen, and never Billed.
+    expect((await remove([workId], { billingStatus: undefined })).status).toBeGreaterThanOrEqual(400)
+    expect((await remove([workId], { billingStatus: 'Billed' })).status).toBeGreaterThanOrEqual(400)
+  })
+
+  it("refuses another client's work", async () => {
+    const feeId = await created(fee())
+    const workId = await created(work(feeId))
+    env.sqlite.prepare(`INSERT INTO client (id, client_number, client_type, individual_id, display_name, status, created_at, updated_at) VALUES ('cl-other', '502', 'individual', 'ind-staff', 'Other', 'active', ?1, ?1)`).run(OLD)
+    expect(await code(await send('POST', '/v1/billing/clients/cl-other/time-entries/remove-from-fee', { entryIds: [workId], as: 'Time', billingStatus: 'Delay Bill' }))).toBe('VALIDATION_MOVE_ENTRY_INVALID')
+  })
+})

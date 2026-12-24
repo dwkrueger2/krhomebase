@@ -69,6 +69,8 @@ import {
   TimeEntryBody,
   MoveUnderFeeBody,
   MoveUnderFeeData,
+  RemoveFromFeeBody,
+  RemoveFromFeeData,
   TimeEntryCreateBody,
   TimeEntryCreateData,
   ToolEntryBatchData,
@@ -94,7 +96,7 @@ import { CardPaymentError, paymentStripeFor, type CardPaymentContextEnv } from '
 import { payLinkContextFor, revokeInvoicePayLinks, type PayLinkEnv } from '../pay-links/rules.ts'
 import { asProviderError } from '../payment-providers/rules.ts'
 import { createBillingPlan, deleteBillingPlan, updateBillingPlan } from './billingPlans.ts'
-import { moveUnderFee } from './flatFeeWork.ts'
+import { moveUnderFee, removeFromFee } from './flatFeeWork.ts'
 import { billingQueriesFor, type BillingQueries } from './queries.ts'
 import {
   applyUnappliedPayment,
@@ -244,6 +246,19 @@ export const moveUnderFeeRoute = writeRoute({
   body: MoveUnderFeeBody,
   status: 200,
   data: MoveUnderFeeData,
+})
+
+/** Remove from a flat fee (the requester, Dec 23, 2026; API patch 152). Closed to outside tools, as Move under a fee is. */
+export const removeFromFeeRoute = writeRoute({
+  method: 'post',
+  path: '/v1/billing/clients/{clientId}/time-entries/remove-from-fee',
+  summary: 'Take Flat Fee Work out of its flat fee, as Time (hours x the saved rate), No Charge or Pro Bono (0.00; a rate of 0 is filled with the staff member\'s standard rate), with the billing status sent. One entry that is not Flat Fee Work, or is billed or on an invoice, refuses the whole change.',
+  errors: ['VALIDATION_MOVE_ENTRY_INVALID'],
+  sideEffects: ['Writes time_entry'],
+  params: BillingClientParams,
+  body: RemoveFromFeeBody,
+  status: 200,
+  data: RemoveFromFeeData,
 })
 
 /**
@@ -672,6 +687,7 @@ export function registerBilling(app: OpenAPIHono<AppEnv>) {
     return { id: p.entryId }
   })
   handleWrite(app, moveUnderFeeRoute, 200, 'time_entries_moved_under_fee', async (q, c, a) => moveUnderFee(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a))
+  handleWrite(app, removeFromFeeRoute, 200, 'time_entries_removed_from_fee', async (q, c, a) => removeFromFee(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a))
   handleWrite(app, createInvoiceRoute, 201, 'invoice_created', async (q, c, a) => createInvoice(q, valid<ClientP>(c, 'param').clientId, valid(c, 'json'), a))
   handleWrite(app, updateInvoiceRoute, 200, 'invoice_updated', async (q, c, a) => {
     const p = valid<ClientP & { invoiceId: string }>(c, 'param')

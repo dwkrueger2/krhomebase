@@ -1,6 +1,6 @@
 // file: apps/web/features/billing/components/NoChargeChip.tsx
 // Web patch 719 (the requester, Dec 23, 2026): the chip of a No Charge or Pro Bono entry, the same in Time & Fees, Add
-// Open Time & Fees, the invoice editor and Move under a fee. It sits before the description, as the WS chip does: the
+// Open Time & Fees, the invoice editor and Reclassify Selected. It sits before the description, as the WS chip does: the
 // Status column has no room for it, and the entry's billing status stays in view because the entry still goes on an invoice.
 
 import { noChargeReasonOf, noChargeTip } from '../noCharge'

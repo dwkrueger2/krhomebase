@@ -1,13 +1,13 @@
 // file: apps/web/features/billing/noCharge.test.tsx
 // No Charge and Pro Bono time in the screens (web patch 719): the helpers, the save body, the entry dialog, and the chip
-// in Time & Fees, Add Open Time & Fees and Move under a fee. Made-up entries only.
+// in Time & Fees, Add Open Time & Fees and Reclassify Selected. Made-up entries only.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { BUILT_IN_BILLING_RATE_CLASSES } from '@krhomebase/contracts'
 import AddOpenTimeFeesDialog from './components/AddOpenTimeFeesDialog.client'
 import EditTimeAndFeeDialog from './components/EditTimeAndFeeDialog.client'
 import InvoiceEditDialog from './components/InvoiceEditDialog.client'
-import MoveUnderFeeDialog from './components/MoveUnderFeeDialog.client'
+import ReclassifyDialog from './components/ReclassifyDialog.client'
 import TimeAndFeesLedger from './components/TimeAndFeesLedger.client'
 import { newTimeEntryBody } from './newTimeEntryBody'
 import { isNoChargeReason, noChargeReasonOf, noChargeTip } from './noCharge'
@@ -145,8 +145,8 @@ describe('the lists', () => {
     expect(html).toMatch(/data-kr-element="invoice-total-summary"[\s\S]*?\$300\.00/)
   })
 
-  it('Move under a fee names the reason the entry has now', () => {
-    const html = renderToStaticMarkup(<MoveUnderFeeDialog entries={ENTRIES} onClose={() => undefined} onMove={async () => undefined} />)
+  it('Reclassify Selected names the reason the entry has now', () => {
+    const html = renderToStaticMarkup(<ReclassifyDialog entries={ENTRIES} selected={ENTRIES} onClose={() => undefined} onInclude={async () => undefined} onRemove={async () => undefined} />)
     expect(html).toMatch(/>No Charge<\/span>Short follow-up call/)
   })
 })

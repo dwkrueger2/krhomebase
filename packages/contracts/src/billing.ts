@@ -411,6 +411,29 @@ export const MoveUnderFeeData = z.object({
 export type MoveUnderFeeData = z.infer<typeof MoveUnderFeeData>
 
 /**
+ * Remove from a flat fee (Reclassify Selected; the requester, Dec 23, 2026): Flat Fee Work becomes ordinary Time, No
+ * Charge or Pro Bono again. The billing status is always sent: as Time the saved rate makes the work billable, so the
+ * person chooses.
+ */
+export const RemoveFromFeeAs = z.enum(['Time', ...NoChargeReason.options])
+export type RemoveFromFeeAs = z.infer<typeof RemoveFromFeeAs>
+export const RemoveFromFeeBody = z
+  .object({
+    entryIds: z.array(id).min(1).max(MOVE_UNDER_FEE_MAX).describe(`The Flat Fee Work entries to take out of their fee, at most ${MOVE_UNDER_FEE_MAX}; their fees and matters may differ.`),
+    as: RemoveFromFeeAs.describe('What each entry becomes: "Time" (its hours x its saved rate), or "No Charge" or "Pro Bono" (0.00).'),
+    billingStatus: BillingStatus.exclude(['Billed']).describe('The billing status each entry gets.'),
+  })
+  .strict()
+export type RemoveFromFeeBody = z.infer<typeof RemoveFromFeeBody>
+
+export const RemoveFromFeeData = z.object({
+  removed: z.number().int().describe('How many entries were taken out of their fee.'),
+  amount: z.number().describe('The sum of their amounts now: 0 for No Charge and Pro Bono.'),
+  rateFilled: z.number().int().describe("How many No Charge or Pro Bono entries had no rate and were given their staff member's standard rate as the value of the work."),
+})
+export type RemoveFromFeeData = z.infer<typeof RemoveFromFeeData>
+
+/**
  * The WIP view (docs/21 stage B; the requester, Dec 9, 2026: "if it repeats the same client account lets just
  * summarize a row ... 'DWK1 Created 10 billings for client 090 totaling X hrs and $Y'"): the billing entries made,
  * one row per person, client and day (Central Time), newest first.

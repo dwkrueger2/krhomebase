@@ -69,6 +69,7 @@ import {
   PaymentVoidData,
   PrintPayLinkData,
   ReceiptEmailBody,
+  RemoveFromFeeData,
   RefundNoticeEmailBody,
   StatementEmailBody,
   successEnvelope,
@@ -81,6 +82,7 @@ import {
   type MoveUnderFeeBody,
   type PaymentApplyBody,
   type PaymentBody,
+  type RemoveFromFeeBody,
   type TimeEntryBody,
   type TrustEntryBody,
   type TrustRequestBody,
@@ -317,6 +319,10 @@ export function deleteTimeEntry(clientId: string, entryId: string) {
 /** Move under a fee (docs/26 stage A3, web patch 714): Time entries become Flat Fee Work under one flat fee of their matter. */
 export function moveUnderFee(clientId: string, body: MoveUnderFeeBody) {
   return write(clientId, 'move under fee', () => call(`${client(clientId)}/time-entries/move-under-fee`, MoveUnderFeeData, { method: 'POST', body }))
+}
+/** Remove from a flat fee (web patch 720, API patch 152): Flat Fee Work becomes Time, No Charge or Pro Bono again. */
+export function removeFromFee(clientId: string, body: RemoveFromFeeBody) {
+  return write(clientId, 'remove from fee', () => call(`${client(clientId)}/time-entries/remove-from-fee`, RemoveFromFeeData, { method: 'POST', body }))
 }
 export function createInvoice(clientId: string, body: InvoiceBody) {
   return write(clientId, 'create invoice', () => call(`${client(clientId)}/invoices`, InvoiceCreateData, { method: 'POST', body }))

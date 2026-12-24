@@ -17,7 +17,7 @@
 // Web patch 713 (the requester, Dec 22, 2026; plan approved):
 //  - Entry type adds **Expense Recovery**: a cost the client repays. Quantity × Unit cost (saved in hours and rate),
 //    its own categories (`EXPENSE_CATEGORIES`, Filing fees first, then Type your own), no rate class, and its own
-//    banner (`STYLES.headerExpense`) with "- Expense" after the title. It locks on an invoice as time does.
+//    banner (`entryTypeBanners.ts`) with "- Expense" after the title. It locks on an invoice as time does.
 //  - Flat Fee Work is free again when its fee is invoiced ("I need flexibility with those work"): it is never on an
 //    invoice itself, so its lock is an open padlock that only says where its fee is; Move, Delete and the fields stay on.
 // Web patch 715 (docs/26 stage A5; the requester, Dec 23, 2026: "use your recommendation to Use Expense Recovery"):
@@ -85,6 +85,7 @@ import U6CurrencyInput from '@/components/ui/U6CurrencyInput.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import type { BillingEntryKind, BillingInvoice, BillingStatus, BillingTimeEntry } from '../types'
+import { ENTRY_TYPE_BANNERS, type EntryTypeChoice } from '../entryTypeBanners'
 import { FLAT_FEE_WORK, feeForMatter, feeOptionLabel, flatFeesOfMatter } from '../flatFeeWork'
 import { isNoChargeReason, NO_CHARGE_REASONS, noChargeReasonOf } from '../noCharge'
 import { TIME_ENTRY_TOUR_ID } from '../trainer/timeEntryTour'
@@ -160,9 +161,6 @@ export interface EditTimeAndFeeDialogProps {
   flatFees?: readonly BillingTimeEntry[]
 }
 
-/** The Entry type list's choices: the kinds, Flat Fee Work (a Time entry with a fee), and No Charge and Pro Bono (a Time entry with a reason). */
-type EntryTypeChoice = BillingEntryKind | typeof FLAT_FEE_WORK | NoChargeReason
-
 /** FB-0008: what the dialog needs from the billing record to fill a rate. */
 export interface BillingRatesForEntry {
   classes: readonly BillingRateClass[]
@@ -181,8 +179,6 @@ const STYLES = {
   // About seven lines in the dialog (FB-0009); in its own window it takes what the window gives it.
   description: 'min-h-[112px] resize-y',
   descriptionPopped: 'min-h-[max(112px,calc(100vh-430px))] resize-y',
-  header:
-    'border-b border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#eef3f7)]',
   title: 'text-[12pt] font-semibold text-[var(--kr-theme-text,#243142)]',
   intro: 'text-[9pt] text-[var(--kr-theme-text-muted,#526172)]',
   // Web patch 711: the Client matter list in the header: the field's look at a fixed width (no w-full).
@@ -193,14 +189,6 @@ const STYLES = {
   infoBox:
     'rounded-[3px] border border-(--kr-theme-teal) bg-(--kr-theme-card-surface) text-[9pt] font-normal leading-[1.3] text-[var(--kr-theme-text,#243142)] shadow-md',
   infoClose: 'size-[12px] shrink-0 cursor-pointer text-[var(--kr-theme-text-muted,#526172)]',
-  // Web patch 712: Flat Fee Work's banner, pale Sea Teal with a teal bar on the left (padding cut by 3px for the bar).
-  headerWork:
-    'border-b border-l-[3px] border-[var(--kr-theme-line,#d7dee5)] border-l-(--kr-theme-teal) bg-[color-mix(in_srgb,var(--kr-theme-teal)_16%,var(--kr-theme-card-surface))] pl-[9px]',
-  // Web patch 713: Expense Recovery's banner. THE COLOR TO CHANGE: the token named twice below (now Identifier Blue,
-  // --kr-theme-accent2), in border-l-(...) and in the color-mix(...) fill; the 16% is how strong the fill is.
-  headerExpense:
-    'border-b border-l-[3px] border-[var(--kr-theme-line,#d7dee5)] border-l-(--kr-theme-accent2) bg-[color-mix(in_srgb,var(--kr-theme-accent2)_16%,var(--kr-theme-card-surface))] pl-[9px]',
-    //   'border-b border-l-[3px] border-[var(--kr-theme-line,#d7dee5)] border-l-(--kr-theme-danger) bg-[color-mix(in_srgb,var(--kr-theme-danger)_16%,var(--kr-theme-card-surface))] pl-[9px]',
   // Web patch 712: the lock beside the entry's id: muted while the invoice is a draft, amber once it is locked.
   lockButton: 'rounded-[2px] border border-[var(--kr-theme-line,#b8c3cd)] bg-(--kr-theme-card-surface) text-[var(--kr-theme-text-muted,#526172)] enabled:cursor-pointer enabled:hover:border-(--kr-theme-accent)',
   lockButtonLocked: 'rounded-[2px] border border-amber-400 bg-amber-50 text-amber-900 enabled:cursor-pointer enabled:hover:border-amber-600',
@@ -614,8 +602,8 @@ export default function EditTimeAndFeeDialog({
           if (canSave) void submitEntry()
         }}
       >
-        {/* Entry dialog header: identify the persisted client-matter billing context. */}
-        <header className={`${LAYOUT_STYLES.header} ${isWork ? STYLES.headerWork : isExpense ? STYLES.headerExpense : STYLES.header}`} data-kr-element="edit-time-fee-header">
+        {/* Entry dialog header: identify the persisted client-matter billing context. Its color names the entry type (web patch 720). */}
+        <header className={`${LAYOUT_STYLES.header} ${ENTRY_TYPE_BANNERS[entryType]}`} data-kr-element="edit-time-fee-header">
           <h2 className={STYLES.title} data-kr-element="edit-time-fee-title">
             {entry ? (readOnly ? 'Time and fee entry (read only)' : 'Edit time and fee entry') : 'Add billing entry'}
             {/* Web patch 712: Flat Fee Work says so in its title */}

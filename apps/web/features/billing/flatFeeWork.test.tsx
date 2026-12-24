@@ -1,7 +1,7 @@
 // file: apps/web/features/billing/flatFeeWork.test.tsx
 // Flat Fee Work in the screens (docs/26 stage A1, web patch 709): the helpers, the entry dialog's Fee list and fixed
 // status, the Time & Fees row and the fee's hours of work, and Add Open Time & Fees leaving the work out. Web patch 714
-// (stage A3): which entries may move under a fee, the fee their "[Flat fee: ...]" words name, the Move under a fee
+// (stage A3): which entries may move under a fee, the fee their "[Flat fee: ...]" words name, the Reclassify
 // dialog, and + Work on a fee's row.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -9,8 +9,8 @@ import { BUILT_IN_BILLING_RATE_CLASSES } from '@krhomebase/contracts'
 import AddOpenTimeFeesDialog from './components/AddOpenTimeFeesDialog.client'
 import EditTimeAndFeeDialog from './components/EditTimeAndFeeDialog.client'
 import TimeAndFeesLedger from './components/TimeAndFeesLedger.client'
-import { FLAT_FEE_WORK, chooseWorkLabel, entryNamesFee, invoiceFeeWork, shownWorkHours, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkLabel, includedWorkTip, isCoveredExpense, isFlatFeeWork, moveCandidates, suggestedFee } from './flatFeeWork'
-import MoveUnderFeeDialog from './components/MoveUnderFeeDialog.client'
+import { FLAT_FEE_WORK, amountAsTime, chooseWorkLabel, entryNamesFee, invoiceFeeWork, shownWorkHours, feeForMatter, feeOptionLabel, flatFeesOfMatter, includedWorkLabel, includedWorkTip, includeProblem, isCoveredExpense, isFlatFeeWork, moveCandidates, reclassifiable, removeProblem, suggestedFee } from './flatFeeWork'
+import ReclassifyDialog from './components/ReclassifyDialog.client'
 import InvoiceWorkPicker from './components/InvoiceWorkPicker.client'
 import { newTimeEntryBody } from './newTimeEntryBody'
 import type { BillingTimeEntry } from './types'
@@ -279,7 +279,7 @@ describe('Expenses covered by a flat fee (stage A5, web patch 715)', () => {
   })
 })
 
-describe('Move under a fee (stage A3, web patch 714)', () => {
+describe('Reclassify Selected and + Work (stage A3, web patches 714 and 720)', () => {
   const interim = (patch: Partial<BillingTimeEntry>) => entry({ rate: 0, amount: 0, billingStatus: 'Not Billable', ...patch })
   const TAGGED = interim({ id: 'tag-1', description: '[Flat fee: Estate plan] Drafted the trust.', hours: 1.5 })
   const BY_CODE = interim({ id: 'tag-2', description: '[flat fee: #NEWFEE1] Signing meeting', hours: 1 })
@@ -307,26 +307,49 @@ describe('Move under a fee (stage A3, web patch 714)', () => {
     expect(suggestedFee([OLD_FEE, NEW_FEE], [OLD_FEE, NEW_FEE])?.id).toBe('fee-new')
   })
 
-  it('opens with the named entries ticked and Move shown', () => {
-    const html = renderToStaticMarkup(<MoveUnderFeeDialog entries={ALL} onClose={() => {}} onMove={async () => {}} />)
-    expect(html).toContain('data-kr-id="MoveUnderFeeDialog"')
-    expect(html).toContain('Move 2 under the fee')
-    expect(html).toContain('2 entries ticked · 2.5 h')
-    expect(html.match(/data-kr-element="move-under-fee-entry"/g)).toHaveLength(4)
+  const dialog = (selected: BillingTimeEntry[], entries = ALL) => renderToStaticMarkup(<ReclassifyDialog entries={entries} selected={selected} onClose={() => {}} onInclude={async () => {}} onRemove={async () => {}} />)
+
+  it('gives the reason an entry cannot change', () => {
+    expect(includeProblem(TAGGED, NEW_FEE)).toBe('')
+    expect(includeProblem(WORK, OLD_FEE)).toBe('')
+    expect(includeProblem(WORK, NEW_FEE)).toBe('Already in this fee')
+    expect(includeProblem(OLD_FEE, NEW_FEE)).toBe('A flat fee itself')
+    expect(includeProblem(TAGGED, OTHER_MATTER_FEE)).toBe('On matter 501.1')
+    expect(includeProblem(BILLED, NEW_FEE)).toBe('Already invoiced')
+    expect(includeProblem(NO_HOURS, NEW_FEE)).toBe('Has no hours')
+    expect(removeProblem(WORK)).toBe('')
+    expect(removeProblem(TAGGED)).toBe('Not in a flat fee')
+    expect(removeProblem({ ...WORK, billingStatus: 'Billed' })).toBe('Already invoiced')
+    expect(reclassifiable(ALL, ALL).map((item) => item.id).sort()).toEqual(['tag-1', 'tag-2', 'tag-3', 'time-1', 'work-1'])
+    expect(reclassifiable([TAGGED], [TAGGED, OTHER_MATTER_FEE])).toEqual([])
+    expect(amountAsTime([WORK, { hours: 0.1, rate: 333.33 }])).toBe(783.33)
   })
 
-  it('says so when no entry can move', () => {
-    const html = renderToStaticMarkup(<MoveUnderFeeDialog entries={[OTHER_MATTER_FEE]} onClose={() => {}} onMove={async () => {}} />)
-    expect(html).toContain('No entry of matter 501.2 can move under this fee')
+  it('opens on Include with the named fee; what cannot change is listed with its reason', () => {
+    const html = dialog([TAGGED, BY_CODE, BILLED, NO_HOURS])
+    expect(html).toContain('data-kr-id="ReclassifyDialog"')
+    expect(html).toContain('<option value="fee-new" selected="">')
+    expect(html).toContain('Include 2 in the fee')
+    expect(html).toContain('2 of 4 selected will change · 2.5 h')
+    expect(html.match(/data-kr-element="reclassify-entry-unchanged"/g)).toHaveLength(2)
+    expect(html).toContain('No change: Already invoiced')
+    expect(html).not.toContain('fee-other')
   })
 
-  it("draws + Work on a fee's row and Move under a fee for a writer only", () => {
-    const ledger = (canWrite: boolean) =>
-      renderToStaticMarkup(<TimeAndFeesLedger canWrite={canWrite} clientDisplayName="Pat" clientNumber="501" entries={ALL} matterNumbers={['501.1', '501.2']} staffOptions={staff} onDelete={async () => {}} onMoveUnderFee={async () => {}} onSave={async () => {}} />)
+  it('opens on Remove for Flat Fee Work, shows what becomes billable, and waits for the billing status', () => {
+    const html = dialog([WORK])
+    expect(html).toContain('Remove 1 from the fee')
+    expect(html).toContain('This makes $750.00 billable. Choose the billing status.')
+    expect(html).toMatch(/data-kr-action="reclassify-save" disabled=""/)
+  })
+
+  it("draws + Work and Reclassify Selected for a writer only, greyed until an entry is selected, and hidden without a flat fee or anything to change", () => {
+    const ledger = (canWrite: boolean, entries = ALL) =>
+      renderToStaticMarkup(<TimeAndFeesLedger canWrite={canWrite} clientDisplayName="Pat" clientNumber="501" entries={entries} matterNumbers={['501.1', '501.2']} staffOptions={staff} onDelete={async () => {}} onIncludeInFee={async () => {}} onRemoveFromFee={async () => {}} onSave={async () => {}} />)
     expect(ledger(true).match(/data-kr-action="time-fee-add-work"/g)).toHaveLength(3)
-    expect(ledger(true)).toContain('data-kr-action="time-fee-move-under-fee"')
+    expect(ledger(true)).toMatch(/data-kr-action="time-fee-reclassify-selected" disabled=""[^>]*>Reclassify Selected</)
     expect(ledger(false)).not.toContain('time-fee-add-work')
-    expect(ledger(false)).not.toContain('time-fee-move-under-fee')
+    for (const html of [ledger(false), ledger(true, [TAGGED]), ledger(true, [NEW_FEE, BILLED])]) expect(html).not.toContain('time-fee-reclassify-selected')
   })
 
   it('opens the entry dialog as Flat Fee Work with the fee chosen (+ Work)', () => {
