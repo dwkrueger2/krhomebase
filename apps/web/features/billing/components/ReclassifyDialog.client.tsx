@@ -11,6 +11,9 @@
 // Every selected entry stays listed; one the choice cannot change is muted with the reason, and is not sent. The API
 // holds the rules and refuses a whole change; its sentence is shown here. Leaving after a changed choice asks "Leave
 // without saving?" (the Unsaved Changes Standard).
+//
+// Web patch 722 (the requester, Dec 24, 2026): a help tour (`../trainer/reclassifyTour.tsx`) greys only this window; its
+// flag sits beside the X. It does not open by itself once a choice was changed.
 
 import { useMemo, useState } from 'react'
 import { MOVE_UNDER_FEE_MAX, type RemoveFromFeeAs } from '@krhomebase/contracts'
@@ -20,6 +23,8 @@ import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
 import { amountAsTime, feeOptionLabel, includeProblem, removeProblem, suggestedFee, type RemoveFromFeeChoice } from '../flatFeeWork'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingTimeEntry } from '../types'
+import { RECLASSIFY_TOUR_ID } from '../trainer/reclassifyTour'
+import { useBillingTour } from '../useBillingTour.client'
 import NoChargeChip from './NoChargeChip'
 
 const STYLES = {
@@ -108,6 +113,10 @@ export default function ReclassifyDialog({ entries, selected, onInclude, onRemov
   const [leaving, setLeaving] = useState(false)
   useReportUnsavedChanges('billing-reclassify', touched && !busy)
 
+  // Web patch 722: the window's help tour.
+  const [tourHost, setTourHost] = useState<HTMLElement | null>(null)
+  const tour = useBillingTour(RECLASSIFY_TOUR_ID, tourHost, true, !touched && !busy)
+
   const fee = fees.find((item) => item.id === feeId)
   const problemOf = (entry: BillingTimeEntry): string => (mode === 'remove' ? removeProblem(entry) : fee ? includeProblem(entry, fee) : 'Choose a flat fee')
   const changing = selected.filter((entry) => !problemOf(entry))
@@ -152,14 +161,17 @@ export default function ReclassifyDialog({ entries, selected, onInclude, onRemov
 
   return (
     <div className={`${LAYOUT_STYLES.backdrop} ${STYLES.backdrop}`} data-kr-element="reclassify-backdrop" onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close() } }}>
-      <section aria-labelledby="reclassify-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="ReclassifyDialog" role="dialog">
+      <section aria-labelledby="reclassify-title" aria-modal="true" className={`${LAYOUT_STYLES.dialog} ${STYLES.dialog}`} data-kr-id="ReclassifyDialog" ref={setTourHost} role="dialog">
         {/* Header: what the dialog does, and the X that closes it as Cancel does. */}
         <header className={LAYOUT_STYLES.header}>
           <div>
             <h2 className={STYLES.title} id="reclassify-title">Reclassify Selected</h2>
             <p className={STYLES.intro}>Include time in a flat fee, so the client is not billed for it separately, or remove it from one.</p>
           </div>
-          <button aria-label="Close" className={STYLES.closeButton} data-kr-action="reclassify-close" disabled={busy} type="button" onClick={close}>×</button>
+          <div className={LAYOUT_STYLES.actionGroup}>
+            {tour.button}
+            <button aria-label="Close" className={STYLES.closeButton} data-kr-action="reclassify-close" disabled={busy} type="button" onClick={close}>×</button>
+          </div>
         </header>
         <div className={LAYOUT_STYLES.body}>
           {/* Include row: the flat fee the entries go into. */}
@@ -220,6 +232,8 @@ export default function ReclassifyDialog({ entries, selected, onInclude, onRemov
           </div>
         </footer>
       </section>
+      {/* Web patch 722: the open help tour */}
+      {tour.overlay}
       <U6ConfirmationDialog
         cancelLabel="Stay"
         confirmLabel="Leave"

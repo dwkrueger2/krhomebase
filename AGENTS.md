@@ -1,6 +1,6 @@
 # KR Homebase Agent Guide (repository root)
-<small>Version 2.90</small><br>
-<small>Updated Dec 23, 2026 6:01pm</small>
+<small>Version 2.91</small><br>
+<small>Updated Dec 24, 2026 1:35am</small>
 
 ## Agent Guide Index
 
@@ -277,6 +277,7 @@ Planned, not yet created: `packages/api-client` (generated typed client), `packa
 - `docs/25_AI_Entry_Chips_And_Links_Plan.md` is the plan (kept up to date, the requester, Dec 11, 2026) for chips and safe links in AI WorkStream entries, built in repository patch 161, API patch 137 and web patch 703 with migration 161: Client and Matter codes as chips, up to 5 `https` links with soft checks and no safety service (its section 7), the link count and the wired list with Copy, the address that opens an entry (`/?go=workstream&goId=`), and telling a person their downloaded skill is out of date. `/test/ai-entry-links` draws the real pieces with sample data.
 - `docs/26_Flat_Fee_Work_Plan.md` is the plan (the requester, Dec 21, 2026) for **Flat Fee Work**: time and expense entries included in a flat fee at $0.00, keeping their hours and standard rate, linked to their fee, shown to the client as hidden, a total or work detail, and sent by the bulk billing entry tool (stages A1 to A6; its section 3 says how to record such time before then; the decisions are its section 7).
 - `docs/27_Financial_Reports_Plan.md` is the plan (nothing built; the requester, Dec 21, 2026; split from docs/26) for **financial reports**: AR aging, collections, revenue by provider, realization, flat fee profitability and nine more (stages R0 to R7), with their shared rules, dense usability guidelines and tests. The decisions are its section 9.
+- `docs/28_Relationships_Proposal_LeadStream_Plan.md` is the plan (nothing built; the requester, Dec 24, 2026) for three linked topics in nine stages: **LeadStream** (a lead's WorkStream renamed, on its own background, its entries still marked and filtered once the lead is a client), **Proposal Sent** (a stage of a client account that opens WorkStream and billing before the person is a client) and **relationship types** (family, employer, employee, advisor with an occupation). The decisions are its section 8.
 - `docs/15_Trainer_Help_Tours_Plan.md` is the plan for help tours (a guided overlay, tested first on the Feedback window); stages 1 to 4 are built; the decisions are in its section 9.
 - `docs/09_ENV_KeyMappings.md` maps each environment key to its key file in `private\dev-private-keys` (file names only) and to its binding. The `.dev.vars.example` files point to it.
 - `docs/05_Outside_Tools.md` is the design, security model and go-live steps for outside tools. The guide for outside developers is `packages/tool-sdk/README.md`; do not repeat it elsewhere.
