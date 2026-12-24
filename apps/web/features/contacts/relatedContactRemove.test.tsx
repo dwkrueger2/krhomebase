@@ -34,8 +34,8 @@ describe('RelatedContactRemoveDialog', () => {
 
 describe('the draft with a "this list only" removal', () => {
   it('counts as changed through its related list, not through the choice itself', () => {
-    const base = { kind: 'individual', relatedContactIds: ['ind-ann'] } as unknown as KRContactDraft
+    const base = { kind: 'individual', relatedLinks: [{ kind: 'individual', contactId: 'ind-ann', type: 'related_contact' }] } as unknown as KRContactDraft
     expect(draftsMatch(base, { ...base, relatedContactsRemovedHereOnly: [] })).toBe(true)
-    expect(draftsMatch(base, { ...base, relatedContactIds: [], relatedContactsRemovedHereOnly: ['ind-ann'] })).toBe(false)
+    expect(draftsMatch(base, { ...base, relatedLinks: [], relatedContactsRemovedHereOnly: ['ind-ann'] })).toBe(false)
   })
 })

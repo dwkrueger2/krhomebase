@@ -1,7 +1,7 @@
 # apps/test: screens being designed (development only)
 
-<small>Version 2.1</small><br>
-<small>Updated Dec 11, 2026 2:18pm</small>
+<small>Version 2.2</small><br>
+<small>Updated Dec 24, 2026 2:29pm</small>
 
 The requester's rule (Dec 5, 2026, web patch 659): a screen that still needs many changes is built here, beside the working screen it will replace. The person working on it switches between the two under `pnpm dev`. Nothing here is ever built or deployed.
 
@@ -41,6 +41,7 @@ Under `pnpm dev`, `http://localhost:3011/test` draws `route/TestIndex.client.tsx
 | `user-settings/` | User Settings (`apps/web/features/settings`, `features/preferences`): the Time Card tab and the long Preferences page | `/test/user-settings` | Built in `apps/web` (web patch 688; the requester, Dec 8, 2026: "Mockup looks good. Lets implement this in user settings"): the Preferences section nav with the real cards, Task defaults, and the Time Card strip on Employee File. The mockup stays for comparison until the requester says to remove it. |
 | `note-chips/` | The probable chip's look (`PROBABLE_CHIP_STYLES` in `apps/web/features/communications/probableChips.ts`) | `/test/note-chips` | Mockup (the requester, Dec 8, 2026, web patch 688): the probable chip drawn as the tour flag's pennant with its tails on the left and a yellow outline all round (`flagChipStyles.ts`: two pseudo-element layers with one `clip-path`), beside the saw-tooth chip, on the dark Communication Colors and a light page; and the wand with its new hover (the model in use and whether it is the firm default; built in `apps/web` already). **The flag is built** (web patch 691, the requester, Dec 9, 2026): its classes are `PROBABLE_CHIP_STYLES` now, and `flagChipStyles.ts` keeps only the old saw-tooth chip for the comparison. The folder may be removed when the comparison is no longer wanted. |
 | `ai-entry-links/` | Built: the WorkStream's links of an AI entry (plan `docs/25_AI_Entry_Chips_And_Links_Plan.md`, section 10) | `/test/ai-entry-links` | Built in web patch 703 as `AiEntryLinks.client.tsx` in `apps/web`; the page now draws those real components with made-up links (folded and open), runs sample addresses through the API's own check, and shows what the AI says in the chat. Nothing saves. Kept until the requester has checked the real screen, then removed. |
+| `leadstream/` | Nothing: draws working parts of `apps/web` (plan `docs/28_Relationships_Proposal_LeadStream_Plan.md`) | `/test/leadstream` | Web patch 723: LeadStream, Proposal Sent and Relationships with sample people. Its proposal buttons are the real ones, but their contacts do not exist, so the API refuses them. May be removed once the requester has checked the real screens. |
 
 ## Moved out
 

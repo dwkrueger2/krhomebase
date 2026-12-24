@@ -85,6 +85,9 @@
  *    multiple emails"). With Email 2 shown, the same button adds Email 3 and on, held in the draft's `otherEmails`
  *    (`CONTACT_MAX_OTHER_EMAILS` of them), each with its wastebasket. Removing Email 2 while more rows exist moves the
  *    next one up into it, as the API would read it after the save.
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): Related contacts and Related entities are one box, Relationships
+ * (`ContactEditRelationships`), for a person and for a business.
  */
 
 import { useEffect, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
@@ -96,8 +99,8 @@ import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
 import type { ContactFieldProblems } from '@/features/contacts/contactSaveProblems'
 import { formatTaxId } from '@/features/contacts/taxIdFormat'
 import type { KRContactAddress, KRContactDraft, KRContactRecord } from '@/features/contacts/types'
-import { ClientEditCardCurrentMatters, ClientEditCardRelatedContacts, getIndividualDisplayName, type ClientNumberAvailability } from '@/features/contacts/components/ContactEditParts.client'
-import { ContactEditRelatedEntities } from '@/features/contacts/components/ContactEditRelatedEntities.client'
+import { ClientEditCardCurrentMatters, getIndividualDisplayName, type ClientNumberAvailability } from '@/features/contacts/components/ContactEditParts.client'
+import ContactEditRelationships from '@/features/contacts/components/ContactEditRelationships.client'
 import ContactOfficeField, { type ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
 import { contactFieldMark, ContactFieldMarksContext } from '@/features/contacts/components/contactFieldMarks.client'
 import IndividualSearch from '@/features/contacts/components/IndividualSearch.client'
@@ -296,7 +299,6 @@ const LAYOUT_STYLES = {
   // Under Notes: matters beside related contacts, as in the Legacy design.
   related: 'pt-[4px] gap-x-[10px] gap-y-[4px] grid min-w-0 grid-cols-[minmax(150px,0.7fr)_minmax(0,1.6fr)] items-start',
   /** Web patch 693: Related entities under Related contacts, in the same column. */
-  relatedSecond: 'col-start-2 min-w-0',
   button: 'h-[26px] px-[10px]',
   // The save button keeps its place while hidden, so nothing moves when it appears.
   hidden: 'invisible',
@@ -1178,16 +1180,10 @@ export default function ContactEditPasteCard(props: ContactEditPasteCardProps) {
         </span>
       </section>
 
-      {/* Current matters and related contacts, as in the Legacy design */}
+      {/* Current matters, and the relationships with their types (docs/28, web patch 723) */}
       <div className={`${LAYOUT_STYLES.related} ${STYLES.section}`} data-kr-element="contact-related-records">
         <ClientEditCardCurrentMatters contact={contact} />
-        <ClientEditCardRelatedContacts contact={contact} draft={draft} onDraftChange={onDraftChange} onEditRelatedContact={onEditRelatedContact} savingContact={busy} />
-        {/* Web patch 693: a person's businesses, linked from the person's side (the same link as the business's Related contacts). */}
-        {person ? (
-          <div className={LAYOUT_STYLES.relatedSecond}>
-            <ContactEditRelatedEntities contact={contact} draft={draft} onDraftChange={onDraftChange} onEditRelatedContact={onEditRelatedContact} savingContact={busy} />
-          </div>
-        ) : null}
+        <ContactEditRelationships contact={contact} draft={draft} onDraftChange={onDraftChange} onEditRelatedContact={onEditRelatedContact} savingContact={busy} />
       </div>
 
       {errorMessage ? <p className={STYLES.error} role="alert">{errorMessage}</p> : null}

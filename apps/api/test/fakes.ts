@@ -94,6 +94,8 @@ export const FLAT_FEE_WORK_VIEW_MIGRATION = join(MIGRATIONS, 'Migration_Patch170
 export const EXPENSE_RECOVERY_MIGRATION = join(MIGRATIONS, 'Migration_Patch171_12_22_expense_recovery.sql')
 /** Migration 174 (docs/26 stage A7): the work one invoice leaves out. */
 export const INCLUDED_WORK_OMITTED_MIGRATION = join(MIGRATIONS, 'Migration_Patch174_12_23_included_work_omitted.sql')
+/** Migration 183: Proposal Sent on client and lead, the relationship types and occupations, and entity_relationship. */
+export const PROPOSALS_RELATIONSHIPS_MIGRATION = join(MIGRATIONS, 'Migration_Patch183_12_24_proposals_and_relationships.sql')
 
 /** A migration's statements without its own `kr_schema_migration` row, for a file that opens with the row (from 096). */
 function withoutOpeningLogRow(sql: string): string {
@@ -325,6 +327,10 @@ export function createTestD1(options: { fullSchema?: boolean; withoutLicenseMigr
     // Migration 174, the same way: skipped once invoice has included_work_omitted_json.
     const hasOmitted = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('invoice') WHERE name = 'included_work_omitted_json'").get() as { n: number }
     if (!hasOmitted.n) sqlite.exec(withoutOpeningLogRow(readFileSync(INCLUDED_WORK_OMITTED_MIGRATION, 'utf8')))
+    // Migration 183, the same way: skipped once client has proposal_sent_at (its lookup rows are seeded either way).
+    const hasProposal = sqlite.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('client') WHERE name = 'proposal_sent_at'").get() as { n: number }
+    if (!hasProposal.n) sqlite.exec(withoutOpeningLogRow(readFileSync(PROPOSALS_RELATIONSHIPS_MIGRATION, 'utf8')))
+    else sqlite.exec(seedRows(readFileSync(PROPOSALS_RELATIONSHIPS_MIGRATION, 'utf8'), ['lookup']))
   }
   sqlite.exec(readFileSync(WORKSPACE_TOOLS_MIGRATION, 'utf8'))
   if (!options.withoutToolVisibilityMigration) sqlite.exec(withoutLogRow(readFileSync(TOOL_VISIBILITY_MIGRATION, 'utf8')))

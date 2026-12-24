@@ -5,6 +5,8 @@
 // Design notes: lib/client-data-store/Readme-client-data-store.md.
 /** Type contract for the encrypted data store owned by the client browser. */
 
+import type { AdvisorOccupation, ClientStage, RelationshipType } from '@krhomebase/contracts'
+
 /** JSON-compatible scalar that may be held by a browser client-data element. */
 export type ClientDataPrimitive = string | number | boolean | null
 
@@ -97,6 +99,13 @@ export interface ClientIndividualElement extends ClientDataElement {
   readonly clientIds: readonly string[]
 }
 
+/** A related contact's type (docs/28, web patch 723). Absent in older caches. */
+interface CachedLinkFields {
+  type?: RelationshipType | null
+  occupation?: AdvisorOccupation | null
+  occupationOther?: string | null
+}
+
 /** Minimal local organization or trust projection used by contact search. */
 export interface ClientEntityElement extends ClientDataElement {
   /** Element discriminator. */
@@ -170,6 +179,9 @@ export interface ClientContactElement extends ClientDataElement {
   /** The client account is a practice account (web patch 698; docs/19). Absent from an older cache. */
   readonly clientIsPractice?: boolean
   readonly clientPracticeOwnerUserId?: string | null
+  /** Where the account stands (docs/28, web patch 723). Absent in older caches; reloaded in full once. */
+  readonly clientStage?: ClientStage | null
+  readonly clientProposalSentAt?: string | null
   readonly status: string
   readonly isMinor: boolean
   readonly isAttorney: boolean
@@ -191,13 +203,13 @@ export interface ClientContactElement extends ClientDataElement {
   readonly clientStatus: string | null
   readonly pointOfContact?: { id: string; displayName: string; icid?: string | null; relationship?: string | null } | null
   readonly registeredAgent?: { id: string; displayName: string; icid?: string | null; relationship?: string | null } | null
-  readonly relatedContacts?: Array<{ id: string; displayName: string; icid?: string | null; relationship?: string | null }>
+  readonly relatedContacts?: Array<{ id: string; displayName: string; icid?: string | null; relationship?: string | null } & CachedLinkFields>
   /**
    * Changed (Nov 23, 2026, web patch 586): a person's businesses (Related Entities) and the contact's photo (its image
    * id and circle, never the image). Absent in caches written before; the contacts sync reloads such a cache in full
    * once (`cacheLacksNewFields`).
    */
-  readonly relatedEntities?: Array<{ id: string; displayName: string; ecid: string | null; clientNumber: string | null; role: string }>
+  readonly relatedEntities?: Array<{ id: string; displayName: string; ecid: string | null; clientNumber: string | null; role: string } & CachedLinkFields>
   readonly photo?: { assetId: string; width: number; height: number; cropX: number; cropY: number; cropSize: number; updatedAt: string } | null
   /**
    * Changed (Nov 25, 2026, web patch 595, API patch 62): the client account's matters (number, title, status), for

@@ -18,9 +18,11 @@
  *  - Buttons are 26px (Density Contract); "—" stands for an empty value.
  */
 
-import type { Lead, WorkstreamActivity } from '@krhomebase/contracts'
+import type { Lead, ProposalData, WorkstreamActivity } from '@krhomebase/contracts'
 import { KRModuleCard } from '@/components/ui/KRModuleCard.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
+import ProposalActions from '@/features/proposals/components/ProposalActions.client'
+import { proposalSentLabel, type ProposalTarget } from '@/features/proposals/proposalWords'
 import { leadNumber, leadSourceLabel, leadStatusLabel, leadUrgencyLabel } from '../leadRows'
 import LeadNotesFeed from './LeadNotesFeed.client'
 
@@ -71,6 +73,10 @@ export interface LeadDetailCardProps {
   canCreate: boolean
   onEdit: () => void
   onConvert: () => void
+  /** The proposal this lead may be sent, or has out (docs/28); null or absent: no proposal buttons. */
+  proposal?: ProposalTarget | null
+  /** Called after a proposal is sent, accepted or declined. */
+  onProposalSaved?: (message: string, data: ProposalData) => void
   /** Opens the person in Clients & Contacts; absent while the person is not in the data store. */
   onOpenContact?: () => void
   /** Reports a saved note to the panel's status line. */
@@ -85,11 +91,11 @@ export interface LeadDetailCardProps {
  * @param props - The lead, the viewer's rights, and the panel's handlers for Edit Lead, Convert to client, Open
  *   contact (or Open client once converted) and a saved note.
  */
-export default function LeadDetailCard({ canCreate, canWrite, initialNotes, lead, onConvert, onEdit, onNoteSaved, onOpenContact }: LeadDetailCardProps) {
+export default function LeadDetailCard({ canCreate, canWrite, initialNotes, lead, onConvert, onEdit, onNoteSaved, onOpenContact, onProposalSaved, proposal = null }: LeadDetailCardProps) {
   const code = leadNumber(lead)
   const converted = Boolean(lead.convertedClientId)
   const facts: Array<[string, string]> = [
-    ['Status', leadStatusLabel(lead)],
+    ['Status', proposal?.sent ? `${proposalSentLabel(lead.proposalSentAt)} · Client ${lead.proposalClientNumber ?? ''}` : leadStatusLabel(lead)],
     ['Urgency', leadUrgencyLabel(lead)],
     ['Source', leadSourceLabel(lead)],
     ['Practice area', lead.practiceArea || '—'],
@@ -122,7 +128,9 @@ export default function LeadDetailCard({ canCreate, canWrite, initialNotes, lead
             {canWrite ? (
               <button className={`${STYLES.button} ${STYLES.primary}`} onClick={onEdit} type="button"><KRHomebaseIcons.Pencil className={STYLES.icon} />Edit Lead</button>
             ) : null}
-            {canCreate && !converted ? (
+            {/* Proposal Sent (web patch 723): Send, or Accept and Decline while one is out; accepting converts the lead */}
+            {canCreate && proposal && onProposalSaved ? <ProposalActions buttonClassName={`${STYLES.button} ${STYLES.secondary}`} target={proposal} onSaved={onProposalSaved} /> : null}
+            {canCreate && !converted && !proposal?.sent ? (
               <button className={`${STYLES.button} ${STYLES.secondary}`} data-kr-action="convert-lead" onClick={onConvert} type="button">Convert to client</button>
             ) : null}
             {onOpenContact ? (

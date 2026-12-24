@@ -59,8 +59,11 @@ import EntryTasks from '@/features/tasks/components/EntryTasks.client'
 import { taskCountLabel } from '@/features/tasks/entryTasks'
 import { linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { subjectIsDistinct, WORKSTREAM_COMMUNICATION_ACTIVITY_OPTIONS, type CommunicationEntry } from '../communicationTypes'
+import { isLeadStreamEntry } from '../workstreamLedgerRows'
 import { useFollowNoteTag } from '../workstreamFollow.client'
 import type { WriterPhoto } from '../writerPhotos'
+// Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
+import communicationColors from './Communications.module.css'
 import { NoteFold } from './NoteFold.client'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import WriterIcon from './WriterIcon.client'
@@ -77,6 +80,8 @@ interface CommunicationThreadProps {
   collapsedView: boolean
   messages: CommunicationEntry[]
   contextLabel?: string
+  /** "LeadStream" for a lead's list (docs/28); WorkStream otherwise. */
+  streamName?: 'WorkStream' | 'LeadStream'
   selectedWsid: string | null
   onSelectMessage: (wsid: string) => void
   /** The first page is loading (the list is replaced when it arrives). */
@@ -217,7 +222,7 @@ export function threadPagingSentence(count: number, hasOlder: boolean): string {
  * The parent owns the entries (newest first), the selection, the collapsed view and paging; this component keeps only
  * which collapsed rows are expanded.
  */
-export default function CommunicationThread({ tourButton, collapsedView, contextLabel = 'Firm WorkStream feed', emptyMessage = 'No communications are recorded for this context yet.', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onOpenPerson, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid }: CommunicationThreadProps) {
+export default function CommunicationThread({ tourButton, collapsedView, contextLabel = 'Firm WorkStream feed', emptyMessage = 'No communications are recorded for this context yet.', hasOlder = false, inPlaceWsid = null, loading = false, loadingOlder = false, messages, onLoadOlder, onOpenInPlace, onOpenPerson, onReassign, onSelectMessage, photoOf, renderInPlace, selectedWsid, streamName = 'WorkStream' }: CommunicationThreadProps) {
   // The entry a task is being added to.
   const [addingTaskTo, setAddingTaskTo] = useState<string | null>(null)
   // The AI entries whose links are shown (web patch 703); folded until the count is pressed.
@@ -252,7 +257,7 @@ export default function CommunicationThread({ tourButton, collapsedView, context
     <section className={STYLES.thread} data-kr-id="communication-thread-card">
       {/* Thread header: whose communications these are, and the internal-log badge */}
       <div className={`${LAYOUT_STYLES.header} ${STYLES.header}`} data-kr-component="communication-header">
-        <div><span className={STYLES.eyebrow}>WorkStream communications</span><h2 className={STYLES.heading}>{contextLabel}</h2></div>
+        <div><span className={STYLES.eyebrow}>{streamName} communications</span><h2 className={STYLES.heading}>{contextLabel}</h2></div>
         <span className={LAYOUT_STYLES.headerEnd}>
           <span className={`${LAYOUT_STYLES.liveBadge} ${STYLES.liveBadge}`}><span className={STYLES.liveDot} aria-hidden="true" /> Internal log</span>
           {/* The tour flag (web patch 650) */}
@@ -276,7 +281,7 @@ export default function CommunicationThread({ tourButton, collapsedView, context
           // Web patch 598: the comment signifier, which opens the entry where its comments are listed.
           const commentBadge = <WorkstreamCommentBadge count={message.activity?.commentCount ?? 0} onOpen={canOpen ? () => onOpenInPlace?.(message.wsid, false) : undefined} />
           return (
-            <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${selected ? STYLES.rowSelected : STYLES.row}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} aria-current={selected ? 'true' : undefined} data-kr-element="communication-entry" data-kr-wsid={message.wsid} data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
+            <article key={message.wsid} className={`${LAYOUT_STYLES.row} ${collapsedView ? LAYOUT_STYLES.collapsedRow : ''} ${selected ? STYLES.rowSelected : STYLES.row} ${message.activity && isLeadStreamEntry(message.activity) ? communicationColors.leadStreamColors : ''}`} data-kr-collapsed-expanded={collapsedView ? expanded : undefined} aria-current={selected ? 'true' : undefined} data-kr-element="communication-entry" data-kr-wsid={message.wsid} data-kr-in-place={inPlace ? 'true' : undefined} onClick={() => { if (!inPlace) toggleMessage(message) }} onDoubleClick={() => { if (canOpen && !inPlace) onOpenInPlace?.(message.wsid, false) }}>
               {/* The writer's small picture, else the initials */}
               <WriterIcon user={message.author} writer={photoOf?.(message.author.id) ?? null} onOpen={onOpenPerson && message.author.id ? () => onOpenPerson(message.author.id, message.author.name) : undefined} />
               {expanded ? <div className={LAYOUT_STYLES.messageColumn}>

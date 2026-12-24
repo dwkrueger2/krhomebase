@@ -251,6 +251,8 @@ function changedActivity(base: WorkstreamActivity, body: Record<string, unknown>
 function billingClient(call: SandboxCall) {
   return findClient(call.params.clientId ?? '')
 }
+/** API patch 154 (docs/28): a proposal is sent in KR Homebase, which opens the account and sets the status. */
+const PROPOSAL_STATUS = () => refuse(422, 'LEAD_PROPOSAL_STATUS', 'Use Send proposal: it opens the client account and sets this status.')
 const NO_BILLING_CLIENT = () => refuse(404, 'VALIDATION_CLIENT_NOT_FOUND', 'No such client in the sandbox.')
 
 function recipientsFor(clientId: string): BillingEmailInfoData | null {
@@ -317,6 +319,7 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       if (body.kind === 'individual' && !body.firstName) return refuse(422, 'VALIDATION_MISSING_FIRST_NAME', 'A person needs a first name.')
       if (body.kind === 'individual' && !body.lastName) return refuse(422, 'VALIDATION_MISSING_LAST_NAME', 'A person needs a last name.')
       if (body.kind === 'entity' && !body.legalName) return refuse(422, 'VALIDATION_MISSING_LEGAL_NAME', 'An entity needs a legal name.')
+      if (body.lead?.status === 'proposal') return PROPOSAL_STATUS()
       const duplicate = duplicateRefusal(body.duplicateCheck, { ...body, emails: [body.email], phones: [body.phone, body.phoneSecondary] })
       if (duplicate) return duplicate
       const client = body.createClient ? body.clientNumber || '903' : null
@@ -777,6 +780,7 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
     missing: { path: '/v1/leads', body: { individualId: 'ind_unknown' } },
     answer: (call) => {
       const body = call.body as z.infer<typeof LeadCreateBody>
+      if (body.status === 'proposal') return PROPOSAL_STATUS()
       if (body.individualId) {
         const existing = LEADS.find((lead) => lead.individualId === body.individualId)
         if (existing) return ok({ lead: existing, created: false } satisfies LeadSavedData)
@@ -812,6 +816,8 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       const lead = findLead(call.params.leadId ?? '')
       if (!lead) return refuse(404, 'LEAD_NOT_FOUND', 'No such lead in the sandbox.')
       const body = call.body as z.infer<typeof LeadUpdateBody>
+      // API patch 154 (docs/28): a proposal is sent in KR Homebase, not by naming the status.
+      if (body.status === 'proposal') return PROPOSAL_STATUS()
       const assignee = body.assignedToUserId === undefined ? undefined : STAFF.find((row) => row.userId === body.assignedToUserId)
       if (body.assignedToUserId && !assignee) return refuse(422, 'LEAD_ASSIGNEE_NOT_FOUND', 'No such staff user in the sandbox.')
       return ok({
@@ -839,11 +845,12 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       const body = call.body as z.infer<typeof LeadConversionBody>
       const number = body.clientNumber ?? '903'
       const clientId = body.clientId ?? NEW_ID('cl')
-      // API patch 120: the matter the entries moved to (the one asked for, else the .0) and whether an account was opened.
+      // API patch 120: the client's matter (the one asked for, else the .0) and whether an account was opened. Since API
+      // patch 154 (docs/28) the lead's entries stay on the lead, so none is moved.
       return ok({
         lead: { ...lead, status: 'won', convertedClientId: clientId, convertedClientNumber: number, updatedAt: SAMPLE_NOW },
         clientId, clientNumber: number, generalMatterNumber: `${number}.0`, matterId: body.matterId ?? NEW_ID('mat'), matterNumber: body.matterId ? `${number}.1` : `${number}.0`, newAccount: !body.clientId,
-        movedWorkstreamEntries: ACTIVITIES.filter((row) => row.leadId === lead.id).length,
+        movedWorkstreamEntries: 0,
       } satisfies LeadConvertedData)
     },
   },

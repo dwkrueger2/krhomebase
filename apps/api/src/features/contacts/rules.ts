@@ -15,7 +15,7 @@
  * `changedSinceFloor`.
  */
 
-import { CONTACT_ADDRESS_TYPES, CONTACT_MAX_OTHER_EMAILS, CONTACT_MAX_OTHER_PHONES, clientMemberRoleLabel, type ContactAccountMembership, type ContactAddressType, type ContactDetail, type ContactListItem, type ContactOtherEmail, type ContactOtherPhone, type ContactPhoneKind } from '@krhomebase/contracts'
+import { clientMemberRoleLabel, clientStageOf, CONTACT_ADDRESS_TYPES, CONTACT_MAX_OTHER_EMAILS, CONTACT_MAX_OTHER_PHONES, ENTITY_ONLY_ROLES, occupationOfLookup, RELATIONSHIP_TYPE_INFO, relationshipLabel, relationshipTypeOfLookup, relationshipTypeOfRole, type AdvisorOccupation, type ContactAccountMembership, type ContactAddressType, type ContactDetail, type ContactListItem, type ContactOtherEmail, type ContactOtherPhone, type ContactPhoneKind, type RelationshipType } from '@krhomebase/contracts'
 import type { ContactMatterRow, ContactPhotoRow, ContactTables } from './queries.ts'
 
 /** A contact card before the login-account fields are added. */
@@ -30,6 +30,9 @@ type PublicRelatedContact = {
   displayName: string
   icid: string | null
   relationship?: string | null
+  type?: RelationshipType | null
+  occupation?: AdvisorOccupation | null
+  occupationOther?: string | null
 }
 
 /** Individual row projection used by contacts aggregation. */
@@ -102,8 +105,25 @@ export type EntityContactRow = {
   role_lookup_id: string
   is_primary: number
   end_date?: string | null
+  /** An advisor link's occupation (migration 183). */
+  occupation_lookup_id?: string | null
+  occupation_other?: string | null
   created_at?: string | null
   updated_at?: string | null
+}
+
+/** Two businesses linked, a type for each direction (`entity_relationship`, migration 183; docs/28). */
+export type EntityRelationshipRow = {
+  id: string
+  entity_a_id: string
+  entity_b_id: string
+  a_to_b_relationship_lookup_id: string
+  b_to_a_relationship_lookup_id: string
+  valid_to?: string | null
+  occupation_lookup_id?: string | null
+  occupation_other?: string | null
+  updated_at?: string | null
+  created_at: string
 }
 
 /** Individual-to-individual relationship row used by related-contact projections. */
@@ -116,6 +136,8 @@ export type IndividualRelationshipRow = {
   relationship_status: string
   valid_to?: string | null
   is_primary: number
+  occupation_lookup_id?: string | null
+  occupation_other?: string | null
   updated_at?: string | null
   created_at: string
 }
@@ -159,6 +181,10 @@ export type ContactClientRow = {
   is_practice?: number | null
   /** The staff member the practice account belongs to (API patch 133). */
   practice_owner_user_id?: string | null
+  /** Where the account stands (migration 183; contracts `clientStageOf`). */
+  prospect_status?: string | null
+  proposal_sent_at?: string | null
+  proposal_declined_at?: string | null
 }
 
 /** Client-member row used to mark group-client contacts. */
@@ -187,8 +213,6 @@ export type ContactResolutionRow = {
 // Rows of the choice lists `entity_contact_role` and `relationship_type`.
 const ENTITY_CONTACT_ROLE_PRINCIPAL = 'lk_entity_contact_role_principal'
 const ENTITY_CONTACT_ROLE_REGISTERED_AGENT = 'lk_entity_contact_role_registered_agent'
-const ENTITY_CONTACT_ROLE_RELATED = 'lk_entity_contact_role_related_contact'
-const RELATED_CONTACT_LOOKUP_ID = 'lk_relationship_related_contact'
 // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
 /**
  * The direction of an `individual_relationship` row that was removed from that person's list only (FB-0023, migration
@@ -196,11 +220,24 @@ const RELATED_CONTACT_LOOKUP_ID = 'lk_relationship_related_contact'
  */
 export const RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID = 'lk_relationship_side_removed'
 
-/** A person's role at a business, as Related Entities shows it (API patch 58). */
-const ENTITY_ROLE_LABELS: Record<string, string> = {
-  [ENTITY_CONTACT_ROLE_PRINCIPAL]: 'Point of contact',
-  [ENTITY_CONTACT_ROLE_REGISTERED_AGENT]: 'Registered agent',
-  [ENTITY_CONTACT_ROLE_RELATED]: 'Related contact',
+/** The label of a role set elsewhere (point of contact, registered agent, executor, administrator, trustee), or null. */
+const entityOnlyRoleLabel = (lookupId: string): string | null => {
+  const role = lookupId.replace('lk_entity_contact_role_', '')
+  return role in ENTITY_ONLY_ROLES ? ENTITY_ONLY_ROLES[role as keyof typeof ENTITY_ONLY_ROLES] : null
+}
+
+/** A link's type, occupation and words, as the open card shows them (docs/28; contracts `relationships.ts`). */
+function linkFields(type: RelationshipType, row: { occupation_lookup_id?: string | null; occupation_other?: string | null }) {
+  const occupation = occupationOfLookup(row.occupation_lookup_id)
+  const occupationOther = row.occupation_other ?? null
+  return { label: relationshipLabel(type, occupation, occupationOther), fields: { type, occupation, occupationOther } }
+}
+
+/** Where a client account stands, on a contact card. */
+const clientStageFields = (client: ContactClientRow | null | undefined) => {
+  if (!client) return { clientStage: null, clientProposalSentAt: null }
+  const clientStage = clientStageOf({ status: client.status, prospectStatus: client.prospect_status ?? null, proposalSentAt: client.proposal_sent_at, proposalDeclinedAt: client.proposal_declined_at })
+  return { clientStage, clientProposalSentAt: clientStage === 'proposal_sent' || clientStage === 'proposal_declined' ? (client.proposal_sent_at ?? null) : null }
 }
 
 /** A current photo row in the wire shape, or null when its image's size is unknown (FB-0019, API patch 58). */
@@ -215,19 +252,6 @@ export function serializeContactPhoto(row: ContactPhotoRow | undefined) {
     cropSize: Number(row.crop_size),
     updatedAt: row.updated_at ?? row.created_at,
   }
-}
-
-const RELATIONSHIP_LABELS: Record<string, string> = {
-  lk_relationship_spouse: 'Spouse',
-  lk_relationship_former_spouse: 'Former spouse',
-  lk_relationship_parent: 'Parent',
-  lk_relationship_child: 'Child',
-  lk_relationship_sibling: 'Sibling',
-  lk_relationship_guardian: 'Guardian',
-  lk_relationship_ward: 'Ward',
-  lk_relationship_emergency_contact: 'Emergency contact',
-  [RELATED_CONTACT_LOOKUP_ID]: 'Related contact',
-  [ENTITY_CONTACT_ROLE_RELATED]: 'Related contact',
 }
 
 export function entityTypeLabel(row: EntityRow): string {
@@ -382,8 +406,8 @@ function individualPublicName(row: IndividualRow): string {
 }
 
 /** Converts one individual row to the compact selector option shape. */
-function relatedContactOption(row: IndividualRow, relationship?: string | null): PublicRelatedContact {
-  return { id: row.id, displayName: individualPublicName(row), icid: row.icid ?? null, relationship: relationship ?? null }
+function relatedContactOption(row: IndividualRow, link?: ReturnType<typeof linkFields>): PublicRelatedContact {
+  return { id: row.id, displayName: individualPublicName(row), icid: row.icid ?? null, relationship: link?.label ?? null, ...link?.fields }
 }
 
 /**
@@ -538,6 +562,7 @@ export function serializeContacts(
   resolutions: ContactResolutionRow[],
   contactPhotos: ContactPhotoRow[] = [],
   clientMatters: ContactMatterRow[] = [],
+  entityRelationships: EntityRelationshipRow[] = [],
 ): SerializedContact[] {
   const mattersOf = clientMattersBy(clientMatters)
   const photoOf = (kind: 'individual' | 'entity', id: string) => serializeContactPhoto(contactPhotos.find((photo) => photo.contact_kind === kind && photo.contact_id === id))
@@ -558,7 +583,7 @@ export function serializeContacts(
         const lookupId = isA ? relationship.a_to_b_relationship_lookup_id : relationship.b_to_a_relationship_lookup_id
         // Removed from this person's list only (FB-0023): the other person still lists this one.
         if (lookupId === RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID) return null
-        return relatedContactOption(related, RELATIONSHIP_LABELS[lookupId] ?? 'Related contact')
+        return relatedContactOption(related, linkFields(relationshipTypeOfLookup(lookupId) ?? 'related_contact', relationship))
       })
       .filter((related): related is PublicRelatedContact => Boolean(related))
     // API patch 58: the businesses this person is linked to, with the role (Related Entities on the card).
@@ -568,7 +593,12 @@ export function serializeContacts(
         const entity = entities.find((candidate) => candidate.id === link.entity_id)
         if (!entity) return null
         const entityClient = clientForContact(clients, clientMembers, 'entity', entity.id)
-        return { id: entity.id, displayName: entity.legal_name, ecid: entity.ecid ?? null, clientNumber: entityClient?.client_number ?? null, role: ENTITY_ROLE_LABELS[link.role_lookup_id] ?? 'Related contact' }
+        const base = { id: entity.id, displayName: entity.legal_name, ecid: entity.ecid ?? null, clientNumber: entityClient?.client_number ?? null }
+        const setElsewhere = entityOnlyRoleLabel(link.role_lookup_id)
+        if (setElsewhere) return { ...base, role: setElsewhere, type: null }
+        // The role says what the person is to the business; the person's card says what the business is to them.
+        const { label, fields } = linkFields(RELATIONSHIP_TYPE_INFO[relationshipTypeOfRole(link.role_lookup_id) ?? 'related_contact'].opposite, link)
+        return { ...base, role: label, ...fields }
       })
       .filter((related): related is NonNullable<typeof related> => Boolean(related))
       // One line per business and role; the name order of the card.
@@ -624,6 +654,7 @@ export function serializeContacts(
       clientDisplayName: client?.display_name ?? null,
       clientType: client?.client_type ?? null,
       clientStatus: client?.status ?? null,
+      ...clientStageFields(client),
       clientIsPractice: Number(client?.is_practice ?? 0) === 1,
       clientPracticeOwnerUserId: Number(client?.is_practice ?? 0) === 1 ? (client?.practice_owner_user_id ?? null) : null,
       relatedMatters: client ? (mattersOf.get(client.id)?.matters ?? []) : [],
@@ -660,16 +691,28 @@ export function serializeContacts(
       ? individuals.find((individual) => individual.id === registeredAgentLink.individual_id)
       : null
     const relatedContacts = entityContactLinks
-      .filter((link) => link.entity_id === row.id && !link.end_date && link.role_lookup_id === ENTITY_CONTACT_ROLE_RELATED)
+      .filter((link) => link.entity_id === row.id && !link.end_date)
       .map((link) => {
-        const related = individuals.find((individual) => individual.id === link.individual_id)
-        return related ? relatedContactOption(related, RELATIONSHIP_LABELS[ENTITY_CONTACT_ROLE_RELATED]) : null
+        const type = relationshipTypeOfRole(link.role_lookup_id)
+        const related = type ? individuals.find((individual) => individual.id === link.individual_id) : null
+        return type && related ? relatedContactOption(related, linkFields(type, link)) : null
       })
       .filter((related): related is PublicRelatedContact => Boolean(related))
+    // API patch 154: the businesses linked to this one, by what each is to it.
+    const relatedEntities = entityRelationships
+      .filter((link) => (link.entity_a_id === row.id || link.entity_b_id === row.id) && !link.valid_to)
+      .flatMap((link) => {
+        const isA = link.entity_a_id === row.id
+        const entity = entities.find((candidate) => candidate.id === (isA ? link.entity_b_id : link.entity_a_id))
+        if (!entity) return []
+        const { label, fields } = linkFields(relationshipTypeOfLookup(isA ? link.a_to_b_relationship_lookup_id : link.b_to_a_relationship_lookup_id) ?? 'related_contact', link)
+        return [{ id: entity.id, displayName: entity.legal_name, ecid: entity.ecid ?? null, clientNumber: clientForContact(clients, clientMembers, 'entity', entity.id)?.client_number ?? null, role: label, ...fields }]
+      })
+      .sort((left, right) => left.displayName.localeCompare(right.displayName))
     return {
       id: row.id,
       kind: 'entity' as const,
-      relatedEntities: [],
+      relatedEntities,
       dateOfDeath: null,
       accountMemberships: accountMembershipsOf(clients, clientMembers, 'entity', row.id),
       photo: photoOf('entity', row.id),
@@ -733,6 +776,7 @@ export function serializeContacts(
       clientDisplayName: client?.display_name ?? null,
       clientType: client?.client_type ?? null,
       clientStatus: client?.status ?? null,
+      ...clientStageFields(client),
       clientIsPractice: Number(client?.is_practice ?? 0) === 1,
       clientPracticeOwnerUserId: Number(client?.is_practice ?? 0) === 1 ? (client?.practice_owner_user_id ?? null) : null,
       relatedMatters: client ? (mattersOf.get(client.id)?.matters ?? []) : [],
@@ -848,5 +892,6 @@ export function serializeContactTables(tables: ContactTables): SerializedContact
     tables.resolutions,
     tables.contactPhotos ?? [],
     tables.clientMatters ?? [],
+    tables.entityRelationships ?? [],
   )
 }

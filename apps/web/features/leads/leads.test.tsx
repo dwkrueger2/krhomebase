@@ -177,12 +177,11 @@ describe('sentences and small helpers', () => {
     expect(closingReasonNote('Archived', '   ')).toBeNull()
   })
 
-  it('reports a conversion with the client, its .0 matter and the moved entries', () => {
-    const data = { lead: LEADS[0]!, clientId: 'cl_1', clientNumber: '501', generalMatterNumber: '501.0', matterId: 'mat_1', matterNumber: '501.0', newAccount: true, movedWorkstreamEntries: 3 }
-    expect(conversionMessage(data)).toBe('Lead L007 is now client 501 (501.0); 3 Workstream entries moved.')
-    expect(conversionMessage({ ...data, movedWorkstreamEntries: 1 })).toBe('Lead L007 is now client 501 (501.0); 1 Workstream entry moved.')
+  it('reports a conversion with the client, its .0 matter and where its notes stay (docs/28)', () => {
+    const data = { lead: LEADS[0]!, clientId: 'cl_1', clientNumber: '501', generalMatterNumber: '501.0', matterId: 'mat_1', matterNumber: '501.0', newAccount: true, movedWorkstreamEntries: 0 }
+    expect(conversionMessage(data)).toBe('Lead L007 is now client 501 (501.0). Its notes stay in the LeadStream.')
     // A client's lead (web patch 679): no new account, the chosen matter named.
-    expect(conversionMessage({ ...data, newAccount: false, matterNumber: '501.2' })).toBe('Lead L007 is won for client 501 (501.2); 3 Workstream entries moved.')
+    expect(conversionMessage({ ...data, newAccount: false, matterNumber: '501.2' })).toBe('Lead L007 is won for client 501 (501.2). Its notes stay in the LeadStream.')
   })
 
   it('says when older leads exist (D10)', () => {

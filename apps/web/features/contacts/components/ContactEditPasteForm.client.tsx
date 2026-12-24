@@ -46,6 +46,7 @@ import { buildContactFuzzyIndexes } from '@/features/contacts/contactSearchIndex
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { joinDuplicates } from '@/features/contacts/duplicateMatches.client'
 import { findPossibleDuplicates, newContactDirty, readingWords, withField, type NewContactForm } from '@/features/contacts/newContactForm'
+import { withRelatedContact } from '@/features/contacts/relatedLinks'
 import { nextOpenStep, otherSteps, readingForContact, type NewContactStep } from '@/features/contacts/newContactSteps'
 import { useNewContactSave } from '@/features/contacts/useNewContactSave.client'
 import type { ClientOfficeChoice } from '@/features/contacts/components/ContactOfficeField.client'
@@ -256,13 +257,13 @@ export default function ContactEditPasteForm(props: ContactEditPasteFormProps) {
     personSaver.clear()
   }
 
-  /** The person on screen is made or chosen: they join Related contacts in the draft, and the next open one shows. */
+  /** The person on screen is made or chosen: they join Relationships in the draft, and the next open one shows. */
   function personDone(contactId: string, label: string, created: boolean): void {
     const at = personAt - 1
     const list = peopleRef.current.map((step, index) => (index === at ? { ...step, result: { contactId, label, created } } : step))
     setPeople(list)
-    const related = draftRef.current.relatedContactIds ?? []
-    if (contactId !== contact.id && !related.includes(contactId)) onDraftChange({ ...draftRef.current, relatedContactIds: [...related, contactId] })
+    const related = draftRef.current.relatedLinks
+    if (contactId !== contact.id && !related?.some((link) => link.contactId === contactId)) onDraftChange({ ...draftRef.current, relatedLinks: withRelatedContact(related, 'individual', contactId) })
     const open = nextOpenStep(list, at)
     setPersonAt(open === null ? 0 : open + 1)
     L(`[CONTACT_EDIT_TEST:166] person in the text ${created ? 'created' : 'chosen'} contactId=${contact.id} related=${contactId}`)

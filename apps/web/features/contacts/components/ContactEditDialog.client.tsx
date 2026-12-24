@@ -60,6 +60,9 @@
  *  - **One load:** the dialog shows "Loading contact details…" from its first draw (`loadedId`), so the form is drawn
  *    once, after the read, instead of once before it and again after (which asked for the AI switch and the billing
  *    record twice). The client's billing record (the Default office) is read beside the contact, not after it.
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): the related people and businesses are one list with types, `relatedLinks`
+ * (`relatedLinks.ts`), in place of the two id lists. The whole list is sent with each save, as the person list was.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -83,7 +86,7 @@ import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { getIndividualDisplayName } from './ContactEditParts.client'
 import ContactEditPasteForm from './ContactEditPasteForm.client'
 import { normalizeClientNumberForLookup, useClientNumberCheck } from './useClientNumberCheck.client'
-import { editableRelatedEntityIds } from './ContactEditRelatedEntities.client'
+import { editableLinks, sameLinks } from '../relatedLinks'
 import { emailsProblem } from '../newContactDraft'
 
 const LAYOUT_STYLES = {
@@ -171,15 +174,9 @@ export function draftFromContact(contact: KRContactRecord): KRContactDraft {
     notes: contact.notes ?? '',
     isClient: contact.isClient,
     clientNumber: contact.clientNumber ?? '',
-    relatedContactIds: contact.relatedContacts.map((related) => related.id),
-    // Web patch 693: a person's businesses linked as Related contact.
-    ...(contact.kind === 'individual' ? { relatedEntityIds: editableRelatedEntityIds(contact) } : {}),
+    // Web patch 723 (docs/28): the related people and businesses with their types.
+    relatedLinks: editableLinks(contact),
   }
-}
-
-/** True when two id lists hold the same ids, in any order (web patch 693). */
-function sameIds(left: readonly string[], right: readonly string[]): boolean {
-  return [...left].sort().join(',') === [...right].sort().join(',')
 }
 
 /** True when two lists of extra addresses hold the same values in the same order (web patch 661). */
@@ -204,8 +201,9 @@ export function otherEmailsMatch(left: KRContactDraft['otherEmails'], right: KRC
 export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolean {
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]) as Set<keyof KRContactDraft>
   for (const key of keys) {
-    if (key === 'relatedContactIds' || key === 'relatedEntityIds') {
-      if (JSON.stringify(left[key] ?? []) !== JSON.stringify(right[key] ?? [])) return false
+    // Web patch 723: the relationships, in any order.
+    if (key === 'relatedLinks') {
+      if (!sameLinks(left.relatedLinks, right.relatedLinks)) return false
       continue
     }
     // Web patch 661: the addresses after the primary one, by their values in order.
@@ -223,7 +221,7 @@ export function draftsMatch(left: KRContactDraft, right: KRContactDraft): boolea
       if (!otherEmailsMatch(left.otherEmails, right.otherEmails)) return false
       continue
     }
-    // How a removal applies (FB-0023) matters only with a removal, which relatedContactIds already shows.
+    // How a removal applies (FB-0023) matters only with a removal, which relatedLinks already shows.
     if (key === 'relatedContactsRemovedHereOnly') continue
     // Web patch 666: a phone kind by the kind shown, so the default by place equals a label that never said one.
     if (key === 'phoneKind' || key === 'phoneSecondaryKind') {
@@ -534,12 +532,10 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       boiConfirmationNumber: text(draft.boiConfirmationNumber),
       pointOfContactId: draft.pointOfContactId ?? null,
       registeredAgentId: draft.registeredAgentId ?? null,
-      relatedContactIds: draft.relatedContactIds ?? [],
+      // Web patch 723 (API patch 154): the whole list with its types; an unchanged list changes nothing.
+      relatedLinks: draft.relatedLinks ?? editableLinks(contact),
       // FB-0023: people removed from this list only (never someone still on the list).
-      relatedContactsRemovedHereOnly: (draft.relatedContactsRemovedHereOnly ?? []).filter((id) => !(draft.relatedContactIds ?? []).includes(id)),
-      // Web patch 693 (API patch 127): a person's businesses, sent only when the list changed, so an older API and an
-      // unchanged list never touch them.
-      ...(contact.kind === 'individual' && draft.relatedEntityIds && !sameIds(draft.relatedEntityIds, editableRelatedEntityIds(contact)) ? { relatedEntityIds: draft.relatedEntityIds } : {}),
+      relatedContactsRemovedHereOnly: (draft.relatedContactsRemovedHereOnly ?? []).filter((id) => !(draft.relatedLinks ?? []).some((link) => link.contactId === id)),
       titlePrefix: text(draft.titlePrefix),
       firstName: text(draft.firstName),
       middleName: text(draft.middleName),
@@ -639,9 +635,7 @@ export default function ContactEditDialog({ contact: listContact, inline = false
       }
       // FB-0023: a related contact added or removed also changes the other person's list; read the changes since the
       // last sync so their card shows it too (the API marks both people changed).
-      const relatedBefore = contact.relatedContacts.map((related) => related.id).sort().join(',')
-      const entitiesChanged = contact.kind === 'individual' && Boolean(draft.relatedEntityIds) && !sameIds(draft.relatedEntityIds ?? [], editableRelatedEntityIds(contact))
-      if (entitiesChanged || relatedBefore !== [...(draft.relatedContactIds ?? [])].sort().join(',')) void dataStore?.refresh()
+      if (!sameLinks(draft.relatedLinks, editableLinks(contact))) void dataStore?.refresh()
       // The Default office last (web patch 657): the contact is saved even when the office is refused.
       if (!(await saveOffice())) return
       setSavePhase('saved')

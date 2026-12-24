@@ -19,6 +19,8 @@
 
 import { z } from 'zod'
 import { ContactAccountMembership } from './clientAccounts.ts'
+import { ClientStage } from './proposals.ts'
+import { relatedLinkFields } from './relationships.ts'
 
 /** Version of the contacts collection shape. The browser store keeps it with its cache (old value: 1). */
 export const CONTACT_COLLECTION_SCHEMA_VERSION = 1
@@ -42,7 +44,8 @@ export const RelatedContact = z.object({
   id: z.string(),
   displayName: z.string(),
   icid: z.string().nullable(),
-  relationship: z.string().nullable().optional(),
+  relationship: z.string().nullable().optional().describe('What they are to this contact, in words ("Parent", "Advisor · CPA").'),
+  ...relatedLinkFields,
 })
 export type RelatedContact = z.infer<typeof RelatedContact>
 
@@ -55,7 +58,8 @@ export const RelatedEntity = z.object({
   displayName: z.string().describe("The entity's legal name."),
   ecid: z.string().nullable().describe('Its ECID.'),
   clientNumber: z.string().nullable().describe('Its client number, when it is a client.'),
-  role: z.string().describe('The person\'s role there: "Point of contact", "Registered agent" or "Related contact".'),
+  role: z.string().describe('The link in words. On a person\'s card: their role there ("Point of contact", "Trustee") or what the business is to them ("Employer"). On a business\'s card: what the other business is ("Subsidiary").'),
+  ...relatedLinkFields,
 })
 export type RelatedEntity = z.infer<typeof RelatedEntity>
 
@@ -174,7 +178,7 @@ const contactFields = {
   pointOfContact: RelatedContact.nullable().optional(),
   registeredAgent: RelatedContact.nullable().optional(),
   relatedContacts: z.array(RelatedContact),
-  relatedEntities: z.array(RelatedEntity).optional().describe('A person\'s businesses (`entity_contact`), with their role; empty for an entity. API patch 58; optional so a browser can read an older API.'),
+  relatedEntities: z.array(RelatedEntity).optional().describe('The businesses this contact is linked to: a person\'s with their role (API patch 58), a business\'s other businesses (docs/28, API patch 154); optional so a browser can read an older API.'),
   photo: ContactPhoto.nullable().optional().describe('The current photo, or null (FB-0019, API patch 58).'),
   relatedMatters: z.array(ContactMatter).optional().describe("The matters of the contact's client account (primary client), by number; empty without one. API patch 62; optional so a browser can read an older API."),
   titlePrefix: z.string().nullable(),
@@ -218,6 +222,8 @@ const contactFields = {
   clientDisplayName: z.string().nullable().optional().describe("The client account's own name (for a joint client, both people). Used for the billing client list. Added in API patch 8; optional so a browser can read an older API's reply."),
   clientType: z.string().nullable(),
   clientStatus: z.string().nullable(),
+  clientStage: ClientStage.nullable().optional().describe('Where the account stands: client, Proposal Sent, Proposal Declined or past; null without an account (docs/28, API patch 154). An account whose proposal is out is active, so isClient is true for it.'),
+  clientProposalSentAt: z.string().nullable().optional().describe('When the open or declined proposal was sent (ISO time); null for any other account.'),
   clientIsPractice: z.boolean().optional().describe('The client account is a practice account (migration 155; docs/19): drawn with the candy-cane Practice pill. Optional so a browser can read an older API.'),
   clientPracticeOwnerUserId: z.string().nullable().optional().describe("The staff member (user id) a practice account belongs to, or null (API patch 133; docs/19 section 8): the contact card shows each person's own practice account and a practice account's owner. Optional so a browser can read an older API."),
   linkedUserId: z.string().nullable().describe('The login account linked to this person, when exactly one exists.'),

@@ -1,7 +1,7 @@
 'use client'
 // file: apps/web/features/leads/components/LeadDetailWorkspace.client.tsx
 /**
- * Places the selected Lead summary above WorkStream, Documents, Pipeline, and Contact-style Danger Zone items.
+ * Places the selected Lead summary above LeadStream, Documents, Pipeline, and Contact-style Danger Zone items.
  *
  * Ported from the old `hb-components/KR-Leads/components/LeadDetailWorkspace.client.tsx`. Unchanged: Menu Style One
  * with the tabs Detail, WorkStream, Documents, Lead Pipeline and Danger Zone, in that order, Detail first, the tab
@@ -18,6 +18,8 @@
  *  - Danger Zone is shown only to a super admin (`canMaintain`), as in Contacts, with `ContactMaintenanceCard` for the
  *    lead's person from the data store (old: the tab was always listed and said "Your role cannot use Danger Zone
  *    actions." to others). While the person is not in the data store yet, the tab says so.
+ *
+ * LeadStream (docs/28, web patch 723, the requester, Dec 24, 2026): the WorkStream tab is called LeadStream, on its own background.
  */
 
 import { useState, type ReactNode } from 'react'
@@ -82,7 +84,7 @@ export default function LeadDetailWorkspace({ canMaintain = false, contact, deta
     { id: 'detail', label: 'Detail', card: detail },
     {
       id: 'workstream',
-      label: 'WorkStream',
+      label: 'LeadStream',
       card: (
         <div className={LAYOUT_STYLES.workstream} data-kr-element="lead-workstream">
           <CommunicationsPanel context={{ leadId: lead.id, contextLabel: `Lead ${code}` }} viewer={viewer} />
@@ -103,7 +105,7 @@ export default function LeadDetailWorkspace({ canMaintain = false, contact, deta
       label: 'Lead Pipeline',
       card: (
         <KRModuleCard krId="LeadPipeline" title="Lead Pipeline">
-          <p className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`}>Pipeline stages and forecasting will be connected here. To make this lead a client, use Convert to client on the Detail tab.</p>
+          <p className={`${LAYOUT_STYLES.notice} ${STYLES.notice}`}>Pipeline stages and forecasting will be connected here. To make this lead a client, use Send proposal or Convert to client on the Detail tab.</p>
         </KRModuleCard>
       ),
     },

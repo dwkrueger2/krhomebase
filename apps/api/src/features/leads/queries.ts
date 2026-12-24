@@ -18,6 +18,8 @@
  */
 
 import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
+import type { AccountEntry } from '../workstream/accountEntry.ts'
+import { accountEntryStatements } from '../workstream/queries.ts'
 
 export class LeadsUnavailableError extends Error {
   constructor(cause: unknown) {
@@ -53,6 +55,10 @@ export interface LeadRow {
   assignee_last_name: string | null
   assignee_email: string | null
   converted_client_number: string | null
+  /** The account of its proposal (migration 183). */
+  proposal_client_id: string | null
+  proposal_client_number: string | null
+  proposal_sent_at: string | null
 }
 
 export interface LeadInsert {
@@ -118,8 +124,12 @@ export interface LeadQueries {
   ownClient(individualId: string): Promise<LeadClientRow | null>
   /** The matter when it belongs to the client (`matter_party`); null otherwise (API patch 120). */
   matterOfClient(matterId: string, clientId: string): Promise<{ id: string; matter_number: string } | null>
-  /** Marks the lead converted (status won) and moves its Workstream entries to the matter given (the `.0`, or the one chosen); returns how many moved. */
-  convert(leadId: string, clientId: string, matterId: string, now: string, audit: AuditEntry): Promise<number>
+  /**
+   * Marks the lead converted (status won), writes `entry` on the client's WorkStream, gives the lead's open tasks the
+   * client and matter, and marks an account whose proposal is open as engaged (docs/28). The lead's own entries stay on
+   * the lead: they are its LeadStream.
+   */
+  convert(leadId: string, clientId: string, matterId: string, entry: AccountEntry, now: string, audit: AuditEntry): Promise<void>
 }
 
 const LEAD_SELECT = `SELECT l.id, l.lcid, l.individual_id, l.public_inquiry_id, l.source, l.status, l.urgency, l.summary, l.practice_area,
@@ -130,12 +140,14 @@ const LEAD_SELECT = `SELECT l.id, l.lcid, l.individual_id, l.public_inquiry_id, 
        (SELECT m.value FROM individual_contact_method m WHERE m.individual_id = l.individual_id AND m.contact_type = 'phone' AND m.valid_to IS NULL
          ORDER BY m.is_primary DESC, COALESCE(m.updated_at, m.created_at) DESC LIMIT 1) AS phone,
        ai.preferred_name AS assignee_preferred_name, ai.first_name AS assignee_first_name, ai.last_name AS assignee_last_name,
-       au.email AS assignee_email, c.client_number AS converted_client_number
+       au.email AS assignee_email, c.client_number AS converted_client_number,
+       l.proposal_client_id, pc.client_number AS proposal_client_number, pc.proposal_sent_at
   FROM lead l
   LEFT JOIN individual i ON i.id = l.individual_id
   LEFT JOIN user au ON au.id = l.assigned_to_user_id
   LEFT JOIN individual ai ON ai.id = au.individual_id
-  LEFT JOIN client c ON c.id = l.converted_client_id`
+  LEFT JOIN client c ON c.id = l.converted_client_id
+  LEFT JOIN client pc ON pc.id = l.proposal_client_id`
 
 /** True when a failed save was refused because its LCID was taken in between (the caller tries the next one). */
 export function isLcidClash(error: unknown): boolean {
@@ -265,21 +277,23 @@ export function createLeadQueries(db: D1Database): LeadQueries {
           .first<{ id: string; matter_number: string }>(),
       ),
 
-    async convert(leadId, clientId, generalMatterId, now, audit) {
-      const results = await run(() =>
+    async convert(leadId, clientId, matterId, entry, now, audit) {
+      await run(() =>
         db.batch([
-          // The entries' tasks go along (migration 098); a task already given a client keeps it.
+          // Open tasks follow the person to the account (the entry they were made on stays on the lead); a task already
+          // given a client keeps it, and a finished one stays with the lead's history.
           db
-            .prepare('UPDATE task SET client_id = ?2, matter_id = ?3, updated_at = ?4 WHERE client_id IS NULL AND workstream_activity_id IN (SELECT w.id FROM workstream_activity w WHERE w.lead_id = ?1)')
-            .bind(leadId, clientId, generalMatterId, now),
-          db
-            .prepare("UPDATE workstream_activity SET client_id = ?2, lead_id = NULL, matter_id = ?3, updated_at = ?4 WHERE lead_id = ?1")
-            .bind(leadId, clientId, generalMatterId, now),
+            .prepare(
+              `UPDATE task SET client_id = ?2, matter_id = ?3, updated_at = ?4 WHERE client_id IS NULL AND status IN ('open', 'in_progress', 'waiting')
+                 AND workstream_activity_id IN (SELECT w.id FROM workstream_activity w WHERE w.lead_id = ?1)`,
+            )
+            .bind(leadId, clientId, matterId, now),
           db.prepare("UPDATE lead SET converted_client_id = ?2, status = 'won', last_action_at = ?3, updated_at = ?3 WHERE id = ?1").bind(leadId, clientId, now),
+          db.prepare("UPDATE client SET prospect_status = 'engaged', proposal_declined_at = NULL, updated_at = ?2 WHERE id = ?1 AND prospect_status = 'proposed'").bind(clientId, now),
+          ...accountEntryStatements(db, entry),
           auditStatement(db, audit),
         ]),
       )
-      return Number(results[1]?.meta.changes ?? 0)
     },
   }
 }

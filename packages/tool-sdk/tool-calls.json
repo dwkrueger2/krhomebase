@@ -15,11 +15,11 @@
     "GET /v1/billing/time-entry-batches": {"number":1,"tools":"tools granted billing:write (frame channel only)"},
     "GET /v1/billing/time-entry-batches/{batchId}": {"number":1,"tools":"tools granted billing:write (frame channel only)"},
     "GET /v1/clients": {"number":1,"tools":"tools granted matters:read"},
-    "PATCH /v1/clients/status": {"number":1,"tools":"tools granted contacts:write (frame channel only)"},
+    "PATCH /v1/clients/status": {"number":2,"tools":"tools granted contacts:write (frame channel only)"},
     "GET /v1/clients/{clientId}/matters": {"number":1,"tools":"tools granted matters:read"},
     "POST /v1/clients/{clientId}/matters": {"number":1,"tools":"tools granted matters:write (frame channel only)"},
     "GET /v1/contacts": {"number":1,"tools":"tools granted contacts:read"},
-    "POST /v1/contacts": {"number":1,"tools":"tools granted contacts:write (frame channel only)"},
+    "POST /v1/contacts": {"number":2,"tools":"tools granted contacts:write (frame channel only)"},
     "GET /v1/contacts/{contactId}": {"number":1,"tools":"tools granted contacts:read"},
     "PATCH /v1/contacts/{contactId}": {"number":1,"tools":"tools granted contacts:write (frame channel only)"},
     "GET /v1/homebase-feedback": {"number":1,"tools":"tools granted homebase-feedback:read"},
@@ -27,10 +27,10 @@
     "PATCH /v1/homebase-feedback/{number}": {"number":1,"tools":"tools granted homebase-feedback:write"},
     "POST /v1/homebase-feedback/{number}/notes": {"number":1,"tools":"tools granted homebase-feedback:write"},
     "GET /v1/leads": {"number":1,"tools":"tools granted leads:read"},
-    "POST /v1/leads": {"number":1,"tools":"tools granted leads:write (frame channel only)"},
+    "POST /v1/leads": {"number":2,"tools":"tools granted leads:write (frame channel only)"},
     "GET /v1/leads/{leadId}": {"number":1,"tools":"tools granted leads:read"},
-    "PATCH /v1/leads/{leadId}": {"number":1,"tools":"tools granted leads:write (frame channel only)"},
-    "POST /v1/leads/{leadId}/conversion": {"number":1,"tools":"tools granted leads:write (frame channel only)"},
+    "PATCH /v1/leads/{leadId}": {"number":2,"tools":"tools granted leads:write (frame channel only)"},
+    "POST /v1/leads/{leadId}/conversion": {"number":2,"tools":"tools granted leads:write (frame channel only)"},
     "DELETE /v1/matters/{matterId}": {"number":1,"tools":"tools granted matters:write (frame channel only)"},
     "PATCH /v1/matters/{matterId}": {"number":1,"tools":"tools granted matters:write (frame channel only)"},
     "GET /v1/matters/{matterId}/delete-check": {"number":1,"tools":"tools granted matters:write (frame channel only)"},
@@ -70,6 +70,11 @@
   "changes": [
     {"call":"GET /v1/billing/clients/{clientId}","callNumber":1,"date":"2026-12-22","effect":"keeps-tools","what":"timeEntries[].kind may now be \"Expense Recovery\" (a cost recovered from the client, quantity in hours and unit cost in rate). Its hours, rate and amount mean what they meant (amount = hours x rate), so a tool that totals or lists entries reads it correctly; only KR Homebase makes such entries, and a tool may not send one (stage A6)."},
     {"call":"GET /v1/billing/time-entry-batches/{batchId}","callNumber":1,"date":"2026-12-23","effect":"keeps-tools","what":"entries[].kind may now be \"Expense Recovery\" (docs/26 stage A6: a tool may save an expense). A batch holds only the entries its own tool saved, and a tool built before could not save an expense (it was refused), so its batches never hold one; its hours, rate and amount mean what they meant."},
-    {"call":"GET /v1/billing/clients/{clientId}","callNumber":2,"date":"2026-12-23","effect":"stops-tools","what":"Flat Fee Work (docs/26): a time entry with includedIn is work or a cost covered by that flat fee, saved at amount 0 and never billed; a fee carries includedHours, includedValue and includedExpenses; timeEntries[].kind may be \"Expense Recovery\" (quantity in hours, unit cost in rate); an invoice may carry includedWorkView and includedWorkOmitted. A tool that totals hours or values, or treats every Time entry as billable time, must leave covered entries out (raised by the requester, Dec 23, 2026, once the bulk billing entry tool was updated)."}
+    {"call":"GET /v1/billing/clients/{clientId}","callNumber":2,"date":"2026-12-23","effect":"stops-tools","what":"Flat Fee Work (docs/26): a time entry with includedIn is work or a cost covered by that flat fee, saved at amount 0 and never billed; a fee carries includedHours, includedValue and includedExpenses; timeEntries[].kind may be \"Expense Recovery\" (quantity in hours, unit cost in rate); an invoice may carry includedWorkView and includedWorkOmitted. A tool that totals hours or values, or treats every Time entry as billable time, must leave covered entries out (raised by the requester, Dec 23, 2026, once the bulk billing entry tool was updated)."},
+    {"call":"POST /v1/leads","callNumber":2,"date":"2026-12-24","effect":"stops-tools","what":"Proposal Sent (docs/28): status \"proposal\" is refused (422 LEAD_PROPOSAL_STATUS). A proposal is sent in KR Homebase, which opens the client account and sets the status."},
+    {"call":"PATCH /v1/leads/{leadId}","callNumber":2,"date":"2026-12-24","effect":"stops-tools","what":"Proposal Sent (docs/28): status \"proposal\" is refused (422 LEAD_PROPOSAL_STATUS), and while a proposal is out the status cannot be changed here (409 LEAD_PROPOSAL_OPEN)."},
+    {"call":"POST /v1/leads/{leadId}/conversion","callNumber":2,"date":"2026-12-24","effect":"stops-tools","what":"LeadStream (docs/28): the lead's WorkStream entries stay on the lead; the client gets one entry, \"Lead L114 converted to a client\". movedWorkstreamEntries is always 0. A lead with a proposal out converts only into its proposal's account (409 LEAD_PROPOSAL_OPEN)."},
+    {"call":"POST /v1/contacts","callNumber":2,"date":"2026-12-24","effect":"stops-tools","what":"Proposal Sent (docs/28): a new contact's lead may not have status \"proposal\" (422 LEAD_PROPOSAL_STATUS)."},
+    {"call":"PATCH /v1/clients/status","callNumber":2,"date":"2026-12-24","effect":"stops-tools","what":"Proposal Sent (docs/28): an account with a proposal out cannot be made inactive here (409 CLIENT_PROPOSAL_OPEN); it is accepted or declined in KR Homebase."}
   ]
 }

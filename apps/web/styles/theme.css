@@ -124,6 +124,10 @@
   --kr-theme-practice-green: #15803d;
   --kr-theme-practice-red: #c8102e;
   --kr-theme-practice-text: #ffffff;
+  /* LeadStream (docs/28, web patch 723): the plum background of a lead's entries; each person may change it. */
+  --kr-theme-leadstream-surface: #33182a;
+  --kr-theme-leadstream-surface-elevated: #42233a;
+  --kr-theme-leadstream-line: #6b4560;
   /* Tag chips in a WorkStream note (web patch 680, the requester, Dec 7, 2026): a lead, and a contact who is not a
      client, each in a color of its own; client, matter and user chips keep the Communication accent. */
   --kr-theme-workstream-tag-lead-line: #f48fb1;

@@ -11,6 +11,7 @@
     }
   ],
   "placement": {
+    "entity_relationship": {"domain": "g-contacts", "after": "entity_contact"},
     "contact_photo": { "domain": "g-contacts" },
     "workstream_activity_type": { "domain": "g-work", "after": "workstream_activity" },
     "task_note": { "domain": "g-work", "after": "task_assignee" },
@@ -31,6 +32,7 @@
     "kr_schema_migration": { "domain": "g-system" }
   },
   "tables": {
+    "entity_relationship": {"addedBy": "migration 183", "description": "A relationship between two businesses (parent company, subsidiary, affiliate, advisor), with the relationship named in both directions.", "intro": "<div class=\"callout callout-warn\"><strong>Developer notes.</strong> The business side of <a href=\"table_individual_relationship.html\">individual_relationship</a>: one row covers both directions. The types and their opposites are the list in <code>packages/contracts/src/relationships.ts</code>. A CHECK prevents relating a business to itself.</div>", "usage": ["The contact editor saves a business's links as one list (<code>relatedLinks</code>; API <code>contact-edits/links.ts</code>). A link taken off is ended (<code>valid_to</code>), never deleted; adding it again brings the row back."]},
     "billing_plan": {
       "addedBy": "migration 116",
       "description": "A billing plan: progress billing of flat fees for one client and one matter. The plan has a title and staff notes; its lines are the flat-fee time entries it bills, and <code>allotment</code> says how Bill from plan divides an amount over them.",
@@ -130,6 +132,14 @@
     }
   },
   "columnMigrations": {
+    "client.proposal_sent_at": "183",
+    "client.proposal_declined_at": "183",
+    "client.proposal_prior_status": "183",
+    "lead.proposal_client_id": "183",
+    "individual_relationship.occupation_lookup_id": "183",
+    "individual_relationship.occupation_other": "183",
+    "entity_contact.occupation_lookup_id": "183",
+    "entity_contact.occupation_other": "183",
     "client.office_location_id": "118",
     "content_asset.license_kind": "031",
     "content_asset.license_source": "031",
@@ -154,6 +164,21 @@
     "workstream_activity_comment.task_id": "098"
   },
   "columns": {
+    "client.proposal_sent_at": "When a proposal was last sent on this account (ISO-8601, UTC). With prospect_status \"proposed\" the account is Proposal Sent. The status alone never says so: accounts opened before API patch 154 were all saved as proposed.",
+    "client.proposal_declined_at": "When the proposal was declined (ISO-8601, UTC); NULL while it is out and after it is accepted.",
+    "client.proposal_prior_status": "The account's prospect_status before the proposal, so declining a proposal to a past client puts it back.",
+    "lead.proposal_client_id": "The client account opened, or used, for this lead's proposal (client.id). Kept after a decline.",
+    "individual_relationship.occupation_lookup_id": "For an advisor link only: what kind of advisor (lookup.id, category advisor_occupation).",
+    "individual_relationship.occupation_other": "The occupation typed when occupation_lookup_id is Other.",
+    "entity_contact.occupation_lookup_id": "For an advisor link only: what kind of advisor (lookup.id, category advisor_occupation).",
+    "entity_contact.occupation_other": "The occupation typed when occupation_lookup_id is Other.",
+    "entity_relationship.entity_a_id": "The first business (entity.id).",
+    "entity_relationship.entity_b_id": "The second business (entity.id); never the same one.",
+    "entity_relationship.a_to_b_relationship_lookup_id": "What B is to A, as A's card shows it (lookup.id, category relationship_type).",
+    "entity_relationship.b_to_a_relationship_lookup_id": "What A is to B, as B's card shows it (lookup.id, category relationship_type).",
+    "entity_relationship.occupation_lookup_id": "For an advisor link only: what kind of advisor (lookup.id, category advisor_occupation).",
+    "entity_relationship.occupation_other": "The occupation typed when occupation_lookup_id is Other.",
+    "entity_relationship.valid_to": "When the link was ended; NULL while it is current. A link is ended, never deleted.",
     "billing_plan.allotment": "How Bill from plan divides an amount: <code>whole</code> (the invoice bills the plan as a whole, toward no one phase; the default the API gives new plans), <code>in_order</code> (each phase in order; the column default, so plans made before migration 118 kept it) or <code>proportional</code> (spread over the phases by what each has left). Added by migration 118.",
     "client.office_location_id": "The firm office (a location id of the firm profile, settings row <code>lk_kr_firm_locations_profile</code>) the client's documents carry. NULL: the office in the client's address state, else the primary office. No foreign key: the office ids live in a settings row. Added by migration 118.",
     "contact_photo.contact_kind": "Which table <code>contact_id</code> names: <code>individual</code> or <code>entity</code>.",
@@ -257,7 +282,8 @@
     { "id": "118", "file": "Migration_Patch118_12_04_plan_invoices_office.sql", "summary": "<code>billing_plan.allotment</code>, <code>invoice_line_item.billing_plan_id</code>, <code>client.office_location_id</code>, <code>invoice.office_location_id</code>." },
     { "id": "136", "file": "Migration_Patch136_12_06_joint_account_291.sql", "summary": "Data fix for one client account (a joint account). No shape change." },
     { "id": "137", "file": "Migration_Patch137_12_07_account_people_date_of_death.sql", "summary": "<code>individual.date_of_death</code>; <code>client_member.member_role</code> also allows executor, administrator, trustee, guardian and agent (table rebuilt); five <code>lookup</code> rows." },
-    { "id": "138", "file": "Migration_Patch138_12_07_yates_estate_091.sql", "summary": "Data fix for one client account (an estate account). No shape change." }
+    { "id": "138", "file": "Migration_Patch138_12_07_yates_estate_091.sql", "summary": "Data fix for one client account (an estate account). No shape change." },
+    {"id": "183", "file": "Migration_Patch183_12_24_proposals_and_relationships.sql", "summary": "<code>client.proposal_sent_at</code>, <code>proposal_declined_at</code>, <code>proposal_prior_status</code>; <code>lead.proposal_client_id</code>; <code>occupation_lookup_id</code> and <code>occupation_other</code> on <code>individual_relationship</code> and <code>entity_contact</code>; new table <code>entity_relationship</code>; 32 <code>lookup</code> rows."}
   ],
   "changesNotes": [
     "Every migration above is recorded in the live <code>kr_schema_migration</code> (read on 2026-12-07); none is waiting.",

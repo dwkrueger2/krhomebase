@@ -4,14 +4,14 @@
  * "Convert lead to client?": the confirmation before a lead becomes a client (new; the requester's decision of
  * Nov 13, 2026; the old screen had no conversion). It is `U6ConfirmationDialog` with one optional field in its
  * children, "Client number": blank means the next free number. The API opens the client account and its `.0` matter
- * and moves the lead's Workstream entries there (`POST /v1/leads/{leadId}/conversion`).
+ * and writes the client's first WorkStream entry there, naming the lead; the lead's own entries stay in its LeadStream (`POST /v1/leads/{leadId}/conversion`).
  *
  * The panel owns `open`, `busy` and `error` and makes the call; this file owns only the typed client number, which
  * starts blank each time the dialog opens.
  *
  * Web patch 679 (API patch 120; the requester, Dec 7, 2026: a client may become a lead): when the lead's person is
  * already a client (`contact.isClient` with its `clientId`), no account is opened. The dialog says so and asks which
- * matter of that account takes the lead's entries instead of the client number: the `.0` (first), another of its
+ * matter of that account takes that entry and the lead's open tasks instead of the client number: the `.0` (first), another of its
  * matters, or **New matter** with a title (the panel makes the matter, then converts into it). The matters are read
  * when the dialog opens (`fetchClientMatters`).
  */
@@ -96,7 +96,7 @@ export default function LeadConvertDialog({ busy, contact = null, error, lead, o
       })
       .catch((caught: unknown) => {
         L(`[LEAD_CONVERT:84] matters read failed clientId=${clientId} error=${caught instanceof Error ? caught.message : 'unknown'}`)
-        if (!cancelled) setMattersError('The client\'s matters could not be read; the entries go to the .0.')
+        if (!cancelled) setMattersError('The client\'s matters could not be read; the entry goes to the .0.')
       })
     return () => {
       cancelled = true
@@ -114,7 +114,7 @@ export default function LeadConvertDialog({ busy, contact = null, error, lead, o
         busy={busy}
         busyLabel={matterChoice === NEW_MATTER ? 'Opening the new matter...' : 'Converting the lead...'}
         confirmLabel="Mark won"
-        description={`${lead.displayName} is already ${clientLabel}. No account is opened: the lead is marked Won and its Workstream entries move to the matter chosen.`}
+        description={`${lead.displayName} is already ${clientLabel}. No account is opened: the lead is marked Won. The matter chosen gets an entry that says so, and the lead's open tasks. Its notes stay in the LeadStream.`}
         error={error || titleHint}
         open={open}
         title={`Convert ${leadNumber(lead)} for ${clientLabel}`}
@@ -155,7 +155,7 @@ export default function LeadConvertDialog({ busy, contact = null, error, lead, o
       busy={busy}
       busyLabel="Opening the client account..."
       confirmLabel="Convert to client"
-      description={`Make ${lead.displayName} (${leadNumber(lead)}) a client? The client account and its .0 matter are opened, and the lead's Workstream entries move to that matter.`}
+      description={`Make ${lead.displayName} (${leadNumber(lead)}) a client? The client account and its .0 matter are opened. The first WorkStream entry says which lead it was; its notes stay in the LeadStream, and its open tasks go with the client.`}
       error={error}
       open={open}
       title="Convert lead to client"

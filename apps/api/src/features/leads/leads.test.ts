@@ -4,7 +4,7 @@
  * summary and LCID rules; the list (newest first, current email and phone, converted leads left out, paging, the
  * viewer); create for an existing person, for a new person (with email and phone), the one-lead-per-person and
  * public-inquiry repeats; change (only the fields sent, clearing, the assignee check); conversion (client account
- * with its .0, the lead Won and linked, its Workstream moved; a second conversion refused); permissions and roles.
+ * with its .0, the lead Won and linked, its entries left on it and one entry on the client; a second conversion refused); permissions and roles.
  * API patch 120: a new lead for a person whose lead is closed; a client's lead converted into their own account or one
  * they are a member of, into a chosen matter, with no new account and no rename.
  *
@@ -177,15 +177,38 @@ describe('PATCH /v1/leads/{leadId}', () => {
     expect(await errorCode(await call('PATCH', '/v1/leads/L007', { assignedToUserId: 'u-none' }), 422)).toBe('LEAD_ASSIGNEE_NOT_FOUND')
     expect(await errorCode(await call('PATCH', '/v1/leads/L999', { status: 'lost' }), 404)).toBe('LEAD_NOT_FOUND')
   })
+
+  it('refuses status proposal typed by hand: only sending a proposal sets it (API patch 154)', async () => {
+    expect(await errorCode(await call('PATCH', '/v1/leads/L007', { status: 'proposal' }), 422)).toBe('LEAD_PROPOSAL_STATUS')
+    expect(await errorCode(await call('POST', '/v1/leads', { individualId: 'i-cy', status: 'proposal' }), 422)).toBe('LEAD_PROPOSAL_STATUS')
+    // An old lead already marked so, with no proposal account, may still be changed.
+    run("UPDATE lead SET status = 'proposal' WHERE id = 'lead-ann'")
+    expect((await data(await call('PATCH', '/v1/leads/L007', { status: 'proposal', urgency: 'high' }), LeadSavedData)).lead.urgency).toBe('high')
+    expect((await data(await call('PATCH', '/v1/leads/L007', { status: 'contacted' }), LeadSavedData)).lead.status).toBe('contacted')
+  })
 })
 
 describe('POST /v1/leads/{leadId}/conversion', () => {
-  it('opens the client account with its .0, marks the lead Won, and moves its Workstream entries', async () => {
+  it('opens the client account with its .0, marks the lead Won, keeps its entries on it, and writes one entry on the client (API patch 154)', async () => {
     run(`INSERT INTO workstream_activity (id, wsid, lead_id, subgroup, subject) VALUES ('wsa-1', 'AB12CD3', 'lead-ann', 'Notes', 'First call'), ('wsa-2', 'EF45GH6', 'lead-ann', 'PhoneCalls', 'Follow up')`)
+    run(`INSERT INTO task (id, title, status, workstream_activity_id, created_by_user_id) VALUES ('TASKOP1', 'Call back', 'open', 'wsa-2', 'u-staff'), ('TASKDN1', 'Sent a brochure', 'completed', 'wsa-2', 'u-staff')`)
     const done = await data(await call('POST', '/v1/leads/lead-ann/conversion', { clientNumber: '501' }), LeadConvertedData)
-    expect(done).toMatchObject({ clientNumber: '501', generalMatterNumber: '501.0', movedWorkstreamEntries: 2, lead: { status: 'won', convertedClientNumber: '501' } })
+    expect(done).toMatchObject({ clientNumber: '501', generalMatterNumber: '501.0', movedWorkstreamEntries: 0, lead: { status: 'won', convertedClientNumber: '501' } })
     expect(one(`SELECT client_type, individual_id, display_name FROM client WHERE id = ?`, done.clientId)).toEqual({ client_type: 'individual', individual_id: 'i-ann', display_name: 'Ann Lead' })
-    expect(one(`SELECT COUNT(*) AS n FROM workstream_activity WHERE client_id = ? AND lead_id IS NULL AND matter_id IS NOT NULL`, done.clientId)).toEqual({ n: 2 })
+    // LeadStream (docs/28): both entries stay on the lead; the client's first entry names the lead, whose chip opens it.
+    expect(one("SELECT COUNT(*) AS n FROM workstream_activity WHERE lead_id = 'lead-ann' AND client_id IS NULL")).toEqual({ n: 2 })
+    const entry = one('SELECT subject, subgroup, lead_id, matter_id, note_body FROM workstream_activity WHERE client_id = ?', done.clientId)
+    expect(entry).toMatchObject({ subject: 'Lead L007 converted to a client', subgroup: 'Notes', lead_id: null, matter_id: done.matterId })
+    expect(entry!.note_body).toContain('data-ws-tag="lead" data-ws-code="L007"')
+    expect(one("SELECT resource, client_id FROM audit_log WHERE target_table = 'workstream_activity'")).toEqual({ resource: 'workstream', client_id: done.clientId })
+    // The open task follows the person to the account; the finished one stays with the lead.
+    expect(one("SELECT client_id, matter_id FROM task WHERE id = 'TASKOP1'")).toEqual({ client_id: done.clientId, matter_id: done.matterId })
+    expect(one("SELECT client_id FROM task WHERE id = 'TASKDN1'")).toEqual({ client_id: null })
+    // The client's list holds its own entry; with leadStream it holds the lead's too, still marked as the lead's.
+    const list = async (extra: string) => ((await (await call('GET', `/v1/workstream?clientId=${done.clientId}${extra}`)).json()) as { data: { activities: Array<{ wsid: string; lcid: string | null }> } }).data.activities
+    expect(await list('')).toHaveLength(1)
+    expect((await list('&leadStream=true')).map((row) => row.lcid).sort()).toEqual(['L007', 'L007', null])
+    expect(await list(`&leadStream=true&matterId=${done.matterId}`)).toHaveLength(1)
     expect((await data(await call('GET', '/v1/leads'), LeadsData)).leads.map((lead) => lead.lcid)).toEqual(['L008'])
     expect((await data(await call('GET', '/v1/leads?includeConverted=true'), LeadsData)).leads).toHaveLength(2)
     expect(await errorCode(await call('POST', '/v1/leads/lead-ann/conversion', {}), 409)).toBe('LEAD_ALREADY_CONVERTED')
@@ -204,8 +227,9 @@ describe('POST /v1/leads/{leadId}/conversion', () => {
     expect(await errorCode(await call('POST', `/v1/leads/${lead.lead.id}/conversion`, { matterId: 'mat-none' }), 422)).toBe('LEAD_CONVERSION_MATTER_MISMATCH')
     expect(await errorCode(await call('POST', `/v1/leads/${lead.lead.id}/conversion`, { clientId: first.clientId, clientNumber: '777' }), 422)).toBe('VALIDATION_FAILED')
     const done = await data(await call('POST', `/v1/leads/${lead.lead.id}/conversion`, { matterId: matter.id }), LeadConvertedData)
-    expect(done).toMatchObject({ clientId: first.clientId, clientNumber: '501', newAccount: false, matterId: matter.id, matterNumber: matter.matterNumber, movedWorkstreamEntries: 1, lead: { status: 'won', convertedClientNumber: '501' } })
-    expect(one('SELECT matter_id, client_id, lead_id FROM workstream_activity WHERE id = ?', 'wsa-3')).toEqual({ matter_id: matter.id, client_id: first.clientId, lead_id: null })
+    expect(done).toMatchObject({ clientId: first.clientId, clientNumber: '501', newAccount: false, matterId: matter.id, matterNumber: matter.matterNumber, movedWorkstreamEntries: 0, lead: { status: 'won', convertedClientNumber: '501' } })
+    expect(one('SELECT matter_id, client_id, lead_id FROM workstream_activity WHERE id = ?', 'wsa-3')).toEqual({ matter_id: null, client_id: null, lead_id: lead.lead.id })
+    expect(one('SELECT subject FROM workstream_activity WHERE matter_id = ?', matter.id)).toEqual({ subject: `Lead ${lead.lead.lcid} converted to a client` })
     // No second account, and the account kept its name.
     expect(one('SELECT COUNT(*) AS n, MAX(display_name) AS name FROM client WHERE individual_id = ?', 'i-ann')).toEqual({ n: 1, name: 'Ann Lead Family' })
   })

@@ -1,7 +1,7 @@
 # Help Documents: Overview
 
-<small>Version 1.1.5</small><br>
-<small>Updated Dec 24, 2026 11:28am</small>
+<small>Version 2.0.0</small><br>
+<small>Updated Dec 24, 2026 1:52pm</small>
 
 These documents explain how to do a task in KR Homebase. To learn a screen from the beginning, with an exercise and a test, use the training modules instead: `docs/Training/00_Overview.md`.
 

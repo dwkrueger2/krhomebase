@@ -21,6 +21,9 @@
  * Changed Dec 13, 2026 (web patch 706, the requester: one WorkStream, the same on both screens): a client's WorkStream tab
  * draws this row too, in place of its own SHOW bar. `actions` (the tab's Email) sits at the right end, and `barRef` gives
  * the row to `useWorkstreamColumns`, which places Entry Context under it.
+ *
+ * LeadStream (docs/28, web patch 723, the requester, Dec 24, 2026): a client's tab has a **LeadStream** toggle here, for the entries written while the client was
+ * a lead; it is grey, with a tip, when there are none. The firm feed's Leads button is now called LeadStream too.
  */
 
 import type { ReactNode } from 'react'
@@ -41,8 +44,10 @@ interface CommunicationActivityFiltersProps {
   onAll?: () => void
   /** Only a lead's entries (web patch 680). */
   leadsOnly?: boolean
-  /** Turns Leads on or off; left out, the Leads button is not drawn (a client's or a lead's own list). */
+  /** Turns that on or off; left out, the firm feed's LeadStream button is not drawn (a client's or a lead's own list). */
   onToggleLeadsOnly?: () => void
+  /** A client's LeadStream toggle (docs/28): whether its entries show, and how many there are (0: the button is off). */
+  leadStream?: { shown: boolean; count: number; onToggle: () => void }
   /** The screen's own buttons, at the right end (web patch 706: Email on a client's tab). */
   actions?: ReactNode
   /** The sticky row itself, to measure. */
@@ -55,7 +60,7 @@ const STYLES = {
   filterBar: 'border-b border-(--kr-theme-communication-line) bg-(--kr-theme-communication-surface-elevated)',
   label: 'text-[11px] font-extrabold text-(color:--kr-theme-communication-text-muted)',
   separator: 'h-[16px] w-px bg-(--kr-theme-communication-line)',
-  filter: 'px-[6px] h-[24px] cursor-pointer rounded-[3px] border text-[11px] font-bold leading-tight',
+  filter: 'px-[6px] h-[24px] cursor-pointer rounded-[3px] border text-[11px] font-bold leading-tight disabled:cursor-not-allowed disabled:opacity-50',
   collapsedIdle: 'border-(--kr-theme-communication-text-muted) bg-transparent text-(color:--kr-theme-communication-text-muted) hover:bg-(--kr-theme-communication-reaction-surface)',
   collapsedActive: 'border-(--kr-theme-communication-text-muted) bg-(--kr-theme-communication-reaction-surface) text-(color:--kr-theme-communication-text)',
   /** Leads pressed: the lead chip's colors (web patch 680), so the button says what the list now holds. */
@@ -88,7 +93,7 @@ const LAYOUT_STYLES = {
  * The parent owns both values: the chosen type (which reloads the thread) and the collapsed view (which the thread
  * reads). This row only reports clicks.
  */
-export default function CommunicationActivityFilters({ actions, barRef, collapsedView, leadsOnly = false, onChangeActivityTypes, onToggleCollapsedView, onToggleLeadsOnly, moreFilters, onAll, selectedActivityTypes, unfiltered = true }: CommunicationActivityFiltersProps) {
+export default function CommunicationActivityFilters({ actions, barRef, collapsedView, leadStream, leadsOnly = false, onChangeActivityTypes, onToggleCollapsedView, onToggleLeadsOnly, moreFilters, onAll, selectedActivityTypes, unfiltered = true }: CommunicationActivityFiltersProps) {
   return (
     <div className={`${LAYOUT_STYLES.filterWrapper} ${STYLES.filterWrapper}`} ref={barRef}>
       {/* Activity filter bar: one type at a time, then the collapsed view toggle */}
@@ -102,10 +107,24 @@ export default function CommunicationActivityFilters({ actions, barRef, collapse
           onToggle={(type) => onChangeActivityTypes(toggledTypes(selectedActivityTypes, type))}
         />
         <span aria-hidden="true" className={`${LAYOUT_STYLES.separator} ${STYLES.separator}`} />
-        {/* Leads: only the entries that belong to a lead (web patch 680) */}
+        {/* LeadStream on a client's tab: also the entries written while the client was a lead */}
+        {leadStream ? (
+          <button
+            aria-pressed={leadStream.shown && leadStream.count > 0}
+            className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${leadStream.shown && leadStream.count > 0 ? STYLES.leadsActive : STYLES.collapsedIdle}`}
+            data-kr-element="workstream-leadstream-filter"
+            disabled={leadStream.count === 0}
+            title={leadStream.count === 0 ? 'Nothing was written while this client was a lead' : leadStream.shown ? 'Hide the entries from when this client was a lead' : `Show the ${leadStream.count} ${leadStream.count === 1 ? 'entry' : 'entries'} from when this client was a lead`}
+            type="button"
+            onClick={leadStream.onToggle}
+          >
+            LeadStream{leadStream.count ? ` ${leadStream.count}` : ''}
+          </button>
+        ) : null}
+        {/* LeadStream on the firm feed: only the entries that belong to a lead (web patch 680; it was called Leads) */}
         {onToggleLeadsOnly ? (
           <button aria-pressed={leadsOnly} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${leadsOnly ? STYLES.leadsActive : STYLES.collapsedIdle}`} data-kr-element="workstream-activity-leads-filter" onClick={onToggleLeadsOnly} title={leadsOnly ? 'Show every entry again' : "Show only the entries that belong to a lead"} type="button">
-            Leads
+            LeadStream
           </button>
         ) : null}
         <button aria-pressed={collapsedView} className={`${LAYOUT_STYLES.filter} ${STYLES.filter} ${collapsedView ? STYLES.collapsedActive : STYLES.collapsedIdle}`} data-kr-element="workstream-activity-collapsed-view" onClick={onToggleCollapsedView} title={collapsedView ? 'Show full communication entries' : 'Show condensed communication entries'} type="button">

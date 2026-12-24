@@ -26,11 +26,13 @@
  *    for Show converted. Its status reads "New · Client 307" (`directoryStatusLabel`).
  *  - A person may have several leads over time, one open at most (`isOpenLead`). The individual row carries their open
  *    lead, else their newest (`leadForPerson`), so a person whose lead is Lost can be asked about a new one.
- *  - `conversionMessage` names the matter the entries moved to, and says when the person was already a client.
+ *  - `conversionMessage` names the client and matter, and says when the person was already a client. Since web patch 723
+ *    (docs/28) the notes stay with the lead, in its LeadStream, and Status names a proposal's days.
  */
 
-import { isOpenLead, LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_URGENCY_LABELS, type Lead, type LeadConvertedData, type LeadSavedData } from '@krhomebase/contracts'
+import { CLIENT_STAGE_LABELS, isOpenLead, LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_URGENCY_LABELS, type Lead, type LeadConvertedData, type LeadSavedData } from '@krhomebase/contracts'
 import type { KRContactRecord } from '@/features/contacts/types'
+import { proposalSentLabel } from '@/features/proposals/proposalWords'
 
 /** Lead source shown by the lead ledger (the contract's list; `client_prospect` is no longer a source). */
 export type KRLeadSource = Lead['source']
@@ -132,9 +134,10 @@ export function leadForPerson(leads: readonly Lead[]): Map<string, Lead> {
 export function directoryStatusLabel(row: KRLeadContact): string {
   if (row.lead?.convertedClientNumber) return `Client ${row.lead.convertedClientNumber}`
   if (row.leadStatus) {
-    const status = LEAD_STATUS_LABELS[row.leadStatus as Lead['status']] ?? row.leadStatus
+    const status = row.leadStatus === 'proposal' ? proposalSentLabel(row.lead?.proposalSentAt) : (LEAD_STATUS_LABELS[row.leadStatus as Lead['status']] ?? row.leadStatus)
     return row.recordKind === 'lead' && row.contact?.isClient && row.clientNumber ? `${status} · Client ${row.clientNumber}` : status
   }
+  if (row.contact?.clientStage && row.contact.clientStage !== 'client') return CLIENT_STAGE_LABELS[row.contact.clientStage]
   return row.clientStatus ?? 'Contact'
 }
 
@@ -183,14 +186,13 @@ export function createdLeadMessage(saved: LeadSavedData): string {
 }
 
 /**
- * The sentence after a conversion: "Lead L007 is now client 501 (501.0); 3 Workstream entries moved.", or for a person
- * already a client (web patch 679) "Lead L012 is won for client 307 (307.2); 1 Workstream entry moved."
+ * The sentence after a conversion: "Lead L007 is now client 501 (501.0). Its notes stay in the LeadStream.", or for a
+ * person already a client (web patch 679) "Lead L012 is won for client 307 (307.2). Its notes stay in the LeadStream."
  */
 export function conversionMessage(data: LeadConvertedData): string {
-  const moved = data.movedWorkstreamEntries
   const matter = data.matterNumber || data.generalMatterNumber
   const head = data.newAccount === false ? `Lead ${leadNumber(data.lead)} is won for client ${data.clientNumber}` : `Lead ${leadNumber(data.lead)} is now client ${data.clientNumber}`
-  return `${head} (${matter}); ${moved} Workstream ${moved === 1 ? 'entry' : 'entries'} moved.`
+  return `${head} (${matter}). Its notes stay in the LeadStream.`
 }
 
 /** The line under the list when more leads exist on the server (D10). */

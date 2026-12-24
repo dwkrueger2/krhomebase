@@ -116,6 +116,8 @@ export interface WorkstreamListRequest {
   clientId?: string | null
   leadId?: string | null
   matterId?: string | null
+  /** With `clientId`: also the entries written while the client was a lead (docs/28). */
+  leadStream?: 'true' | null
   subgroup?: WorkstreamSubgroup | null
   /** Several types, comma-separated (`PhoneCalls,Notes`); null or empty means every type. */
   subgroups?: string | null

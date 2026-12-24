@@ -33,6 +33,13 @@
  * - `matterId` sends the lead's Workstream entries to a matter of that client (for example a new matter for the work
  *   won) instead of the `.0`. The reply names the matter (`matterId`, `matterNumber`) and whether an account was
  *   opened or made active (`newAccount`).
+ *
+ * Changed Dec 24, 2026 (API patch 154, docs/28; the requester):
+ * - Conversion moves no entries. They stay on the lead (its LeadStream); the client's WorkStream gets one entry, "Lead
+ *   L114 converted to a client", on the `.0` or the matter chosen, whose lead chip opens the lead. The lead's open tasks
+ *   get the client and that matter.
+ * - Status `proposal` is Proposal Sent. It is set only by sending a proposal (`features/proposals`) and left only by
+ *   accepting (or converting the lead, which is the same) or declining it.
  */
 
 import { isOpenLead } from '@krhomebase/contracts'
@@ -40,6 +47,7 @@ import type { ContactCreateBody, ContactCreateData, ContactCreateLead, Lead, Lea
 import type { AuditEntry } from '../../platform/queries.ts'
 import type { ContactEditQueries } from '../contact-edits/queries.ts'
 import { ContactEditError, createContact, setClientStatus, type Actor, type ContactCreateExtra } from '../contact-edits/rules.ts'
+import { accountEntry, leadChip, withNewWsid } from '../workstream/accountEntry.ts'
 import { isLcidClash, type LeadQueries, type LeadRow } from './queries.ts'
 
 /** Office roles that may read leads (old `KR_API_V1_INTERNAL_READ_ROLES`). */
@@ -92,9 +100,17 @@ export function serializeLead(row: LeadRow): Lead {
     lastActionAt: row.last_action_at,
     convertedClientId: row.converted_client_id,
     convertedClientNumber: row.converted_client_number,
+    proposalClientId: row.proposal_client_id,
+    proposalClientNumber: row.proposal_client_number,
+    proposalSentAt: row.proposal_client_id ? row.proposal_sent_at : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
+}
+
+/** Refuses status `proposal` typed by hand: it would say a proposal went out with no account to bill (docs/28). */
+function refuseProposalStatus(status: string | undefined): void {
+  if (status === 'proposal') throw new LeadError('LEAD_PROPOSAL_STATUS', 422, 'Use Send proposal: it opens the client account and sets this status.')
 }
 
 /** `L` and the number, at least three digits (crud Worker rule). */
@@ -191,6 +207,7 @@ function newLeadRows(q: LeadQueries, actor: Actor, fields: ContactCreateLead & {
  * that the person may create contacts (the same check as `POST /v1/leads`).
  */
 export async function createContactWithLead(contacts: ContactEditQueries, q: LeadQueries, body: ContactCreateBody, actor: Actor): Promise<ContactCreateData> {
+  if (body.lead?.status === 'proposal') throw new ContactEditError('LEAD_PROPOSAL_STATUS', 422, 'Use Send proposal: it opens the client account and sets this status.')
   const lead = newLeadRows(q, actor, body.lead ?? {}, () => new ContactEditError('LEAD_LCID_EXHAUSTED', 409, 'An LCID could not be assigned. Try again.'))
   const created = await createContact(contacts, body, actor, lead.extra)
   return { ...created, leadId: lead.id, lcid: lead.lcid() }
@@ -202,6 +219,7 @@ export async function createContactWithLead(contacts: ContactEditQueries, q: Lea
  */
 export async function createLead(q: LeadQueries, contacts: ContactEditQueries, actor: Actor, body: LeadCreateBody, now: string): Promise<LeadSavedData> {
   const source = body.source ?? 'manual'
+  refuseProposalStatus(body.status)
   if (body.publicInquiryId && source !== 'public_inquiry') throw new LeadError('LEAD_PUBLIC_INQUIRY_SOURCE', 422, 'A lead from a public inquiry must have the source "Public inquiry".')
   if (body.publicInquiryId) {
     const existing = await q.leadForPublicInquiry(body.publicInquiryId)
@@ -248,6 +266,10 @@ export async function createLead(q: LeadQueries, contacts: ContactEditQueries, a
 /** Changes the fields sent. */
 export async function updateLead(q: LeadQueries, actor: Actor, idOrLcid: string, body: LeadUpdateBody, now: string): Promise<LeadSavedData> {
   const current = await requireLead(q, idOrLcid)
+  if (body.status && body.status !== current.status) {
+    refuseProposalStatus(body.status)
+    if (current.status === 'proposal' && current.proposal_client_id) throw new LeadError('LEAD_PROPOSAL_OPEN', 409, 'A proposal is out. Accept or decline it to change the status.')
+  }
   if (body.assignedToUserId && !(await q.activeStaffUser(body.assignedToUserId))) throw new LeadError('LEAD_ASSIGNEE_NOT_FOUND', 422, 'The assignee must be an active staff user.')
   const row = {
     id: current.id,
@@ -266,14 +288,20 @@ export async function updateLead(q: LeadQueries, actor: Actor, idOrLcid: string,
  * Converts a lead. The account: `clientId` when given (the person's own, or one they are a current member of), else
  * the person's own account, else a new one (the next free number, or the one given, with its `.0`). The person's own
  * account is made active when it was not (`setClientStatus`); an account of theirs that is active, or one they are a
- * member of, is used as it is. The lead is marked Won and linked, and its Workstream entries move to `matterId` (a
- * matter of that client) or the `.0`. The account is saved first (its own batch); running the conversion again after
- * a failure finds that account and finishes.
+ * member of, is used as it is. The lead is marked Won and linked; its entries stay on it, and the client's WorkStream
+ * gets the entry that names it, on `matterId` (a matter of that client) or the `.0`. An account whose proposal is open
+ * becomes engaged. The account is saved first (its own batch); running the conversion again after a failure finds that
+ * account and finishes.
  */
 export async function convertLead(q: LeadQueries, contacts: ContactEditQueries, actor: Actor, idOrLcid: string, body: LeadConversionBody, now: string): Promise<LeadConvertedData> {
   const current = await requireLead(q, idOrLcid)
   if (current.converted_client_id) throw new LeadError('LEAD_ALREADY_CONVERTED', 409, `This lead is already client ${current.converted_client_number ?? ''}.`.replace(' .', '.'))
-  const chosen = body.clientId ? await q.clientForPerson(body.clientId, current.individual_id) : await q.ownClient(current.individual_id)
+  if (current.status === 'proposal' && current.proposal_client_id && body.clientId && body.clientId !== current.proposal_client_id) {
+    throw new LeadError('LEAD_PROPOSAL_OPEN', 409, `The proposal is out on client ${current.proposal_client_number ?? ''}. Convert the lead into that account, or decline the proposal first.`)
+  }
+  // The account of the lead's open proposal comes before the person's own one (they are the same but for a joint account).
+  const accountId = body.clientId ?? (current.status === 'proposal' ? current.proposal_client_id : null)
+  const chosen = accountId ? await q.clientForPerson(accountId, current.individual_id) : await q.ownClient(current.individual_id)
   if (body.clientId && !chosen) throw new LeadError('LEAD_CONVERSION_CLIENT_MISMATCH', 422, "That client account is not this person's own account or one they are a member of.")
 
   let account: { clientId: string | null; clientNumber: string | null; generalMatterNumber: string | null }
@@ -299,15 +327,27 @@ export async function convertLead(q: LeadQueries, contacts: ContactEditQueries, 
     matter = found
   } else {
     const generalId = await q.generalMatterId(account.clientId)
-    if (!generalId) throw new LeadError('LEAD_CONVERSION_FAILED', 409, 'The client has no .0 Client General Matters for the lead\'s Workstream entries.')
+    if (!generalId) throw new LeadError('LEAD_CONVERSION_FAILED', 409, 'The client has no .0 Client General Matters for the entry that names the lead.')
     matter = { id: generalId, matter_number: account.generalMatterNumber ?? `${account.clientNumber}.0` }
   }
-  const moved = await q.convert(
-    current.id,
-    account.clientId,
-    matter.id,
-    now,
-    auditFor(actor, 'CONVERT', current.id, { clientId: account.clientId, clientNumber: account.clientNumber, matterId: matter.id, matterNumber: matter.matter_number, newAccount }, account.clientId),
+  const clientId = account.clientId
+  const lead = serializeLead(current)
+  await withNewWsid((wsid) =>
+    q.convert(
+      current.id,
+      clientId,
+      matter.id,
+      accountEntry(actor, wsid, {
+        clientId,
+        matterId: matter.id,
+        subject: `Lead ${lead.lcid ?? lead.displayName} converted to a client`,
+        noteHtml: `<p>Lead ${leadChip(lead)} converted to a client. Its earlier entries are in its LeadStream: press the lead, or turn on LeadStream above this list.</p>`,
+        now,
+        from: 'lead conversion',
+      }),
+      now,
+      auditFor(actor, 'CONVERT', current.id, { clientId, clientNumber: account.clientNumber, matterId: matter.id, matterNumber: matter.matter_number, newAccount }, clientId),
+    ),
   )
   return {
     lead: serializeLead(await requireLead(q, current.id)),
@@ -317,6 +357,6 @@ export async function convertLead(q: LeadQueries, contacts: ContactEditQueries, 
     matterId: matter.id,
     matterNumber: matter.matter_number,
     newAccount,
-    movedWorkstreamEntries: moved,
+    movedWorkstreamEntries: 0,
   }
 }

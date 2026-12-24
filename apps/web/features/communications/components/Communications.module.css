@@ -79,3 +79,15 @@
   --CommunicationTagSurface: #090a0b;
   --CommunicationTagText: #ffffff;
 }
+
+/**
+ * LeadStream (docs/28, web patch 723): on a lead's panel, or one lead entry in a client's or the firm's list, the dark
+ * chat's surfaces and lines become the LeadStream colors, so everything inside is tinted without a class of its own.
+ */
+.leadStreamColors {
+  --kr-theme-communication-surface: var(--kr-theme-leadstream-surface);
+  --kr-theme-communication-surface-elevated: var(--kr-theme-leadstream-surface-elevated);
+  --kr-theme-communication-composer-surface: var(--kr-theme-leadstream-surface-elevated);
+  --kr-theme-communication-line: var(--kr-theme-leadstream-line);
+  --kr-theme-communication-reaction-surface: color-mix(in srgb, var(--kr-theme-leadstream-line) 35%, var(--kr-theme-leadstream-surface-elevated));
+}

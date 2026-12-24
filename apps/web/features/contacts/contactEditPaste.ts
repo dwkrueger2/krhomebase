@@ -31,17 +31,17 @@ export const ENTITY_SUBTYPE_OPTIONS = [['llc', 'LLC'], ['corporation', 'Corporat
  *  - a person with an open client account (or the box ticked): "Client";
  *  - a person with a lead not yet converted (`leadLcid`, read with the contact): "Lead";
  *  - anyone else: "Non-Client".
- * A closed client account counts as no account.
+ * A closed client account counts as no account. An account whose proposal is out reads "Proposal Sent" (docs/28).
  */
-export function contactTypeLabel(contact: Pick<KRContactRecord, 'kind' | 'isClient' | 'clientStatus' | 'leadLcid'>, draft: Pick<KRContactDraft, 'entitySubtype' | 'isClient'>): string {
+export function contactTypeLabel(contact: Pick<KRContactRecord, 'kind' | 'isClient' | 'clientStatus' | 'leadLcid' | 'clientStage'>, draft: Pick<KRContactDraft, 'entitySubtype' | 'isClient'>): string {
   const openAccount = contact.isClient && contact.clientStatus !== 'inactive'
   const client = draft.isClient ?? openAccount
   if (contact.kind === 'entity') {
     const subtype = draft.entitySubtype || 'unknown'
     const words = ENTITY_SUBTYPE_OPTIONS.find(([value]) => value === subtype)?.[1] ?? subtype
-    return `Entity - ${words}${client ? ' (Client)' : ''}`
+    return `Entity - ${words}${client ? ` (${contact.clientStage === 'proposal_sent' ? 'Proposal Sent' : 'Client'})` : ''}`
   }
-  if (client) return 'Client'
+  if (client) return contact.clientStage === 'proposal_sent' ? 'Proposal Sent' : 'Client'
   return contact.leadLcid ? 'Lead' : 'Non-Client'
 }
 

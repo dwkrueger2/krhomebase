@@ -1,7 +1,7 @@
 # Contact, Entity, Trust, and Lead Import JSONC Instructions
 
-<small>Version 1.1.5</small><br>
-<small>Updated Dec 24, 2026 11:28am</small>
+<small>Version 2.0.0</small><br>
+<small>Updated Dec 24, 2026 1:52pm</small>
 
 This is the old instruction file (its own version 1.2, Sep 28, 2026, prepared for KRHomebase v1.1.5 p 441), copied for the Firm Settings → Data Import page. The parts that no longer match KR Homebase are changed: the route names and what the contact create route saves. Lead rows are imported since the Leads port (Nov 13, 2026).
 

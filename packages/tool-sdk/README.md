@@ -1,6 +1,6 @@
 # KR Homebase Tool Kit: Developer Guide
-<small>Version 3.1</small><br>
-<small>Updated Dec 23, 2026 6:01pm</small>
+<small>Version 3.2</small><br>
+<small>Updated Dec 24, 2026 2:29pm</small>
 
 **Who this is for:** a developer building an outside tool for KR Homebase without access to the KR Homebase code.
 
@@ -230,7 +230,7 @@ import { callsDocument, defineTool } from '@krhomebase/tool-sdk/manifest'
 
 export const tool = defineTool({
   // ...
-  calls: { 'GET /v1/contacts': 1, 'POST /v1/leads': 1 }, // {} when it uses none
+  calls: { 'GET /v1/contacts': 1, 'POST /v1/leads': 2 }, // {} when it uses none
 })
 ```
 

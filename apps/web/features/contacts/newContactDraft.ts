@@ -18,6 +18,8 @@
  * web patch 669 (a new person's lead is made in the editor).
  *
  * Pure, so `newContactDraft.test.ts` checks it without a screen.
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): the related people and businesses go with their types (`relatedLinks`).
  */
 
 import { CONTACT_ADDRESS_TYPES, CONTACT_PHONE_KINDS, usStateCode, websiteAddress, type ContactAddressType, type ContactCreateBody, type ContactCreateLead, type ContactPhoneKind, type LeadCreateBody, type LeadPerson } from '@krhomebase/contracts'
@@ -35,7 +37,7 @@ export function newContactKind(type: NewContactType, clientKind: KRContactKind):
 
 /** An empty draft: the editor's create mode starts from it. */
 export function emptyNewContactDraft(): KRContactDraft {
-  return { displayName: '', entitySubtype: 'unknown', firstName: '', middleName: '', lastName: '', suffix: '', preferredName: '', titlePrefix: '', email: '', emailSecondary: '', phone: '', phoneSecondary: '', fax: '', website: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', otherAddresses: [], otherPhones: [], otherEmails: [], notes: '', isClient: false, clientNumber: '', relatedContactIds: [] }
+  return { displayName: '', entitySubtype: 'unknown', firstName: '', middleName: '', lastName: '', suffix: '', preferredName: '', titlePrefix: '', email: '', emailSecondary: '', phone: '', phoneSecondary: '', fax: '', website: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', otherAddresses: [], otherPhones: [], otherEmails: [], notes: '', isClient: false, clientNumber: '', relatedLinks: [] }
 }
 
 /** What must be put right before the save, or null (see the file comment). */
@@ -134,7 +136,6 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
   const otherAddresses = (draft.otherAddresses ?? [])
     .map((address) => ({ addressLine1: kept(address.addressLine1), addressLine2: kept(address.addressLine2), city: kept(address.city), state: usStateCode(address.state) || undefined, postalCode: kept(address.postalCode), addressType: savedAddressType(kind, address.addressType) }))
     .filter((address) => address.addressLine1 || address.addressLine2 || address.city || address.state || address.postalCode)
-  const related = [...new Set(draft.relatedContactIds ?? [])]
   const morePhones = (draft.otherPhones ?? []).flatMap((entry) => {
     const value = normalizePhoneNumber(entry.phone).value
     return value ? [{ phone: value, phoneKind: phoneKindOf(entry.phoneKind) }] : []
@@ -161,9 +162,8 @@ export function newContactCreateBody(draft: KRContactDraft, options: NewContactB
     ...(morePhones.length ? { otherPhones: morePhones } : {}),
     // Web patch 695 (API patch 129): the emails after the first two, empty ones left out.
     ...(moreEmails.length ? { otherEmails: moreEmails } : {}),
-    ...(related.length ? { relatedContactIds: related } : {}),
-    // Web patch 693 (API patch 127): a new person's businesses (Related entities); a business has none.
-    ...(kind === 'individual' && draft.relatedEntityIds?.length ? { relatedEntityIds: [...new Set(draft.relatedEntityIds)] } : {}),
+    // Web patch 723 (API patch 154): the related people and businesses with their types.
+    ...(draft.relatedLinks?.length ? { relatedLinks: draft.relatedLinks } : {}),
     notes: notesToLead ? undefined : notes,
     createClient: type === 'client',
     ...(type === 'client' ? { clientNumber: kept(draft.clientNumber), officeId: options.officeId || undefined } : {}),

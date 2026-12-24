@@ -218,6 +218,10 @@ export const WorkstreamListQuery = z.object({
   subgroup: WorkstreamSubgroup.optional().describe('Only this activity type.'),
   subgroups: subgroupList,
   assigneeUserId: id('Only entries assigned to this user.').optional(),
+  leadStream: z
+    .enum(['true'])
+    .optional()
+    .describe("With `clientId`, `true`: also the LeadStream, the entries written while this client was a lead (they stay on the lead: `leadId` and `lcid` are set, `clientId` is null). Not with a chosen matter, because a lead's entries have none (docs/28, API patch 154)."),
   ...moreFilters,
   limit,
   cursor,

@@ -388,7 +388,7 @@ export async function listActivities(q: WorkstreamQueries, query: WorkstreamList
   const clientId = query.clientId!
   await requireClient(q, clientId)
   const matter = query.matterId ? await requireClientMatter(q, clientId, query.matterId) : null
-  const rows = await q.list({ clientId, matterId: matter?.id, includeNoMatter: Boolean(matter?.matter_number.endsWith('.0')), ...common }, cursor, query.limit)
+  const rows = await q.list({ clientId, matterId: matter?.id, includeNoMatter: Boolean(matter?.matter_number.endsWith('.0')), leadStream: query.leadStream === 'true', ...common }, cursor, query.limit)
   return page(rows, query.limit, tasks)
 }
 

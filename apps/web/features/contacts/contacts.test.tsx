@@ -269,10 +269,10 @@ describe('contact edits (stage 1d, parts 3 and 4)', () => {
     const { draftFromContact, draftsMatch } = await import('./components/ContactEditDialog.client')
     const record = contact('a', 'Ann Example', { firstName: 'Ann', lastName: 'Example', dob: '02/03/1960', relatedContacts: [{ id: 'b', displayName: 'Bob' }] })
     const draft = draftFromContact(record)
-    expect(draft).toMatchObject({ firstName: 'Ann', dob: '1960-02-03', relatedContactIds: ['b'] })
+    expect(draft).toMatchObject({ firstName: 'Ann', dob: '1960-02-03', relatedLinks: [{ kind: 'individual', contactId: 'b', type: 'related_contact' }] })
     expect(draftsMatch(draft, draftFromContact(record))).toBe(true)
     expect(draftsMatch({ ...draft, city: 'Elsewhere' }, draft)).toBe(false)
-    expect(draftsMatch({ ...draft, relatedContactIds: [] }, draft)).toBe(false)
+    expect(draftsMatch({ ...draft, relatedLinks: [] }, draft)).toBe(false)
   })
 
   it('carries the addresses after the first, and notices one added, changed or taken off (web patch 661)', async () => {

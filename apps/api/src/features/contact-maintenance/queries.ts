@@ -104,6 +104,7 @@ const INDIVIDUAL_RELATIONSHIPS: readonly KnownRelationship[] = [
 
 const ENTITY_RELATIONSHIPS: readonly KnownRelationship[] = [
   ['entity_address', 'entity_id'], ['entity_contact_method', 'entity_id'], ['entity_contact', 'entity_id'],
+  ['entity_relationship', 'entity_a_id'], ['entity_relationship', 'entity_b_id'],
   ['client', 'entity_id'], ['client_member', 'entity_id'], ['matter_party', 'entity_id'], ['event', 'related_entity_id'],
   ['conflict_check', 'checked_against_entity_id'], ['document_record', 'entity_id'], ['asset_ownership', 'co_owner_entity_id'],
   ['asset_ownership', 'owner_entity_id'], ['beneficiary_designation', 'beneficiary_entity_id'], ['asset_detail_entity', 'entity_id'],
@@ -128,7 +129,7 @@ const CLIENT_HISTORY_TABLES: ReadonlyArray<{ table: string; label: string; clien
     ['event', 'Events', ['related_client_id']],
     ['event_participant', 'Event participants', ['client_id']],
     ['invoice', 'Invoices', ['billed_to_client_id']],
-    ['lead', 'A lead converted into this account', ['converted_client_id']],
+    ['lead', 'A lead converted into this account, or sent a proposal on it', ['converted_client_id', 'proposal_client_id']],
     ['ledger_entry', 'Ledger entries', ['client_id']],
     ['matter_billing_profile', 'Billing profiles', ['billing_client_id', 'receivable_client_id']],
     ['payment', 'Payments', ['client_id']],

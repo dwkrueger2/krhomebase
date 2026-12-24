@@ -6,7 +6,7 @@
  *   GET   /v1/leads/{leadId}             one lead, by id or LCID (read roles)
  *   POST  /v1/leads                      create for an existing or a new person (write roles and contacts.create)
  *   PATCH /v1/leads/{leadId}             change status, urgency, summary, practice area, assignee (write roles)
- *   POST  /v1/leads/{leadId}/conversion  make the person a client (or use their account) and move the lead's Workstream (write roles and contacts.create)
+ *   POST  /v1/leads/{leadId}/conversion  make the person a client, or use their account (write roles and contacts.create)
  *
  * Lead notes are Workstream entries (`/v1/workstream` with `leadId`). Rules: `rules.ts`. Writes pass the write gate
  * and are audited (resource `leads`; the client account's own rows by contact-edits). Outside tools may read leads
@@ -81,13 +81,13 @@ export const createLeadRoute = defineRoute({
   summary: 'Creates a lead for an existing person (a client too), or for a new person created with their email, phone and address (with duplicateCheck, refused when they look like an existing contact); a person with an open lead gets it back, one whose lead is closed gets a new one.',
   access: { roles: LEAD_WRITE_ROLES },
   toolAccess: 'leads:write',
-  callNumber: 1,
+  callNumber: 2,
   toolChannels: ['frame'],
   permission: CONTACTS_CREATE,
-  errors: ['LEAD_INDIVIDUAL_NOT_FOUND', 'LEAD_PUBLIC_INQUIRY_SOURCE', 'LEAD_LCID_EXHAUSTED', 'CONTACT_POSSIBLE_DUPLICATE', 'VALIDATION_MISSING_FIRST_NAME', 'VALIDATION_MISSING_LAST_NAME', 'LEADS_UNAVAILABLE'],
+  errors: ['LEAD_INDIVIDUAL_NOT_FOUND', 'LEAD_PUBLIC_INQUIRY_SOURCE', 'LEAD_LCID_EXHAUSTED', 'LEAD_PROPOSAL_STATUS', 'CONTACT_POSSIBLE_DUPLICATE', 'VALIDATION_MISSING_FIRST_NAME', 'VALIDATION_MISSING_LAST_NAME', 'LEADS_UNAVAILABLE'],
   sideEffects: ['Writes lead', 'Writes individual, individual_contact_method, address and individual_address for a new person', 'Writes audit_log'],
   request: { body: { content: json(LeadCreateBody), required: true } },
-  responses: { 200: savedReply, 404: notFound404, 409: error('No free LCID after eight tries (LEAD_LCID_EXHAUSTED), or a new person with duplicateCheck looks like an existing contact (CONTACT_POSSIBLE_DUPLICATE; ids and reasons in details.matches).'), 422: error('A refused field (LEAD_PUBLIC_INQUIRY_SOURCE, or a contact rule such as VALIDATION_MISSING_FIRST_NAME).'), 503: unavailable503 },
+  responses: { 200: savedReply, 404: notFound404, 409: error('No free LCID after eight tries (LEAD_LCID_EXHAUSTED), or a new person with duplicateCheck looks like an existing contact (CONTACT_POSSIBLE_DUPLICATE; ids and reasons in details.matches).'), 422: error('A refused field (LEAD_PUBLIC_INQUIRY_SOURCE; LEAD_PROPOSAL_STATUS, because status proposal is set only by sending a proposal; or a contact rule such as VALIDATION_MISSING_FIRST_NAME).'), 503: unavailable503 },
 })
 
 export const updateLeadRoute = defineRoute({
@@ -97,31 +97,31 @@ export const updateLeadRoute = defineRoute({
   summary: "Changes a lead's status, urgency, summary, practice area or assignee (only the fields sent).",
   access: { roles: LEAD_WRITE_ROLES },
   toolAccess: 'leads:write',
-  callNumber: 1,
+  callNumber: 2,
   toolChannels: ['frame'],
-  errors: ['LEAD_NOT_FOUND', 'LEAD_ASSIGNEE_NOT_FOUND', 'LEADS_UNAVAILABLE'],
+  errors: ['LEAD_NOT_FOUND', 'LEAD_ASSIGNEE_NOT_FOUND', 'LEAD_PROPOSAL_STATUS', 'LEAD_PROPOSAL_OPEN', 'LEADS_UNAVAILABLE'],
   sideEffects: ['Writes lead', 'Writes audit_log'],
   request: { params: LeadParams, body: { content: json(LeadUpdateBody), required: true } },
-  responses: { 200: savedReply, 404: notFound404, 422: error('The assignee is not an active staff user (LEAD_ASSIGNEE_NOT_FOUND).'), 503: unavailable503 },
+  responses: { 200: savedReply, 404: notFound404, 409: error('A proposal is out, so the status changes only by accepting or declining it (LEAD_PROPOSAL_OPEN).'), 422: error('The assignee is not an active staff user (LEAD_ASSIGNEE_NOT_FOUND), or status proposal was sent (LEAD_PROPOSAL_STATUS: it is set only by sending a proposal).'), 503: unavailable503 },
 })
 
 export const convertLeadRoute = defineRoute({
   method: 'post',
   path: '/v1/leads/{leadId}/conversion',
   feature: 'leads',
-  summary: "Converts a lead: the person becomes a client (next free number and its .0 matter), or a client's lead uses their account; the lead is marked Won, and its Workstream entries move to the .0 or the matter chosen.",
+  summary: "Converts a lead: the person becomes a client (next free number and its .0 matter), or a client's lead uses their account; the lead is marked Won and keeps its entries (its LeadStream), and the client's WorkStream gets one entry that names the lead, on the .0 or the matter chosen.",
   access: { roles: LEAD_WRITE_ROLES },
   toolAccess: 'leads:write',
-  callNumber: 1,
+  callNumber: 2,
   toolChannels: ['frame'],
   permission: CONTACTS_CREATE,
-  errors: ['LEAD_NOT_FOUND', 'LEAD_ALREADY_CONVERTED', 'LEAD_CONVERSION_FAILED', 'LEAD_CONVERSION_CLIENT_MISMATCH', 'LEAD_CONVERSION_MATTER_MISMATCH', 'VALIDATION_INVALID_CLIENT_NUMBER', 'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 'LEADS_UNAVAILABLE'],
-  sideEffects: ['Writes client, matter and matter_party (the client account)', 'Writes lead and workstream_activity', 'Writes audit_log'],
+  errors: ['LEAD_NOT_FOUND', 'LEAD_ALREADY_CONVERTED', 'LEAD_PROPOSAL_OPEN', 'LEAD_CONVERSION_FAILED', 'LEAD_CONVERSION_CLIENT_MISMATCH', 'LEAD_CONVERSION_MATTER_MISMATCH', 'VALIDATION_INVALID_CLIENT_NUMBER', 'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 'LEADS_UNAVAILABLE'],
+  sideEffects: ['Writes client, matter and matter_party (the client account)', 'Writes lead, workstream_activity (one entry) and task (the lead\'s open tasks)', 'Writes audit_log'],
   request: { params: LeadParams, body: { content: json(LeadConversionBody), required: true } },
   responses: {
     200: { description: 'The converted lead and its client.', content: json(successEnvelope(LeadConvertedData)) },
     404: notFound404,
-    409: error('Already converted (LEAD_ALREADY_CONVERTED) or the account could not be opened (LEAD_CONVERSION_FAILED).'),
+    409: error('Already converted (LEAD_ALREADY_CONVERTED), a proposal is out on another account of theirs (LEAD_PROPOSAL_OPEN), or the account could not be opened (LEAD_CONVERSION_FAILED).'),
     422: error("The client number is not valid or is taken (VALIDATION_INVALID_CLIENT_NUMBER, VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED), the account is not the person's (LEAD_CONVERSION_CLIENT_MISMATCH), or the matter is not that client's (LEAD_CONVERSION_MATTER_MISMATCH)."),
     503: unavailable503,
   },

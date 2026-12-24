@@ -40,6 +40,9 @@ colors:
   communication-surface: "#0f1011"
   communication-surface-elevated: "#202124"
   communication-line: "#3c4043"
+  leadstream-surface: "#33182a"
+  leadstream-surface-elevated: "#42233a"
+  leadstream-line: "#6b4560"
   communication-text: "#e8eaed"
   communication-accent: "#a8c7fa"
 typography:
@@ -247,6 +250,8 @@ Old components read these names, each with a fixed fallback color, but no old th
 
 ### Communications (dark layer)
 The Communications screens use their own dark set, modeled on a chat client: **Night** (communication-surface), **Night Raised** (communication-surface-elevated), **Night Line** (communication-line), **Night Text** (communication-text) and **Night Link** (communication-accent). The rest of the dark set is in `theme.css`. Use it only inside Communications.
+
+**LeadStream** (web patch 723, the requester, Dec 24, 2026): a lead's entries sit on **Plum** (leadstream-surface), **Plum Raised** (leadstream-surface-elevated) and **Plum Line** (leadstream-line) in place of the three Night surfaces, on the lead's own list and on each such entry in a client's list. Text and type colors are unchanged (5.2 to 1 or better). Personal settings; the same in light and dark. Plum means "written while this was a lead" and nothing else.
 
 ### Dark theme (the person's choice)
 Since Settings stage 2 (plan `docs/08_Settings_Dashboard_Plan.md`, decision 2) each person may choose a dark theme in User Settings → Preferences. It is not a second palette for components: `theme.css` gives the same `--kr-theme-*` tokens dark values under `data-kr-theme="dark"` (on the frame, and on `<html>` for dialogs and pop-outs), so a component that reads tokens is dark without any change of its own. The frame stays navy (a little deeper); surfaces are slate (`#10161d` page, `#18212b` cards); text is pale (`#e3e9ef`, muted `#a3b0be`); state and accent colors are lighter so they read on slate. Printing always uses the light values. A component that writes `bg-white` or another fixed color for a surface does not follow the theme: read `--kr-theme-card-surface` instead. Deliberate white marks on the navy frame (the menu collapse handle, the avatar) and self-contained status pills with their own light fill and dark text are allowed.

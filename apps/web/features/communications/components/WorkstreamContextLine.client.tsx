@@ -8,11 +8,13 @@
  *
  * Web patch 597 (the requester: the full view listed the matter twice): `withMatterTitle` adds the matter's title
  * ("Matter 090.0 Client General Matters"), so the full view needs no matter box of its own under the line.
+ *
+ * LeadStream (docs/28, web patch 723, the requester, Dec 24, 2026): a lead's entry names no matter.
  */
 
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import { clientLinkTitle } from '../communicationTypes'
-import type { LedgerActivityRow } from '../workstreamLedgerRows'
+import { isLeadStreamEntry, type LedgerActivityRow } from '../workstreamLedgerRows'
 import { WorkstreamTypeTags } from './WorkstreamTypeTags.client'
 import WorkstreamWipButton from './WorkstreamWipButton.client'
 import WorkstreamAiBadge from './WorkstreamAiBadge.client'
@@ -51,8 +53,8 @@ export default function WorkstreamContextLine({ className, onBeforeOpen, row, to
       ) : (
         <span>{ownerLabel}</span>
       )}
-      <span aria-hidden="true">·</span>
-      {activity.matterId ? (
+      {isLeadStreamEntry(activity) ? null : <span aria-hidden="true">·</span>}
+      {isLeadStreamEntry(activity) ? null : activity.matterId ? (
         <KRCodeLink clientId={activity.clientId} code={activity.matterId} kind="matter" title={`Open Matter ${row.matterNumber}${activity.matterTitle ? ` · ${activity.matterTitle}` : ''}`} tone={tone} onBeforeOpen={onBeforeOpen}>
           {withMatterTitle && activity.matterTitle ? `Matter ${row.matterNumber} ${activity.matterTitle}` : `Matter ${row.matterNumber}`}
         </KRCodeLink>

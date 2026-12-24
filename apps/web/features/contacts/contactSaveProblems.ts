@@ -55,6 +55,7 @@ export const CONTACT_FIELD_LABELS: Record<keyof ContactUpdateBody, string> = {
   registeredAgentId: 'Registered agent',
   relatedContactIds: 'Related contacts',
   relatedEntityIds: 'Related entities',
+  relatedLinks: 'Relationships',
   relatedContactsRemovedHereOnly: 'Related contacts',
   email: 'Email',
   emailSecondary: 'Second email',

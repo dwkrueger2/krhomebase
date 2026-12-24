@@ -1,7 +1,7 @@
 # Billing Plans
 
-<small>Version 1.1.5</small><br>
-<small>Updated Dec 24, 2026 11:28am</small>
+<small>Version 2.0.0</small><br>
+<small>Updated Dec 24, 2026 1:52pm</small>
 
 A billing plan bills a flat-fee engagement in parts: a deposit at signing, then the rest as each piece of work is finished. The work is entered once, whole, and each invoice bills a part of it. The design and the decisions behind it are in `docs/16_Billing_Plans_Plan.md`.
 

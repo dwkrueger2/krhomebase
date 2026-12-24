@@ -9,6 +9,8 @@
  *
  * Web patch 586 (FB-0019): the contact photo calls (`uploadContactPhoto`, `cropContactPhoto`, `removeContactPhoto`).
  * Web patch 673 (API patch 116): a client account's people (`fetchClientAccount`, `saveClientAccount`, `createJointAccount`).
+ *
+ * Dec 24, 2026 (docs/28, API patch 154): the links without a type, and giving one its type.
  */
 
 import {
@@ -29,7 +31,9 @@ import {
   ContactResolutionPreflightData,
   ContactUpdateData,
   ErrorEnvelope,
+  LinkTypeData,
   NextClientNumberData,
+  UntypedLinksData,
   successEnvelope,
   type ClientStatusBody,
   type ContactCreateBody,
@@ -38,6 +42,8 @@ import {
   type ContactResolutionBody,
   type ContactUpdateBody,
   type JointAccountCreateBody,
+  type LinkTypeBody,
+  type UntypedLink,
 } from '@krhomebase/contracts'
 import { z } from 'zod'
 import { contactFromApiRow } from './contactsStore.client'
@@ -189,6 +195,16 @@ export function removeContactPhoto(contactId: string) {
 }
 
 // ---- client accounts
+
+/** The links still saved only as "Related contact" (docs/28, API patch 154). */
+export function fetchUntypedLinks() {
+  return call('/v1/contact-links/untyped', UntypedLinksData)
+}
+
+/** Gives one of them its type; both cards change. */
+export function saveLinkType(table: UntypedLink['table'], linkId: string, body: LinkTypeBody) {
+  return call(`/v1/contact-links/${table}/${encodeURIComponent(linkId)}`, LinkTypeData, { method: 'PATCH', body })
+}
 
 export function lookupClientNumber(clientNumber: string) {
   return call(`/v1/clients?${new URLSearchParams({ clientNumber }).toString()}`, ClientLookupData)

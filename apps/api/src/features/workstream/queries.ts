@@ -31,6 +31,7 @@
 
 import type { WorkstreamEntryLink } from '@krhomebase/contracts'
 import { auditStatement, type AuditEntry } from '../../platform/queries.ts'
+import type { AccountEntry } from './accountEntry.ts'
 
 export class WorkstreamUnavailableError extends Error {
   constructor(cause: unknown) {
@@ -170,6 +171,8 @@ export interface ActivityFilter {
   ownerKind?: 'lead' | 'client'
   /** Leave out practice accounts' entries (the firm feed unless More filters asks for them; docs/19). */
   hidePractice?: boolean
+  /** With `clientId`: also the LeadStream, the entries written while this client was a lead (docs/28). */
+  leadStream?: boolean
 }
 
 /** The position after which a page starts. */
@@ -329,6 +332,20 @@ const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_
   LEFT JOIN user pu ON pu.id = w.performed_by_user_id
   LEFT JOIN individual pi ON pi.id = pu.individual_id`
 
+/** The statements that save an entry KR Homebase writes itself, for a caller's own batch (docs/28; `accountEntry.ts`). */
+export function accountEntryStatements(db: D1Database, entry: AccountEntry): D1PreparedStatement[] {
+  return [
+    db
+      .prepare(
+        `INSERT INTO workstream_activity (id, wsid, client_id, lead_id, matter_id, subgroup, activity_at, subject, note_body, note_format,
+           next_steps_json, visibility, performed_by_user_id, created_at, updated_at)
+         VALUES (?1, ?2, ?3, NULL, ?4, 'Notes', ?5, ?6, ?7, 'html', '[]', 'internal', ?8, ?5, ?5)`,
+      )
+      .bind(entry.id, entry.wsid, entry.clientId, entry.matterId, entry.now, entry.subject, entry.noteHtml, entry.userId),
+    auditStatement(db, entry.audit),
+  ]
+}
+
 /** Thrown when an AI connector key already saved an entry with this request key (docs/24). */
 export class AiRequestKeyUsedError extends Error {
   constructor() {
@@ -399,7 +416,16 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
           values.push(value)
           return `?${values.length}`
         }
-        if (filter.clientId) where.push(`w.client_id = ${bind(filter.clientId)}`)
+        if (filter.clientId) {
+          const client = bind(filter.clientId)
+          // LeadStream (docs/28): the entries of the leads that became this client or got its proposal, and of its own person.
+          where.push(
+            filter.leadStream
+              ? `(w.client_id = ${client} OR w.lead_id IN (SELECT sl.id FROM lead sl WHERE sl.converted_client_id = ${client} OR sl.proposal_client_id = ${client}
+                   OR sl.individual_id = (SELECT sc.individual_id FROM client sc WHERE sc.id = ${client})))`
+              : `w.client_id = ${client}`,
+          )
+        }
         if (filter.leadId) where.push(`w.lead_id = ${bind(filter.leadId)}`)
         if (filter.ownerKind === 'lead') where.push('w.lead_id IS NOT NULL')
         if (filter.ownerKind === 'client') where.push('w.client_id IS NOT NULL')
@@ -407,7 +433,8 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
         if (filter.hidePractice) where.push('COALESCE(c.is_practice, 0) = 0')
         if (filter.matterId) {
           const matter = bind(filter.matterId)
-          where.push(filter.includeNoMatter ? `(w.matter_id = ${matter} OR w.matter_id IS NULL)` : `w.matter_id = ${matter}`)
+          // A lead's entry has no matter, so a chosen matter leaves the LeadStream out.
+          where.push(filter.includeNoMatter ? `(w.matter_id = ${matter} OR (w.matter_id IS NULL AND w.lead_id IS NULL))` : `w.matter_id = ${matter}`)
         }
         // A type matches the main type or any other type of the entry (FB-0016).
         if (filter.subgroup) {

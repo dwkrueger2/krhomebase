@@ -53,9 +53,9 @@ describe('the check', () => {
 
 describe('the body', () => {
   it('carries every field of a person, empty fields left out', () => {
-    const body = newContactCreateBody(draft({ firstName: ' Dee ', lastName: 'Newton', titlePrefix: 'Dr.', email: 'DEE@example.com', phone: '5550100001', phoneKind: 'cell', fax: '5550100002', website: 'example.com', state: 'Texas', dob: '1980-01-02', ssn: '123-45-6789', relatedContactIds: ['ann', 'ann'], otherAddresses: [address({ addressLine1: '9 Side St', city: 'Plano', state: 'TX', addressType: 'mailing' }), address({ addressLine1: ' ' })], notes: 'Met at the fair.' }), { type: 'person', kind: 'individual' })
+    const body = newContactCreateBody(draft({ firstName: ' Dee ', lastName: 'Newton', titlePrefix: 'Dr.', email: 'DEE@example.com', phone: '5550100001', phoneKind: 'cell', fax: '5550100002', website: 'example.com', state: 'Texas', dob: '1980-01-02', ssn: '123-45-6789', relatedLinks: [{ kind: 'individual', contactId: 'ann', type: 'parent' }], otherAddresses: [address({ addressLine1: '9 Side St', city: 'Plano', state: 'TX', addressType: 'mailing' }), address({ addressLine1: ' ' })], notes: 'Met at the fair.' }), { type: 'person', kind: 'individual' })
     expect(() => ContactCreateBody.parse(body)).not.toThrow()
-    expect(body).toMatchObject({ kind: 'individual', firstName: 'Dee', titlePrefix: 'Dr.', email: 'dee@example.com', phone: '(555) 010-0001', phoneKind: 'cell', fax: '(555) 010-0002', state: 'TX', dob: '1980-01-02', relatedContactIds: ['ann'], notes: 'Met at the fair.', createClient: false })
+    expect(body).toMatchObject({ kind: 'individual', firstName: 'Dee', titlePrefix: 'Dr.', email: 'dee@example.com', phone: '(555) 010-0001', phoneKind: 'cell', fax: '(555) 010-0002', state: 'TX', dob: '1980-01-02', relatedLinks: [{ kind: 'individual', contactId: 'ann', type: 'parent' }], notes: 'Met at the fair.', createClient: false })
     expect(body.otherAddresses).toEqual([{ addressLine1: '9 Side St', city: 'Plano', state: 'TX', addressType: 'mailing' }].map((address) => expect.objectContaining(address)))
     expect(body).not.toHaveProperty('duplicateCheck')
     expect(JSON.parse(JSON.stringify(body))).not.toHaveProperty('middleName')

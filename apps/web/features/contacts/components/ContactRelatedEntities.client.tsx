@@ -9,9 +9,12 @@
  * Read-only, like the rest of the header: a line opens the business (`onOpenContact`); hovering shows the contact hover
  * card (the header's shared `useRelatedContactHover`). The links are made from the business's own editor (Point of
  * contact, Registered agent, Related contacts). The box keeps the look of the header's other boxes.
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): a business with a type (Employer, Advisor) is in Related Contacts' groups; this
+ * box keeps the roles and the businesses linked with no type yet.
  */
 
-import type { KRContactRecord } from '../types'
+import type { KRRelatedEntity } from '../types'
 import { relatedContactLabel, type useRelatedContactHover } from './RelatedContactHover.client'
 
 /** Padding, spacing, display, and layout utilities (the header's association boxes). */
@@ -44,7 +47,8 @@ const STYLES = {
 // const b4 = STYLES.b4
 
 export interface ContactRelatedEntitiesProps {
-  contact: KRContactRecord
+  /** What this box lists (`plainBusinesses`). */
+  entities: readonly KRRelatedEntity[]
   /** The header's hover card (one for both boxes). */
   hover: ReturnType<typeof useRelatedContactHover>
   /** Opens the business as an open contact. */
@@ -52,8 +56,7 @@ export interface ContactRelatedEntitiesProps {
 }
 
 /** Draws the Related Entities box of a person. */
-export default function ContactRelatedEntities({ contact, hover, onOpenContact }: ContactRelatedEntitiesProps) {
-  const entities = contact.relatedEntities ?? []
+export default function ContactRelatedEntities({ entities, hover, onOpenContact }: ContactRelatedEntitiesProps) {
   return (
     <div className={`${LAYOUT_STYLES.block} ${STYLES.block}`} data-kr-element="contact-related-entities">
       <h3 className={`${LAYOUT_STYLES.title} ${STYLES.title}`}>Related Entities</h3>

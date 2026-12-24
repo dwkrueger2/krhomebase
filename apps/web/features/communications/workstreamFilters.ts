@@ -114,7 +114,8 @@ export function moreFilterQuery(filters: WorkstreamMoreFilters, viewerId: string
  */
 export function matchesMoreFilters(activity: WorkstreamActivity, filters: WorkstreamMoreFilters, viewerId: string | null, now: Date, generalMatterId: string | null = null): boolean {
   if (activity.clientIsPractice && !filters.practice) return false
-  if (filters.matterId && activity.matterId !== filters.matterId && !(filters.matterId === generalMatterId && !activity.matterId)) return false
+  // A lead's entry has no matter and is on no matter, not even the .0 (docs/28).
+  if (filters.matterId && activity.matterId !== filters.matterId && !(filters.matterId === generalMatterId && !activity.matterId && !activity.leadId)) return false
   if (filters.enteredBy && activity.performedByUserId !== filters.enteredBy) return false
   if (filters.mentionsMe && !(viewerId && activity.noteHtml?.includes('data-ws-tag="user"') && activity.noteHtml.includes(`data-ws-code="${viewerId}"`))) return false
   if (filters.assignedToMe && activity.assigneeUserId !== viewerId && !activity.tasks?.some((task) => task.assignees.some((person) => person.userId === viewerId))) return false

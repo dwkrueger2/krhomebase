@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { ContactDuplicateCheck } from './contactDuplicates.ts'
 import { CONTACT_MAX_OTHER_EMAILS, CONTACT_MAX_OTHER_PHONES, ContactAddressType, ContactDetail, ContactListItem, ContactPhoneKind } from './contacts.ts'
 import { ContactCreateLead } from './leads.ts'
+import { RelatedLinkInput } from './relationships.ts'
 
 const text = (max: number) => z.string().trim().max(max)
 const optionalText = (max: number) => text(max).nullable().optional()
@@ -137,6 +138,11 @@ export const ContactCreateBody = z
       .max(100)
       .optional()
       .describe("A person only: the businesses on their Related Entities list, entity ids (API patch 127). Each is linked as Related Contact (`entity_contact`), the same link the business's own Related contacts makes; ignored for a business."),
+    relatedLinks: z
+      .array(RelatedLinkInput)
+      .max(200)
+      .optional()
+      .describe('Related people and businesses with their types (docs/28, API patch 154): takes the place of relatedContactIds and relatedEntityIds. A type says what the other contact is to this one; the other card shows the opposite.'),
     otherAddresses: z
       .array(ContactOtherAddressInput)
       .max(5)
@@ -218,6 +224,11 @@ export const ContactUpdateBody = z
     // businesses they are linked to as Related Contact. Left out: unchanged. A business where they hold another role
     // (point of contact, registered agent, executor, trustee) is not changed from here. Ignored for a business.
     relatedEntityIds: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
+    relatedLinks: z
+      .array(RelatedLinkInput)
+      .max(200)
+      .optional()
+      .describe('The whole list of related people and businesses with their types (docs/28, API patch 154): takes the place of relatedContactIds and relatedEntityIds. A type says what the other contact is to this one; the other card shows the opposite. A contact may be listed once for each type. Left out: the id lists are used, and no type changes.'),
     email: optionalText(254),
     emailSecondary: optionalText(254).describe('A second email (API patch 129), saved as a contact method that is not primary. Left out: unchanged on an edit; empty: the second email is taken off.'),
     phone: optionalText(40),
@@ -301,6 +312,8 @@ export const ClientSummary = z.object({
   prospectStatus: z.string(),
   status: z.string(),
   updatedAt: z.string().nullable(),
+  proposalSentAt: z.string().nullable().optional().describe('When a proposal was last sent on this account (docs/28); with prospectStatus it says the stage (clientStageOf). Left out by an older API.'),
+  proposalDeclinedAt: z.string().nullable().optional().describe('When that proposal was declined.'),
 })
 export type ClientSummary = z.infer<typeof ClientSummary>
 

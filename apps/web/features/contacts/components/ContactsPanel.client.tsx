@@ -21,6 +21,9 @@
  * opened. A likely duplicate the person chose to open instead is opened (with the Lead type, and from its search for a
  * person already saved, Create Lead opens for that person instead: web patch 679). The pencil opens the contact and its
  * editor.
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): Sort relationships, under the list, names the links saved only as Related contact
+ * (`SortRelationshipsDialog`), for whoever may change contacts.
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -32,6 +35,7 @@ import { requestContactEdit } from '../contactEditRequests'
 import { openContact } from '../openContact'
 import type { KRContactRecord } from '../types'
 import { useContactCapabilities } from '../useContactCapabilities.client'
+import SortRelationshipsDialog from './SortRelationshipsDialog.client'
 import LeadCreateDialog from '@/features/leads/components/LeadCreateDialog.client'
 import ContactCreateEditorDialog from './ContactCreateEditorDialog.client'
 import ContactLedger from './ContactLedger.client'
@@ -40,9 +44,12 @@ type ContactLedgerFilter = 'clients' | 'people' | 'entities' | 'trusts'
 
 const LAYOUT_STYLES = {
   panel: 'p-[8px] gap-[8px] grid min-w-0',
+  tools: 'flex items-center',
+  tool: 'px-[10px] min-h-[24px]',
 } as const
 
 const STYLES = {
+  tool: 'cursor-pointer rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[11px] font-extrabold text-(color:--kr-theme-text) hover:border-(--kr-theme-brand-primary-active)',
   status: 'm-0 text-[11px] leading-[1.35] text-(color:--kr-theme-text-muted)',
   statusSuccess: 'text-(color:--kr-theme-success)',
   statusError: 'text-(color:--kr-theme-danger)',
@@ -72,6 +79,8 @@ export default function ContactsPanel() {
   const [createOpen, setCreateOpen] = useState(false)
   // A saved person chosen for a lead in the editor's Lead type (web patch 679): Create Lead for them.
   const [leadPerson, setLeadPerson] = useState<KRContactRecord | null>(null)
+  // Sort relationships (docs/28, web patch 723): the links that have no type yet.
+  const [sortOpen, setSortOpen] = useState(false)
   const [createStatus, setCreateStatus] = useState('')
   const [createError, setCreateError] = useState('')
 
@@ -152,6 +161,12 @@ export default function ContactsPanel() {
         }
         onSelectContact={(contact) => openContact(navigation, contact)}
       />
+      {capabilities.canUpdate ? (
+        <div className={LAYOUT_STYLES.tools}>
+          <button className={`${LAYOUT_STYLES.tool} ${STYLES.tool}`} data-kr-action="sort-relationships" title="Name the links saved only as Related contact" type="button" onClick={() => setSortOpen(true)}>Sort relationships</button>
+        </div>
+      ) : null}
+      {sortOpen ? <SortRelationshipsDialog onClose={() => setSortOpen(false)} onSaved={() => void dataStore?.refresh()} /> : null}
       <p className={`${STYLES.status} ${error || createError ? STYLES.statusError : status ? STYLES.statusSuccess : ''}`}>{error || createError || createStatus || status}</p>
       <ContactCreateEditorDialog
         open={createOpen}

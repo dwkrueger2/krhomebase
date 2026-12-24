@@ -40,11 +40,12 @@
  *    person approves it (API patch 86; the rule is contracts `contactDuplicates.ts`).
  */
 
-import { CONTACT_POSSIBLE_DUPLICATE, contactDuplicateReasons, websiteAddress, type ContactDuplicateMatch, type ContactDuplicateSubject } from '@krhomebase/contracts'
-import type { ClientStatusBody, ClientStatusData, ContactAddressType, ContactCreateBody, ContactCreateData, ContactPhoneKind, ContactUpdateBody } from '@krhomebase/contracts'
+import { clientStageOf, CONTACT_POSSIBLE_DUPLICATE, contactDuplicateReasons, RELATIONSHIP_TYPE_INFO, relationshipFits, relationshipLabel, relationshipTypeOfRole, websiteAddress, type ContactDuplicateMatch, type ContactDuplicateSubject } from '@krhomebase/contracts'
+import type { ClientStatusBody, ClientStatusData, ContactAddressType, ContactCreateBody, ContactCreateData, ContactPhoneKind, ContactUpdateBody, LinkTypeBody, LinkTypeData, LinkTypeParams, RelatedLinkInput, UntypedLinksData } from '@krhomebase/contracts'
 import type { AddressFields, AddressLinkRow, ClientRow, ContactEditQueries, ContactKind, EntityContactRow, MethodRow, NewMethod, RelationshipRow, RelationshipSide } from './queries.ts'
 import { ADDITIONAL_PHONE_LABEL, addressTypeLookupId, contactMethodSlots, otherEmailRows, otherPhoneRows, PHONE_KIND_LABEL, phoneKindOfLabel, RELATIONSHIP_SIDE_REMOVED_LOOKUP_ID } from '../contacts/rules.ts'
 import { isFirmOffice } from '../billing/office.ts'
+import { linkChanges, occupationOf, pairStore, roleStore } from './links.ts'
 import { builtInProfile, readFirmProfile } from '../firm/rules.ts'
 
 // ----------------------------------------------------------------------------------------------------------
@@ -189,7 +190,7 @@ export function generatePublicCode(): string {
   return characters.join('')
 }
 
-function isUniqueClash(error: unknown, table: string, column: string): boolean {
+export function isUniqueClash(error: unknown, table: string, column: string): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return message.includes(`UNIQUE constraint failed: ${table}.${column}`) || message.includes(`${table}_${column}`)
 }
@@ -228,13 +229,15 @@ function clientAccountStatements(
   prospectStatus: string,
   now: string,
   officeId: string | null = null,
+  proposalSentAt: string | null = null,
 ) {
   const clientId = newId('cli')
   const matterId = `mat_${crypto.randomUUID()}`
   return {
     clientId,
+    matterId,
     statements: [
-      q.insertClient({ id: clientId, clientNumber, clientType: kind, contactId, displayName, prospectStatus, createdByUserId: actor.userId, officeId, now }),
+      q.insertClient({ id: clientId, clientNumber, clientType: kind, contactId, displayName, prospectStatus, createdByUserId: actor.userId, officeId, proposalSentAt, now }),
       q.insertGeneralMatter(matterId, clientNumber, actor.userId, now),
       q.insertPrimaryClientParty(`mpa_${crypto.randomUUID()}`, matterId, clientId, now),
       auditFor(q, actor, 'CREATE', 'client', clientId, { clientNumber, clientType: kind, generalMatterNumber: `${clientNumber}.0`, ...(officeId ? { officeId } : {}) }, clientId),
@@ -254,6 +257,23 @@ export function dateOfDeathValue(value: string | null | undefined, now: string):
     throw new ContactEditError('VALIDATION_INVALID_DATE_OF_DEATH', 422, 'Enter the date of death as a real date, not after today.')
   }
   return text
+}
+
+/**
+ * The checked statements of a new client account, for a caller that saves them with its own (Proposal Sent, docs/28):
+ * the number sent, else the next free one.
+ */
+export async function newClientAccount(
+  q: ContactEditQueries,
+  actor: Actor,
+  account: { kind: ContactKind; contactId: string; clientNumber?: string; displayName: string; prospectStatus: string; proposalSentAt?: string; now: string },
+) {
+  const sent = clean(account.clientNumber)
+  const requested = sent ? normalizeClientNumber(sent) : null
+  if (sent && !requested) throw new ContactEditError('VALIDATION_INVALID_CLIENT_NUMBER', 422, 'Client number must be a positive whole number.')
+  const clientNumber = requested ?? nextClientNumber(await q.allClientNumbers())
+  await requireFreeClientNumber(q, clientNumber, null)
+  return { clientNumber, ...clientAccountStatements(q, actor, account.kind, account.contactId, clientNumber, account.displayName, account.prospectStatus, account.now, null, account.proposalSentAt ?? null) }
 }
 
 /** Throws when a client number is not free. */
@@ -386,13 +406,14 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
     const matches = (await findDuplicateContacts(q, { kind, firstName, lastName, preferredName, legalName, emails: [email, emailSecondary, ...moreEmails], phones: [phone, phoneSecondary, ...morePhones.map((entry) => entry.value)] })).filter((match) => !approved.has(match.contactId))
     if (matches.length) throw new ContactEditError(CONTACT_POSSIBLE_DUPLICATE, 409, 'A contact with the same email, phone or name already exists.', { matches })
   }
-  const relatedIds = idSet(body.relatedContactIds ?? [])
+  // `relatedLinks` (docs/28) takes the place of both id lists.
+  const relatedIds = body.relatedLinks ? [] : idSet(body.relatedContactIds ?? [])
   const pointOfContactId = kind === 'entity' ? clean(body.pointOfContactId) : null
   const registeredAgentId = kind === 'entity' ? clean(body.registeredAgentId) : null
   // Every chosen person must exist; refused here, before anything is saved.
   await requireIndividuals(q, idSet([...relatedIds, pointOfContactId, registeredAgentId]))
   // API patch 127: a person's businesses; refused here too, before anything is saved. A business has none.
-  const relatedEntityIds = kind === 'individual' ? idSet(body.relatedEntityIds ?? []) : []
+  const relatedEntityIds = kind === 'individual' && !body.relatedLinks ? idSet(body.relatedEntityIds ?? []) : []
   await requireEntities(q, relatedEntityIds)
   const contactId = newId(kind === 'individual' ? 'ind' : 'ent')
 
@@ -519,9 +540,11 @@ export async function createContact(q: ContactEditQueries, body: ContactCreateBo
       statements.push(...(await entityContactStatements(q, actor, contactId, pointOfContactId, registeredAgentId, relatedIds, now)))
     }
 
+    if (body.relatedLinks?.length) statements.push(...(await relatedLinkStatements(q, actor, kind, contactId, body.relatedLinks, [], now)))
+
     let clientId: string | null = null
     if (clientNumber) {
-      const account = clientAccountStatements(q, actor, kind, contactId, clientNumber, displayName, 'proposed', now, officeId)
+      const account = clientAccountStatements(q, actor, kind, contactId, clientNumber, displayName, 'engaged', now, officeId)
       clientId = account.clientId
       statements.push(...account.statements)
     }
@@ -845,6 +868,55 @@ async function requireEntities(q: ContactEditQueries, ids: string[]): Promise<vo
 }
 
 /**
+ * A contact's related people and businesses with their types (docs/28; `links.ts` holds the rule). Used when the save
+ * sends `relatedLinks`; the id lists below still serve an older browser and outside tools, and never change a type.
+ */
+async function relatedLinkStatements(q: ContactEditQueries, actor: Actor, kind: ContactKind, contactId: string, links: readonly RelatedLinkInput[], removedHereOnly: string[], now: string): Promise<D1PreparedStatement[]> {
+  const desired = links.filter((link) => link.contactId !== contactId)
+  const wrong = desired.find((link) => !relationshipFits(link.type, `${kind}-${link.kind}`))
+  if (wrong) throw new ContactEditError('VALIDATION_RELATIONSHIP_TYPE', 422, `"${RELATIONSHIP_TYPE_INFO[wrong.type].label}" does not fit a link between ${kind === 'entity' ? 'a business' : 'a person'} and ${wrong.kind === 'entity' ? 'a business' : 'a person'}.`)
+  const of = (other: ContactKind) => desired.filter((link) => link.kind === other)
+  await requireIndividuals(q, idSet(of('individual').map((link) => link.contactId)))
+  await requireEntities(q, idSet(of('entity').map((link) => link.contactId)))
+  const other: ContactKind = kind === 'individual' ? 'entity' : 'individual'
+  const [pairs, roles] = [await pairStore(q, kind, contactId, now), await roleStore(q, kind, contactId, now)]
+  return [
+    { store: pairs, links: of(kind), prefix: 'irel' },
+    { store: roles, links: of(other), prefix: 'ect' },
+  ].flatMap(({ store, links: wanted, prefix }) =>
+    linkChanges(store, wanted, new Set(removedHereOnly), () => newId(prefix)).flatMap((change) => [change.statement, auditFor(q, actor, change.action, store.table, change.id, change.detail)]),
+  )
+}
+
+/** The links still saved only as Related contact, for the list that sorts them (docs/28). Writes nothing. */
+export async function listUntypedLinks(q: ContactEditQueries): Promise<UntypedLinksData> {
+  const rows = await q.untypedLinks()
+  return {
+    links: rows.map((row) => ({
+      id: row.id,
+      table: row.link_table,
+      from: { kind: row.link_table === 'individual' ? 'individual' : 'entity', id: row.from_id, displayName: row.from_name, code: row.from_code },
+      to: { kind: row.link_table === 'entity' ? 'entity' : 'individual', id: row.to_id, displayName: row.to_name, code: row.to_code },
+    })),
+  }
+}
+
+/** Sets one link's type, written from the first contact's card. The other card gets the opposite. */
+export async function setLinkType(q: ContactEditQueries, actor: Actor, params: LinkTypeParams, body: LinkTypeBody, now: string): Promise<LinkTypeData> {
+  const ends = await q.linkEnds(params.table, params.linkId)
+  if (!ends) throw new ContactEditError('CONTACT_LINK_NOT_FOUND', 404, 'That link is no longer there. Load the list again.')
+  const fromKind: ContactKind = params.table === 'individual' ? 'individual' : 'entity'
+  const toKind: ContactKind = params.table === 'entity' ? 'entity' : 'individual'
+  if (!relationshipFits(body.type, `${fromKind}-${toKind}`)) throw new ContactEditError('VALIDATION_RELATIONSHIP_TYPE', 422, `"${RELATIONSHIP_TYPE_INFO[body.type].label}" does not fit this link.`)
+  const store = params.table === 'entity_contact' ? await roleStore(q, 'entity', ends.from_id, now) : await pairStore(q, fromKind, ends.from_id, now)
+  const row = store.rows.find((link) => link.id === params.linkId)
+  if (!row) throw new ContactEditError('CONTACT_LINK_NOT_FOUND', 404, 'That link is no longer there. Load the list again.')
+  if (store.rows.some((link) => link !== row && !link.ended && link.otherId === row.otherId && link.type === body.type)) throw new ContactEditError('CONTACT_LINK_EXISTS', 409, 'These two contacts already have a link of that type.')
+  await q.run([store.save(row, body.type, occupationOf(body)), auditFor(q, actor, 'UPDATE', store.table, row.id, { type: body.type, occupation: body.occupation ?? null, from: row.type })])
+  return { id: row.id, label: relationshipLabel(body.type, body.occupation, body.occupationOther) }
+}
+
+/**
  * A person's Related Entities as a replace set (API patch 127; the requester, Dec 9, 2026: "Goal is to provide a link
  * to related entity. Not reinvent the relationship."). It is the same `entity_contact` row the business's own editor
  * writes under Related contacts, so both sides always agree. Only the Related Contact role is changed from the
@@ -854,12 +926,16 @@ async function requireEntities(q: ContactEditQueries, ids: string[]): Promise<vo
  */
 async function personEntityStatements(q: ContactEditQueries, actor: Actor, individualId: string, entityIds: string[], now: string): Promise<D1PreparedStatement[]> {
   await requireEntities(q, entityIds)
-  const links = (await q.entityLinksOfPerson(individualId)).filter((row) => row.role_lookup_id === ENTITY_ROLE_RELATED)
+  const every = await q.entityLinksOfPerson(individualId)
+  // API patch 154: an employer or an advised business is linked already, so it gets no second, untyped link.
+  const typed = new Set(every.filter((row) => !row.end_date && row.role_lookup_id !== ENTITY_ROLE_RELATED && relationshipTypeOfRole(row.role_lookup_id)).map((row) => row.entity_id))
+  const links = every.filter((row) => row.role_lookup_id === ENTITY_ROLE_RELATED)
   const statements: D1PreparedStatement[] = []
   for (const row of links.filter((link) => !link.end_date && !entityIds.includes(link.entity_id))) {
     statements.push(q.endEntityContact(row.id, now), auditFor(q, actor, 'UPDATE', 'entity_contact', row.id, { ended: true, from: 'person' }))
   }
   for (const entityId of entityIds) {
+    if (typed.has(entityId)) continue
     const rows = links.filter((link) => link.entity_id === entityId)
     if (rows.some((link) => !link.end_date)) continue
     const earlier = rows[0]
@@ -936,10 +1012,10 @@ async function entityContactStatements(
   entityId: string,
   pointOfContactId: string | null,
   registeredAgentId: string | null,
-  relatedIds: string[],
+  relatedIds: string[] | null,
   now: string,
 ): Promise<D1PreparedStatement[]> {
-  await requireIndividuals(q, idSet([pointOfContactId, registeredAgentId, ...relatedIds]))
+  await requireIndividuals(q, idSet([pointOfContactId, registeredAgentId, ...(relatedIds ?? [])]))
   const existing = await q.entityContactsOf(entityId)
   const statements: D1PreparedStatement[] = []
   const end = (row: EntityContactRow) => statements.push(q.endEntityContact(row.id, now), auditFor(q, actor, 'UPDATE', 'entity_contact', row.id, { ended: true }))
@@ -962,9 +1038,11 @@ async function entityContactStatements(
     else insert(assignment.individualId, assignment.role, assignment.isPrimary)
   }
 
-  // Related contacts: a replace set.
+  // Related contacts: a replace set. Null: `relatedLinks` holds them (docs/28). The card lists employees and advisors
+  // here too (API patch 154), so an id kept keeps its type and one left out ends it.
+  if (!relatedIds) return statements
   const desired = idSet(relatedIds)
-  const currentRelated = existing.filter((row) => row.role_lookup_id === ENTITY_ROLE_RELATED && !row.end_date)
+  const currentRelated = existing.filter((row) => relationshipTypeOfRole(row.role_lookup_id) && !row.end_date)
   for (const row of currentRelated) if (!desired.includes(row.individual_id)) end(row)
   for (const individualId of desired) {
     if (currentRelated.some((row) => row.individual_id === individualId)) continue
@@ -1046,9 +1124,10 @@ export async function updateContact(
       statements.push(q.setDateOfDeath(contactId, dateOfDeath, now), auditFor(q, actor, 'UPDATE', 'individual', contactId, { dateOfDeath }))
     }
     displayName = individualDisplayName(firstName, lastName, preferredName)
-    statements.push(...(await individualRelationshipStatements(q, actor, contactId, idSet(body.relatedContactIds ?? []), idSet(body.relatedContactsRemovedHereOnly ?? []), now)))
+    if (body.relatedLinks) statements.push(...(await relatedLinkStatements(q, actor, kind, contactId, body.relatedLinks, idSet(body.relatedContactsRemovedHereOnly ?? []), now)))
+    else statements.push(...(await individualRelationshipStatements(q, actor, contactId, idSet(body.relatedContactIds ?? []), idSet(body.relatedContactsRemovedHereOnly ?? []), now)))
     // API patch 127: left out keeps the person's businesses as they are (an older browser never sends it).
-    if (body.relatedEntityIds !== undefined) statements.push(...(await personEntityStatements(q, actor, contactId, idSet(body.relatedEntityIds), now)))
+    if (!body.relatedLinks && body.relatedEntityIds !== undefined) statements.push(...(await personEntityStatements(q, actor, contactId, idSet(body.relatedEntityIds), now)))
   } else {
     const legalName = clean(body.displayName)
     if (!legalName) throw new ContactEditError('VALIDATION_MISSING_ENTITY_NAME', 422, 'Legal name is required.')
@@ -1077,7 +1156,8 @@ export async function updateContact(
     )
     displayName = legalName
     statements.push(
-      ...(await entityContactStatements(q, actor, contactId, clean(body.pointOfContactId), clean(body.registeredAgentId), idSet(body.relatedContactIds ?? []), now)),
+      ...(await entityContactStatements(q, actor, contactId, clean(body.pointOfContactId), clean(body.registeredAgentId), body.relatedLinks ? null : idSet(body.relatedContactIds ?? []), now)),
+      ...(body.relatedLinks ? await relatedLinkStatements(q, actor, kind, contactId, body.relatedLinks, [], now) : []),
     )
   }
 
@@ -1153,6 +1233,8 @@ export function serializeClient(row: ClientRow) {
     prospectStatus: row.prospect_status,
     status: row.status,
     updatedAt: row.updated_at,
+    proposalSentAt: row.proposal_sent_at,
+    proposalDeclinedAt: row.proposal_declined_at,
   }
 }
 
@@ -1162,6 +1244,8 @@ export function serializeClient(row: ClientRow) {
  *  - `isClient: true` with an account: it is made active, renumbered if asked (number must be free) and its
  *    General Matter renamed to match.
  *  - `isClient: true` without one: a new account with its General Matter.
+ *  - While a proposal is out (docs/28) the account cannot be closed here (409 `CLIENT_PROPOSAL_OPEN`: decline it), and
+ *    renumbering it leaves it Proposal Sent. A declined one made active becomes a client.
  */
 export async function setClientStatus(q: ContactEditQueries, body: ClientStatusBody, actor: Actor): Promise<ClientStatusData> {
   const requestedText = clean(body.clientNumber)
@@ -1178,6 +1262,7 @@ export async function setClientStatus(q: ContactEditQueries, body: ClientStatusB
 
   if (!body.isClient) {
     if (!existing) return { clientId: null, clientNumber: null, status: null, generalMatterNumber: null }
+    if (clientStageOf(serializeClient(existing)) === 'proposal_sent') throw new ContactEditError('CLIENT_PROPOSAL_OPEN', 409, 'A proposal is out on this account. Accept or decline it instead.')
     await q.run([
       q.updateClientAccount(existing.id, existing.client_number, 'inactive', existing.display_name, now),
       auditFor(q, actor, 'UPDATE', 'client', existing.id, { status: 'inactive' }, existing.id),

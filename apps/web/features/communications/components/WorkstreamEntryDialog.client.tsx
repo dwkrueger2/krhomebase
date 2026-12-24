@@ -102,7 +102,7 @@ import { useFollowNoteTag } from '../workstreamFollow.client'
 import { linkCodesInNoteHtml, retitleWorkstreamTagChips, WORKSTREAM_TAG_CHIP_STYLES } from '../workstreamTags'
 import { workstreamNoteChipKey } from '../workstreamEntryContext'
 import { communicationDateLabel } from '../communicationTypes'
-import { activityTypesOf, ledgerRowFromActivity } from '../workstreamLedgerRows'
+import { activityTypesOf, isLeadStreamEntry, ledgerRowFromActivity } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
 import WorkstreamComments from './WorkstreamComments.client'
@@ -268,6 +268,8 @@ export function workstreamEntryChanged(state: {
 /** Draws the dialog for one entry. */
 export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps) {
   const { activity, assigneeOptions, billingNoteClientId = null, canDelete, clientNumber = null, contacts, focusComment = false, inline = false, onClose, onCommentsChange, onDelete, onDirtyChange, onEditingEnd, onNoteTagsChange, onReassigned, onUpdate, showClose = true, startEditing = false, viewerUserId = null } = props
+  // A lead's entry has the LeadStream colors (docs/28, web patch 723).
+  const leadColors = isLeadStreamEntry(activity) ? communicationColors.leadStreamColors : ''
   const [editing, setEditing] = useState(startEditing)
   const [title, setTitle] = useState(activity.title)
   const [types, setTypes] = useState<WorkstreamSubgroup[]>(() => activityTypesOf(activity))
@@ -395,7 +397,7 @@ export default function WorkstreamEntryDialog(props: WorkstreamEntryDialogProps)
           <section
             aria-labelledby={titleId}
             aria-modal={inline ? undefined : true}
-            className={inline ? `${LAYOUT_STYLES.inline} ${STYLES.inline}` : `${LAYOUT_STYLES.dialog} ${STYLES.dialog} ${communicationColors.panelColors}`}
+            className={inline ? `${LAYOUT_STYLES.inline} ${STYLES.inline} ${leadColors}` : `${LAYOUT_STYLES.dialog} ${STYLES.dialog} ${communicationColors.panelColors} ${leadColors}`}
             data-kr-id={inline ? `workstream-entry-inline-${activity?.wsid ?? 'new'}` : 'workstream-summary-edit-dialog'}
             role={inline ? 'region' : 'dialog'}
           >

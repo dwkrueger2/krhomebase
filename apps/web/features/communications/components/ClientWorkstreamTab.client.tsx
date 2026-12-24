@@ -63,6 +63,10 @@
  *  - A practice account's tab starts with More filters, Practice accounts, on (`clientTabFilters`), so its entries show;
  *    All activity and Clear go back to that. Turning it off hides them, and the band says so.
  *  - Lead and Internal are greyed on its composer: an entry here goes to this client and its matters.
+ *
+ * LeadStream (docs/28, web patch 723, the requester, Dec 24, 2026): the entries written while the client was a lead stay on the lead and are read with the
+ * client's (`leadStream`). The **LeadStream** toggle shows or hides them here, in the LeadStream colors: hidden at first
+ * for a client, shown while a proposal is out (`leadStreamShown`). The client's own first entry says which lead it was.
  */
 
 import type { Matter, WorkstreamActivity, WorkstreamAssignee } from '@krhomebase/contracts'
@@ -84,7 +88,7 @@ import { useWorkstreamColumns } from '../useWorkstreamColumns.client'
 import { useWorkstreamTours } from '../useWorkstreamTours.client'
 import { clientTabFilters, matchesMoreFilters, moreFilterCount, sameMoreFilters, showsWipView, withWipView, type WorkstreamMoreFilters as MoreFilters } from '../workstreamFilters'
 import WorkstreamWipView from './WorkstreamWipView.client'
-import { generalMatterNumber, ledgerRowFromActivity, mergeSavedActivity, rowMatchesFilter, type LedgerActivityFilter, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
+import { generalMatterNumber, isLeadStreamEntry, ledgerRowFromActivity, mergeSavedActivity, rowMatchesFilter, type LedgerActivityFilter, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
 // Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
 import communicationColors from './Communications.module.css'
 import WorkstreamActivityLedger from './WorkstreamActivityLedger.client'
@@ -126,6 +130,8 @@ export interface ClientWorkstreamTabProps {
   requestedMatter?: { matterId: string; count: number } | null
   /** The client is a practice account (web patch 698; docs/19): More filters, Practice accounts, starts on here (web patch 706). */
   isPractice?: boolean
+  /** LeadStream entries show at first (docs/28): while a proposal is out. */
+  leadStreamShown?: boolean
 }
 
 /** The matter's sequence after the point (`306.12` → 12), for `.0` first. */
@@ -169,13 +175,16 @@ export function taskProblemSentence(taskError: string): string {
 }
 
 /** Renders a client's WorkStream tab. */
-export default function ClientWorkstreamTab({ clientId, clientNumber, displayName, isPractice = false, matters, requestedMatter = null, viewer = null }: ClientWorkstreamTabProps) {
+export default function ClientWorkstreamTab({ clientId, clientNumber, displayName, isPractice = false, leadStreamShown = false, matters, requestedMatter = null, viewer = null }: ClientWorkstreamTabProps) {
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   // The SHOW filter: the types shown, empty for All (web patch 596: several at once).
   const [filter, setFilter] = useState<LedgerActivityFilter>([])
   // More filters (FB-0030): the Workstream section's, with Matter; a requested matter starts it.
   const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => clientTabFilters(isPractice, requestedMatter?.matterId))
   const [activities, setActivities] = useState<WorkstreamActivity[]>([])
+  // The LeadStream toggle (docs/28); it follows the client's stage until the person presses it.
+  const [leadStreamChoice, setLeadStreamChoice] = useState<boolean | null>(null)
+  const leadStreamOn = leadStreamChoice ?? leadStreamShown
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -236,7 +245,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         const all: WorkstreamActivity[] = []
         let cursor: string | undefined
         for (let page = 0; page < CLIENT_WORKSTREAM_MAX_PAGES; page += 1) {
-          const data = await fetchWorkstream({ clientId, limit: CLIENT_WORKSTREAM_PAGE_SIZE, cursor })
+          const data = await fetchWorkstream({ clientId, leadStream: 'true', limit: CLIENT_WORKSTREAM_PAGE_SIZE, cursor })
           if (request !== requestRef.current) return
           all.push(...data.activities.filter((activity) => !all.some((known) => known.wsid === activity.wsid)))
           if (!data.nextCursor) break
@@ -258,15 +267,16 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // Web patch 692 (the requester, Dec 9, 2026: "the workstream was not getting updated without a refresh"): another
   // person's entry or task for this client is read again quietly: the first page (100 entries, newest first) merged
   // into the list, rows with an unsaved change in place left as they are. No spinner; nothing while a load runs.
-  const quietRef = useRef({ loading: true, keep: new Set<string>() as ReadonlySet<string> })
-  quietRef.current = { loading, keep: dirtyIds }
+  const quietRef = useRef({ loading: true, leads: false, keep: new Set<string>() as ReadonlySet<string> })
+  const leadEntries = useMemo(() => activities.filter(isLeadStreamEntry), [activities])
+  quietRef.current = { loading, leads: leadEntries.length > 0, keep: dirtyIds }
   useEffect(
     () =>
       subscribeChanges((news) => {
-        const touches = news.everything || news.changes.some((change) => change.area === 'workstream' && change.clientId === clientId)
+        const touches = news.everything || news.changes.some((change) => change.area === 'workstream' && (change.clientId === clientId || (!change.clientId && quietRef.current.leads)))
         if (!touches || quietRef.current.loading) return
         const request = requestRef.current
-        fetchWorkstream({ clientId, limit: CLIENT_WORKSTREAM_PAGE_SIZE })
+        fetchWorkstream({ clientId, leadStream: 'true', limit: CLIENT_WORKSTREAM_PAGE_SIZE })
           .then((data) => {
             if (request !== requestRef.current) return
             setActivities((current) => mergeFreshEntries(current, data.activities, quietRef.current.keep, !data.nextCursor))
@@ -279,7 +289,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
 
   // A task saved anywhere in this window shows under its entry; an entry moved to another client leaves (web patch 630).
   useEffect(
-    () => onTaskChanged((task) => setActivities((current) => current.map((activity) => withTaskChange(activity, task)).filter((activity) => activity.clientId === clientId))),
+    () => onTaskChanged((task) => setActivities((current) => current.map((activity) => withTaskChange(activity, task)).filter((activity) => activity.clientId === clientId || isLeadStreamEntry(activity)))),
     [clientId],
   )
 
@@ -309,11 +319,12 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   // The More filters work on the loaded list too (FB-0030); the .0 matter keeps the entries saved without a matter.
   const viewerId = viewer?.userId ?? null
   const shown = useMemo(() => {
+    const listed = leadStreamOn || !leadEntries.length ? activities : activities.filter((activity) => !isLeadStreamEntry(activity))
     // Practice accounts (web patch 698): their entries show while More filters, Practice accounts, is on (here it starts on).
-    if (!moreFilterCount(moreFilters) && !activities.some((activity) => activity.clientIsPractice)) return activities
+    if (!moreFilterCount(moreFilters) && !listed.some((activity) => activity.clientIsPractice)) return listed
     const now = new Date()
-    return activities.filter((activity) => matchesMoreFilters(activity, moreFilters, viewerId, now, generalMatter?.id ?? null))
-  }, [activities, generalMatter?.id, moreFilters, viewerId])
+    return listed.filter((activity) => matchesMoreFilters(activity, moreFilters, viewerId, now, generalMatter?.id ?? null))
+  }, [activities, generalMatter?.id, leadEntries, leadStreamOn, moreFilters, viewerId])
   const allRows = useMemo<LedgerActivityRow[]>(() => shown.map((activity) => ledgerRowFromActivity(activity, clientNumber)), [shown, clientNumber])
   // The SHOW filter works on the loaded list: an entry shows under each of its types.
   const rows = useMemo(() => allRows.filter((row) => rowMatchesFilter(row, filter)), [allRows, filter])
@@ -376,7 +387,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
   useEffect(
     () =>
       subscribeWorkstreamEntries((activity) => {
-        if (activity.clientId === clientId) setActivities((current) => (current.some((entry) => entry.wsid === activity.wsid) ? mergeSavedActivity(current, activity, clientId) : current))
+        if (activity.clientId === clientId || isLeadStreamEntry(activity)) setActivities((current) => (current.some((entry) => entry.wsid === activity.wsid) ? mergeSavedActivity(current, activity, clientId) : current))
       }),
     [clientId],
   )
@@ -437,7 +448,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
           </PracticeBand>
         </div>
       ) : null}
-      {/* The Workstream section's filter row, in view while the tab scrolls (web patch 706); no Leads: one client's entries */}
+      {/* The Workstream section's filter row, in view while the tab scrolls (web patch 706), with the client's LeadStream */}
       <CommunicationActivityFilters
         actions={
           <button className={`${LAYOUT_STYLES.email} ${STYLES.email}`} data-kr-element="workstream-email" type="button" onClick={() => setEmailOpen(true)}>
@@ -446,6 +457,15 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
         }
         barRef={columns.barRef}
         collapsedView={presentation === 'SingleLine'}
+        leadStream={{
+          shown: leadStreamOn,
+          count: leadEntries.length,
+          onToggle: () =>
+            guardFold(() => {
+              setLeadStreamChoice(!leadStreamOn)
+              setSelectedId(null)
+            }),
+        }}
         moreFilters={
           <WorkstreamMoreFilters
             clearTo={tabFilters}
@@ -521,7 +541,7 @@ export default function ClientWorkstreamTab({ clientId, clientNumber, displayNam
               key={`${row.id}-${inPlace.id === row.id ? inPlace.count : 0}`}
               activity={row.activity}
               assigneeOptions={assigneeOptions}
-              billingNoteClientId={clientId}
+              billingNoteClientId={isLeadStreamEntry(row.activity) ? undefined : clientId}
               canDelete={viewer?.role === 'super_admin'}
               clientNumber={clientNumber}
               contacts={contacts}

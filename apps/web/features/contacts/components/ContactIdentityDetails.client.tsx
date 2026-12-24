@@ -28,7 +28,10 @@
  *
  * Nov 23, 2026 (the requester's plan, web patch 586): a person's businesses are listed in their own box, **Related
  *   Entities** (`ContactRelatedEntities`), under Related Contacts, which stays people only. A business's Related
- *   Contacts also lists its point of contact and registered agent, each with that role (`relatedPeopleOf`).
+ *   Contacts also lists its point of contact and registered agent, each with that role (`relatedLinks.ts`).
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): Related Contacts is grouped by type (Family, Employer, Employees, Advisors,
+ *   Businesses, Other), and typed businesses are in the groups. The state pill says Proposal Sent, with its days.
  *
  * Read-only: nothing here writes.
  * Dec 9, 2026 (web patch 694, API patch 128; the requester: "add up to 10 separate phone number but only list the 1st 4 on
@@ -50,13 +53,15 @@
  *   or a practice account's owner.
  */
 
-import { websiteAddress, websiteLabel } from '@krhomebase/contracts'
+import { CLIENT_STAGE_LABELS, websiteAddress, websiteLabel } from '@krhomebase/contracts'
 import { useState, type FC, type ReactNode } from 'react'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import KRCopyPreviewButton from '@/components/ui/KRCopyPreviewButton.client'
+import { proposalSentLabel } from '@/features/proposals/proposalWords'
 import { contactCopyTexts } from '../contactCopyText'
+import { plainBusinesses, relatedGroups } from '../relatedLinks'
 import type { KRContactRecord } from '../types'
 import ClientAccountPeopleDialog from './ClientAccountPeopleDialog.client'
 import ContactRelatedEntities from './ContactRelatedEntities.client'
@@ -91,6 +96,9 @@ const LAYOUT_STYLES = {
   associationBlock: 'pl-[10px] min-w-0 max-[1023px]:pl-0 max-[1023px]:pt-[8px]',
   associationTitle: 'm-0 mb-[4px]',
   associationList: 'gap-[3px] flex max-h-[74px] flex-col overflow-auto pr-[4px]',
+  /** A group's heading inside the Related Contacts list. */
+  groupTitle: 'm-0 mt-[2px] first:mt-0',
+  relatedList: 'gap-[3px] flex max-h-[148px] flex-col overflow-auto pr-[4px]',
   associationItem: 'gap-[8px] grid min-w-0 grid-cols-[7ch_minmax(0,1fr)] items-baseline px-0 py-[1px] whitespace-nowrap text-left',
   /** A related contact: the name first, then the relationship (its words are wider than a matter number's column). */
   relatedItem: 'gap-[6px] grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline px-0 py-[1px] whitespace-nowrap text-left',
@@ -112,6 +120,8 @@ const STYLES = {
   name: 'overflow-hidden text-ellipsis whitespace-nowrap font-(family-name:--kr-theme-font-display) text-[25px] font-extrabold leading-[1.1] tracking-[0.005em] text-(color:--kr-theme-text) max-[767px]:text-[21px]',
   pill: 'inline-flex rounded-full border border-(--kr-theme-line) bg-(--kr-theme-shell-surface) px-[8px] py-[3px] text-[11px] font-bold uppercase tracking-[0.04em] text-(color:--kr-theme-text)',
   pillClient: 'border-(--kr-theme-success)/[.3] bg-(--kr-theme-success)/[.12] text-(color:--kr-theme-success)',
+  /** Proposal Sent (web patch 723): waiting on them, so the attention color, not the client green. */
+  pillProposal: 'border-(--kr-theme-orange)/[.4] bg-(--kr-theme-orange)/[.12] text-(color:--kr-theme-text)',
   pillMuted: 'text-(color:--kr-theme-text-muted)',
   pillClientNumber: 'font-black',
   /** The person has died (a date of death is saved); muted, never alarming. */
@@ -127,6 +137,7 @@ const STYLES = {
   associationTitle: 'text-[12px] font-extrabold uppercase tracking-[0.08em] text-(color:--kr-theme-text)',
   associationItem:
     'border-0 bg-transparent font-[inherit] text-[12px] text-(color:--kr-theme-text) no-underline cursor-pointer hover:text-(color:--kr-theme-accent-dark) hover:underline hover:underline-offset-2 focus-visible:text-(color:--kr-theme-accent-dark) focus-visible:underline focus-visible:underline-offset-2',
+  groupTitle: 'text-[11px] font-bold text-(color:--kr-theme-text-muted)',
   associationItemMeta: 'text-[11px] text-(color:--kr-theme-text-muted)',
   mutedText: 'text-[11px] leading-[1.35] text-(color:--kr-theme-text-muted)',
   phoneLabel: 'text-[11px] font-bold text-(color:--kr-theme-text-muted)',
@@ -234,17 +245,21 @@ export function formatDeathDate(value: string): string {
   return match ? `${match[2]}/${match[3]}/${match[1]}` : value
 }
 
-type ContactClientState = 'client' | 'non-client' | 'group-client' | 'past-client'
+type ContactClientState = 'client' | 'non-client' | 'group-client' | 'past-client' | 'proposal-sent' | 'proposal-declined'
 
 const CLIENT_STATE_OPTIONS: ReadonlyArray<{ value: ContactClientState; label: string }> = [
   { value: 'client', label: 'Client' },
   { value: 'non-client', label: 'Non Client' },
   { value: 'group-client', label: 'Group Client' },
   { value: 'past-client', label: 'Past Client' },
+  { value: 'proposal-sent', label: 'Proposal Sent' },
+  { value: 'proposal-declined', label: 'Proposal Declined' },
 ]
 
-/** The pill's state, from the contact (unchanged rules). */
+/** The pill's state, from the contact: a proposal that is out or was declined first (docs/28), then the older rules. */
 export function currentClientState(contact: KRContactRecord): ContactClientState {
+  if (contact.clientStage === 'proposal_sent') return 'proposal-sent'
+  if (contact.clientStage === 'proposal_declined') return 'proposal-declined'
   if (contact.clientType === 'group') return 'group-client'
   if (contact.clientStatus === 'inactive') return 'past-client'
   if (contact.isClient) return 'client'
@@ -260,11 +275,11 @@ function ClientStateControl({ contact }: { contact: KRContactRecord }) {
   const currentLabel = CLIENT_STATE_OPTIONS.find((option) => option.value === current)?.label ?? 'Non Client'
   return (
     <span
-      className={`${STYLES.pill} ${current === 'non-client' ? STYLES.pillMuted : STYLES.pillClient}`}
+      className={`${STYLES.pill} ${current === 'non-client' || current === 'proposal-declined' ? STYLES.pillMuted : current === 'proposal-sent' ? STYLES.pillProposal : STYLES.pillClient}`}
       data-kr-element="contact-client-state"
-      title="Client status. It changes in the contact editor."
+      title={current === 'proposal-sent' || current === 'proposal-declined' ? 'It changes with Accept, Decline or Send proposal.' : 'Client status. It changes in the contact editor.'}
     >
-      {currentLabel}
+      {current === 'proposal-sent' ? proposalSentLabel(contact.clientProposalSentAt) : currentLabel}
     </span>
   )
 }
@@ -286,20 +301,6 @@ export interface ContactIdentityDetailsProps {
 }
 
 /**
- * The people of the Related Contacts box: a person's related contacts; for a business, its point of contact and
- * registered agent (with those roles) and then its related contacts. One line per person and role.
- */
-export function relatedPeopleOf(contact: Pick<KRContactRecord, 'kind' | 'relatedContacts' | 'pointOfContact' | 'registeredAgent'>) {
-  if (contact.kind !== 'entity') return contact.relatedContacts
-  const people = [
-    ...(contact.pointOfContact ? [{ ...contact.pointOfContact, relationship: 'Point of contact' }] : []),
-    ...(contact.registeredAgent ? [{ ...contact.registeredAgent, relationship: 'Registered agent' }] : []),
-    ...contact.relatedContacts,
-  ]
-  return people.filter((person, index) => people.findIndex((other) => other.id === person.id && other.relationship === person.relationship) === index)
-}
-
-/**
  * Renders the two-column identity details.
  *
  * @param props - The contact and the callbacks above.
@@ -313,7 +314,9 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenBilling,
   const website = websiteAddress(contact.website)
   const phones = cardPhones(contact)
   const relatedHover = useRelatedContactHover()
-  const relatedPeople = relatedPeopleOf(contact)
+  // Related people and businesses by group (docs/28, web patch 723); one group called Other needs no heading.
+  const related = relatedGroups(contact)
+  const showGroups = related.length > 1 || (related.length === 1 && related[0]!.category !== 'other')
   // The client account whose people are open in the Account people dialog (web patch 673).
   const [peopleOf, setPeopleOf] = useState<string | null>(null)
 
@@ -429,7 +432,7 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenBilling,
                 type="button"
               >
                 <span className={STYLES.billingButtonTitle}>Client Billing Account</span>
-                <span className={STYLES.billingButtonText}>{contact.isClient ? `${contact.clientNumber || 'Client account'} · ${contact.clientStatus || 'active'}` : 'No client account'}</span>
+                <span className={STYLES.billingButtonText}>{contact.isClient ? `${contact.clientNumber || 'Client account'} · ${contact.clientStage && contact.clientStage !== 'client' ? CLIENT_STAGE_LABELS[contact.clientStage] : contact.clientStatus || 'active'}` : 'No client account'}</span>
               </button>
             ) : null}
           </div>
@@ -463,29 +466,32 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenBilling,
         </div>
         <div className={`${LAYOUT_STYLES.associationBlock} ${STYLES.associationBlock}`}>
           <h3 className={`${LAYOUT_STYLES.associationTitle} ${STYLES.associationTitle}`}>Related Contacts</h3>
-          <div className={LAYOUT_STYLES.associationList}>
-            {relatedPeople.length ? (
-              relatedPeople.map((related) => {
-                const label = relatedContactLabel(related, relatedHover.directoryContact(related.id))
-                return (
-                  <button
-                    aria-label={`${label} — ${related.relationship || 'Related contact'}`}
-                    className={`${LAYOUT_STYLES.relatedItem} ${STYLES.associationItem}`}
-                    data-kr-action="open-related-contact"
-                    key={`${related.id}:${related.relationship ?? ''}`}
-                    type="button"
-                    onClick={() => {
-                      relatedHover.close()
-                      onOpenContact?.(related.id)
-                    }}
-                    onMouseEnter={(event) => relatedHover.show(related, event)}
-                    onMouseLeave={relatedHover.scheduleClear}
-                  >
-                    <span className={LAYOUT_STYLES.relatedName}>{label}</span>
-                    <span className={STYLES.associationItemMeta}>{related.relationship || 'Related contact'}</span>
-                  </button>
-                )
-              })
+          <div className={LAYOUT_STYLES.relatedList}>
+            {related.length ? (
+              related.flatMap((group) => [
+                ...(showGroups ? [<h4 className={`${LAYOUT_STYLES.groupTitle} ${STYLES.groupTitle}`} data-kr-element={`related-group-${group.category}`} key={group.category}>{group.label}</h4>] : []),
+                ...group.lines.map((line) => {
+                  const label = relatedContactLabel(line, relatedHover.directoryContact(line.id) ?? { clientNumber: line.clientNumber ?? null })
+                  return (
+                    <button
+                      aria-label={`${label} — ${line.relationship}`}
+                      className={`${LAYOUT_STYLES.relatedItem} ${STYLES.associationItem}`}
+                      data-kr-action="open-related-contact"
+                      key={`${line.id}:${line.relationship}`}
+                      type="button"
+                      onClick={() => {
+                        relatedHover.close()
+                        onOpenContact?.(line.id)
+                      }}
+                      onMouseEnter={(event) => relatedHover.show(line, event)}
+                      onMouseLeave={relatedHover.scheduleClear}
+                    >
+                      <span className={LAYOUT_STYLES.relatedName}>{label}</span>
+                      <span className={STYLES.associationItemMeta}>{line.relationship}</span>
+                    </button>
+                  )
+                }),
+              ])
             ) : (
               <p className={`${LAYOUT_STYLES.mutedText} ${STYLES.mutedText}`}>No related contacts recorded.</p>
             )}
@@ -493,8 +499,8 @@ export default function ContactIdentityDetails({ contact, onEdit, onOpenBilling,
           {/* Related contact hover card (drawn into the body; the Related Entities box shares it) */}
           {relatedHover.card}
         </div>
-        {/* A person's businesses, apart from the people (web patch 586) */}
-        {contact.kind === 'individual' ? <ContactRelatedEntities contact={contact} hover={relatedHover} onOpenContact={onOpenContact} /> : null}
+        {/* A person's business roles, and businesses with no type yet, apart from the people (web patches 586 and 723) */}
+        {contact.kind === 'individual' ? <ContactRelatedEntities entities={plainBusinesses(contact)} hover={relatedHover} onOpenContact={onOpenContact} /> : null}
       </aside>
       {/* Account people (drawn into the body): a joint account's people, an estate's Executor, who receives bills */}
       {peopleOf ? <ClientAccountPeopleDialog clientId={peopleOf} readOnly={!onEdit} onClose={() => setPeopleOf(null)} /> : null}

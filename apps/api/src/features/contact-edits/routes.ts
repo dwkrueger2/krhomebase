@@ -9,6 +9,8 @@
  *   PATCH /v1/contacts/{contactId}   save the edit card
  *   GET   /v1/clients                look a client account up by number or id (the edit card's availability check)
  *   GET   /v1/clients/next-number    the next free client number (the edit card's suggestion)
+ *   GET   /v1/contact-links/untyped  the links saved only as Related contact (docs/28, API patch 154)
+ *   PATCH /v1/contact-links/{table}/{linkId}  set one link's type
  *   PATCH /v1/clients/status         open, reactivate, renumber or close a contact's client account
  *
  * Who may call (unchanged rules):
@@ -35,8 +37,12 @@ import {
   ContactUpdateBody,
   ContactUpdateData,
   ErrorEnvelope,
+  LinkTypeBody,
+  LinkTypeData,
+  LinkTypeParams,
   NextClientNumberData,
   successEnvelope,
+  UntypedLinksData,
 } from '@krhomebase/contracts'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
@@ -53,7 +59,7 @@ import { contactEditQueriesFor } from './queries.ts'
 import { leadQueriesFor } from '../leads/queries.ts'
 import { createContactWithLead } from '../leads/rules.ts'
 import { scopeAllows } from '../tools/rules.ts'
-import { ContactEditError, createContact, nextClientNumber, normalizeClientNumber, serializeClient, setClientStatus, updateContact, updateContactNotes, type Actor } from './rules.ts'
+import { ContactEditError, createContact, listUntypedLinks, nextClientNumber, normalizeClientNumber, serializeClient, setClientStatus, setLinkType, updateContact, updateContactNotes, type Actor } from './rules.ts'
 
 /** Office roles that may write people and matter records (old KR_API_V1_INTERNAL_WRITE_ROLES). */
 export const OFFICE_WRITE_ROLES = ['super_admin', 'admin', 'attorney', 'paralegal', 'staff', 'employee'] as const
@@ -90,7 +96,7 @@ export const createContactRoute = defineRoute({
   access: { roles: OFFICE_WRITE_ROLES },
   permission: { resource: 'contacts', action: 'create' },
   toolAccess: 'contacts:write',
-  callNumber: 1,
+  callNumber: 2,
   toolChannels: ['frame'],
   errors: [
     'VALIDATION_MISSING_FIRST_NAME',
@@ -240,15 +246,51 @@ export const clientStatusRoute = defineRoute({
   summary: 'Open, reactivate, renumber or close the client account of a contact. A new account gets its General Matter.',
   access: { roles: OFFICE_WRITE_ROLES },
   toolAccess: 'contacts:write',
-  callNumber: 1,
+  callNumber: 2,
   toolChannels: ['frame'],
-  errors: ['CONTACT_NOT_FOUND', 'VALIDATION_INVALID_CLIENT_NUMBER', 'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 'VALIDATION_CLIENT_NOT_LINKED', 'VALIDATION_MISSING_DISPLAY_NAME', 'CONTACTS_UNAVAILABLE'],
+  errors: ['CONTACT_NOT_FOUND', 'CLIENT_PROPOSAL_OPEN', 'VALIDATION_INVALID_CLIENT_NUMBER', 'VALIDATION_CLIENT_NUMBER_ALREADY_ASSIGNED', 'VALIDATION_CLIENT_NOT_LINKED', 'VALIDATION_MISSING_DISPLAY_NAME', 'CONTACTS_UNAVAILABLE'],
   sideEffects: ['Writes client', 'New account: writes matter and matter_party', 'Renumbered: renames the General Matter', 'Writes audit_log'],
   request: { body: { required: true, content: json(ClientStatusBody) } },
   responses: {
     200: { description: 'The account as it now stands (all null: there was no account to close).', content: json(successEnvelope(ClientStatusData)) },
     404: errorBody('No such contact (CONTACT_NOT_FOUND).'),
+    409: errorBody('A proposal is out on the account, so it is not closed here (CLIENT_PROPOSAL_OPEN): accept or decline the proposal.'),
     422: errorBody('The client number is invalid or taken, or the account belongs to someone else.'),
+    503: errorBody('The database cannot be reached (CONTACTS_UNAVAILABLE).'),
+  },
+})
+
+export const untypedLinksRoute = defineRoute({
+  method: 'get',
+  path: '/v1/contact-links/untyped',
+  feature: 'contacts',
+  summary: 'List the links between contacts that are saved only as Related contact, so a type can be chosen for each.',
+  access: 'signed-in',
+  permission: { resource: 'contacts', action: 'update' },
+  errors: ['CONTACTS_UNAVAILABLE'],
+  sideEffects: ['None'],
+  request: {},
+  responses: {
+    200: { description: 'The links, by name.', content: json(successEnvelope(UntypedLinksData)) },
+    503: errorBody('The database cannot be reached (CONTACTS_UNAVAILABLE).'),
+  },
+})
+
+export const linkTypeRoute = defineRoute({
+  method: 'patch',
+  path: '/v1/contact-links/{table}/{linkId}',
+  feature: 'contacts',
+  summary: "Set what one linked contact is to the other. The type is written from the first contact's card; the other card gets the opposite.",
+  access: 'signed-in',
+  permission: { resource: 'contacts', action: 'update' },
+  errors: ['CONTACT_LINK_NOT_FOUND', 'CONTACT_LINK_EXISTS', 'VALIDATION_RELATIONSHIP_TYPE', 'CONTACTS_UNAVAILABLE'],
+  sideEffects: ['Writes individual_relationship, entity_relationship or entity_contact', 'Writes audit_log'],
+  request: { params: LinkTypeParams, body: { required: true, content: json(LinkTypeBody) } },
+  responses: {
+    200: { description: 'Saved.', content: json(successEnvelope(LinkTypeData)) },
+    404: errorBody('The link is no longer there (CONTACT_LINK_NOT_FOUND).'),
+    409: errorBody('The two contacts already have a link of that type (CONTACT_LINK_EXISTS).'),
+    422: errorBody('The type does not fit these two contacts (VALIDATION_RELATIONSHIP_TYPE).'),
     503: errorBody('The database cannot be reached (CONTACTS_UNAVAILABLE).'),
   },
 })
@@ -414,6 +456,26 @@ export function registerContactEdits(app: OpenAPIHono<AppEnv>) {
     return c.json({ ok: true as const, data: { clients: rows.map(serializeClient) }, requestId: c.get('requestId') }, 200)
   })
 
+  app.openapi(untypedLinksRoute, async (c) => {
+    const queries = contactEditQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    return c.json({ ok: true as const, data: await listUntypedLinks(queries), requestId: c.get('requestId') }, 200)
+  })
+
+  app.openapi(linkTypeRoute, async (c) => {
+    const queries = contactEditQueriesFor(c.env)
+    if (!queries) return unavailable(c)
+    const actor = actorOf(c)
+    const params = c.req.valid('param')
+    try {
+      const data = await setLinkType(queries, actor, params, c.req.valid('json'), new Date().toISOString())
+      logLine('CONTACT_EDITS:link_type', actor.requestId, { table: params.table })
+      return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
+    } catch (error) {
+      return refused(c, error, [404, 409, 422] as const)
+    }
+  })
+
   app.openapi(clientStatusRoute, async (c) => {
     const queries = contactEditQueriesFor(c.env)
     if (!queries) return unavailable(c)
@@ -423,7 +485,7 @@ export function registerContactEdits(app: OpenAPIHono<AppEnv>) {
       logLine('CONTACT_EDITS:client_status', actor.requestId, { status: data.status })
       return c.json({ ok: true as const, data, requestId: actor.requestId }, 200)
     } catch (error) {
-      return refused(c, error, [404, 422] as const)
+      return refused(c, error, [404, 409, 422] as const)
     }
   })
 }

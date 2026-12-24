@@ -24,9 +24,11 @@
  * Web patch 696 (B005, the requester, Dec 9, 2026): the navy "Client Billing Account" button moved into the identity
  * details' left column, under the SSN (`ContactIdentityDetails`, `onOpenBilling`), and "Contact notes" takes the
  * section's whole width and is edited in place (`ContactNotesInline`: saved when the box is left, with Revert).
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): the proposal buttons beside Create Lead, and what the last one saved.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import KRCloseCardButton from '@/components/ui/KRCloseCardButton.client'
 import { L } from '@/lib/KRUtilities'
 import { fetchContactDetail } from '../contactEdits.client'
@@ -37,12 +39,13 @@ import IndividualSummaryDetails from './IndividualSummaryDetails.client'
 const LAYOUT_STYLES = {
   cardShell: 'w-full min-w-0 overflow-hidden',
   detailBody: 'grid min-w-0 gap-[10px] px-[12px] pb-[12px] pt-[10px] md:px-[16px] md:pb-[16px] md:pt-[12px]',
-  actionRow: 'flex items-center',
+  actionRow: 'gap-[4px] flex flex-wrap items-center',
   actionButton: 'px-[10px] py-[3px] min-h-[26px] inline-flex items-center',
 } as const
 
 const STYLES = {
   cardShell: 'relative rounded-[2px] border border-(--kr-theme-line) bg-(--kr-theme-card-surface) shadow-[0_1px_3px_rgba(27,35,48,0.12)]',
+  actionMessage: 'text-[11px] text-(color:--kr-theme-text-muted)',
   actionButton: 'rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[11px] font-extrabold text-(color:--kr-theme-text) cursor-pointer hover:border-(--kr-theme-brand-primary-active) hover:text-(color:--kr-theme-brand-primary-active)',
 } as const
 
@@ -60,6 +63,10 @@ export interface ContactDetailCardProps {
   onOpenBilling?: (clientId: string) => void
   /** Opens Create Lead for this person (web patch 679). Absent: no button. */
   onCreateLead?: () => void
+  /** Proposal buttons (docs/28, web patch 723), drawn beside Create Lead. */
+  proposalActions?: (buttonClassName: string) => ReactNode
+  /** What the last proposal button saved. */
+  actionMessage?: string
   /** True when the notes may be edited in place (web patch 696; the person may change this contact). */
   canEditNotes?: boolean
   /** The notes' Revert, kept by the workspace while the contact stays open (web patch 696). */
@@ -97,7 +104,7 @@ function useContactNotes(contact: KRContactRecord): { notes: string | null; stat
   return { notes: read.notes || null, state: 'ready' }
 }
 
-export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatter, onOpenContact, onOpenBilling, onCreateLead, canEditNotes = false, notesRevert = null, onNotesRevertChange }: ContactDetailCardProps) {
+export default function ContactDetailCard({ actionMessage = '', contact, onEdit, onClose, onOpenMatter, onOpenContact, onOpenBilling, onCreateLead, canEditNotes = false, notesRevert = null, onNotesRevertChange, proposalActions }: ContactDetailCardProps) {
   const notes = useContactNotes(contact)
   // Without an owner (a test, an older caller) the Revert lives here, for as long as the card is drawn.
   const [ownRevert, setOwnRevert] = useState<ContactNotesRevert | null>(null)
@@ -118,11 +125,13 @@ export default function ContactDetailCard({ contact, onEdit, onClose, onOpenMatt
           state={notes.state}
         />
         {/* Create Lead (web patch 679): a lead for this person, a client too */}
-        {onCreateLead ? (
+        {onCreateLead || proposalActions || actionMessage ? (
           <div className={LAYOUT_STYLES.actionRow}>
-            <button className={`${LAYOUT_STYLES.actionButton} ${STYLES.actionButton}`} data-kr-action="contact-detail-create-lead" onClick={onCreateLead} title={`Make a lead for ${contact.displayName}, or open the lead they have`} type="button">
+            {onCreateLead ? <button className={`${LAYOUT_STYLES.actionButton} ${STYLES.actionButton}`} data-kr-action="contact-detail-create-lead" onClick={onCreateLead} title={`Make a lead for ${contact.displayName}, or open the lead they have`} type="button">
               Create Lead
-            </button>
+            </button> : null}
+            {proposalActions?.(`${LAYOUT_STYLES.actionButton} ${STYLES.actionButton}`)}
+            {actionMessage ? <span className={STYLES.actionMessage} role="status">{actionMessage}</span> : null}
           </div>
         ) : null}
       </section>

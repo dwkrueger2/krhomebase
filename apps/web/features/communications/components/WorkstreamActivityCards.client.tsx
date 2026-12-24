@@ -28,17 +28,22 @@
  *    under the row (`AiEntryLinks`), and the selected entry's + Task opens the new task's line here (`addingTask`). The
  *    line is no longer one big button, because those are buttons of their own: a press anywhere on it still selects the
  *    entry, and its title is the button the keyboard reaches. The row carries its WSID, so a chip in it can be followed.
+ *  - LeadStream (docs/28, web patch 723, the requester, Dec 24, 2026): a lead's entry in a client's list has the LeadStream colors and says "LeadStream L012", a
+ *    link to the lead; the entry that says the lead became a client has the same link.
  */
 
 import { useState, type ReactNode } from 'react'
+import KRCodeLink from '@/components/ui/KRCodeLink.client'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import EntryTasks from '@/features/tasks/components/EntryTasks.client'
-import type { LedgerActivityRow, LedgerRowPresentation } from '../workstreamLedgerRows'
+import { convertedLeadCode, isLeadStreamEntry, type LedgerActivityRow, type LedgerRowPresentation } from '../workstreamLedgerRows'
 import AiEntryLinkList, { AiEntryLinkCount } from './AiEntryLinks.client'
 import WorkstreamCommentBadge from './WorkstreamCommentBadge.client'
 import { WorkstreamKindCell } from './WorkstreamTypeTags.client'
 import WorkstreamWipButton from './WorkstreamWipButton.client'
 import WorkstreamAiBadge from './WorkstreamAiBadge.client'
+// Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
+import communicationColors from './Communications.module.css'
 
 export interface WorkstreamActivityCardsProps {
   row: LedgerActivityRow
@@ -74,6 +79,7 @@ const STYLES = {
   summary: 'text-[11px] leading-[1.3] text-(color:--kr-theme-communication-text-muted)',
   meta: 'text-[10.5px] text-(color:--kr-theme-communication-text-muted)',
   person: 'p-0 cursor-pointer border-0 bg-transparent text-left text-[10.5px] text-(color:--kr-theme-communication-text-muted) hover:text-(color:--kr-theme-communication-text) hover:underline focus-visible:outline-2 focus-visible:outline-(--kr-theme-communication-accent-strong)',
+  leadStream: 'text-[10px] font-[800] text-(color:--kr-theme-workstream-tag-lead-text)',
   toggle: 'border-0 border-l border-(--kr-theme-communication-line) bg-transparent text-(color:--kr-theme-communication-text) cursor-pointer hover:bg-(--kr-theme-communication-reaction-surface)',
 } as const
 
@@ -93,6 +99,7 @@ const LAYOUT_STYLES = {
   truncate: 'min-w-0 truncate text-left',
   hideOnMobile: 'max-[767px]:hidden',
   summary: 'mt-[2px] block whitespace-pre-line',
+  leadStream: 'shrink-0 whitespace-nowrap',
   toggle: 'grid place-items-center p-0',
   chevron: 'size-[12px]',
   // Web patch 596: the full view in place, under the line, across both columns.
@@ -111,9 +118,18 @@ export default function WorkstreamActivityCards({ addingTask = false, expandedCo
   const commentCount = row.activity.commentCount ?? 0
   // An AI entry's links, folded until the count is pressed (web patch 703 in the feed, 706 here).
   const [linksOpen, setLinksOpen] = useState(false)
-  // What follows the title in both forms: the AI badge, its link count and the comment count.
+  const leadEntry = isLeadStreamEntry(row.activity)
+  const leadCode = leadEntry ? (row.activity.lcid ?? row.activity.leadId) : convertedLeadCode(row.activity)
+  // What follows the title in both forms: the lead whose LeadStream it belongs or points to, the AI badge, its link count and the comment count.
   const badges = (
     <>
+      {leadCode ? (
+        <span className={`${LAYOUT_STYLES.leadStream} ${STYLES.leadStream}`} data-kr-element="workstream-activity-card-leadstream">
+          <KRCodeLink code={leadCode} kind="lead" title={leadEntry ? `Written while this client was lead ${leadCode}. Open the lead` : `Open lead ${leadCode} and its LeadStream`} tone="dark">
+            {`LeadStream ${leadCode}`}
+          </KRCodeLink>
+        </span>
+      ) : null}
       <WorkstreamAiBadge activity={row.activity} />
       {inPlace ? null : <AiEntryLinkCount activity={row.activity} open={linksOpen} onToggle={() => setLinksOpen((open) => !open)} />}
       <WorkstreamCommentBadge count={commentCount} />
@@ -128,7 +144,7 @@ export default function WorkstreamActivityCards({ addingTask = false, expandedCo
   const { actorLabel, actorUserId } = row
   return (
     <article
-      className={`${LAYOUT_STYLES.shell} ${selected ? STYLES.shellSelected : STYLES.shell}`}
+      className={`${LAYOUT_STYLES.shell} ${selected ? STYLES.shellSelected : STYLES.shell} ${leadEntry ? communicationColors.leadStreamColors : ''}`}
       data-kr-element="workstream-activity-card"
       data-kr-presentation={presentation}
       data-kr-record-id={row.id}

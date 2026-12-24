@@ -53,6 +53,9 @@
  * Web patch 650 (the requester, Dec 4, 2026): the section's three help tours (`useWorkstreamTours`): the editor, the
  * feed and Entry Context, each with its tour flag; only in the Workstream section itself.
  *
+ * LeadStream (docs/28, web patch 723, the requester, Dec 24, 2026): a lead's own list is its LeadStream, by name and color; the feed's Leads button is
+ *   called LeadStream.
+ *
  * Web patch 706 (Dec 13, 2026, the requester: a client's WorkStream tab follows this screen): the two columns, the
  * composer in them, Entry Context, the person card and what pressing a name chip does moved unchanged into
  * `WorkstreamColumns` and `useWorkstreamColumns`, which the client's tab uses too. The panel keeps its list.
@@ -302,7 +305,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   }
 
   return (
-    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors}`} data-kr-id="communications-module-panel" ref={columns.rootRef} style={columns.style}>
+    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors} ${context?.leadId ? communicationColors.leadStreamColors : ''}`} data-kr-id="communications-module-panel" ref={columns.rootRef} style={columns.style}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
       <CommunicationActivityFilters barRef={columns.barRef} collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes((current) => withWipView(current, types)))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
       {/* The composer over the entries, with Entry Context beside them (web patch 706: shared with a client's tab) */}
@@ -341,6 +344,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             onSelectMessage={selectEntry}
             photoOf={(userId) => writerPhotos.get(userId) ?? null}
             selectedWsid={selectedWsid}
+            streamName={listLeadId ? 'LeadStream' : 'WorkStream'}
             // Web patch 597: an entry opens in place, as on the client tab (no pop-up).
             inPlaceWsid={inPlace?.wsid ?? null}
             onOpenInPlace={openInPlace}

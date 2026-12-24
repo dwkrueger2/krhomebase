@@ -98,7 +98,7 @@ describe('GET /v1/contacts (the list)', () => {
       clientDisplayName: 'Ann Example',
       clientStatus: 'active',
     })
-    expect(ann.relatedContacts).toEqual([{ id: 'ind-bob', displayName: 'Bob', icid: 'IC2', relationship: 'Spouse' }])
+    expect(ann.relatedContacts).toEqual([{ id: 'ind-bob', displayName: 'Bob', icid: 'IC2', relationship: 'Spouse', type: 'spouse', occupation: null, occupationOther: null }])
     const bob = data.contacts.find((contact) => contact.id === 'ind-bob')!
     expect(bob.email).toBe('bob.login@example.com') // the login account's email wins
     expect(bob.linkedUserId).toBe('user-bob')
@@ -189,7 +189,7 @@ describe('GET /v1/contacts/{contactId} (one contact)', () => {
     expect(data.contacts).toHaveLength(1)
     expect(data.contacts[0]).toMatchObject({ id: 'ind-ann', ssn: '111-22-3333', dob: '1960-02-03' })
     // The related person carries a name only.
-    expect(data.contacts[0]!.relatedContacts[0]).toEqual({ id: 'ind-bob', displayName: 'Bob', icid: 'IC2', relationship: 'Spouse' })
+    expect(data.contacts[0]!.relatedContacts[0]).toEqual({ id: 'ind-bob', displayName: 'Bob', icid: 'IC2', relationship: 'Spouse', type: 'spouse', occupation: null, occupationOther: null })
   })
 
   it('lets a person without contacts.read open their own contact, and nobody else', async () => {

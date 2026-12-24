@@ -118,6 +118,9 @@ export default function LeadEditCard({ draft, error, lead, onClose, onDraftChang
 
   if (typeof document === 'undefined') return null
 
+  // Proposal Sent is set by Send proposal and left by Accept or Decline, never here (docs/28, web patch 723).
+  const proposalOut = lead.status === 'proposal' && Boolean(lead.proposalClientId)
+
   // The current assignee stays choosable while the list loads, or if that person left the list.
   const assigneeOptions = assignees ?? []
   const currentMissing = draft.assignedToUserId && !assigneeOptions.some((user) => user.id === draft.assignedToUserId)
@@ -150,7 +153,7 @@ export default function LeadEditCard({ draft, error, lead, onClose, onDraftChang
               {/* Process rows: the fields the lead routes save. */}
               <label className={LAYOUT_STYLES.field} data-kr-element="lead-edit-practice-area-row"><span className={STYLES.label}>Practice area</span><input className={STYLES.input} maxLength={200} value={draft.matterType} onChange={(event) => onDraftChange({ ...draft, matterType: event.target.value })} /></label>
               <label className={LAYOUT_STYLES.field} data-kr-element="lead-edit-urgency-row"><span className={STYLES.label}>Urgency</span><select className={STYLES.input} value={draft.urgency} onChange={(event) => onDraftChange({ ...draft, urgency: event.target.value as KRLeadDraft['urgency'] })}>{LEAD_URGENCIES.map((value) => <option key={value} value={value}>{LEAD_URGENCY_LABELS[value]}</option>)}</select></label>
-              <label className={LAYOUT_STYLES.field} data-kr-element="lead-edit-status-row"><span className={STYLES.label}>Status</span><select className={STYLES.input} value={draft.status} onChange={(event) => onDraftChange({ ...draft, status: event.target.value as KRLeadDraft['status'] })}>{LEAD_STATUSES.map((value) => <option key={value} value={value}>{LEAD_STATUS_LABELS[value]}</option>)}</select></label>
+              <label className={LAYOUT_STYLES.field} data-kr-element="lead-edit-status-row"><span className={STYLES.label}>Status</span><select className={STYLES.input} disabled={proposalOut} title={proposalOut ? 'A proposal is out. Accept or decline it on the Detail tab.' : undefined} value={draft.status} onChange={(event) => onDraftChange({ ...draft, status: event.target.value as KRLeadDraft['status'] })}>{LEAD_STATUSES.filter((value) => value !== 'proposal' || lead.status === 'proposal').map((value) => <option key={value} value={value}>{LEAD_STATUS_LABELS[value]}</option>)}</select></label>
               <label className={LAYOUT_STYLES.field} data-kr-element="lead-edit-assigned-row">
                 <span className={STYLES.label}>Assigned to</span>
                 <select className={STYLES.input} disabled={!assignees && !assigneeError} value={draft.assignedToUserId} onChange={(event) => onDraftChange({ ...draft, assignedToUserId: event.target.value })}>

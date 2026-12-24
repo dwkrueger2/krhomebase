@@ -30,7 +30,7 @@ import { BLC, LCB } from '@/lib/KRUtilities'
 import { applyClientDataDelta, readClientDataCollection, upsertClientDataElement, writeClientDataCollection } from '@/lib/client-data-store/browserStore.client'
 import { recordClientDataMetric } from '@/lib/client-data-store/metrics.client'
 import type { ClientContactElement, ClientDataCollection } from '@/lib/client-data-store/types'
-import { ContactAccountMembership } from '@krhomebase/contracts'
+import { AdvisorOccupation, ClientStage, ContactAccountMembership, RelationshipType } from '@krhomebase/contracts'
 import { fetchContactList } from './api.client'
 import type { KRContactAddress, KRContactEmail, KRContactPhone, KRContactPhoto, KRContactRecord, KRRelatedContact, KRRelatedEntity, KRRelatedMatter } from './types'
 
@@ -64,6 +64,13 @@ function contactBoolean(value: unknown): boolean {
   return value === true || value === 1 || value === '1' || value === 'true'
 }
 
+/** A link's type and occupation (docs/28, API patch 154); null for a role set elsewhere, or from an older API. */
+function linkFieldsFromApi(row: Record<string, unknown>): Pick<KRRelatedContact, 'type' | 'occupation' | 'occupationOther'> {
+  const type = RelationshipType.safeParse(row.type)
+  const occupation = AdvisorOccupation.safeParse(row.occupation)
+  return { type: type.success ? type.data : null, occupation: occupation.success ? occupation.data : null, occupationOther: typeof row.occupationOther === 'string' ? row.occupationOther : null }
+}
+
 /** Maps a compact API relationship object to the contact-card relationship type. */
 function relatedContactFromApi(value: unknown): KRRelatedContact | null {
   if (!value || typeof value !== 'object') return null
@@ -74,6 +81,7 @@ function relatedContactFromApi(value: unknown): KRRelatedContact | null {
     displayName: row.displayName,
     icid: typeof row.icid === 'string' ? row.icid : null,
     relationship: typeof row.relationship === 'string' ? row.relationship : null,
+    ...linkFieldsFromApi(row),
   }
 }
 
@@ -88,6 +96,7 @@ function relatedEntityFromApi(value: unknown): KRRelatedEntity | null {
     ecid: typeof row.ecid === 'string' ? row.ecid : null,
     clientNumber: typeof row.clientNumber === 'string' ? row.clientNumber : null,
     role: typeof row.role === 'string' ? row.role : 'Related contact',
+    ...linkFieldsFromApi(row),
   }
 }
 
@@ -214,6 +223,9 @@ export function contactFromApiRow(row: Record<string, unknown>, index: number): 
     clientDisplayName: typeof row.clientDisplayName === 'string' ? row.clientDisplayName : null,
     clientType: typeof row.clientType === 'string' ? row.clientType : typeof row.client_type === 'string' ? row.client_type : null,
     clientStatus: typeof row.clientStatus === 'string' ? row.clientStatus : typeof row.client_status === 'string' ? row.client_status : null,
+    // Changed: web patch 723 (Proposal Sent, docs/28, API patch 154).
+    clientStage: ClientStage.safeParse(row.clientStage).data ?? null,
+    clientProposalSentAt: typeof row.clientProposalSentAt === 'string' ? row.clientProposalSentAt : null,
     clientIsPractice: row.clientIsPractice === true, // Changed: web patch 698 (practice accounts, API patch 132).
     clientPracticeOwnerUserId: typeof row.clientPracticeOwnerUserId === 'string' ? row.clientPracticeOwnerUserId : null, // Changed: web patch 699 (API patch 133).
     createdAt: String(row.createdAt ?? row.created_at ?? new Date().toISOString()),
@@ -306,6 +318,8 @@ export function toClientContactElement(contact: KRContactRecord): ClientContactE
     clientDisplayName: contact.clientDisplayName ?? null, // Changed: new field.
     clientType: contact.clientType ?? null,
     clientStatus: contact.clientStatus,
+    clientStage: contact.clientStage ?? null, // Changed: web patch 723.
+    clientProposalSentAt: contact.clientProposalSentAt ?? null,
     clientIsPractice: contact.clientIsPractice === true, // Changed: web patch 698.
     clientPracticeOwnerUserId: contact.clientPracticeOwnerUserId ?? null, // Changed: web patch 699.
     pointOfContact: contact.pointOfContact ?? null,
@@ -362,6 +376,8 @@ export function fromClientContactElement(element: ClientContactElement): KRConta
     clientDisplayName: element.clientDisplayName ?? null, // Changed: new field (absent in older caches).
     clientType: element.clientType,
     clientStatus: element.clientStatus,
+    clientStage: element.clientStage ?? null, // Changed: web patch 723 (absent in older caches).
+    clientProposalSentAt: element.clientProposalSentAt ?? null,
     clientIsPractice: element.clientIsPractice === true, // Changed: web patch 698.
     clientPracticeOwnerUserId: element.clientPracticeOwnerUserId ?? null, // Changed: web patch 699 (absent in older caches).
     createdAt: element.createdAt,
@@ -461,7 +477,7 @@ export function cacheLacksTaxIdDigits(cached: ClientDataCollection<ClientContact
  * no photo and no matters; it is reloaded in full once.
  */
 export function cacheLacksNewFields(cached: ClientDataCollection<ClientContactElement>): boolean {
-  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element) || !('otherPhones' in element) || !('emailSecondary' in element) || !('otherEmails' in element) || !('clientIsPractice' in element) || !('clientPracticeOwnerUserId' in element))
+  return cached.elements.some((element) => !('relatedEntities' in element) || !('photo' in element) || !('relatedMatters' in element) || !('linkedUserId' in element) || !('otherAddresses' in element) || !('otherPhones' in element) || !('emailSecondary' in element) || !('otherEmails' in element) || !('clientIsPractice' in element) || !('clientPracticeOwnerUserId' in element) || !('clientStage' in element))
 }
 
 /** Reconciles changed contacts from the server while retaining unchanged encrypted elements locally. */

@@ -45,7 +45,9 @@
 import KRCopyButton from '@/components/ui/KRCopyButton.client'
 import AiEntryLinkList from './AiEntryLinks.client'
 import { commentCountLabel } from './WorkstreamComments.client'
-import type { LedgerActivityRow } from '../workstreamLedgerRows'
+import { isLeadStreamEntry, type LedgerActivityRow } from '../workstreamLedgerRows'
+// Read, not only imported: a CSS module imported for its side effect is left out of the production build (web patch 554).
+import communicationColors from './Communications.module.css'
 import { NoteFold } from './NoteFold.client'
 import WorkstreamContextLine from './WorkstreamContextLine.client'
 import { matterLabel, NoteBody, updatedLine } from './WorkstreamEntryDialog.client'
@@ -110,10 +112,10 @@ export default function WorkstreamSummaryCard({ onAddTask, onReassign, onShowInP
   ) : null
 
   return (
-      <article className={`${LAYOUT_STYLES.card} ${STYLES.card}`} data-kr-element="workstream-summary-card" data-kr-id={`kr-workstream-summary-card-${row.id}`} data-kr-record-id={row.id} data-kr-wsid={row.id}>
+      <article className={`${LAYOUT_STYLES.card} ${STYLES.card} ${isLeadStreamEntry(activity) ? communicationColors.leadStreamColors : ''}`} data-kr-element="workstream-summary-card" data-kr-id={`kr-workstream-summary-card-${row.id}`} data-kr-record-id={row.id} data-kr-wsid={row.id}>
         {/* The entry's identity: its type, id and date. */}
         <div className={LAYOUT_STYLES.header}>
-          <p className={STYLES.eyebrow}>WorkStream note</p>
+          <p className={STYLES.eyebrow}>{isLeadStreamEntry(activity) ? 'LeadStream note' : 'WorkStream note'}</p>
           <div className={LAYOUT_STYLES.headerTools}>
             <KRCopyButton label={`Copy WSID ${row.id}`} title="Copy this entry's WSID" value={row.id} />
             <time className={STYLES.date} dateTime={activity.activityAt}>

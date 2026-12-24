@@ -49,6 +49,9 @@
  * another person changes a lead (`features/changes`, `subscribeChanges`), the first page is read again quietly and
  * merged (`mergeFreshLeads`): changed leads are replaced and new ones put first, older pages stay, no spinner or status
  * line. The lead open in its edit dialog is left as it is, so the draft is never reset.
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): the lead card gets its proposal buttons (`leadProposalTarget`), none for a practice
+ * account.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -68,6 +71,7 @@ import { useContactCapabilities } from '@/features/contacts/useContactCapabiliti
 import ContactCreateEditorDialog from '@/features/contacts/components/ContactCreateEditorDialog.client'
 import type { NewContactType } from '@/features/contacts/newContactForm'
 import type { ContactCreateData } from '@krhomebase/contracts'
+import { leadProposalTarget } from '@/features/proposals/proposalWords'
 import { L } from '@/lib/KRUtilities'
 import { convertLead, fetchLead, fetchLeads, updateLead } from '../api.client'
 import { appendLeads, mergeFreshLeads, closingReasonNote, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadForPerson, leadNumber, moreLeadsLine, noteTitle, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
@@ -417,7 +421,7 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
         body = matterId ? { clientId: choice.clientId, matterId } : { clientId: choice.clientId }
       }
       const data = await convertLead(selectedLead.id, body)
-      L(`[LEADS_PANEL:234] convert done leadId=${selectedLead.id} client=${data.clientNumber} moved=${data.movedWorkstreamEntries}`)
+      L(`[LEADS_PANEL:234] convert done leadId=${selectedLead.id} client=${data.clientNumber} `)
       if (includeConverted) setLeads((current) => upsertLead(current, data.lead))
       else {
         setLeads((current) => current.filter((lead) => lead.id !== data.lead.id))
@@ -454,6 +458,17 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
       onConvert={() => { setConvertError(''); setConvertOpen(true) }}
       onEdit={() => setEditOpen(true)}
       onNoteSaved={setStatus}
+      proposal={selectedContact?.clientIsPractice ? null : leadProposalTarget(selectedLead, selectedContact)}
+      onProposalSaved={(message, data) => {
+        if (data.lead?.convertedClientId && !includeConverted) {
+          setLeads((current) => current.filter((lead) => lead.id !== data.lead!.id))
+          setSelectedLeadId(null)
+        } else if (data.lead) setLeads((current) => upsertLead(current, data.lead!))
+        if (data.lead) setConvertedPerson({ individualId: data.lead.individualId, clientId: data.clientId, clientNumber: data.clientNumber, message })
+        setError('')
+        setStatus(message)
+        void dataStore?.refresh()
+      }}
       onOpenContact={selectedContact ? () => openPerson(selectedLead.individualId, selectedLead.convertedClientId && selectedLead.convertedClientNumber ? { clientId: selectedLead.convertedClientId, clientNumber: selectedLead.convertedClientNumber } : undefined) : undefined}
     />
   ) : null

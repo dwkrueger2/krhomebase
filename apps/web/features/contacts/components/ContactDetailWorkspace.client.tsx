@@ -26,6 +26,9 @@
  *
  * Dec 4, 2026 (FB-0030, web patch 649): a request for the WorkStream tab with a matter (Entry Context's matter code, in a
  * new tab) opens the WorkStream filtered to that matter (`requestedMatter`).
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): the proposal buttons (`contactProposalTarget`); a client in Proposal Sent shows its
+ * LeadStream entries at first.
  */
 
 import { requestWorkspaceLeave } from '@/components/shell/workspaceLeave.client'
@@ -43,6 +46,9 @@ import { useContactViewRequest } from '../contactViewRequests'
 import type { KRContactRecord } from '../types'
 import ContactAccountsHelp from './ContactAccountsHelp.client'
 import ContactDetailCard from './ContactDetailCard.client'
+import ProposalActions from '@/features/proposals/components/ProposalActions.client'
+import { contactProposalTarget } from '@/features/proposals/proposalWords'
+import { useOptionalDataStore } from '../DataStoreProvider.client'
 import type { ContactNotesRevert } from './ContactNotesInline.client'
 import ContactDetailPlaceholder from './ContactDetailPlaceholder.client'
 import ContactMaintenanceCard from './ContactMaintenanceCard.client'
@@ -75,6 +81,10 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
   const capabilities = useContactCapabilities()
   // Create Lead for this person (web patch 679).
   const [leadOpen, setLeadOpen] = useState(false)
+  // Proposal Sent (docs/28, web patch 723): the buttons for this contact, and what the last one saved.
+  const dataStore = useOptionalDataStore()
+  const proposal = contactProposalTarget(contact)
+  const [proposalMessage, setProposalMessage] = useState<{ contactId: string; text: string } | null>(null)
   // The inline notes' Revert (web patch 696): kept here so it lasts across this contact's tabs; the card shows it only
   // for the contact it was made for, so it goes when another contact is shown here or this one is closed.
   const [notesRevert, setNotesRevert] = useState<ContactNotesRevert | null>(null)
@@ -114,6 +124,8 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
           onOpenBilling={onOpenBilling}
           onOpenContact={onOpenContact}
           onCreateLead={contact.kind === 'individual' && capabilities.canCreate ? () => setLeadOpen(true) : undefined}
+          proposalActions={capabilities.canCreate && proposal ? (buttonClassName) => <ProposalActions buttonClassName={buttonClassName} target={proposal} onSaved={(message) => { setProposalMessage({ contactId: contact.id, text: message }); void dataStore?.refresh() }} /> : undefined}
+          actionMessage={proposalMessage?.contactId === contact.id ? proposalMessage.text : ''}
           canEditNotes={Boolean(onEdit)}
           notesRevert={notesRevert}
           onNotesRevertChange={setNotesRevert}
@@ -134,12 +146,13 @@ export default function ContactDetailWorkspace({ contact, onEdit, onClose, onOpe
             clientNumber={clientMatters.data?.clientNumber ?? contact.clientNumber}
             displayName={contact.clientDisplayName || contact.displayName}
             isPractice={contact.clientIsPractice === true}
+            leadStreamShown={contact.clientStage === 'proposal_sent'}
             matters={clientMatters.data?.matters ?? []}
             requestedMatter={workstreamMatter}
             viewer={viewer}
           />
         ) : (
-          <ContactDetailPlaceholder title="WorkStream" description="This contact has no client account. WorkStream entries belong to a client (or a lead); make the contact a client to record them here." />
+          <ContactDetailPlaceholder title="WorkStream" description="This contact has no client account. WorkStream opens when a proposal is sent or the contact becomes a client. A lead's notes are in its LeadStream, on the Leads screen." />
         ),
     },
     {

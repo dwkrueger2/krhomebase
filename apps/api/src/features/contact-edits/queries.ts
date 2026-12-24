@@ -42,9 +42,15 @@ export type RelationshipRow = {
 /** One direction of a relationship row: `a_to_b` is A's list, `b_to_a` is B's list. */
 export type RelationshipSide = 'a_to_b' | 'b_to_a'
 /** A person linked to an entity in a role. */
-export type EntityContactRow = { id: string; individual_id: string; role_lookup_id: string; end_date: string | null }
+export type EntityContactRow = { id: string; individual_id: string; role_lookup_id: string; end_date: string | null; occupation_lookup_id: string | null; occupation_other: string | null }
 /** The same link read from the person's side (API patch 127): which business, in which role. */
-export type PersonEntityRow = { id: string; entity_id: string; role_lookup_id: string; end_date: string | null }
+export type PersonEntityRow = { id: string; entity_id: string; role_lookup_id: string; end_date: string | null; occupation_lookup_id: string | null; occupation_other: string | null }
+/** An advisor link's occupation (migration 183): a `lookup` id of `advisor_occupation`, and the words typed for Other. */
+export type LinkOccupation = { lookupId: string | null; other: string | null }
+/** Two people or two businesses linked; each type is what the other contact is on that one's card. */
+export type PairLinkRow = { id: string; a_id: string; b_id: string; a_type: string; b_type: string; valid_to: string | null; occupation_lookup_id: string | null; occupation_other: string | null }
+/** A link still saved only as Related contact, with both names. */
+export type UntypedLinkRow = { link_table: 'individual' | 'entity_contact' | 'entity'; id: string; from_id: string; from_name: string; from_code: string | null; to_id: string; to_name: string; to_code: string | null }
 /** A login account linked to a person. */
 export type LinkedUserRow = { id: string; individual_id: string | null; email: string; updated_at: string | null }
 /** A client account. */
@@ -58,9 +64,12 @@ export type ClientRow = {
   prospect_status: string
   status: 'active' | 'inactive'
   updated_at: string | null
+  /** Proposal Sent (migration 183); the stage rule is `clientStageOf`. */
+  proposal_sent_at: string | null
+  proposal_declined_at: string | null
 }
 
-const CLIENT_COLUMNS = 'id, client_number, client_type, individual_id, entity_id, display_name, prospect_status, status, updated_at'
+const CLIENT_COLUMNS = 'id, client_number, client_type, individual_id, entity_id, display_name, prospect_status, status, updated_at, proposal_sent_at, proposal_declined_at'
 
 /** Values for a new individual. */
 export type NewIndividual = {
@@ -172,6 +181,8 @@ export type NewClient = {
   createdByUserId: string
   /** The client's Default office (`office_location_id`, migration 118); null follows the address state. API patch 111. */
   officeId?: string | null
+  /** Set when the account opens as Proposal Sent (docs/28). */
+  proposalSentAt?: string | null
   now: string
 }
 
@@ -192,6 +203,11 @@ export interface ContactEditQueries {
   addressLinksOf(kind: ContactKind, id: string): Promise<AddressLinkRow[]>
   relationshipsOf(individualId: string): Promise<RelationshipRow[]>
   entityContactsOf(entityId: string): Promise<EntityContactRow[]>
+  /** Links between two contacts of one kind, current and ended (docs/28; the rules are in `links.ts`). */
+  pairLinksOf(kind: ContactKind, id: string): Promise<PairLinkRow[]>
+  /** The two contacts of a current link; null when there is none. For a person and a business, `from_id` is the business. */
+  linkEnds(table: UntypedLinkRow['link_table'], linkId: string): Promise<{ from_id: string; to_id: string } | null>
+  untypedLinks(): Promise<UntypedLinkRow[]>
   existingIndividualIds(ids: string[]): Promise<string[]>
   /** API patch 127: a person's links to businesses (`entity_contact` by `individual_id`), current and ended. */
   entityLinksOfPerson(individualId: string): Promise<PersonEntityRow[]>
@@ -235,6 +251,12 @@ export interface ContactEditQueries {
   /** Sets one direction's label (FB-0023): `lk_relationship_side_removed` takes it off that person's list only; a relationship type puts it back. */
   setRelationshipSide(id: string, side: RelationshipSide, lookupId: string, now: string): D1PreparedStatement
   insertRelationship(id: string, aId: string, bId: string, lookupId: string, now: string): D1PreparedStatement
+  /** Makes a link current with these types; null keeps that side as it is. */
+  savePairLink(kind: ContactKind, id: string, aType: string | null, bType: string | null, occupation: LinkOccupation, now: string): D1PreparedStatement
+  insertPairLink(kind: ContactKind, id: string, aId: string, bId: string, aType: string, bType: string, occupation: LinkOccupation, now: string): D1PreparedStatement
+  endPairLink(kind: ContactKind, id: string, now: string): D1PreparedStatement
+  saveRoleLink(id: string, roleLookupId: string, occupation: LinkOccupation, now: string): D1PreparedStatement
+  insertRoleLink(id: string, entityId: string, individualId: string, roleLookupId: string, occupation: LinkOccupation, now: string): D1PreparedStatement
   endEntityContact(id: string, now: string): D1PreparedStatement
   restoreEntityContact(id: string, isPrimary: 0 | 1, now: string): D1PreparedStatement
   insertEntityContact(id: string, entityId: string, individualId: string, roleLookupId: string, isPrimary: 0 | 1, now: string): D1PreparedStatement
@@ -300,10 +322,52 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
       )
     },
     entityContactsOf(entityId) {
-      return all<EntityContactRow>(db.prepare('SELECT id, individual_id, role_lookup_id, end_date FROM entity_contact WHERE entity_id = ?1').bind(entityId))
+      return all<EntityContactRow>(db.prepare('SELECT id, individual_id, role_lookup_id, end_date, occupation_lookup_id, occupation_other FROM entity_contact WHERE entity_id = ?1').bind(entityId))
+    },
+    pairLinksOf(kind, id) {
+      return all<PairLinkRow>(
+        db
+          .prepare(
+            kind === 'individual'
+              ? `SELECT id, individual_a_id AS a_id, individual_b_id AS b_id, a_to_b_relationship_lookup_id AS a_type, b_to_a_relationship_lookup_id AS b_type, valid_to, occupation_lookup_id, occupation_other
+                   FROM individual_relationship WHERE individual_a_id = ?1 OR individual_b_id = ?1 ORDER BY created_at, id`
+              : `SELECT id, entity_a_id AS a_id, entity_b_id AS b_id, a_to_b_relationship_lookup_id AS a_type, b_to_a_relationship_lookup_id AS b_type, valid_to, occupation_lookup_id, occupation_other
+                   FROM entity_relationship WHERE entity_a_id = ?1 OR entity_b_id = ?1 ORDER BY created_at, id`,
+          )
+          .bind(id),
+      )
+    },
+    async linkEnds(table, linkId) {
+      const sql = {
+        individual: 'SELECT individual_a_id AS from_id, individual_b_id AS to_id FROM individual_relationship WHERE id = ?1 AND valid_to IS NULL',
+        entity_contact: 'SELECT entity_id AS from_id, individual_id AS to_id FROM entity_contact WHERE id = ?1 AND end_date IS NULL',
+        entity: 'SELECT entity_a_id AS from_id, entity_b_id AS to_id FROM entity_relationship WHERE id = ?1 AND valid_to IS NULL',
+      }[table]
+      return (await db.prepare(sql).bind(linkId).first<{ from_id: string; to_id: string }>()) ?? null
+    },
+    untypedLinks() {
+      // A link taken off one card only is left out: there is no type to choose for a card that does not show it.
+      const person = (alias: string) => `TRIM(COALESCE(NULLIF(TRIM(${alias}.preferred_name), ''), ${alias}.first_name, '') || ' ' || COALESCE(${alias}.last_name, ''))`
+      return all<UntypedLinkRow>(
+        db.prepare(
+          `SELECT 'individual' AS link_table, r.id, a.id AS from_id, ${person('a')} AS from_name, a.icid AS from_code, b.id AS to_id, ${person('b')} AS to_name, b.icid AS to_code
+             FROM individual_relationship r JOIN individual a ON a.id = r.individual_a_id JOIN individual b ON b.id = r.individual_b_id
+            WHERE r.valid_to IS NULL AND r.relationship_status = 'current'
+              AND r.a_to_b_relationship_lookup_id = 'lk_relationship_related_contact' AND r.b_to_a_relationship_lookup_id = 'lk_relationship_related_contact'
+           UNION ALL
+           SELECT 'entity_contact', c.id, e.id, e.legal_name, e.ecid, p.id, ${person('p')}, p.icid
+             FROM entity_contact c JOIN entity e ON e.id = c.entity_id JOIN individual p ON p.id = c.individual_id
+            WHERE c.end_date IS NULL AND c.role_lookup_id = 'lk_entity_contact_role_related_contact'
+           UNION ALL
+           SELECT 'entity', r.id, a.id, a.legal_name, a.ecid, b.id, b.legal_name, b.ecid
+             FROM entity_relationship r JOIN entity a ON a.id = r.entity_a_id JOIN entity b ON b.id = r.entity_b_id
+            WHERE r.valid_to IS NULL AND r.a_to_b_relationship_lookup_id = 'lk_relationship_related_contact'
+           ORDER BY 4 COLLATE NOCASE, 7 COLLATE NOCASE, 2`,
+        ),
+      )
     },
     entityLinksOfPerson(individualId) {
-      return all<PersonEntityRow>(db.prepare('SELECT id, entity_id, role_lookup_id, end_date FROM entity_contact WHERE individual_id = ?1 ORDER BY created_at, id').bind(individualId))
+      return all<PersonEntityRow>(db.prepare('SELECT id, entity_id, role_lookup_id, end_date, occupation_lookup_id, occupation_other FROM entity_contact WHERE individual_id = ?1 ORDER BY created_at, id').bind(individualId))
     },
     async existingEntityIds(ids) {
       if (!ids.length) return []
@@ -525,6 +589,50 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
         )
         .bind(id, aId, bId, lookupId, now.slice(0, 10), now)
     },
+    savePairLink(kind, id, aType, bType, occupation, now) {
+      return db
+        .prepare(
+          kind === 'individual'
+            ? `UPDATE individual_relationship SET relationship_status = 'current', valid_to = NULL, a_to_b_relationship_lookup_id = COALESCE(?2, a_to_b_relationship_lookup_id),
+                 b_to_a_relationship_lookup_id = COALESCE(?3, b_to_a_relationship_lookup_id), occupation_lookup_id = ?4, occupation_other = ?5, updated_at = ?6 WHERE id = ?1`
+            : `UPDATE entity_relationship SET valid_to = NULL, a_to_b_relationship_lookup_id = COALESCE(?2, a_to_b_relationship_lookup_id),
+                 b_to_a_relationship_lookup_id = COALESCE(?3, b_to_a_relationship_lookup_id), occupation_lookup_id = ?4, occupation_other = ?5, updated_at = ?6 WHERE id = ?1`,
+        )
+        .bind(id, aType, bType, occupation.lookupId, occupation.other, now)
+    },
+    insertPairLink(kind, id, aId, bId, aType, bType, occupation, now) {
+      return db
+        .prepare(
+          kind === 'individual'
+            ? `INSERT INTO individual_relationship (id, individual_a_id, individual_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, occupation_lookup_id, occupation_other,
+                 relationship_status, valid_from, valid_to, is_primary, notes, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'current', substr(?8, 1, 10), NULL, 0, NULL, ?8, ?8)`
+            : `INSERT INTO entity_relationship (id, entity_a_id, entity_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, occupation_lookup_id, occupation_other, created_at, updated_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`,
+        )
+        .bind(id, aId, bId, aType, bType, occupation.lookupId, occupation.other, now)
+    },
+    endPairLink(kind, id, now) {
+      return db
+        .prepare(
+          kind === 'individual'
+            ? "UPDATE individual_relationship SET valid_to = ?2, relationship_status = 'former', updated_at = ?3 WHERE id = ?1"
+            : 'UPDATE entity_relationship SET valid_to = ?2, updated_at = ?3 WHERE id = ?1',
+        )
+        .bind(id, now.slice(0, 10), now)
+    },
+    saveRoleLink(id, roleLookupId, occupation, now) {
+      return db
+        .prepare('UPDATE entity_contact SET end_date = NULL, role_lookup_id = ?2, occupation_lookup_id = ?3, occupation_other = ?4, updated_at = ?5 WHERE id = ?1')
+        .bind(id, roleLookupId, occupation.lookupId, occupation.other, now)
+    },
+    insertRoleLink(id, entityId, individualId, roleLookupId, occupation, now) {
+      return db
+        .prepare(
+          `INSERT INTO entity_contact (id, entity_id, individual_id, role_lookup_id, is_primary, start_date, end_date, notes, occupation_lookup_id, occupation_other, created_at, updated_at)
+           VALUES (?1, ?2, ?3, ?4, 0, ?5, NULL, NULL, ?6, ?7, ?8, ?8)`,
+        )
+        .bind(id, entityId, individualId, roleLookupId, now.slice(0, 10), occupation.lookupId, occupation.other, now)
+    },
     endEntityContact(id, now) {
       return db.prepare('UPDATE entity_contact SET end_date = ?2, is_primary = 0, updated_at = ?3 WHERE id = ?1').bind(id, now.slice(0, 10), now)
     },
@@ -559,10 +667,10 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
       return db
         .prepare(
           `INSERT INTO client (id, client_number, client_type, individual_id, entity_id, display_name, card_image_media_id, prospect_status, intake_date, status, created_at, updated_at,
-             office_location_id)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, NULL, 'active', ?8, ?8, ?9)`,
+             office_location_id, proposal_sent_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, NULL, 'active', ?8, ?8, ?9, ?10)`,
         )
-        .bind(row.id, row.clientNumber, row.clientType, individualId, entityId, row.displayName, row.prospectStatus, row.now, row.officeId ?? null)
+        .bind(row.id, row.clientNumber, row.clientType, individualId, entityId, row.displayName, row.prospectStatus, row.now, row.officeId ?? null, row.proposalSentAt ?? null)
     },
     insertGeneralMatter(id, clientNumber, createdByUserId, now) {
       return db
@@ -592,7 +700,17 @@ export function createContactEditQueries(db: D1Database): ContactEditQueries {
         .bind(id, matterId, clientId, GENERAL_MATTER.primaryClientRoleLookupId, now.slice(0, 10))
     },
     updateClientAccount(id, clientNumber, status, displayName, now) {
-      return db.prepare('UPDATE client SET client_number = ?2, status = ?3, display_name = ?4, updated_at = ?5 WHERE id = ?1').bind(id, clientNumber, status, displayName, now)
+      // Proposal Sent (docs/28): making a declined proposal's account active makes it a client; closing one puts back
+      // what a past client was before the proposal.
+      return db
+        .prepare(
+          `UPDATE client SET client_number = ?2, status = ?3, display_name = ?4, updated_at = ?5,
+             prospect_status = CASE WHEN ?3 = 'active' AND prospect_status = 'proposed' AND proposal_declined_at IS NOT NULL THEN 'engaged'
+                                    WHEN ?3 = 'inactive' THEN COALESCE(proposal_prior_status, prospect_status) ELSE prospect_status END,
+             proposal_prior_status = CASE WHEN ?3 = 'inactive' THEN NULL ELSE proposal_prior_status END
+           WHERE id = ?1`,
+        )
+        .bind(id, clientNumber, status, displayName, now)
     },
     renumberMatters(matterIds, matterNumber, now) {
       return db.prepare('UPDATE matter SET matter_number = ?2, updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(matterIds), matterNumber, now)

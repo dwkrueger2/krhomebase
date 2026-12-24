@@ -8,7 +8,7 @@
  * or the browser cache always have them as null; see packages/contracts/src/contacts.ts for why.
  */
 
-import type { ContactAccountMembership } from '@krhomebase/contracts'
+import type { AdvisorOccupation, ClientStage, ContactAccountMembership, RelatedLinkInput, RelationshipType } from '@krhomebase/contracts'
 
 export type KRContactKind = 'individual' | 'entity'
 
@@ -24,7 +24,12 @@ export interface KRRelatedContact {
   id: string
   displayName: string
   icid?: string | null
+  /** The words a card shows: "Parent", "Advisor · CPA". */
   relationship?: string | null
+  /** The type behind them (docs/28, web patch 723); null for a role set elsewhere. */
+  type?: RelationshipType | null
+  occupation?: AdvisorOccupation | null
+  occupationOther?: string | null
 }
 
 /** A business a person is linked to, with the person's role there (Related Entities; API patch 58). */
@@ -33,8 +38,12 @@ export interface KRRelatedEntity {
   displayName: string
   ecid: string | null
   clientNumber: string | null
-  /** "Point of contact", "Registered agent" or "Related contact". */
+  /** What the business is to this contact ("Employer"), or the person's role there ("Point of contact"). */
   role: string
+  /** The type behind it (docs/28, web patch 723); null for a role set elsewhere. */
+  type?: RelationshipType | null
+  occupation?: AdvisorOccupation | null
+  occupationOther?: string | null
 }
 
 /** A contact's current photo and its circle (FB-0019, web patch 586); see `ContactPhoto` in the contracts. */
@@ -156,6 +165,10 @@ export interface KRContactRecord {
   clientDisplayName?: string | null
   clientType?: string | null
   clientStatus: string | null
+  /** Where the client account stands (docs/28, web patch 723): client, proposal_sent, proposal_declined or past; null without one. */
+  clientStage?: ClientStage | null
+  /** When the open or declined proposal went out (ISO time). */
+  clientProposalSentAt?: string | null
   /** The client account is a practice account (web patch 698, migration 155; docs/19): drawn with the Practice pill. Absent from an older API or cache. */
   clientIsPractice?: boolean
   /** The staff member (user id) a practice account belongs to (web patch 699, API patch 133). */
@@ -227,17 +240,16 @@ export interface KRContactDraft {
   isClient?: boolean
   pointOfContactId?: string | null
   registeredAgentId?: string | null
-  relatedContactIds?: string[]
   /**
    * People taken off this person's Related Contacts who stay on their own list ("Only <name>'s list", FB-0023, web
    * patch 585). Anyone else removed leaves both lists. Sent as `relatedContactsRemovedHereOnly`.
    */
   relatedContactsRemovedHereOnly?: string[]
   /**
-   * A person's businesses linked as Related contact (web patch 693, API patch 127), entity ids. Left out: the list is
-   * not sent. Other roles at a business are not in it (they are set on the business or under People).
+   * Every related person and business with its type (docs/28, web patch 723), as the open card says it. Sent as
+   * `relatedLinks`; a role set elsewhere is not in it.
    */
-  relatedEntityIds?: string[]
+  relatedLinks?: RelatedLinkInput[]
   /** Firm-assigned client number; blank means the server may estimate one on client creation. */
   clientNumber?: string
 }

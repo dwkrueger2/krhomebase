@@ -44,6 +44,7 @@ import { registerHomebaseFeedback } from './features/homebase-feedback/routes.ts
 import { registerIt } from './features/it/routes.ts'
 import { registerClientAccounts } from './features/client-accounts/routes.ts'
 import { registerPractice } from './features/practice/routes.ts'
+import { registerProposals } from './features/proposals/routes.ts'
 import { registerChanges } from './features/changes/routes.ts'
 
 export const openApiInfo = {
@@ -118,6 +119,7 @@ export function createApp() {
   registerContactReading(app)
   registerNoteCleanup(app)
   registerLeads(app)
+  registerProposals(app)
   registerTasks(app)
   registerHomebaseFeedback(app)
   registerIt(app)

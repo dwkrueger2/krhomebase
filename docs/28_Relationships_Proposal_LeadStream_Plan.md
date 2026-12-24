@@ -1,9 +1,9 @@
 # Relationships, Proposal Sent and LeadStream Plan
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 1:35am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 2:29pm</small>
 
-**Status:** a plan only; nothing is built. The requester's answers go in section 8 before any stage starts.
+**Status:** built, all nine stages in one change set (Dec 24, 2026): repository 2.0.0 patch 183, API 2.0.0 patch 154, web 2.0.0 patch 723, tool kit patch 16, migration 183 (applied Dec 24, 2026). The API and web app are not deployed. **Section 9 says what was built and where it differs from the plan; where it disagrees with sections 1 to 7, section 9 is right.** The requester's answers are in section 8.
 
 ## 1. The short version
 
@@ -242,21 +242,63 @@ All add columns or rows; none rebuilds a table.
 
 `apps/web/AGENTS.md`, `apps/web/DESIGN.md` (LeadStream colors), Schema 9.0 pages, `openapi.json` and `tool-calls.json`, the sandbox's sample leads and contacts, and the merge and release tools (`contact-maintenance/queries.ts`), which must know the new columns.
 
-## 8. Decisions for the requester
+## 8. The requester's answers (Dec 24, 2026)
 
-Each can be answered in a few words, or with your own reply.
+| No. | Question | Answer |
+|---|---|---|
+| 1 | Which goes first? | LeadStream, then Proposal Sent, then relationships. Build all of it. |
+| 2 | LeadStream background? | Plum as the default. It must be in User Settings, so it can be changed. |
+| 3 | LeadStream entries in a client's WorkStream? | Hidden until the filter is on, a simple on and off button, and in a different color. **Shown** by default for a lead and during Proposal Sent. |
+| 4 | Entries written during Proposal Sent? | WorkStream entries. |
+| 5 | Client number? | The next number, kept if declined. |
+| 6 | Who may send a proposal? | Anyone who can convert a lead. |
+| 7 | Trust money on a Proposal Sent account? | Yes. |
+| 8 | A declined proposal's invoices? | The proposal's own invoice is voided automatically. Unpaid invoices for work are **never** voided automatically; a person must act on them. |
+| 9 | When is a proposal quiet? | A follow-up task after 14 days. |
+| 10 | A business? | Yes, from its card. |
+| 11 | Occupations for outside tools? | Show them, Therapist, Doctor and Caregiver included. |
+| 12 | Business to business? | Include it now. |
 
-| No. | Question | Recommended | Other choice |
-|---|---|---|---|
-| 1 | Which goes first? | LeadStream, then PS, then relationships | Relationships first, or PS sooner |
-| 2 | LeadStream background? | Plum `#33182a` | Another color |
-| 3 | In a client's WorkStream, do LeadStream entries start shown or hidden? | Shown, tinted | Hidden until filtered |
-| 4 | Do entries written during PS count as LeadStream? | No, WorkStream | Yes, until accepted |
-| 5 | What client number does a PS account get? | The ordinary next number, kept if declined | A separate series |
-| 6 | Who may send a proposal? | Anyone who can convert a lead | Attorneys and admins only |
-| 7 | May a PS account take trust money? | Yes, same rules as a client | No, not until accepted |
-| 8 | Unpaid invoices on a declined proposal? | Ask each time: void or keep collecting | Always void |
-| 9 | When is a proposal quiet? | Follow-up task after 14 days | Another number, or no task |
-| 10 | Can a business be sent a proposal? Leads are people only. | Yes, from its card, with no lead | Only through a person |
-| 11 | Hide Therapist, Doctor and Caregiver from outside tools? | Yes, they see "Advisor" | Show them |
-| 12 | Link a business to a business? | Later, as its own plan | Include it now |
+**Changed from the plan:** a lead's entries are not moved to the client. In the requester's words: "make a work stream entry that says lead number 114 ... converted to a client. And that'll be the very first entry ... And then they can click on that and see all the other stuff. That way we are not copying all that junk that was done through the marketing efforts over into the work stream."
+
+**Version:** 2.0.0 for the repository, the API and the web app (the requester, Dec 24, 2026: "These are major changes").
+
+## 9. What was built
+
+### 9.1 LeadStream (replaces sections 4.1 and 4.4)
+
+- **Lead numbers do not change.** L114 stays L114, before and after conversion.
+- **Entries stay on the lead**, also after conversion. There is no `origin_lead_id` and no migration for it.
+- **The client's first entry** says "Lead L114 converted to a client" and links to the lead. Only the lead's **open tasks** follow the client; finished ones stay with the lead.
+- **LeadStream button** in a client's filter row: one press shows or hides the entries of that person's leads, with their count. Each has the plum background and a "LeadStream L114" label that opens the lead. It starts off for a client and on during Proposal Sent. It replaces the Show, Only and Hide choice.
+- **Colors:** the three `--kr-theme-leadstream-*` settings, in User Settings under WorkStream Colors.
+
+### 9.2 Proposal Sent (replaces the differing parts of section 5)
+
+- **What says so** is `client.proposal_sent_at` together with `prospect_status = 'proposed'`, never the status alone. The 169 accounts wrongly marked `proposed` are therefore harmless, and **migration B was not needed**.
+- **Send proposal** opens the account, writes its first WorkStream entry and makes the follow-up task. **It sends no email.** It is on a lead's page and on the card of a person or business who is not a client.
+- **An active client** offered new work stays Client; only their new lead says Proposal Sent. They need a lead first.
+- **Accept proposal** and **Decline proposal** take the place of Convert while a proposal is out.
+- **A proposal's own invoice** means: made since the proposal was sent, unpaid, with no payment on it, and only flat fees with no recorded work under them. Declining voids those and their pay links, for anyone who may decline. The dialog lists them first; if the list has changed since, the decline is refused.
+- **Everything else stays.** With anything else open on it, the account stays open until a person settles it. Otherwise it closes and reads Proposal Declined.
+- **Practice accounts** are refused.
+- **Routes:** `/v1/proposals`, closed to outside tools (`apps/api/src/features/proposals`).
+
+### 9.3 Relationships (replaces the differing parts of section 6)
+
+- **One Relationships box in the editor**, for people and businesses, replaces Related contacts and Related entities.
+- **Business to business:** the new table `entity_relationship`. The types that fit a business are in `packages/contracts/src/relationships.ts`.
+- **One contact may have several types** (a sister who is also the CPA).
+- **Sort relationships**, under the list in Clients & Contacts, lists the links still saved only as Related contact, with a type picker on each.
+- **Older id lists still work** for outside tools, and never reset a type already chosen.
+
+### 9.4 Migration and outside tools
+
+- **One migration, 183,** replaces A, B and C. It only adds columns, one table and `lookup` rows. It was applied before the API, as it must be: without it the Lead List and other contact reads fail with "no such column".
+- **Five calls became number 2**, because a lead's entries no longer move or because Proposal Sent refuses some changes: `POST /v1/leads`, `PATCH /v1/leads/{leadId}`, `POST /v1/leads/{leadId}/conversion`, `POST /v1/contacts` and `PATCH /v1/clients/status`. `pnpm deploy:check-tools` found no tool in use that would stop.
+
+### 9.5 Checked, and not checked
+
+- Types and tests of every package. The pieces were looked at with sample people at `/test/leadstream` (development only).
+- **Not checked:** the signed-in screens with real records.
+- **Known gap, unchanged:** making an ordinary client inactive does not check for an open balance.

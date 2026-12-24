@@ -6,8 +6,12 @@
  *   GET   /v1/leads/{leadId}             one lead (the id or its LCID)
  *   POST  /v1/leads                      create for an existing person or a new one (one lead per person)
  *   PATCH /v1/leads/{leadId}             change status, urgency, summary, practice area or assignee
- *   POST  /v1/leads/{leadId}/conversion  make the person a client (next number and its .0 matter) and move the
- *                                         lead's Workstream entries to that .0 matter
+ *   POST  /v1/leads/{leadId}/conversion  make the person a client (next number and its .0 matter)
+ *
+ * **LeadStream** (docs/28; the requester, Dec 24, 2026: "we are not copying all that junk"): a lead's WorkStream entries
+ * are its LeadStream and stay on the lead when it becomes a client. The client's WorkStream gets one new entry that says
+ * so and names the lead; its LeadStream filter shows the rest. Status `proposal` is Proposal Sent (`proposals.ts`): it is
+ * set only by sending a proposal and left only by accepting or declining it.
  *
  * The requester's decisions of Nov 13, 2026: lead notes are Workstream `Notes` entries on the lead (`POST
  * /v1/workstream` with `leadId`), not text appended to the person's contact notes; conversion is new in this stage.
@@ -31,7 +35,7 @@ export type LeadUrgency = z.infer<typeof LeadUrgency>
 
 /** Plain labels for the screens. */
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = { manual: 'Manual', public_inquiry: 'Public inquiry', referral: 'Referral', website: 'Website', other: 'Other' }
-export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = { new: 'New', contacted: 'Contacted', qualified: 'Qualified', proposal: 'Proposal', won: 'Won', lost: 'Lost', archived: 'Archived' }
+export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = { new: 'New', contacted: 'Contacted', qualified: 'Qualified', proposal: 'Proposal Sent', won: 'Won', lost: 'Lost', archived: 'Archived' }
 export const LEAD_URGENCY_LABELS: Record<LeadUrgency, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' }
 
 /**
@@ -70,6 +74,9 @@ export const Lead = z.object({
   lastActionAt: z.string().nullable().describe('When it last changed (ISO time).'),
   convertedClientId: z.string().nullable().describe('The client account it became, once converted.'),
   convertedClientNumber: z.string().nullable().describe("That client's number."),
+  proposalClientId: z.string().nullable().optional().describe('The client account opened for its proposal (docs/28); kept after a decline. Optional so a browser can read an older API.'),
+  proposalClientNumber: z.string().nullable().optional().describe("That account's number."),
+  proposalSentAt: z.string().nullable().optional().describe('When the proposal was sent (ISO time).'),
   createdAt: z.string().describe('When it was recorded (ISO time).'),
   updatedAt: z.string().nullable().describe('When it last changed (ISO time).'),
 })
@@ -172,7 +179,7 @@ export const LeadConversionBody = z
     displayName: text(300).optional().describe("A new account's name (the person's name when left out); an existing account keeps its name unless this is given."),
     // API patch 120 (the requester, Dec 7, 2026): a client may become a lead, and converting it opens no new account.
     clientId: text(200).optional().describe("An existing client account to convert into: the person's own account or one they are a member of. Left out, the person's own account is used, or a new one is opened."),
-    matterId: text(200).optional().describe("A matter of that client to move the lead's Workstream entries into (for example a new matter for the work won); the client's `.0` when left out."),
+    matterId: text(200).optional().describe("A matter of that client for the entry that says the lead was converted, and for the lead's open tasks (for example a new matter for the work won); the client's `.0` when left out."),
   })
   .refine((body) => !(body.clientId && body.clientNumber), { message: 'Give a client number for a new account, or an existing account (clientId), not both.' })
 export type LeadConversionBody = z.infer<typeof LeadConversionBody>
@@ -182,9 +189,9 @@ export const LeadConvertedData = z.object({
   clientId: z.string().describe('The client account.'),
   clientNumber: z.string().describe('Its number.'),
   generalMatterNumber: z.string().describe('Its `.0` matter.'),
-  matterId: z.string().describe("The matter the lead's Workstream entries moved to (API patch 120): the one asked for, else the `.0`."),
+  matterId: z.string().describe("The matter of the entry that says the lead was converted, and of the lead's open tasks: the one asked for, else the `.0`."),
   matterNumber: z.string().describe("That matter's number."),
   newAccount: z.boolean().describe('False when the person was already an active client of that account (nothing was opened); true when an account was opened or made active.'),
-  movedWorkstreamEntries: z.number().int().describe('How many Workstream entries moved from the lead to the client.'),
+  movedWorkstreamEntries: z.number().int().describe('Always 0 since API patch 154: the entries stay on the lead (its LeadStream), and the client gets one entry that names the lead. Before it, how many entries moved.'),
 })
 export type LeadConvertedData = z.infer<typeof LeadConvertedData>

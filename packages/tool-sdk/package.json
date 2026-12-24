@@ -1,8 +1,8 @@
 {
   "name": "@krhomebase/tool-sdk",
   "version": "1.5.0",
-  "patchNum": "15",
-  "patchDate": "12-23",
+  "patchNum": "16",
+  "patchDate": "12-24",
   "private": true,
   "type": "module",
   "description": "Kit for outside tools in KR Homebase: the frame bridge, the server client and defineTool. Developer guide: README.md.",

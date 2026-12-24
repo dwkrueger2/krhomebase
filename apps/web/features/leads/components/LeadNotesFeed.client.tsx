@@ -11,7 +11,7 @@
  * `notes` list the route never returned, so a saved note never showed. Now:
  *  - The feed reads the lead's Workstream `Notes` entries, newest first, 20 at a time (`fetchWorkstream` with
  *    `leadId` and `subgroup: 'Notes'`), with "Load older notes" and a line when older notes exist (D10). The whole
- *    Workstream of the lead is on the WorkStream tab.
+ *    LeadStream is on its own tab.
  *  - "Add note" (moved here from the Edit Lead dialog) saves a `Notes` entry with `createWorkstreamEntry`: the subject
  *    is the note's first line (160 characters at most), the note is the whole text. The saved entry goes to the top.
  *  - Dec 2, 2026 (web patch 634, the requester): each note shows its tasks, with + Task (`EntryTasks`).
@@ -155,7 +155,7 @@ export default function LeadNotesFeed({ canWrite, initialNotes, leadId, onSaved 
       {canWrite ? (
         <div className={LAYOUT_STYLES.composer} data-kr-element="lead-notes-composer">
           <label className="sr-only" htmlFor={`lead-note-${leadId}`}>New note</label>
-          <textarea className={STYLES.textarea} disabled={saving} id={`lead-note-${leadId}`} placeholder="New note (saved to the lead's WorkStream as a Note)" value={noteText} onChange={(event) => setNoteText(event.target.value)} />
+          <textarea className={STYLES.textarea} disabled={saving} id={`lead-note-${leadId}`} placeholder="New note (saved to the LeadStream as a Note)" value={noteText} onChange={(event) => setNoteText(event.target.value)} />
           <div className={LAYOUT_STYLES.composerActions}>
             {saving ? <RainbowBusySpinner busy label="Saving note..." size={14} /> : null}
             <button className={`${STYLES.button} ${STYLES.primary}`} disabled={saving || !noteText.trim()} onClick={() => void addNote()} type="button">Add note</button>

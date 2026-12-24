@@ -21,7 +21,7 @@ import WorkstreamComments, { commentTimeLabel } from './components/WorkstreamCom
 import ClientWorkstreamTab, { taskProblemSentence } from './components/ClientWorkstreamTab.client'
 import CommunicationActivityFilters from './components/CommunicationActivityFilters.client'
 import WorkstreamEntryDialog, { workstreamEntryChanged } from './components/WorkstreamEntryDialog.client'
-import { generalMatterNumber, ledgerContextLine, ledgerRowFromActivity, mergeSavedActivity, nextStepsFromText, rowMatchesFilter, titleFromNote } from './workstreamLedgerRows'
+import { convertedLeadCode, generalMatterNumber, isLeadStreamEntry, ledgerContextLine, ledgerRowFromActivity, mergeSavedActivity, nextStepsFromText, rowMatchesFilter, titleFromNote } from './workstreamLedgerRows'
 
 const activity = (extra: Partial<WorkstreamActivity> = {}): WorkstreamActivity => ({
   id: 'wsa_1',
@@ -365,6 +365,37 @@ describe('client WorkStream ledger', () => {
     expect(allButton).not.toContain('text-muted')
   })
 })
+
+describe('LeadStream on a client (docs/28, web patch 723)', () => {
+  const fromLead = activity({ id: 'wsa_9', wsid: 'LD00001', clientId: null, clientNumber: null, clientDisplayName: null, matterId: null, matterNumber: null, matterTitle: null, leadId: 'lead_7', lcid: 'L007' })
+
+  it('knows an entry that stayed with the lead, and shows the lead in place of a matter', () => {
+    expect(isLeadStreamEntry(fromLead)).toBe(true)
+    expect(isLeadStreamEntry(activity())).toBe(false)
+    // An entry written for a client while a proposal is out is a WorkStream entry, whatever lead it names.
+    expect(isLeadStreamEntry(activity({ leadId: 'lead_7', lcid: 'L007' }))).toBe(false)
+    expect(ledgerRowFromActivity(fromLead, '306').matterNumber).toBe('L007')
+  })
+
+  it("reads the lead's code from the client's first entry only", () => {
+    expect(convertedLeadCode(activity({ title: 'Lead L114 converted to a client' }))).toBe('L114')
+    expect(convertedLeadCode(activity({ title: 'Lead L114 converted to a client soon' }))).toBeNull()
+    expect(convertedLeadCode({ ...fromLead, title: 'Lead L114 converted to a client' })).toBeNull()
+  })
+
+  it('keeps a saved lead entry only in the list of the client whose lead it is', () => {
+    expect(mergeSavedActivity([fromLead], { ...fromLead, title: 'Changed' }, 'cl-306').map((entry) => entry.title)).toEqual(['Changed'])
+    expect(mergeSavedActivity([], fromLead, 'cl-306')).toEqual([])
+  })
+
+  it('draws the toggle with its count, pressed when shown and off when there is nothing', () => {
+    const draw = (shown: boolean, count: number) => renderToStaticMarkup(<CommunicationActivityFilters collapsedView leadStream={{ shown, count, onToggle: noop }} selectedActivityTypes={[]} onChangeActivityTypes={noop} onToggleCollapsedView={noop} />)
+    expect(draw(true, 3)).toMatch(/<button aria-pressed="true"[^>]*>LeadStream 3</)
+    expect(draw(false, 3)).toMatch(/<button aria-pressed="false"[^>]*>LeadStream 3</)
+    expect(draw(true, 0)).toMatch(/<button aria-pressed="false"[^>]*disabled=""[^>]*>LeadStream</)
+  })
+})
+
 describe('the entry dialog asks before throwing away a change (web patch 592)', () => {
   const start = { editing: true, editorDirty: false, title: 'Deed call', startTitle: 'Deed call', types: ['PhoneCalls'], startTypes: ['PhoneCalls'] }
   it('has nothing to ask while unchanged, or while only viewing', () => {

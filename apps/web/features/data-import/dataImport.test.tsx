@@ -183,6 +183,6 @@ describe('instructions file', () => {
   it('bundles the help document with its header', async () => {
     const text = await loadInstructionsText()
     expect(text.startsWith('# Contact, Entity, Trust, and Lead Import JSONC Instructions')).toBe(true)
-    expect(text).toContain('<small>Version 1.1.5</small>')
+    expect(text).toContain('<small>Version 2.0.0</small>')
   })
 })

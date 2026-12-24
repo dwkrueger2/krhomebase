@@ -17,6 +17,8 @@
  *    and the old screen silently hid the rest.
  *  - An empty Lead Num shows "—" as before; Status reads the plain labels (`directoryStatusLabel`), and a converted
  *    lead shows its client number.
+ *
+ * Dec 24, 2026 (docs/28, web patch 723): Status says how many days a proposal has been out, so its column is wider.
  */
 
 import KRLedgerTable from '@/components/tables/KRLedgerTable.client'
@@ -52,7 +54,7 @@ const leadColumns: Array<KRLedgerColumn<KRLeadContact>> = [
   { id: 'displayName', label: 'Name', accessor: 'displayName', sortable: true, width: '210px', render: (row) => <span className={STYLES.nameCell}><span className={STYLES.nameText}>{row.displayName}</span>{row.displayName ? <KRCopyButton value={row.displayName} label="name" /> : null}</span> },
   { id: 'email', label: 'Email', accessor: 'email', sortable: true, width: '190px' },
   { id: 'phone', label: 'Phone', accessor: 'phone', sortable: true, width: '130px' },
-  { id: 'leadStatus', label: 'Status', accessor: 'leadStatus', sortable: true, width: '110px', render: directoryStatusLabel },
+  { id: 'leadStatus', label: 'Status', accessor: 'leadStatus', sortable: true, width: '150px', render: directoryStatusLabel },
   { id: 'urgency', label: 'Urgency', accessor: (row) => row.lead?.urgency ?? '', sortable: true, width: '80px', hiddenByDefault: true },
   { id: 'source', label: 'Source', accessor: (row) => row.source ?? '', sortable: true, width: '100px', hiddenByDefault: true },
   { id: 'assignedTo', label: 'Assigned', accessor: (row) => row.lead?.assignedToLabel ?? '', sortable: true, width: '130px', hiddenByDefault: true },

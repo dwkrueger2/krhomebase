@@ -1,9 +1,18 @@
 # KR Homebase Tool Kit: Changes
 
-<small>Version 2.2</small><br>
-<small>Updated Dec 23, 2026 6:01pm</small>
+<small>Version 2.3</small><br>
+<small>Updated Dec 24, 2026 2:29pm</small>
 
 Each release of the kit, newest first. The kit's version is in its `package.json`, in `TOOL_SDK_VERSION` (`@krhomebase/tool-sdk/version`) and in the file names (`krhomebase-tool-sdk-<version>.tgz`, `krhomebase-sdk-<version>.zip`). The bridge between a tool and KR Homebase is protocol 1 in every release so far; a tool built with an earlier kit can still connect. From 1.4.0 on, each call has a number; see 1.4.0.
+
+## Next release (not released yet)
+
+**Changed (action needed only for a tool that uses one of these calls)**
+
+- **`POST /v1/leads/{leadId}/conversion` is call 2.** A lead's WorkStream entries stay on the lead; they no longer move to the client. The client gets one entry that names the lead, and the lead's open tasks. `movedWorkstreamEntries` is always 0.
+- **`POST /v1/leads`, `PATCH /v1/leads/{leadId}` and `POST /v1/contacts` are call 2.** A tool cannot set a lead's status to `proposal`: KR Homebase sets it when a proposal is sent.
+- **`PATCH /v1/clients/status` is call 2.** It refuses some changes while a proposal is out.
+- The kit's code is the same as in 1.5.0; only the numbers changed.
 
 ## 1.5.0 (Dec 23, 2026)
 

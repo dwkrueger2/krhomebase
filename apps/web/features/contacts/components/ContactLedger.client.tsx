@@ -10,6 +10,7 @@
  */
 
 import { useState, type ReactNode } from 'react'
+import { CLIENT_STAGE_LABELS } from '@krhomebase/contracts'
 import KRLedgerTable from '@/components/tables/KRLedgerTable.client'
 import type { KRLedgerColumn } from '@/components/tables/ledgerTypes'
 import KRCodeLink from '@/components/ui/KRCodeLink.client'
@@ -124,7 +125,7 @@ export interface ContactLedgerRowHoverCardProps {
 }
 
 function contactClientNumberLabel(row: KRContactRecord): string {
-  const classification = [row.typeLabel, row.status, row.clientType, row.clientStatus]
+  const classification = [row.typeLabel, row.status, row.clientType, row.clientStage && row.clientStage !== 'client' ? CLIENT_STAGE_LABELS[row.clientStage] : row.clientStatus]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()

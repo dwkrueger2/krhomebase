@@ -18,6 +18,8 @@
  *  - Nov 25, 2026 (web patch 594): a saved entry takes its place by the date of the work (`mergeSavedActivity`), so
  *    an entry written today for yesterday's call sits under today's entries, as the API orders them.
  *  - Dec 13, 2026 (web patch 706): a row knows whose name it shows (`actorUserId`), so a press on it opens their card.
+ *  - LeadStream (docs/28, web patch 723, the requester, Dec 24, 2026): a lead's entry shows its LCID where a matter would be, and stays in a client's
+ *    list while it belongs to one of that client's leads (`isLeadStreamEntry`, `mergeSavedActivity`).
  */
 
 import type { WorkstreamActivity, WorkstreamSubgroup } from '@krhomebase/contracts'
@@ -73,6 +75,19 @@ export interface LedgerActivityRow {
   summary: string
   assigneeUserId: string | null
   activity: WorkstreamActivity
+}
+
+/** True for an entry of the LeadStream: it belongs to a lead, not to a client account (docs/28). */
+export function isLeadStreamEntry(activity: Pick<WorkstreamActivity, 'clientId' | 'leadId'>): boolean {
+  return !activity.clientId && Boolean(activity.leadId)
+}
+
+/**
+ * The lead named by a client's first entry, "Lead L114 converted to a client" (the API writes that title); null for any
+ * other entry. Its row then has a link to the lead's entries.
+ */
+export function convertedLeadCode(activity: Pick<WorkstreamActivity, 'clientId' | 'title'>): string | null {
+  return activity.clientId ? (/^Lead (L\d+) converted to a client$/.exec(activity.title)?.[1] ?? null) : null
 }
 
 /** The `.0` matter number of a client, or null without a number. */
@@ -138,7 +153,7 @@ export function ledgerRowFromActivity(activity: WorkstreamActivity, clientNumber
     subgroup: activity.subgroup,
     subgroups,
     kindLabel: activityTypesLabel(subgroups),
-    matterNumber: activity.matterNumber ?? generalMatterNumber(activity.clientNumber ?? clientNumber) ?? '—',
+    matterNumber: isLeadStreamEntry(activity) ? (activity.lcid ?? 'Lead') : activity.matterNumber ?? generalMatterNumber(activity.clientNumber ?? clientNumber) ?? '—',
     occurredLabel: communicationDateLabel(activity.activityAt),
     actorLabel: activity.assigneeLabel || activity.performedByLabel || 'WorkStream user',
     actorUserId: activity.assigneeLabel ? activity.assigneeUserId : activity.performedByUserId,
@@ -159,17 +174,21 @@ export function rowMatchesFilter(row: Pick<LedgerActivityRow, 'subgroups'>, filt
 
 /** "Client 306 · Matter 306.0 · Note · WSID AB12CD3", the detail card's context line (old wording). */
 export function ledgerContextLine(row: LedgerActivityRow): string {
+  if (isLeadStreamEntry(row.activity)) return `Lead ${row.matterNumber} · ${row.kindLabel} · WSID ${row.id}`
   const owner = row.activity.clientNumber ? `Client ${row.activity.clientNumber}` : (row.activity.clientDisplayName ?? 'Client')
   return `${owner} · Matter ${row.matterNumber} · ${row.kindLabel} · WSID ${row.id}`
 }
 
 /**
  * Puts a saved entry into the loaded list: replaced where it was, else first (it is the newest). An entry that no
- * longer belongs to this client (reassigned elsewhere) is taken out.
+ * longer belongs to this client (reassigned elsewhere) is taken out; one of the client's LeadStream entries stays while
+ * it is still on the same lead.
  */
 export function mergeSavedActivity(list: readonly WorkstreamActivity[], saved: WorkstreamActivity, clientId: string): WorkstreamActivity[] {
   const rest = list.filter((activity) => activity.wsid !== saved.wsid)
-  if (saved.clientId !== clientId) return rest
+  const known = list.find((activity) => activity.wsid === saved.wsid)
+  const stays = saved.clientId === clientId || (isLeadStreamEntry(saved) && known?.leadId === saved.leadId)
+  if (!stays) return rest
   const index = list.findIndex((activity) => activity.wsid === saved.wsid)
   const copy = index < 0 ? [saved, ...rest] : [...list]
   if (index >= 0) copy[index] = saved

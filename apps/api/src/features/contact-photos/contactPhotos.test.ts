@@ -144,8 +144,8 @@ describe('contact photos', () => {
 describe('Related Entities in the contact read (API patch 58)', () => {
   it('lists a person’s current businesses with the role and client number, in the list and in one contact', async () => {
     const expected = [
-      { id: 'ent-acme', displayName: 'Acme Test LLC', ecid: 'EC1', clientNumber: '077', role: 'Point of contact' },
-      { id: 'ent-zed', displayName: 'Zed Holdings LLC', ecid: 'EC2', clientNumber: null, role: 'Related contact' },
+      { id: 'ent-acme', displayName: 'Acme Test LLC', ecid: 'EC1', clientNumber: '077', role: 'Point of contact', type: null },
+      { id: 'ent-zed', displayName: 'Zed Holdings LLC', ecid: 'EC2', clientNumber: null, role: 'Related contact', type: 'related_contact', occupation: null, occupationOther: null },
     ]
     const list = await dataOf(await send('GET', '/v1/contacts'), ContactListData)
     expect(list.contacts.find((contact) => contact.id === 'ind-ann')?.relatedEntities).toEqual(expected)

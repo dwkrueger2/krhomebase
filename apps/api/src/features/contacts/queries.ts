@@ -37,6 +37,7 @@ import type {
   ContactMethodRow,
   ContactResolutionRow,
   EntityContactRow,
+  EntityRelationshipRow,
   EntityRow,
   IndividualRelationshipRow,
   IndividualRow,
@@ -56,6 +57,8 @@ export type ContactTables = {
   addresses: AddressRow[]
   entityContactLinks: EntityContactRow[]
   individualRelationships: IndividualRelationshipRow[]
+  /** Businesses linked to businesses (migration 183, API patch 154). */
+  entityRelationships?: EntityRelationshipRow[]
   resolutions: ContactResolutionRow[]
   linkedUsers: LinkedContactUser[]
   /** Current photos (migration 078); empty before it. */
@@ -95,7 +98,7 @@ export type ContactLoadStats = { statements: number; tables: Array<{ table: stri
 export const EMPTY_CONTACT_TABLES: ContactTables = {
   individuals: [], entities: [], individualMethods: [], entityMethods: [], clients: [], clientMembers: [], individualAddressLinks: [],
   entityAddressLinks: [], addresses: [], entityContactLinks: [], individualRelationships: [], resolutions: [], linkedUsers: [],
-  contactPhotos: [], clientMatters: [],
+  contactPhotos: [], clientMatters: [], entityRelationships: [],
 }
 
 const PHOTO_SELECT = `SELECT p.contact_kind, p.contact_id, p.media_asset_id, p.crop_x, p.crop_y, p.crop_size, m.width, m.height, p.updated_at, p.created_at
@@ -140,15 +143,18 @@ const ENTITY_COLUMNS =
   'id, ecid, legal_name, entity_subtype, partnership_type, management_structure, ein, ein_last4, state_of_formation, formation_date, entity_status, sos_file_number, state_taxpayer_number, xt_number, registered_agent_name, boi_status, boi_confirmation_number, notes, created_at, updated_at'
 const METHOD_COLUMNS = 'id, contact_type, value, label, is_primary, valid_to, created_at, updated_at'
 // Migration 155 (practice accounts) goes before this API: is_practice is read on every contact.
+// Migration 183 (docs/28) too: the proposal columns, the occupation of a link and entity_relationship.
 // API patch 133: practice_owner_user_id too (the same migration), so the card can show whose practice account it is.
-const CLIENT_COLUMNS = 'id, client_number, client_type, individual_id, entity_id, display_name, status, updated_at, is_practice, practice_owner_user_id'
+const CLIENT_COLUMNS = 'id, client_number, client_type, individual_id, entity_id, display_name, status, updated_at, is_practice, practice_owner_user_id, prospect_status, proposal_sent_at, proposal_declined_at'
 /** API patch 116: the role and flags too, for each contact's account memberships. */
 const MEMBER_COLUMNS = 'client_id, individual_id, entity_id, member_role, is_primary, receives_bills, signs_engagement, end_date, updated_at'
 const ADDRESS_COLUMNS = 'id, street1, street2, city, state, postal_code, created_at, updated_at'
 const ADDRESS_LINK_COLUMNS = 'id, address_id, address_type_lookup_id, is_primary, valid_to'
-const ENTITY_CONTACT_COLUMNS = 'id, entity_id, individual_id, role_lookup_id, is_primary, end_date, created_at, updated_at'
+const ENTITY_CONTACT_COLUMNS = 'id, entity_id, individual_id, role_lookup_id, is_primary, end_date, occupation_lookup_id, occupation_other, created_at, updated_at'
 const RELATIONSHIP_COLUMNS =
-  'id, individual_a_id, individual_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, relationship_status, valid_to, is_primary, updated_at, created_at'
+  'id, individual_a_id, individual_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, relationship_status, valid_to, is_primary, occupation_lookup_id, occupation_other, updated_at, created_at'
+const ENTITY_RELATIONSHIP_COLUMNS =
+  'id, entity_a_id, entity_b_id, a_to_b_relationship_lookup_id, b_to_a_relationship_lookup_id, valid_to, occupation_lookup_id, occupation_other, updated_at, created_at'
 const RESOLUTION_COLUMNS = 'source_kind, source_contact_id, operation'
 const LINKED_USER_COLUMNS = 'id, individual_id, email, updated_at'
 // See the lookup table as described in Schema 9.0: docs/Schema_9.0/table_lookup.html (section "How KR Homebase uses this table").
@@ -224,6 +230,7 @@ export function createContactQueries(db: D1Database): ContactQueries {
           addresses: db.prepare(`SELECT ${ADDRESS_COLUMNS} FROM address`),
           entityContactLinks: db.prepare(`SELECT ${ENTITY_CONTACT_COLUMNS} FROM entity_contact`),
           individualRelationships: db.prepare(`SELECT ${RELATIONSHIP_COLUMNS} FROM individual_relationship`),
+          entityRelationships: db.prepare(`SELECT ${ENTITY_RELATIONSHIP_COLUMNS} FROM entity_relationship`),
           resolutions: db.prepare(`SELECT ${RESOLUTION_COLUMNS} FROM contact_resolution`),
           linkedUsers: db.prepare(`SELECT ${LINKED_USER_COLUMNS} FROM user WHERE individual_id IS NOT NULL`),
           // API patch 62: every client account's matters.
@@ -262,6 +269,9 @@ export function createContactQueries(db: D1Database): ContactQueries {
       if (includeRelatedContacts) {
         firstStatements.relationshipsA = db.prepare(`SELECT ${RELATIONSHIP_COLUMNS} FROM individual_relationship WHERE ${inList('individual_a_id')}`).bind(ids)
         firstStatements.relationshipsB = db.prepare(`SELECT ${RELATIONSHIP_COLUMNS} FROM individual_relationship WHERE ${inList('individual_b_id')}`).bind(ids)
+        firstStatements.entityRelationships = db
+          .prepare(`SELECT ${ENTITY_RELATIONSHIP_COLUMNS} FROM entity_relationship WHERE valid_to IS NULL AND (${inList('entity_a_id')} OR ${inList('entity_b_id')})`)
+          .bind(ids)
       }
       const r = await runNamed(db, firstStatements, stats)
       const individuals = r.individuals as IndividualRow[]
@@ -269,8 +279,12 @@ export function createContactQueries(db: D1Database): ContactQueries {
         ? uniqueById([...(r.relationshipsA ?? []), ...(r.relationshipsB ?? [])] as IndividualRelationshipRow[])
         : []
       const entityContactLinks = uniqueById([...(r.entityContactLinks ?? []), ...(r.entityLinksOfPeople ?? [])] as EntityContactRow[])
+      const entityRelationships = (r.entityRelationships ?? []) as EntityRelationshipRow[]
       const loadedEntityIds = new Set((r.entities as EntityRow[]).map((row) => row.id))
-      const relatedEntityIds = uniqueIds((r.entityLinksOfPeople as EntityContactRow[]).map((link) => link.entity_id)).filter((id) => !loadedEntityIds.has(id))
+      const relatedEntityIds = uniqueIds([
+        ...(r.entityLinksOfPeople as EntityContactRow[]).map((link) => link.entity_id),
+        ...entityRelationships.flatMap((row) => [row.entity_a_id, row.entity_b_id]),
+      ]).filter((id) => !loadedEntityIds.has(id))
       const directClients = uniqueById([...(r.clientsByIndividual ?? []), ...(r.clientsByEntity ?? [])] as ContactClientRow[])
       const clientMembers = [...(r.membersByIndividual ?? []), ...(r.membersByEntity ?? [])] as ContactClientMemberRow[]
       const individualAddressLinks = r.individualAddressLinks as ContactAddressLinkRow[]
@@ -317,6 +331,7 @@ export function createContactQueries(db: D1Database): ContactQueries {
         addresses: second.addresses as AddressRow[],
         entityContactLinks,
         individualRelationships: relationships,
+        entityRelationships,
         resolutions: r.resolutions as ContactResolutionRow[],
         linkedUsers: r.linkedUsers as LinkedContactUser[],
         contactPhotos: await loadPhotos(db, ids, stats),
@@ -347,6 +362,7 @@ export function createContactQueries(db: D1Database): ContactQueries {
           clientMembers: since('client_member', 'individual_id, entity_id, client_id'),
           entityContactLinks: since('entity_contact', 'entity_id, individual_id'),
           relationships: since('individual_relationship', 'individual_a_id, individual_b_id'),
+          entityRelationships: since('entity_relationship', 'entity_a_id, entity_b_id'),
           resolutions: since('contact_resolution', 'source_contact_id, target_contact_id', 'created_at'),
           linkedUsers: db.prepare('SELECT individual_id FROM user WHERE updated_at >= ?1 AND individual_id IS NOT NULL').bind(floor),
           allIndividualIds: db.prepare('SELECT id FROM individual'),
@@ -378,6 +394,7 @@ export function createContactQueries(db: D1Database): ContactQueries {
           // API patch 58: a changed link changes the person's Related Entities too.
           ...pick(r.entityContactLinks, 'entity_id', 'individual_id'),
           ...pick(r.relationships, 'individual_a_id', 'individual_b_id'),
+          ...pick(r.entityRelationships, 'entity_a_id', 'entity_b_id'),
           ...pick(r.resolutions, 'source_contact_id', 'target_contact_id'),
           ...pick(r.linkedUsers, 'individual_id'),
           ...pick(r.matterClients, 'individual_id', 'entity_id'),
