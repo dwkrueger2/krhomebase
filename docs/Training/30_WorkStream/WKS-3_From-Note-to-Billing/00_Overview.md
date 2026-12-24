@@ -1,7 +1,7 @@
 # WKS-3: From a note to a billing entry
 
 <small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 12:39pm</small>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **After this module you can** turn a WorkStream note into a billing entry without typing it twice.
 
@@ -13,8 +13,8 @@
 | Exercise and test | about 10 minutes |
 | Take first | WKS-1 and BIL-2. |
 | Status | Current |
-| Checked against | web 1.1.5 p722 · API 1.2.0 p153 · repository 1.2.0 p182 |
-| At commit | `2b35151` |
+| Checked against | web 2.0.0 p723 · API 2.0.0 p154 · repository 2.0.0 p183 |
+| At commit | `e297c1a` |
 | Checked on | Dec 24, 2026 |
 | Refresher needed for this version | No |
 

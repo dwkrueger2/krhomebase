@@ -1,7 +1,7 @@
 # BIL-3: Flat fees: the fee and the work under it
 
 <small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 12:39pm</small>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **After this module you can** enter a flat fee, record the time worked under it, and fix time that was entered the wrong way.
 
@@ -13,8 +13,8 @@
 | Exercise and test | about 12 minutes |
 | Take first | BIL-1 and BIL-2. |
 | Status | Current |
-| Checked against | web 1.1.5 p722 · API 1.2.0 p153 · repository 1.2.0 p182 |
-| At commit | `2b35151` |
+| Checked against | web 2.0.0 p723 · API 2.0.0 p154 · repository 2.0.0 p183 |
+| At commit | `e297c1a` |
 | Checked on | Dec 24, 2026 |
 | Refresher needed for this version | No |
 

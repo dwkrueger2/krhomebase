@@ -1,7 +1,7 @@
 # KR University: Training Overview
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 12:39pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 Short lessons that teach you to use KR Homebase. Each one teaches one thing in 7 to 10 minutes. Then you try it on a practice account and answer five easy questions.
 
@@ -22,8 +22,8 @@ Short lessons that teach you to use KR Homebase. Each one teaches one thing in 7
 
 | Code | Module | Minutes | Version | Status |
 |---|---|---|---|---|
-| WKS-1 | [Write a WorkStream entry](30_WorkStream/WKS-1_Write-an-Entry/00_Overview.md) | 8 | 1.1 | Current |
-| WKS-2 | [Tag it, and find it again](30_WorkStream/WKS-2_Tags-and-Finding/00_Overview.md) | 8 | 1.1 | Current |
+| WKS-1 | [Write a WorkStream entry](30_WorkStream/WKS-1_Write-an-Entry/00_Overview.md) | 8 | 1.2 | Current |
+| WKS-2 | [Tag it, and find it again](30_WorkStream/WKS-2_Tags-and-Finding/00_Overview.md) | 8 | 1.2 | Current |
 | WKS-3 | [From a note to a billing entry](30_WorkStream/WKS-3_From-Note-to-Billing/00_Overview.md) | 8 | 1.1 | Current |
 
 ### Time Card
@@ -37,11 +37,11 @@ Short lessons that teach you to use KR Homebase. Each one teaches one thing in 7
 
 | Area | Status |
 |---|---|
-| [LeadStream](20_LeadStream/00_Overview.md) | TBD: being designed |
+| [LeadStream](20_LeadStream/00_Overview.md) | TBD: built, not live yet |
 | [Tasks](40_Tasks/00_Overview.md) | TBD: still changing |
 | [Reporting](60_Reporting/00_Overview.md) | TBD: being designed |
 
-All modules were checked against web 1.1.5 p722, API 1.2.0 p153 and repository 1.2.0 p182 on Dec 24, 2026.
+All modules were checked on Dec 24, 2026: BIL-3 and the three WorkStream modules against KR Homebase 2.0.0 (web p723), and the others against web 1.1.5 p722. Nothing the others depend on changed in 2.0.0.
 
 ## Where to start
 

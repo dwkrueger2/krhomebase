@@ -1,7 +1,7 @@
 # KR University: Glossary
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 12:13pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 ## Sounds alike, but different
 
@@ -18,7 +18,7 @@ Read this part first. These are the words people mix up.
 | **Assigned FFS** | **Covered by FFS** | Both name the flat fee. Assigned is for work. Covered is for a cost. |
 | **Time & Fees** | **Time Card** | Time & Fees is what a client may pay for. The Time Card is when you were at work, for payroll. |
 | **WorkStream** | **Workstream** | The same thing. The left menu spells it with a small s. |
-| **WorkStream** | **LeadStream** | The WorkStream is in KR Homebase today. LeadStream is planned, for people who are not clients yet. |
+| **WorkStream** | **LeadStream** | WorkStream holds a client's entries. LeadStream holds the entries written while a person is a lead. They stay on the lead when the person becomes a client. |
 | **WorkStream entry** | **Billing entry** | One says what happened. The other says what we charge. |
 | **Comment** | **Entry** | A comment answers an entry. A new event gets its own entry. |
 | **WIP** (type) | **WIP** (button) | The type marks billed work in progress. The button opens the billing entry. |
@@ -91,7 +91,7 @@ Read this part first. These are the words people mix up.
 
 | Term | Meaning | Taught in |
 |---|---|---|
-| **WorkStream** | The record of what happened with each client and lead: calls, emails and notes. The left menu spells it Workstream. | WKS-1 |
+| **WorkStream** | The record of what happened with each client and lead: calls, emails and notes. The left menu spells it Workstream. A lead's own list is called LeadStream. | WKS-1 |
 | **WorkStream entry** | One event in the WorkStream. | WKS-1 |
 | **Entry type (WorkStream)** | What the entry is: Phone Call, Email Note, Note, Task, Received files, Sent files or WIP. An entry can have several. | WKS-1 |
 | **Composer** | The box where you write a new entry. | WKS-1 |
@@ -128,4 +128,4 @@ Read this part first. These are the words people mix up.
 
 | Term | Meaning | Taught in |
 |---|---|---|
-| **LeadStream** | Planned: the WorkStream of a person who is not a client yet. Not in KR Homebase today. | TBD |
+| **LeadStream** | A lead's own entries, on plum. On a client's WorkStream tab, the LeadStream button shows the entries from when they were a lead. New in web patch 723. | TBD |

@@ -1,7 +1,7 @@
 # Training Modules Agent Guide
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 1:02pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 This folder teaches staff to use KR Homebase, under the name **KR University**. The repository guides in the root apply here too, `AGENTS_03_documentation-standards.md` above all. The plan is `docs/29_Training_Modules_Plan.md`; the certification rules come from `docs/18_Training_Certification_Plan.md`.
 
@@ -85,7 +85,7 @@ A test in the web app does not check this. It depends on the person or agent doi
 The training keeps its own versions. **A change in this folder never changes a KR Homebase `version`, `patchNum` or `patchDate`, and needs no patch task list** (the requester, Dec 24, 2026: "Do not alter version of the main program KRH or patch. But do keep an internal tracking for version for the training documentation."). The KR Homebase numbers written in a module only say what it was checked against.
 
 - **The training version** is in `03_Version-History.md`. Raise it by 0.1 once per change set, and add a row: the date, what changed, and the KR Homebase versions checked against. Raise it to the next whole number when an area is added or the modules are reorganized.
-- **The module's version** is the version at the top of its `00_Overview.md`. Raise it by 0.1 when any file of the module changes, once per change set, and add a line to **What's new**. Change the same number in `00_Overview.md` and `03_Version-History.md`, and build the slides again: they print it.
+- **The module's version** is the version at the top of its `00_Overview.md`. Raise it by 0.1 when any file of the module changes, once per change set, and add a line to **What's new**. Change the same number in `00_Overview.md` and `03_Version-History.md`, and build the slides again: they print it. A check that finds the lesson still true only moves the "Checked against" lines: the version stays, and the slides are not built again.
 - Each file also has its own version, as `AGENTS_03` says.
 - **Refresher.** In What's new, answer one question: would someone who passed the older version now do something wrong? **Yes** means they take the module again. A clearer sentence or a new picture is **No**.
 - A certificate names the module and its version, so these numbers must be right.

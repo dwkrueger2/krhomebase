@@ -1,7 +1,7 @@
 # WKS-1 Learner Guide: Write a WorkStream entry
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 12:13pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **After this module you can** record a call, an email or a note where the next person will find it.
 
@@ -11,7 +11,7 @@
 
 | Word | Meaning |
 |---|---|
-| **WorkStream** | The record of what happened with each client and lead: calls, emails and notes. The left menu spells it Workstream. |
+| **WorkStream** | The record of what happened with each client and lead: calls, emails and notes. The left menu spells it Workstream. A lead's own list is called LeadStream. |
 | **WorkStream entry** | One event in the WorkStream. |
 | **Entry type (WorkStream)** | What the entry is: Phone Call, Email Note, Note, Task, Received files, Sent files or WIP. An entry can have several. |
 | **Composer** | The box where you write a new entry. |
@@ -42,7 +42,7 @@
 
 ## Client, Lead or Internal
 
-**Client** is for client work. **Lead** is for a person who is not a client yet. **Internal** is for the firm itself. The main Workstream starts on Internal until you choose or tag someone, so check it before you send. Client news saved as Internal is lost to the client's record.
+**Client** is for client work. **Lead** is for a person who has no client account yet. After a proposal is sent they have one, so choose **Client**. **Internal** is for the firm itself. The main Workstream starts on Internal until you choose or tag someone, so check it before you send. Client news saved as Internal is lost to the client's record.
 
 ## Easy to mix up
 

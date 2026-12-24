@@ -1,7 +1,7 @@
 # WKS-1: Write a WorkStream entry
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 12:39pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **After this module you can** record a call, an email or a note where the next person will find it.
 
@@ -13,8 +13,8 @@
 | Exercise and test | about 10 minutes |
 | Take first | None. |
 | Status | Current |
-| Checked against | web 1.1.5 p722 · API 1.2.0 p153 · repository 1.2.0 p182 |
-| At commit | `2b35151` |
+| Checked against | web 2.0.0 p723 · API 2.0.0 p154 · repository 2.0.0 p183 |
+| At commit | `e297c1a` |
 | Checked on | Dec 24, 2026 |
 | Refresher needed for this version | No |
 
@@ -52,5 +52,6 @@ When a client calls, whoever answers reads the WorkStream first. If it is not th
 
 | Module version | Change | Refresher |
 |---|---|---|
+| 1.2 | Lead is for a person with no client account yet: since KR Homebase 2.0.0 a proposal opens an account. A lead's own list is called LeadStream. | No |
 | 1.1 | A recorded voice on every slide, slides that can play by themselves, a test PowerPoint that shows each answer, and one PowerPoint with both. The lesson is the same. | No |
 | 1.0 | First version | No |

@@ -1,7 +1,7 @@
 # WKS-2 Trainer Guide: Tag it, and find it again
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 12:39pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **Teach one thing:** Tag names. Do not just type them.
 
@@ -83,12 +83,12 @@
 
 1. Is a filter on?
 2. Is it a practice entry?
-3. Was it saved to Internal?
+3. Was it saved to Internal, or to a lead?
 4. Do you have its code?
 
-**Say:** Go through these in order. Practice entries stay out of the main Workstream unless More filters, Practice accounts is on.
+**Say:** Go through these in order. Practice entries stay out of the main Workstream unless More filters, Practice accounts is on. Entries from when a client was a lead stay on the lead: press LeadStream on the client's tab.
 
-**Narration:** An entry is missing. What now? Ask four questions, in this order. One. Is a filter on? Two. Is it a practice entry? Those stay out of the main Workstream, unless you turn on Practice accounts under More filters. Three. Was it saved to Internal? Four. Do you have its code? If you do, type it in the search at the top.
+**Narration:** An entry is missing. What now? Ask four questions, in this order. One. Is a filter on? Two. Is it a practice entry? Those stay out of the main Workstream, unless you turn on Practice accounts under More filters. Three. Was it saved to Internal, or while the client was still a lead? Those entries stay on the lead. To see them, press LeadStream, above the entries on the client's WorkStream tab. Four. Do you have its code? If you do, type it in the search at the top.
 
 ### Slide 6: Remember
 

@@ -1,7 +1,7 @@
 # WKS-2 Learner Guide: Tag it, and find it again
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 11:33am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **After this module you can** link people and matters inside an entry, and find an entry later.
 
@@ -47,7 +47,8 @@ Beside the entries, **Entry Context** lists the people tagged, with their phone,
 1. Press a type, such as **Phone Call**, to see only those.
 2. Open **More filters** for who entered it, dates, the matter, entries that mention you, and more.
 3. While a filter is on, the button is orange. **All activity** clears them.
-4. Have a WSID? Type it in the search at the top.
+4. Was the client a lead before? Their old entries stay on the lead, and are hidden on the client's **WorkStream** tab at first. Press **LeadStream** there to show them. It is grey when there are none.
+5. Have a WSID? Type it in the search at the top.
 
 ## Easy to mix up
 

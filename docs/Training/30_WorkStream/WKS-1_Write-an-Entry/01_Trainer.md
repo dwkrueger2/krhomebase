@@ -1,7 +1,7 @@
 # WKS-1 Trainer Guide: Write a WorkStream entry
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 12:39pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **Teach one thing:** Who, what happened, what is next. One entry for each event.
 
@@ -24,6 +24,7 @@
 
 - A good call entry: "Client called. They want to add a second trustee. Next: I will send a draft by Friday."
 - If the date shows today, show the date button again.
+- If someone asks about a person who was sent a proposal: choose Client. Sending a proposal opens their account.
 - Practice entries do not show in the main Workstream unless More filters → Practice accounts is on.
 
 ## Slides
@@ -79,12 +80,12 @@
 | Choice | Use it for |
 |---|---|
 | Client | Work for a client |
-| Lead | A person who is not a client yet |
+| Lead | A person with no client account yet |
 | Internal | The firm itself |
 
 **Say:** Internal is saved on the firm's own account. If news about a client is saved there, it is not in that client's record.
 
-**Narration:** Every entry is saved to one of three places. Client is for client work. Lead is for a person who is not a client yet. Internal is for the firm itself. The main Workstream starts on Internal, until you choose or tag someone. So look before you send. If you save news about a client as Internal, it is not in that client's record.
+**Narration:** Every entry is saved to one of three places. Client is for client work. Lead is for a person who has no client account yet. Internal is for the firm itself. The main Workstream starts on Internal, until you choose or tag someone. So look before you send. If you save news about a client as Internal, it is not in that client's record.
 
 ### Slide 6: Remember
 

@@ -1,7 +1,7 @@
 # WKS-2: Tag it, and find it again
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 12:39pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 2:43pm</small>
 
 **After this module you can** link people and matters inside an entry, and find an entry later.
 
@@ -13,14 +13,18 @@
 | Exercise and test | about 10 minutes |
 | Take first | WKS-1. |
 | Status | Current |
-| Checked against | web 1.1.5 p722 · API 1.2.0 p153 · repository 1.2.0 p182 |
-| At commit | `2b35151` |
+| Checked against | web 2.0.0 p723 · API 2.0.0 p154 · repository 2.0.0 p183 |
+| At commit | `e297c1a` |
 | Checked on | Dec 24, 2026 |
 | Refresher needed for this version | No |
 
 ## Why it matters
 
 A typed name is only words. A tag is a link: it opens the person, and it can set the entry's client and matter for you.
+
+**Needs web patch 723** on the live site for the **LeadStream** button. Until then, skip that sentence.
+
+**After it is live,** take the picture `wks-filters.png` again: the LeadStream button stands before **Collapsed view**, and the picture does not show it.
 
 ## The files
 
@@ -46,11 +50,13 @@ A typed name is only words. A tag is a link: it opens the person, and it can set
 - `apps/web/features/communications/workstreamContactTag.ts`
 - `apps/web/features/communications/components/WorkstreamMoreFilters.client.tsx`
 - `apps/web/features/communications/workstreamFilters.ts`
+- `apps/web/features/communications/components/CommunicationActivityFilters.client.tsx`
 - `apps/web/features/communications/components/CommunicationAttributionPanel.client.tsx`
 
 ## What's new
 
 | Module version | Change | Refresher |
 |---|---|---|
+| 1.2 | One more reason an entry can seem to be missing: it was written while the client was a lead. The LeadStream button shows it. | No |
 | 1.1 | A recorded voice on every slide, slides that can play by themselves, a test PowerPoint that shows each answer, and one PowerPoint with both. The lesson is the same. | No |
 | 1.0 | First version | No |
