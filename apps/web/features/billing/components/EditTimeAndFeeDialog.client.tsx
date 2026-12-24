@@ -24,6 +24,10 @@
 //  - An Expense Recovery whose matter has a flat fee shows **Covered by FFS**: Not covered (billed, as before) or one of
 //    the matter's fees. Covered, it is 0.00 to the client and Not Billable, its quantity × unit cost kept and shown as
 //    "$45.00 cost, not billed"; it is saved with `includedIn`, as Flat Fee Work is. Changing the matter uncovers it.
+// Web patch 719 (the requester, Dec 23, 2026): Entry type adds **No Charge** and **Pro Bono**: time that keeps its hours
+// and standard rate, bills $0.00 and may go on an invoice (`noChargeReason`; rules in `../noCharge.ts`). The rate reads
+// "Value (not billed)" with the value beside 0.00, the Billing status stays the person's choice (Bill Next Invoice at
+// first), and Save waits for the hours.
 // Billing part 7f (Nov 16, 2026, audit item 5): `readOnly` (a billing reader) shows the entry with every field off and
 // only a Close button: no Move, Copy, Delete or Save.
 // FB-0009 (the requester, Nov 16, 2026): the Billing description box is taller (about seven lines), and Pop out moves
@@ -65,7 +69,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { billingRateClassLabel, TIME_ENTRY_ACTIVITY_CATEGORY_MEANINGS, type BillingRateClass } from '@krhomebase/contracts'
+import { billingRateClassLabel, TIME_ENTRY_ACTIVITY_CATEGORY_MEANINGS, type BillingRateClass, type NoChargeReason } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { addShellLeaveGuard } from '@/components/shell/shellHistory'
 import { useReportUnsavedChanges } from '@/components/ui/unsavedChanges.client'
@@ -82,6 +86,7 @@ import { formatAccountingAmount } from '../formatAccountingAmount'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import type { BillingEntryKind, BillingInvoice, BillingStatus, BillingTimeEntry } from '../types'
 import { FLAT_FEE_WORK, feeForMatter, feeOptionLabel, flatFeesOfMatter } from '../flatFeeWork'
+import { isNoChargeReason, NO_CHARGE_REASONS, noChargeReasonOf } from '../noCharge'
 import { TIME_ENTRY_TOUR_ID } from '../trainer/timeEntryTour'
 import { useBillingTour } from '../useBillingTour.client'
 import {
@@ -107,6 +112,12 @@ import {
  */
 export const ASSIGNED_FFS_HELP =
   'Flat Fee Work must be attached to a Flat Fee Service. Flat Fee Work allows work entries to be recorded that demonstrate time or energy that has been worked on a project but does not have an hourly fee rate associated with the work. Time is still required.'
+
+/** Web patch 719: what each reason means, the tip of its choice in the Entry type list. */
+const NO_CHARGE_MEANINGS: Record<NoChargeReason, string> = {
+  'No Charge': 'A courtesy on a paying matter: the hours show on the invoice at $0.00.',
+  'Pro Bono': 'As No Charge, but saved apart so pro bono hours can be totaled on their own.',
+}
 
 /** Hover text on the entry-status info icon. */
 export const TIME_FEE_LOCK_HELP =
@@ -149,8 +160,8 @@ export interface EditTimeAndFeeDialogProps {
   flatFees?: readonly BillingTimeEntry[]
 }
 
-/** The Entry type list's choices: the two kinds, and Flat Fee Work (a Time entry with a fee). */
-type EntryTypeChoice = BillingEntryKind | typeof FLAT_FEE_WORK
+/** The Entry type list's choices: the kinds, Flat Fee Work (a Time entry with a fee), and No Charge and Pro Bono (a Time entry with a reason). */
+type EntryTypeChoice = BillingEntryKind | typeof FLAT_FEE_WORK | NoChargeReason
 
 /** FB-0008: what the dialog needs from the billing record to fill a rate. */
 export interface BillingRatesForEntry {
@@ -271,7 +282,7 @@ const LAYOUT_STYLES = {
     'p-3 flex items-center justify-between gap-2 border-t border-[var(--kr-theme-line,#d7dee5)] bg-[var(--kr-theme-muted-surface,#f7f9fb)]',
   actionGroup: 'gap-2 flex',
   // Web patch 709: Flat Fee Work's value sits just left of the 0.00.
-  workValue: 'mr-[8px] ml-auto',
+  workValue: 'mr-[8px] ml-auto pl-[8px]',
   destinationGroup: 'gap-2 flex items-center',
 } as const
 
@@ -395,6 +406,8 @@ export default function EditTimeAndFeeDialog({
   const isFlatFee = draft.kind === 'Flat Fee Service'
   // Web patch 709: work under a flat fee (a Time entry with its fee); `includedIn` '' means Flat Fee Work, no fee yet.
   const isWork = draft.kind === 'Time' && draft.includedIn != null
+  // Web patch 719: No Charge or Pro Bono, 0.00 to the client with its hours and rate kept; null for any other entry.
+  const noCharge = noChargeReasonOf(draft)
   // Web patch 713: a cost the client repays, quantity (hours) × unit cost (rate).
   const isExpense = draft.kind === 'Expense Recovery'
   // Web patch 715 (docs/26 stage A5): an expense its flat fee covers, 0.00 to the client, its cost kept.
@@ -416,10 +429,10 @@ export default function EditTimeAndFeeDialog({
   const offerWork = Boolean(flatFees) || isWork
   const effectiveHours = isFlatFee && !draft.internalTimeTracked ? 0 : draft.hours
   // The work's standard value (hours × rate), shown and kept, never billed.
-  const workValue = isWork || isCoveredExpense ? effectiveHours * draft.rate : 0
+  const workValue = isWork || isCoveredExpense || noCharge ? effectiveHours * draft.rate : 0
   const total = useMemo(
-    () => (isFlatFee ? draft.amount : isWork || isCoveredExpense ? 0 : effectiveHours * draft.rate),
-    [draft.amount, draft.rate, effectiveHours, isFlatFee, isWork, isCoveredExpense],
+    () => (isFlatFee ? draft.amount : isWork || isCoveredExpense || noCharge ? 0 : effectiveHours * draft.rate),
+    [draft.amount, draft.rate, effectiveHours, isFlatFee, isWork, isCoveredExpense, noCharge],
   )
   // Track Time (internal) shows only on a flat fee saved with tracked time (decision D5).
   const showTrackTime = isFlatFee && Boolean(initial.kind === 'Flat Fee Service' && initial.internalTimeTracked)
@@ -437,6 +450,8 @@ export default function EditTimeAndFeeDialog({
     timeValid &&
     // Flat Fee Work needs its fee and its hours (the API checks again).
     (!isWork || (Boolean(draft.includedIn) && draft.hours > 0)) &&
+    // No Charge and Pro Bono need the hours worked.
+    (!noCharge || draft.hours > 0) &&
     // An Expense Recovery needs a quantity and a unit cost.
     (!isExpense || (draft.hours > 0 && draft.rate > 0)) &&
     draft.rate >= 0 &&
@@ -474,13 +489,20 @@ export default function EditTimeAndFeeDialog({
    * that changing back to Time keeps it; a flat fee is saved with no rate.
    */
   function chooseKind(choice: EntryTypeChoice): void {
+    // Null takes a saved reason off; an entry that never had one keeps its own value, so changing back is not a change.
+    const noReason = initial.noChargeReason ? null : initial.noChargeReason
     // Web patch 709: Flat Fee Work is a Time entry with its fee, the matter's newest at first; leaving it drops the fee.
     if (choice === FLAT_FEE_WORK) {
-      if (!isWork) update({ kind: 'Time', includedIn: feeForMatter(null, matterFees), amount: 0 })
+      if (!isWork) update({ kind: 'Time', includedIn: feeForMatter(null, matterFees), amount: 0, noChargeReason: noReason })
       return
     }
-    const kind = choice
-    if (kind === draft.kind && !isWork) return
+    // Web patch 719: No Charge and Pro Bono are a Time entry with a reason; every other choice takes the reason off.
+    const reason = isNoChargeReason(choice) ? choice : null
+    const kind: BillingEntryKind = isNoChargeReason(choice) ? 'Time' : choice
+    if (kind === draft.kind && !isWork && reason === noCharge) return
+    const noChargeReason = reason ?? noReason
+    // Work under a fee is Not Billable; time with a reason goes on the next invoice unless the person says otherwise.
+    const status = reason && (isWork || isCoveredExpense) ? { billingStatus: 'Bill Next Invoice' as BillingStatus } : {}
     // Web patch 713: into or out of Expense Recovery the category list changes, so the category starts again; an
     // expense starts at 1 × $0.00, and time going back takes the person's default rate.
     if (kind === 'Expense Recovery' || draft.kind === 'Expense Recovery') {
@@ -489,7 +511,7 @@ export default function EditTimeAndFeeDialog({
       setOwnCategory('')
       if (kind === 'Expense Recovery') {
         setRateText(formatRate(0))
-        update({ kind, includedIn: null, hours: 1, rate: 0, amount: 0, activityCategory: '', internalTimeTracked: false })
+        update({ kind, includedIn: null, noChargeReason, hours: 1, rate: 0, amount: 0, activityCategory: '', internalTimeTracked: false })
         return
       }
       const theirs = defaultRateClass(draft.staffId, staffOptions, rateClasses)
@@ -497,13 +519,13 @@ export default function EditTimeAndFeeDialog({
         setRateChoice(theirs.id)
         setRateText(formatRate(theirs.rate))
       }
-      update({ kind, includedIn: null, hours: 0, amount: 0, activityCategory: '', ...(theirs ? { rate: theirs.rate } : {}) })
+      update({ kind, includedIn: null, noChargeReason, hours: 0, amount: 0, activityCategory: '', ...status, ...(theirs ? { rate: theirs.rate } : {}) })
       return
     }
-    update(kind === 'Flat Fee Service' ? { kind, amount: 0, includedIn: null } : { kind, includedIn: null })
+    update(kind === 'Flat Fee Service' ? { kind, amount: 0, includedIn: null, noChargeReason } : { kind, includedIn: null, noChargeReason, ...status })
   }
   /** The entry type the list shows. */
-  const entryType: EntryTypeChoice = isWork ? FLAT_FEE_WORK : draft.kind
+  const entryType: EntryTypeChoice = isWork ? FLAT_FEE_WORK : noCharge ?? draft.kind
   /** FB-0007: a category chosen from the list, or "Type your own" (the typed words are the category). */
   function chooseCategory(choice: CategoryChoice): void {
     setCategoryChoice(choice)
@@ -570,6 +592,8 @@ export default function EditTimeAndFeeDialog({
         // Web patch 709: an ordinary entry carries no fee; Flat Fee Work keeps its own, and (web patch 715) so does an
         // expense its fee covers.
         includedIn: isWork || isCoveredExpense ? draft.includedIn : null,
+        // Web patch 719: why the time bills nothing, or null for every other entry.
+        noChargeReason: noCharge,
         ...(isCoveredExpense ? { billingStatus: 'Not Billable' as BillingStatus } : {}),
       })
     } finally {
@@ -595,7 +619,7 @@ export default function EditTimeAndFeeDialog({
           <h2 className={STYLES.title} data-kr-element="edit-time-fee-title">
             {entry ? (readOnly ? 'Time and fee entry (read only)' : 'Edit time and fee entry') : 'Add billing entry'}
             {/* Web patch 712: Flat Fee Work says so in its title */}
-            {isWork ? ' - FFW' : isExpense ? ' - Expense' : ''}
+            {isWork ? ' - FFW' : isExpense ? ' - Expense' : noCharge ? ` - ${noCharge}` : ''}
           </h2>
           <div className={LAYOUT_STYLES.headerActions}>
             {/* Read only, between the title and Pop out (web patch 697) */}
@@ -686,6 +710,12 @@ export default function EditTimeAndFeeDialog({
                 onChange={(event) => chooseKind(event.target.value as EntryTypeChoice)}
               >
                 <option>Time</option>
+                {/* Web patch 719: time that bills nothing, with its hours and rate kept */}
+                {NO_CHARGE_REASONS.map((reason) => (
+                  <option key={reason} title={NO_CHARGE_MEANINGS[reason]} value={reason}>
+                    {reason}
+                  </option>
+                ))}
                 <option>Flat Fee Service</option>
                 {offerWork ? <option value={FLAT_FEE_WORK}>{FLAT_FEE_WORK}</option> : null}
                 <option>Expense Recovery</option>
@@ -902,7 +932,7 @@ export default function EditTimeAndFeeDialog({
             </label>
             {/* Flat fee: cents-shift entry (1 2 4 5 6 → $124.56); hourly: plain rate. */}
             <label className={STYLES.label}>
-              {isFlatFee ? 'Flat Fee Amount' : isWork ? 'Value (not billed)' : isExpense ? 'Unit cost ($)' : 'Rate ($/hour)'}
+              {isFlatFee ? 'Flat Fee Amount' : isWork || noCharge ? 'Value (not billed)' : isExpense ? 'Unit cost ($)' : 'Rate ($/hour)'}
               {isExpense ? (
                 // Web patch 713: an expense has a unit cost of its own, never a rate class.
                 <input
@@ -1038,10 +1068,10 @@ export default function EditTimeAndFeeDialog({
           <div className={LAYOUT_STYLES.summaryRow}>
             <div className={`${STYLES.calculated}`} data-kr-element="edit-time-fee-calculated-amount">
               <span>Calculated amount</span>
-              {/* Web patch 709: Flat Fee Work is 0.00, with its standard value beside it */}
-              {isWork || isCoveredExpense ? (
+              {/* Web patch 709: Flat Fee Work is 0.00, with its standard value beside it (web patch 719: No Charge and Pro Bono too) */}
+              {isWork || isCoveredExpense || noCharge ? (
                 <span className={`${LAYOUT_STYLES.workValue} ${STYLES.workValue}`} data-kr-element="edit-time-fee-work-value">
-                  {`${formatAccountingAmount(workValue)} ${isWork ? 'value' : 'cost'}, not billed`}
+                  {`${formatAccountingAmount(workValue)} ${isCoveredExpense ? 'cost' : 'value'}, not billed`}
                 </span>
               ) : null}
               <strong>{formatAccountingAmount(total)}</strong>

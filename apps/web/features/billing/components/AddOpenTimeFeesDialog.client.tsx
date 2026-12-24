@@ -29,6 +29,8 @@
 // whole matter; Select All selects the matter that can be ticked, and waits for one when several are shown.
 // The requester, same day: each matter is a line of its own (Select all, "Matter 307.1 · title", its totals) over a
 // table of its own with its own column headings, not a row inside one shared table.
+// Web patch 719 (the requester, Dec 23, 2026): No Charge and Pro Bono time is offered like any open entry, at 0.00 with its
+// chip before the note (`NoChargeChip`).
 
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -37,6 +39,7 @@ import KRHomebaseIcon from '@/components/ui/KRHomebaseIcon.client'
 import { BILLING_STATUS_CLASSES } from '../billingStatusClasses'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingStatus, BillingTimeEntry } from '../types'
+import NoChargeChip from './NoChargeChip'
 
 /** The statuses an open entry may have, in the order of their tick boxes. A Billed entry is never offered. */
 const OPEN_STATUSES: BillingStatus[] = ['Bill Next Invoice', 'Delay Bill', 'Not Billable']
@@ -261,7 +264,7 @@ export default function AddOpenTimeFeesDialog({ entries, invoiceMatter, matterFr
               {open ? (
                 <div className={LAYOUT_STYLES.table} data-kr-element="open-time-fees-matter-table">
                   <div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}><span className="sr-only">Select</span></div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Date</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Billing note</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell}`}>Status</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell} text-right`}>Time</div><div className={`${LAYOUT_STYLES.stickyHeader} ${STYLES.tableHeader} ${STYLES.cell} text-right`}>Amount</div>
-                  {group.entries.map((entry) => <label className={`${LAYOUT_STYLES.table} ${STYLES.tableRow} col-span-6 ${pickable ? '' : STYLES.rowBlocked}`} key={entry.id} title={pickable ? entry.description : blockedTip}><span className={STYLES.cell}><input checked={selectedIds.includes(entry.id)} disabled={!pickable} type="checkbox" onChange={() => toggle(entry.id)} /></span><span className={STYLES.cell}>{entry.date}</span><span className={`${STYLES.cell} ${expanded ? 'whitespace-pre-line' : 'truncate'}`}>{entry.description}</span><span className={STYLES.cell} data-kr-element="open-time-fees-status"><span className={`${STYLES.status} ${BILLING_STATUS_CLASSES[entry.billingStatus]}`}>{entry.billingStatus}</span></span><span className={`${STYLES.cell} text-right tabular-nums`}>{entry.hours.toFixed(1)} h</span><span className={`${STYLES.cell} text-right font-semibold tabular-nums`}>{formatAccountingAmount(entry.amount)}</span></label>)}
+                  {group.entries.map((entry) => <label className={`${LAYOUT_STYLES.table} ${STYLES.tableRow} col-span-6 ${pickable ? '' : STYLES.rowBlocked}`} key={entry.id} title={pickable ? entry.description : blockedTip}><span className={STYLES.cell}><input checked={selectedIds.includes(entry.id)} disabled={!pickable} type="checkbox" onChange={() => toggle(entry.id)} /></span><span className={STYLES.cell}>{entry.date}</span><span className={`${STYLES.cell} ${expanded ? 'whitespace-pre-line' : 'truncate'}`}><NoChargeChip entry={entry} />{entry.description}</span><span className={STYLES.cell} data-kr-element="open-time-fees-status"><span className={`${STYLES.status} ${BILLING_STATUS_CLASSES[entry.billingStatus]}`}>{entry.billingStatus}</span></span><span className={`${STYLES.cell} text-right tabular-nums`}>{entry.hours.toFixed(1)} h</span><span className={`${STYLES.cell} text-right font-semibold tabular-nums`}>{formatAccountingAmount(entry.amount)}</span></label>)}
                 </div>
               ) : null}
             </section>

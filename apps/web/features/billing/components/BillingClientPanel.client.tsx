@@ -72,6 +72,7 @@ import {
   type InvoiceRecordAction,
 } from '../api.client'
 import { BILLING_TAB_PARAM, billingTabFromAddress, forgetRequestedBillingTab, onBillingTabRequest, requestedBillingTab } from '../billingAddress'
+import { noChargeReasonOf } from '../noCharge'
 import { billingMenuLabel } from '../openBillingClient'
 import type { BillingInvoice, BillingPayment, BillingRecord, BillingTimeEntry, ClientAccountingLedgerEntry } from '../types'
 import BillingHelp from './BillingHelp.client'
@@ -270,6 +271,8 @@ export default function BillingClientPanel() {
       // Web patch 709 (docs/26 stage A1): a Time entry's fee (Flat Fee Work), or null for ordinary time; a flat fee sends
       // none. Web patch 715 (stage A5): an expense's fee too (a covered expense), or null when it is billed.
       ...(entry.kind !== 'Flat Fee Service' ? { includedIn: entry.includedIn || null } : {}),
+      // Web patch 719: No Charge or Pro Bono, or null, so an edit that makes the time ordinary again takes the reason off.
+      noChargeReason: noChargeReasonOf(entry),
     }
     if (billing.timeEntries.some((current) => current.id === entry.id)) await updateTimeEntry(clientId, entry.id, body)
     else await createTimeEntry(clientId, body)

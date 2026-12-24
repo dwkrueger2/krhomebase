@@ -179,6 +179,8 @@ export interface InvoiceReportLine {
   hours?: number
   /** Hourly rate; omitted when it does not apply (printed as an em dash). */
   rate?: number
+  /** No Charge and Pro Bono time (web patch 719): the words printed in place of a rate. The standard rate is never carried here. */
+  noCharge?: 'No charge' | 'Pro bono'
   amount: number
   /** Flat Fee Work (docs/26 stage A2): on a flat-fee line, the work included in it as the client is shown it. Left out: none shown. */
   includedWork?: InvoiceIncludedWork

@@ -48,9 +48,9 @@ import {
   payQrOf,
   QrPlaceholder,
   formatHoursSuffix,
+  formatLineRate,
   formatMoney,
   formatMoneyOrDash,
-  formatRateOrDash,
 } from './reportParts.tsx'
 import { InvoicePlanProgressBlocks } from './planProgress.tsx'
 import { Fragment } from 'react'
@@ -234,7 +234,7 @@ function InvoiceMatterRow({ data }: InvoiceReportOption2Props) {
   )
 }
 
-/** One itemized line; time entries carry their hours in the description, costs and flat fees print an em dash rate. */
+/** One itemized line; time entries carry their hours in the description, costs and flat fees print an em dash rate, and time that bills nothing says so there. */
 function InvoiceDetailRow({ line }: { line: InvoiceReportLine }) {
   return (
     <tr data-kr-element="invoice-detail-row" data-kr-line-kind={line.kind}>
@@ -247,7 +247,7 @@ function InvoiceDetailRow({ line }: { line: InvoiceReportLine }) {
         {line.description}
         {formatHoursSuffix(line.hours)}
       </td>
-      <td className={STYLES.tdRight}>{formatRateOrDash(line.rate)}</td>
+      <td className={STYLES.tdRight}>{formatLineRate(line)}</td>
       <td className={STYLES.tdRight}>{formatMoney(line.amount)}</td>
     </tr>
   )

@@ -6,6 +6,7 @@
 
 import type { BillingRecord } from '@krhomebase/contracts'
 import type { createTimeEntry } from './api.client'
+import { noChargeReasonOf } from './noCharge'
 import type { BillingTimeEntry } from './types'
 
 type TimeEntryBody = Parameters<typeof createTimeEntry>[1]
@@ -29,5 +30,7 @@ export function newTimeEntryBody(record: Pick<BillingRecord, 'matters'>, entry: 
     // Web patch 709 (docs/26 stage A1): a Time entry's fee (Flat Fee Work), or null, so an edit that turns work back into
     // ordinary time takes the fee off; a flat fee sends none. Web patch 715 (stage A5): an expense's fee too.
     ...(entry.kind !== 'Flat Fee Service' ? { includedIn: entry.includedIn || null } : {}),
+    // Web patch 719: No Charge or Pro Bono, or null, so an edit that makes the time ordinary again takes the reason off.
+    noChargeReason: noChargeReasonOf(entry),
   }
 }

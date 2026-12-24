@@ -63,7 +63,8 @@ function money(value: number): string {
 function lineRow(line: InvoiceReportLine, index: number): string {
   const background = index % 2 === 1 ? '#faf8f4' : '#ffffff'
   const hours = typeof line.hours === 'number' && line.hours > 0 ? ` — ${line.hours.toFixed(2)} hrs` : ''
-  const rate = typeof line.rate === 'number' ? money(line.rate) : '—'
+  // No Charge and Pro Bono time (web patch 719) says so in place of a rate, as on the printed invoice.
+  const rate = line.noCharge ?? (typeof line.rate === 'number' ? money(line.rate) : '—')
   return `<tr style="background:${background};">
     <td style="padding:7px 8px;border-bottom:1px solid ${LINE};font-size:12px;color:${TEXT};white-space:nowrap;">${escapeHtml(line.date)}</td>
     <td style="padding:7px 8px;border-bottom:1px solid ${LINE};font-size:12px;color:${TEXT};white-space:nowrap;">${escapeHtml(line.staff ?? '')}</td>
@@ -428,7 +429,7 @@ export function buildInvoiceEmailText({ report, message, footerText, includeInvo
   const plan = report.planInvoice
   const lines = (plan ? plan.otherLines : report.lines)
     .map((line) => {
-      const hours = typeof line.hours === 'number' && line.hours > 0 ? ` (${line.hours.toFixed(2)} hrs)` : ''
+      const hours = typeof line.hours === 'number' && line.hours > 0 ? ` (${line.hours.toFixed(2)} hrs${line.noCharge ? `, ${line.noCharge.toLowerCase()}` : ''})` : ''
       return `${line.date}  ${line.staff ?? ''}  ${line.description}${hours}  ${money(line.amount)}${includedWorkText(line.includedWork)}`
     })
     .join('\n')

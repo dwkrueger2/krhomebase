@@ -27,6 +27,9 @@
  *    description, hours). Hidden builds nothing. The work is never a line and never counted in a total.
  *  - Work left off one invoice (docs/26 stage A7; the requester, Dec 22, 2026): `invoiceReportFromRecord` leaves the
  *    invoice's `includedWorkOmitted` out of the work it passes, so the hours, costs and rows count only what is shown.
+ *  - No Charge and Pro Bono (API patch 151, web patch 719; the requester, Dec 23, 2026): a Time entry with a
+ *    `noChargeReason` prints its hours, "No charge" or "Pro bono" in place of a rate, and $0.00. Its standard rate is not
+ *    carried into the report, and its amount is 0 here whatever the entry says, so it can never add to a total.
  */
 
 import { billToHeading, INCLUDED_WORK_NOTE, includedWorkViewOf, invoiceTermsLabel, type BillingInvoice, type BillingInvoicePlanAmount, type BillingInvoicePlanPart, type BillingPlan, type BillingTimeEntry, type IncludedWorkView } from '@krhomebase/contracts'
@@ -47,6 +50,8 @@ export type InvoiceEntrySource = Pick<BillingTimeEntry, 'id' | 'date' | 'descrip
   staffCode?: string | null
   /** Flat Fee Work (docs/26 stage A1): the flat fee this entry's work is included in. */
   includedIn?: string | null
+  /** Why a Time entry bills nothing (No Charge, Pro Bono); null or missing for any other entry. */
+  noChargeReason?: BillingTimeEntry['noChargeReason']
 }
 
 /**
@@ -151,6 +156,12 @@ function toLineKind(entry: InvoiceEntrySource): InvoiceLineKind {
   // API patch 144: an Expense Recovery prints as a Cost line, under the Expenses heading after the services.
   const rVal: InvoiceLineKind = entry.kind === 'Flat Fee Service' ? 'Flat Fee' : entry.kind === 'Expense Recovery' ? 'Cost' : 'Time'
   return rVal
+}
+
+/** The client's words for time that bills nothing: "No charge" or "Pro bono"; undefined for any other entry. */
+function noChargeWords(entry: InvoiceEntrySource): InvoiceReportLine['noCharge'] {
+  if (!entry.noChargeReason) return undefined
+  return entry.noChargeReason === 'Pro Bono' ? 'Pro bono' : 'No charge'
 }
 
 /** 1234.5 → "1,234.50" (no currency sign), for text inside a line's description. */
@@ -438,6 +449,7 @@ export function buildInvoiceReportData({
   const entryLines: InvoiceReportLine[] = entries.map((entry) => {
     const kind = toLineKind(entry)
     const staff = staffOf(entry)
+    const noCharge = kind === 'Time' ? noChargeWords(entry) : undefined
     const rLine: InvoiceReportLine = {
       id: entry.id,
       date: formatShortDate(entry.date),
@@ -446,8 +458,9 @@ export function buildInvoiceReportData({
       description: kind === 'Cost' && entry.hours > 0 && entry.hours !== 1 ? `${entry.description} (${entry.hours} × ${formatPlainMoney(entry.rate)})` : entry.description,
       kind,
       hours: kind === 'Time' ? entry.hours : undefined,
-      rate: kind === 'Time' ? entry.rate : undefined,
-      amount: entry.amount,
+      rate: kind === 'Time' && !noCharge ? entry.rate : undefined,
+      ...(noCharge ? { noCharge } : {}),
+      amount: noCharge ? 0 : entry.amount,
       ...withWork({}, kind === 'Flat Fee' ? workOf(entry.id) : undefined),
     }
     return rLine

@@ -21,6 +21,7 @@ import { BILLING_STATUS_CLASSES } from '../billingStatusClasses'
 import { entryNamesFee, feeOptionLabel, moveCandidates, suggestedFee } from '../flatFeeWork'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import type { BillingTimeEntry } from '../types'
+import NoChargeChip from './NoChargeChip'
 
 const STYLES = {
   backdrop: 'bg-slate-950/40',
@@ -167,7 +168,7 @@ export default function MoveUnderFeeDialog({ entries, initialFeeId, onMove, onCl
                     <span className={`${STYLES.cell} ${STYLES.tableRow}`}><input checked={ticked.has(entry.id)} disabled={busy} type="checkbox" onChange={() => toggle(entry.id)} /></span>
                     <span className={`${STYLES.cell} ${STYLES.tableRow}`}>{entry.date}</span>
                     <span className={`${STYLES.cell} ${STYLES.tableRow} truncate`} title={entry.staff}>{entry.staff}</span>
-                    <span className={`${STYLES.cell} ${STYLES.tableRow} truncate`} title={entry.description}>{fee && entryNamesFee(entry, fee) ? <span className={STYLES.namedChip} title="Its [Flat fee: ...] words name this fee">Named</span> : null}{entry.description}</span>
+                    <span className={`${STYLES.cell} ${STYLES.tableRow} truncate`} title={entry.description}>{fee && entryNamesFee(entry, fee) ? <span className={STYLES.namedChip} title="Its [Flat fee: ...] words name this fee">Named</span> : null}{/* Web patch 719: moving it under the fee makes it Flat Fee Work */}<NoChargeChip entry={entry} />{entry.description}</span>
                     <span className={`${LAYOUT_STYLES.cellRight} ${STYLES.tableRow}`}>{entry.hours.toFixed(1)}</span>
                     <span className={`${LAYOUT_STYLES.cellRight} ${STYLES.tableRow}`} title={entry.rate ? undefined : "0: the staff member's standard rate is filled in"}>{entry.rate ? formatAccountingAmount(entry.rate) : '—'}</span>
                     <span className={`${STYLES.cell} ${STYLES.tableRow}`}>{entry.includedIn ? <span className={STYLES.status} title="Flat Fee Work under another fee: it changes fee">Other fee</span> : <span className={`${STYLES.status} ${BILLING_STATUS_CLASSES[entry.billingStatus]}`}>{entry.billingStatus}</span>}</span>

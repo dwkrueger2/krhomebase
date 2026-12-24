@@ -1,6 +1,8 @@
 'use client'
 // file: apps/web/features/billing/components/InvoiceEditDialog.client.tsx
 // Ported from the old app (hb-components/KR-Billing/InvoiceEditDialog.client.tsx). Changes:
+// - Web patch 719 (the requester, Dec 23, 2026): a No Charge or Pro Bono entry shows its chip and 0.00, and the provider
+//   summary says how many of its hours are not billed.
 // - Web patch 712 (the requester, Dec 22, 2026): a double-clicked entry opens in its own window (`openPoppedOut`;
 //   over the page when the browser blocks it), no longer inside this dialog, and knows it is on this invoice.
 //  - Print and Send are shown disabled until plan stage 5 (documents and email).
@@ -75,6 +77,8 @@ import InvoiceWorkPicker from './InvoiceWorkPicker.client'
 import AccountingDatePicker, { formatAccountingDate, parseAccountingDate } from './AccountingDatePicker.client'
 import { formatAccountingAmount } from '../formatAccountingAmount'
 import { chooseWorkLabel, invoiceFeeWork, shownWorkHours } from '../flatFeeWork'
+import { noChargeReasonOf } from '../noCharge'
+import NoChargeChip from './NoChargeChip'
 import InvoiceLockConfirm, { type InvoiceConfirmMode } from './InvoiceLockConfirm.client'
 import InvoicePrintIntent from './InvoicePrintIntent.client'
 import SendInvoiceDialog from './SendInvoiceDialog.client'
@@ -364,7 +368,7 @@ export default function InvoiceEditDialog({
   const providerSummaries = useMemo(() => {
     const grouped = new Map<
       string,
-      { staff: string; amount: number; hours: number; hasFees: boolean; hasTime: boolean }
+      { staff: string; amount: number; hours: number; noChargeHours: number; hasFees: boolean; hasTime: boolean }
     >()
     entries.forEach((entry) => {
       const staff = staffOptions.find((option) => option.id === entry.staffId)?.label ?? entry.staff
@@ -373,6 +377,7 @@ export default function InvoiceEditDialog({
         staff,
         amount: 0,
         hours: 0,
+        noChargeHours: 0,
         hasFees: false,
         hasTime: false,
       }
@@ -380,6 +385,8 @@ export default function InvoiceEditDialog({
         staff,
         amount: current.amount + entry.amount,
         hours: current.hours + (entry.kind === 'Time' ? entry.hours : 0),
+        // Web patch 719: the hours above that bill nothing (No Charge, Pro Bono).
+        noChargeHours: current.noChargeHours + (noChargeReasonOf(entry) ? entry.hours : 0),
         hasFees: current.hasFees || entry.kind === 'Flat Fee Service',
         hasTime: current.hasTime || entry.kind === 'Time',
       })
@@ -910,6 +917,8 @@ export default function InvoiceEditDialog({
                 <span
                   className={`${STYLES.cell} ${expanded ? 'whitespace-pre-line break-words' : 'truncate'}`}
                 >
+                  {/* Web patch 719: No Charge or Pro Bono, billed at 0.00 */}
+                  <NoChargeChip entry={entry} />
                   {entry.description}
                 </span>
                 {/* Flat Fee Work (docs/26 stage A2): a fee with work under it shows that work's hours, not billed. */}
@@ -995,7 +1004,7 @@ export default function InvoiceEditDialog({
                 <div className={LAYOUT_STYLES.summaryProviderRow} key={provider.staff}>
                   <span>
                     {provider.staff} -{' '}
-                    {provider.hasTime ? `Time (${provider.hours.toFixed(1)} hr)` : ''}
+                    {provider.hasTime ? `Time (${provider.hours.toFixed(1)} hr${provider.noChargeHours ? `, ${provider.noChargeHours.toFixed(1)} not billed` : ''})` : ''}
                     {provider.hasTime && provider.hasFees ? ' & ' : ''}
                     {provider.hasFees ? 'Fees' : ''}
                   </span>

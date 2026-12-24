@@ -14,10 +14,11 @@ export const TIME_ENTRY_TOUR_ID = 'billing-time-entry'
 
 export const timeEntryTour: TrainerTour = {
   id: TIME_ENTRY_TOUR_ID,
-  version: 4,
+  version: 5,
   changes: [{ version: 2, date: 'Dec 22, 2026', what: 'Flat Fee Work has a teal banner and FFW title; a lock shows an entry on an invoice.' },
     { version: 3, date: 'Dec 22, 2026', what: 'Expense Recovery is a new type; Flat Fee Work stays free when its fee is invoiced.' },
     { version: 4, date: 'Dec 23, 2026', what: 'An expense may be covered by a flat fee (Covered by FFS).' },
+    { version: 5, date: 'Dec 23, 2026', what: 'No Charge and Pro Bono are new types: the hours are kept and bill $0.00.' },
   ],
   name: 'Entering time and fees',
   area: 'Billing',
@@ -34,8 +35,8 @@ export const timeEntryTour: TrainerTour = {
       id: 'type',
       target: ['edit-time-fee-entry-type'],
       title: 'What kind of entry',
-      body: '**Time** is billed by the hour. **Flat Fee Service** is one fixed price. **Flat Fee Work** records hours under a fee, at no charge (teal, FFW). **Expense Recovery** bills quantity times unit cost, or a flat fee covers it.',
-      summary: { text: 'Time, a flat fee, work under a fee, or an expense.', place: 'below' },
+      body: '**Time** bills by the hour; **No Charge** and **Pro Bono** keep hours at $0.00. **Flat Fee Service** is one price. **Flat Fee Work** is hours under a fee. **Expense Recovery** bills a cost, unless a fee covers it.',
+      summary: { text: 'Time, no charge, a flat fee, its work, or an expense.', place: 'below' },
     },
     {
       id: 'fee',
@@ -55,7 +56,7 @@ export const timeEntryTour: TrainerTour = {
       id: 'amount',
       target: ['edit-time-fee-amount-row'],
       title: 'Hours and rate',
-      body: 'Type the hours in tenths. The rate starts at your default class. Flat Fee Work still needs its hours; its value is shown, never billed.',
+      body: 'Type the hours in tenths. The rate starts at your default class. Flat Fee Work, No Charge and Pro Bono still need the hours; their value is shown, never billed.',
       summary: { text: 'Hours are always required.', place: 'below' },
     },
     {

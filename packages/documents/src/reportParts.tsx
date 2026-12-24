@@ -15,7 +15,7 @@
  * server render of the PDF is the API's (part 7c); the old `krInvoiceDocument.tsx` is named above as it was.
  */
 
-export { formatHoursSuffix, formatMoney, formatMoneyOrDash, formatRateOrDash } from './format.ts'
+export { formatHoursSuffix, formatLineRate, formatMoney, formatMoneyOrDash, formatRateOrDash } from './format.ts'
 
 const STYLES = {
   wordmark: 'whitespace-nowrap uppercase leading-none tracking-[0.14em] [font-family:var(--kr-print-font-display)]',

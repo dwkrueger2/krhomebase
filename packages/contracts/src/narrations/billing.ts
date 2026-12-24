@@ -135,9 +135,10 @@ export const BILLING_TIME_ENTRY_NARRATION: NarrationScript = {
     {
       id: 'type',
       title: 'What kind of entry',
-      body: 'Time is billed by the hour. Flat Fee Service is one fixed price. Flat Fee Work records hours under a fee, at no charge (teal, FFW). Expense Recovery bills quantity times unit cost, or a flat fee covers it.',
+      body: 'Time bills by the hour; No Charge and Pro Bono keep hours at $0.00. Flat Fee Service is one price. Flat Fee Work is hours under a fee. Expense Recovery bills a cost, unless a fee covers it.',
       say:
-        'Next, choose the entry type. Time is billed by the hour. A flat fee service is one fixed price for the whole service. ' +
+        'Next, choose the entry type. Time is billed by the hour. No charge and pro bono keep your hours and show on the invoice at no cost. ' +
+        'A flat fee service is one fixed price. ' +
         'And flat fee work records the hours you spend on a flat fee service. It is never charged on its own. When you choose it, the top of the window turns teal and the title ends in F F W. ' +
         'And expense recovery bills a cost the client owes, such as a filing fee or postage: a quantity times a unit cost. ' +
         'When a flat fee covers the cost, choose that fee under Covered by F F S, and the client is not charged for it.',
@@ -161,10 +162,10 @@ export const BILLING_TIME_ENTRY_NARRATION: NarrationScript = {
     {
       id: 'amount',
       title: 'Hours and rate',
-      body: 'Type the hours in tenths. The rate starts at your default class. Flat Fee Work still needs its hours; its value is shown, never billed.',
+      body: 'Type the hours in tenths. The rate starts at your default class. Flat Fee Work, No Charge and Pro Bono still need the hours; their value is shown, never billed.',
       say:
         'Type the hours in tenths of an hour. The rate starts at your own default rate class, and you can change it. ' +
-        'For flat fee work the hours are still needed. Their value is shown beside the fee, but it is never billed.',
+        'Flat fee work, no charge and pro bono still need the hours. Their value is shown, never billed.',
     },
     {
       id: 'description',

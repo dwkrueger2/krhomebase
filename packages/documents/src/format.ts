@@ -47,6 +47,14 @@ export function formatRateOrDash(rate: number | undefined): string {
   return rVal
 }
 
+/**
+ * The Rate column of an invoice line: "No charge" or "Pro bono" for time that bills nothing, else its rate or an em dash.
+ */
+export function formatLineRate(line: { rate?: number; noCharge?: string }): string {
+  const rVal = line.noCharge ?? formatRateOrDash(line.rate)
+  return rVal
+}
+
 /** Formats decimal hours for the description suffix, e.g. "1.50 hrs". */
 export function formatHoursSuffix(hours: number | undefined): string {
   const rVal = typeof hours === 'number' && hours > 0 ? ` — ${hours.toFixed(2)} hrs` : ''
