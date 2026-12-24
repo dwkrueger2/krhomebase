@@ -486,6 +486,12 @@ export function billingRecord(clientId: string): BillingRecord | null {
         kind: 'Flat Fee Service', hours: 0, rate: 0, amount: 2500, billingStatus: 'Bill Next Invoice', staffId: JORDAN.userId, staff: JORDAN.label, staffCode: JORDAN.staffCode,
         internalTimeTracked: false, invoiceId: null, bcid: 'BCSBX03', includedIn: null, includedHours: 0, includedValue: 0,
       },
+      {
+        // API patch 150: real hours and rate, always 0.00, so a tool can see that hours times rate is not the amount.
+        id: 'te_sbx_4', matterId: 'mat_sbx_901_1', date: '2026-11-21', matterNumber: '901.1', description: 'Call about the signing (sample)', activityCategory: 'Client communication',
+        kind: 'Time', hours: 0.5, rate: 300, amount: 0, billingStatus: 'Bill Next Invoice', staffId: JORDAN.userId, staff: JORDAN.label, staffCode: JORDAN.staffCode,
+        internalTimeTracked: false, invoiceId: null, bcid: 'BCSBX04', includedIn: null, noChargeReason: 'No Charge',
+      },
     ],
     invoices: [
       {

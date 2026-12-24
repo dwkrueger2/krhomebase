@@ -58,6 +58,14 @@ export type BillingStatus = z.infer<typeof BillingStatus>
 // API patch 144 (the requester, Dec 22, 2026): Expense Recovery, a cost the client repays (quantity x unit cost).
 export const BillingEntryKind = z.enum(['Time', 'Flat Fee Service', 'Expense Recovery'])
 export type BillingEntryKind = z.infer<typeof BillingEntryKind>
+/**
+ * Why a Time entry bills 0.00 while it keeps its real hours and standard rate (API patch 150; the requester, Dec 23,
+ * 2026): `No Charge` is a courtesy on a paying matter; `Pro Bono` behaves the same and is stored apart, so those hours
+ * can be totaled on their own. Not a kind and not an activity category: the category still says what the work was.
+ * Flat Fee Work (`includedIn`) is something else: it needs a flat fee and never goes on an invoice by itself.
+ */
+export const NoChargeReason = z.enum(['No Charge', 'Pro Bono'])
+export type NoChargeReason = z.infer<typeof NoChargeReason>
 export const BillingInvoiceStatus = z.enum(['Paid', 'Unpaid', 'Partially paid', 'Void'])
 export type BillingInvoiceStatus = z.infer<typeof BillingInvoiceStatus>
 /** Payment types. Credit card needs a Stripe PaymentIntent (part 7e); ACH is listed but not posted yet. */
@@ -116,6 +124,10 @@ export const BillingTimeEntry = z.object({
     .number()
     .optional()
     .describe('On a flat-fee entry: the cost of the Expense Recovery entries included in it (quantity times unit cost on each), never billed; their quantity is not counted in includedHours. Left out when it has none and by an older API.'),
+  /** API patch 150: No Charge and Pro Bono time. */
+  noChargeReason: NoChargeReason.nullable()
+    .optional()
+    .describe('Why this Time entry bills nothing: "No Charge" (a courtesy) or "Pro Bono". Its amount is always 0.00; its hours and rate are real and are kept, so never work out an amount from hours times rate. Unlike Flat Fee Work it may be on an invoice. Null or left out: an ordinary entry, or Flat Fee Work (includedIn).'),
 })
 export type BillingTimeEntry = z.infer<typeof BillingTimeEntry>
 
@@ -368,6 +380,9 @@ export const TimeEntryBody = z
       .nullable()
       .optional()
       .describe("Flat Fee Work (docs/26 stage A1): the flat-fee entry, of the same matter, whose fee includes this time, or (stage A5) this Expense Recovery. Needs kind Time or Expense Recovery and hours (a quantity) above 0; the amount is stored as 0.00 (any other is refused) and the rate is kept as the work's value. Left out: a new entry is ordinary and a change keeps what it was; null: the entry becomes ordinary again. Outside tools send includedInRef instead (stage A4)."),
+    noChargeReason: NoChargeReason.nullable()
+      .optional()
+      .describe('Time that bills nothing (API patch 150): "No Charge" (a courtesy on a paying matter) or "Pro Bono". Needs kind Time, hours above 0 and no flat fee (includedIn); the amount is stored as 0.00 (any other is refused), the hours and the rate are kept, and a rate of 0 takes the staff member\'s standard rate. It may go on an invoice, at 0.00. Left out: a new entry is ordinary and a change keeps the reason while the entry stays Time under no fee; null: the entry becomes ordinary again.'),
   })
   .strict()
 export type TimeEntryBody = z.infer<typeof TimeEntryBody>

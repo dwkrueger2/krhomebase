@@ -309,9 +309,10 @@ const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_
        pi.preferred_name AS performer_preferred_name, pi.first_name AS performer_first_name, pi.last_name AS performer_last_name,
        pu.email AS performer_email, w.created_at, w.updated_at,
        (SELECT COUNT(*) FROM workstream_activity_comment wc WHERE wc.workstream_activity_id = w.id) AS comment_count,
-       -- Docs/21 stage B: the entry's WIP, through idx_time_entry_workstream (migration 154).
+       -- Docs/21 stage B: the entry's WIP, through idx_time_entry_workstream (migration 154). The amount follows
+       -- entryAmount in features/billing/rules.ts: work that bills nothing is 0 whatever its hours and rate.
        (SELECT json_group_array(json_object('id', te.id, 'bcid', te.bcid, 'hours', te.hours,
-                 'amount', CASE WHEN te.billing_mode = 'no_charge' THEN 0 WHEN te.billing_mode LIKE 'flat_fee%' THEN COALESCE(NULLIF(te.amount_inc_tax, 0), te.amount_ex_tax, 0)
+                 'amount', CASE WHEN te.billing_mode IN ('no_charge', 'pro_bono') THEN 0 WHEN te.billing_mode LIKE 'flat_fee%' THEN COALESCE(NULLIF(te.amount_inc_tax, 0), te.amount_ex_tax, 0)
                                 ELSE COALESCE(NULLIF(te.amount_inc_tax, 0), NULLIF(te.amount_ex_tax, 0), te.hours * te.rate, 0) END,
                  'billingStatus', te.billing_status, 'invoiceId', te.invoice_id))
           FROM (SELECT * FROM time_entry WHERE workstream_activity_id = w.id ORDER BY created_at, id) te) AS time_entries_json,

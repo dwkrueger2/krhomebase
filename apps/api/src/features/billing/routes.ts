@@ -198,8 +198,8 @@ export const billingRecordRoute = defineRoute({
 export const createTimeEntryRoute = writeRoute({
   method: 'post',
   path: '/v1/billing/clients/{clientId}/time-entries',
-  summary: 'Add a time or flat-fee entry to one of the client\'s matters, optionally made from one of the client\'s WorkStream entries (wsid; the entry gets the WIP type), or as Flat Fee Work included in a flat fee of the same matter (includedIn; 0.00). An outside tool sends tracking, may not use Billed and may not send wsid or includedIn: its Flat Fee Work names the fee with includedInRef (a BCID, or the entry key of a fee earlier in the batch; a rate of 0 takes the standard rate); the same batch key and entry key again answer the entry already saved.',
-  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_TRACKING_TOOLS_ONLY', 'VALIDATION_TOOL_ENTRY_REFUSED', 'VALIDATION_STAFF_NOT_FOUND', 'VALIDATION_TOOL_BATCH_MISMATCH', 'VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND', 'VALIDATION_INCLUDED_FEE_NOT_FOUND', 'VALIDATION_INCLUDED_ENTRY_INVALID', 'VALIDATION_INCLUDED_ENTRY_AMOUNT'],
+  summary: 'Add a time or flat-fee entry to one of the client\'s matters, optionally made from one of the client\'s WorkStream entries (wsid; the entry gets the WIP type), or as Flat Fee Work included in a flat fee of the same matter (includedIn; 0.00), or as No Charge or Pro Bono time (noChargeReason; real hours and rate at 0.00, a rate of 0 takes the standard rate, and it may go on an invoice). An outside tool sends tracking, may not use Billed and may not send wsid or includedIn: its Flat Fee Work names the fee with includedInRef (a BCID, or the entry key of a fee earlier in the batch; a rate of 0 takes the standard rate); the same batch key and entry key again answer the entry already saved.',
+  errors: ['VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_TRACKING_TOOLS_ONLY', 'VALIDATION_TOOL_ENTRY_REFUSED', 'VALIDATION_STAFF_NOT_FOUND', 'VALIDATION_TOOL_BATCH_MISMATCH', 'VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND', 'VALIDATION_INCLUDED_FEE_NOT_FOUND', 'VALIDATION_INCLUDED_ENTRY_INVALID', 'VALIDATION_INCLUDED_ENTRY_AMOUNT', 'VALIDATION_NO_CHARGE_INVALID', 'VALIDATION_NO_CHARGE_AMOUNT'],
   sideEffects: ['Writes time_entry', 'Writes import_batch (an outside tool\'s entry)', 'Writes workstream_activity_type and workstream_activity.updated_at (the WIP type of a linked entry)'],
   params: BillingClientParams,
   body: TimeEntryCreateBody,
@@ -210,8 +210,8 @@ export const createTimeEntryRoute = writeRoute({
 export const updateTimeEntryRoute = writeRoute({
   method: 'patch',
   path: '/v1/billing/clients/{clientId}/time-entries/{entryId}',
-  summary: 'Change a time or flat-fee entry (wsid left out keeps its WorkStream link, null removes it; includedIn left out keeps its fee, null makes it ordinary). Refused when it is on a locked invoice, on a billing plan that has started billing, or a flat fee with work under it that would stop being a flat fee on its matter.',
-  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_PLAN_ENTRY_LOCKED', 'VALIDATION_PLAN_ENTRY_CHANGE', 'VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND', 'VALIDATION_INCLUDED_FEE_NOT_FOUND', 'VALIDATION_INCLUDED_ENTRY_INVALID', 'VALIDATION_INCLUDED_ENTRY_AMOUNT', 'VALIDATION_FEE_HAS_WORK'],
+  summary: 'Change a time or flat-fee entry (wsid left out keeps its WorkStream link, null removes it; includedIn left out keeps its fee and noChargeReason left out its reason, null makes it ordinary). Refused when it is on a locked invoice, on a billing plan that has started billing, or a flat fee with work under it that would stop being a flat fee on its matter.',
+  errors: ['VALIDATION_TIME_ENTRY_NOT_FOUND', 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'VALIDATION_MATTER_NOT_ASSIGNED_TO_CLIENT', 'VALIDATION_PLAN_ENTRY_LOCKED', 'VALIDATION_PLAN_ENTRY_CHANGE', 'VALIDATION_WORKSTREAM_ENTRY_NOT_FOUND', 'VALIDATION_INCLUDED_FEE_NOT_FOUND', 'VALIDATION_INCLUDED_ENTRY_INVALID', 'VALIDATION_INCLUDED_ENTRY_AMOUNT', 'VALIDATION_NO_CHARGE_INVALID', 'VALIDATION_NO_CHARGE_AMOUNT', 'VALIDATION_FEE_HAS_WORK'],
   sideEffects: ['Writes time_entry', 'Writes workstream_activity_type and workstream_activity.updated_at (the WIP type follows the link)'],
   params: TimeEntryParams,
   body: TimeEntryBody,

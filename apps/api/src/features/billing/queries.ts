@@ -206,7 +206,8 @@ export type TimeEntryValues = {
   hours: number
   rate: number
   amount: number
-  billingMode: 'hourly_billable' | 'flat_fee_tracked' | 'flat_fee_billable' | 'no_charge'
+  /** `no_charge` with `includedInEntryId` is Flat Fee Work; without it, No Charge time (API patch 150). */
+  billingMode: 'hourly_billable' | 'flat_fee_tracked' | 'flat_fee_billable' | 'no_charge' | 'pro_bono'
   billingStatus: string
   feeArrangement: 'hourly' | 'flat_fee'
   description: string

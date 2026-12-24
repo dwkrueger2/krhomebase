@@ -16,6 +16,8 @@
  *    ids before saving, so it saves a batch's fees before the work under them). Never `includedIn` (an id).
  *  - **Expenses** (docs/26 stages A5 and A6, API patch 146): kind Expense Recovery, quantity in `hours` and unit cost
  *    in `rate`; billed, its amount is quantity x unit cost; with `includedInRef` it is included in the fee at 0.00.
+ *  - **No Charge and Pro Bono** (API patch 150; the requester, Dec 23, 2026): a Time entry with `noChargeReason` keeps
+ *    its real hours and rate, is always 0.00 and may go on an invoice, so it takes any of a tool's statuses.
  * A tool can never set an entry to Billed, change an entry, or touch invoices, payments or trust.
  *
  * Where it is kept (columns that already existed): `import_batch` (one row a batch) and `time_entry.source_system`,
@@ -23,7 +25,7 @@
  */
 
 import { z } from 'zod'
-import { BillingEntryKind, BillingStatus, TimeEntryBody, type TimeEntryBody as TimeEntryBodyType } from './billing.ts'
+import { BillingEntryKind, BillingStatus, NoChargeReason, TimeEntryBody, type TimeEntryBody as TimeEntryBodyType } from './billing.ts'
 
 /** Most entries one batch may hold. */
 export const TOOL_BATCH_MAX_ENTRIES = 500
@@ -90,7 +92,7 @@ export type TimeEntryCreateData = z.infer<typeof TimeEntryCreateData>
 
 /** Where the first problem of a tool's entry is. */
 export interface ToolTimeEntryProblem {
-  field: 'tracking' | 'date' | 'description' | 'activityCategory' | 'staffId' | 'hours' | 'rate' | 'amount' | 'billingStatus' | 'includedIn' | 'includedInRef' | 'kind'
+  field: 'tracking' | 'date' | 'description' | 'activityCategory' | 'staffId' | 'hours' | 'rate' | 'amount' | 'billingStatus' | 'includedIn' | 'includedInRef' | 'kind' | 'noChargeReason'
   message: string
 }
 
@@ -136,6 +138,15 @@ export function toolTimeEntryProblem(body: TimeEntryBodyType & { tracking?: Tool
     if (body.internalTimeTracked) return { field: 'kind', message: 'An expense has no tracked time.' }
     if (!(body.hours > 0)) return { field: 'hours', message: 'An expense needs a quantity above zero (in hours).' }
     if (!(body.rate > 0)) return { field: 'rate', message: 'An expense needs its unit cost (in rate).' }
+  }
+  // No Charge and Pro Bono (API patch 150): real hours and rate at 0.00, in any status a tool may give, on no fee.
+  if (body.noChargeReason) {
+    const reason = body.noChargeReason
+    if (body.kind !== 'Time') return { field: 'noChargeReason', message: `Only a Time entry can be ${reason}.` }
+    if (includedInRef) return { field: 'noChargeReason', message: `An entry is either included in a flat fee or ${reason}, not both.` }
+    if (!(body.hours > 0)) return { field: 'hours', message: `A ${reason} entry needs the hours worked.` }
+    if (cents(body.amount) !== 0) return { field: 'amount', message: `A ${reason} entry has an amount of 0.00.` }
+    return null
   }
   if (includedInRef) {
     if (!includedInRef.bcid === !includedInRef.entryKey) return { field: 'includedInRef', message: 'Name the flat fee with one of bcid or entryKey.' }
@@ -213,6 +224,9 @@ export const ToolBatchEntry = z.object({
   hours: z.number().describe('Hours.'),
   rate: z.number().describe('Rate.'),
   amount: z.number().describe('Amount.'),
+  noChargeReason: NoChargeReason.nullable()
+    .optional()
+    .describe('Why it bills nothing: "No Charge" or "Pro Bono" (API patch 150). Null or left out: an ordinary entry, or one included in a flat fee.'),
   billingStatus: BillingStatus.describe('Billing status now.'),
   staff: z.string().describe('Staff member (`CODE - Name`).'),
   onInvoice: z.boolean().describe('True when it is on an invoice: it can no longer be deleted.'),

@@ -411,7 +411,7 @@ export const SANDBOX_ROUTES: readonly SandboxRoute[] = [
       if (!billingClient(call)) return NO_BILLING_CLIENT()
       const id = call.params.entryId ?? ''
       // The sample record's own entries are a person's: a tool may not delete them.
-      if (id === 'te_sbx_1' || id === 'te_sbx_2') return refuse(403, 'VALIDATION_TOOL_ENTRY_NOT_OWN', 'A tool may delete only entries it saved itself.')
+      if (id.startsWith('te_sbx_')) return refuse(403, 'VALIDATION_TOOL_ENTRY_NOT_OWN', 'A tool may delete only entries it saved itself.')
       if (id === SAMPLE_BATCH.entries[0]!.id) return refuse(409, 'VALIDATION_BILLED_TIME_ENTRY_LOCKED', 'A billed entry cannot be deleted.')
       return /^time_t[a-f0-9]{32}$/.test(id) ? ok({ id }) : refuse(404, 'VALIDATION_TIME_ENTRY_NOT_FOUND', 'No such time entry in the sandbox.')
     },

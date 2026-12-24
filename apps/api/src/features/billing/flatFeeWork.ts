@@ -17,10 +17,13 @@
  * detail), and a rate of 0 filled with the staff member's default class rate (the work's value for the reports; the
  * firm's rate classes, `lk_kr_billing_rate_classes`). A rate already there is kept. The update itself is guarded
  * (`invoice_id IS NULL AND is_billed = 0`), so an invoice made in between leaves that entry as it was.
+ *
+ * A No Charge or Pro Bono entry (API patch 150) may be moved too: it becomes Flat Fee Work and loses its reason, because
+ * an entry has either a fee or a reason. The audit row keeps the reason it had.
  */
 
 import { flatFeeTagOf, type MoveUnderFeeBody, type MoveUnderFeeData } from '@krhomebase/contracts'
-import { auditor, BillingError, matterBelongsToClient, requireClient, standardRateOf, type Actor } from './rules.ts'
+import { auditor, BillingError, matterBelongsToClient, noChargeReasonOf, requireClient, standardRateOf, type Actor } from './rules.ts'
 import type { BillingQueries, TimeEntryRow } from './queries.ts'
 
 /** The refusal for one entry, naming it so the screen can point at it. */
@@ -76,7 +79,7 @@ export async function moveUnderFee(queries: BillingQueries, clientId: string, bo
     const description = flatFeeTagOf(entry.description).rest.trim() || entry.description
     return [
       queries.moveUnderFee(entry.id, fee.id, rate, description, now),
-      audit('MOVE_UNDER_FEE', 'time_entry', entry.id, entry.matter_id, { feeId: fee.id, previousFeeId: entry.included_in_entry_id ?? null, rate, rateFilled: !kept && rate > 0 }),
+      audit('MOVE_UNDER_FEE', 'time_entry', entry.id, entry.matter_id, { feeId: fee.id, previousFeeId: entry.included_in_entry_id ?? null, previousReason: noChargeReasonOf(entry), rate, rateFilled: !kept && rate > 0 }),
     ]
   })
   await queries.run(statements)

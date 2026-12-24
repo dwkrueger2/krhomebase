@@ -39,10 +39,14 @@
  *  - Plan invoices and the office state (repository patch 118, API patch 103, migration 118; the requester, Dec 4,
  *    2026): an invoice may bill a plan as a whole (`planAmounts`, one line with the plan and no time entry), and each
  *    invoice and client carries the office its documents print with (`office.ts` has the order).
+ *  - No Charge and Pro Bono (API patch 150, the requester, Dec 23, 2026): a Time entry with a reason (`noChargeReason`)
+ *    keeps its real hours and rate, is always 0.00 and may go on an invoice (`entryNoCharge`, `noChargeReasonOf`). Its
+ *    `billing_mode` is `no_charge` or `pro_bono` with no `included_in_entry_id`; Flat Fee Work is also `no_charge`, but
+ *    always names its fee there.
  */
 
 import type { BillingWipData, BillingWipGroup, BillingWipQuery } from '@krhomebase/contracts'
-import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
+import type { BillingInvoice, BillingInvoicePlanAmount, BillingInvoicePlanPart, BillingLedgerEntry, BillingTimeEntryPlan, BillingPayment, BillingRecord, BillingTimeEntry, BillingTrustEntry, InvoiceBody, LedgerEntryBody, NoChargeReason, PaymentApplyBody, PaymentApplyData, PaymentBody, TimeEntryBody, TimeEntryCreateBody, TimeEntryCreateData, ToolBatchEntry, ToolEntryBatch, ToolEntryBatchData, ToolEntryBatchListData, ToolEntryBatchQuery, TrustEntryBody, TrustRequestBody } from '@krhomebase/contracts'
 import { billToJson, includedWorkOmittedJson, includedWorkViewOf, normalIncludedWorkOmitted, readIncludedWorkOmitted, nextPracticeInvoiceNumber, parseBillTo, readIncludedWorkView, readBillingRateSchedule, sameBillTo, TOOL_BATCH_LIST_MAX, toolTimeEntryProblem } from '@krhomebase/contracts'
 import type { AuditEntry } from '../../platform/queries.ts'
 import { logLine } from '../../platform/log.ts'
@@ -224,7 +228,28 @@ export function paymentTypeLabel(lookupId: string | null): string {
  */
 export const entryAmount = (row: Pick<TimeEntryRow, 'amount_inc_tax' | 'amount_ex_tax' | 'hours' | 'rate' | 'billing_mode'>) =>
   // Flat Fee Work (docs/26 stage A1, `no_charge`) is always 0.00: its hours and rate are the value of the work, never a charge.
-  row.billing_mode === 'no_charge' ? 0 : row.billing_mode?.startsWith('flat_fee') ? num(row.amount_inc_tax || row.amount_ex_tax) : num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
+  // So is No Charge (`no_charge`) and Pro Bono (`pro_bono`) time (API patch 150). The amount query of
+  // features/workstream/queries.ts says the same in SQL: change them together.
+  row.billing_mode === 'no_charge' || row.billing_mode === 'pro_bono' ? 0 : row.billing_mode?.startsWith('flat_fee') ? num(row.amount_inc_tax || row.amount_ex_tax) : num(row.amount_inc_tax || row.amount_ex_tax || row.hours * row.rate)
+
+/** How each reason is stored in `time_entry.billing_mode` (API patch 150). */
+const NO_CHARGE_MODES = { 'No Charge': 'no_charge', 'Pro Bono': 'pro_bono' } as const satisfies Record<NoChargeReason, string>
+
+/**
+ * Why a Time entry bills nothing, or null for any other entry. Flat Fee Work is stored as `no_charge` too, but it names
+ * its fee in `included_in_entry_id`, so it has no reason here.
+ */
+export function noChargeReasonOf(row: Pick<TimeEntryRow, 'billing_mode' | 'included_in_entry_id'>): NoChargeReason | null {
+  if (row.included_in_entry_id) return null
+  if (row.billing_mode === NO_CHARGE_MODES['Pro Bono']) return 'Pro Bono'
+  return row.billing_mode === NO_CHARGE_MODES['No Charge'] ? 'No Charge' : null
+}
+
+/** What kind of entry a row is. Expense Recovery keeps its quantity in hours and its unit cost in rate (migration 171). */
+function entryKindOf(row: Pick<TimeEntryRow, 'entry_kind' | 'billing_mode'>): BillingTimeEntry['kind'] {
+  if (row.entry_kind === 'expense_recovery') return 'Expense Recovery'
+  return row.billing_mode.startsWith('flat_fee') ? 'Flat Fee Service' : 'Time'
+}
 
 /**
  * Hours and value (hours × the rate saved on each) of the Flat Fee Work included in each fee, and the cost of the
@@ -310,8 +335,7 @@ function projectTimeEntry(
     matterNumber: matters.get(row.matter_id)?.matter_number ?? row.matter_id,
     description: row.description,
     activityCategory: row.activity_code || 'General',
-    // Migration 171 (API patch 144): an Expense Recovery keeps its quantity in hours and its unit cost in rate.
-    kind: row.entry_kind === 'expense_recovery' ? 'Expense Recovery' : flatFee ? 'Flat Fee Service' : 'Time',
+    kind: entryKindOf(row),
     hours: num(row.hours),
     rate: num(row.rate),
     amount: entryAmount(row),
@@ -329,6 +353,7 @@ function projectTimeEntry(
     wsid: row.workstream_activity_id ? (wsids.get(row.workstream_activity_id) ?? null) : null,
     // Docs/26 stage A1: Flat Fee Work names its fee; a fee carries the hours and value of its work.
     includedIn: row.included_in_entry_id ?? null,
+    noChargeReason: noChargeReasonOf(row),
     // Docs/26 stage A5: a fee with expenses under it carries their cost too.
     ...(work ? { includedHours: work.hours, includedValue: work.value, ...(work.expenses ? { includedExpenses: work.expenses } : {}) } : {}),
   }
@@ -677,6 +702,7 @@ function timeEntryValues(
   current?: TimeEntryRow,
   link: string | null = current?.workstream_activity_id ?? null,
   includedIn: string | null = null,
+  noCharge: NoChargeReason | null = null,
 ): Parameters<BillingQueries['insertTimeEntry']>[2] {
   if (includedIn) {
     // Flat Fee Work (docs/26 stage A1): 0.00, Not Billable, the hours and the rate kept as the value of the work. An
@@ -708,8 +734,9 @@ function timeEntryValues(
   const hours = Math.max(0, body.hours)
   // A flat fee keeps no hourly rate (API patch 102): the rate the editor started with is not a charge.
   const rate = flatFee ? 0 : Math.max(0, body.rate)
-  // Old rule: a time entry's amount is what the editor computed (hours × rate there), never negative.
-  const amount = Math.max(0, num(body.amount, flatFee ? 0 : hours * rate))
+  // Old rule: a time entry's amount is what the editor computed (hours × rate there), never negative. No Charge and
+  // Pro Bono time (API patch 150) is 0.00 whatever its hours and rate.
+  const amount = noCharge ? 0 : Math.max(0, num(body.amount, flatFee ? 0 : hours * rate))
   return {
     matterId: body.matterId,
     userId: body.staffId || current?.user_id || actor.userId,
@@ -720,7 +747,7 @@ function timeEntryValues(
     hours: flatFee && !tracked ? 0 : hours,
     rate,
     amount,
-    billingMode: flatFee ? (tracked ? 'flat_fee_tracked' : 'flat_fee_billable') : 'hourly_billable',
+    billingMode: noCharge ? NO_CHARGE_MODES[noCharge] : flatFee ? (tracked ? 'flat_fee_tracked' : 'flat_fee_billable') : 'hourly_billable',
     billingStatus: billingStatusForDatabase(body.billingStatus),
     feeArrangement: flatFee ? 'flat_fee' : 'hourly',
     description: body.description.trim() || current?.description || (expense ? 'Expense' : 'Billing entry'),
@@ -756,8 +783,32 @@ async function entryFee(queries: BillingQueries, body: TimeEntryBody, current?: 
 }
 
 /**
+ * Why a time entry bills nothing (API patch 150; the requester, Dec 23, 2026): `noChargeReason` left out keeps the
+ * reason a Time entry had (`current`) while it stays Time under no fee, null makes it ordinary again, and a reason needs
+ * kind Time, hours above 0, an amount of 0.00 and no flat fee.
+ *
+ * @param includedIn - The fee the entry is included in, as `entryFee` settled it.
+ * @throws BillingError `VALIDATION_NO_CHARGE_INVALID`, `VALIDATION_NO_CHARGE_AMOUNT` (422).
+ */
+function entryNoCharge(body: TimeEntryBody, includedIn: string | null, current?: TimeEntryRow): NoChargeReason | null {
+  const kept = current && body.kind === 'Time' && !includedIn ? noChargeReasonOf(current) : null
+  const reason = body.noChargeReason === undefined ? kept : body.noChargeReason
+  if (!reason) return null
+  if (body.kind !== 'Time') throw new BillingError('VALIDATION_NO_CHARGE_INVALID', 422, `Only a Time entry can be ${reason}.`, { field: 'kind' })
+  if (includedIn) throw new BillingError('VALIDATION_NO_CHARGE_INVALID', 422, `An entry is either included in a flat fee or ${reason}, not both.`, { field: 'includedIn' })
+  if (!(body.hours > 0)) throw new BillingError('VALIDATION_NO_CHARGE_INVALID', 422, `A ${reason} entry needs the hours worked.`, { field: 'hours' })
+  if (Math.round(body.amount * 100) !== 0) throw new BillingError('VALIDATION_NO_CHARGE_AMOUNT', 422, `A ${reason} entry bills nothing: its amount is 0.00.`, { field: 'amount' })
+  return reason
+}
+
+/** The entry with a rate of 0 replaced by the staff member's standard rate, so work that bills nothing keeps its value. */
+async function withStandardRate<T extends TimeEntryBody>(queries: BillingQueries, body: T, userId: string): Promise<T> {
+  return body.rate > 0 ? body : { ...body, rate: standardRateOf(await queries.billingRates(), userId) }
+}
+
+/**
  * A staff member's standard rate: the rate of their default class while it is on, else 0 (docs/26 stages A3 and A4,
- * the value given to Flat Fee Work recorded at rate 0).
+ * the value given to Flat Fee Work recorded at rate 0; and to No Charge and Pro Bono time, API patch 150).
  *
  * @param ratesJson - The firm's rate classes, as `queries.billingRates()` reads them.
  * @param userId - The staff member.
@@ -885,9 +936,11 @@ export async function createTimeEntry(queries: BillingQueries, clientId: string,
   await requireClientMatter(queries, body.matterId, client)
   const link = await entryLink(queries, client, body.wsid)
   const includedIn = await entryFee(queries, body)
+  const noCharge = entryNoCharge(body, includedIn)
+  const valued = noCharge ? await withStandardRate(queries, body, body.staffId || actor.userId) : body
   const now = new Date().toISOString()
   const id = newId('time')
-  const values = timeEntryValues(body, actor, now, undefined, link, includedIn)
+  const values = timeEntryValues(valued, actor, now, undefined, link, includedIn, noCharge)
   const audit = auditor(queries, actor, client.id)
   const code = await runWithPublicCode(queries, 'time_entry', 'bcid', (bcid) => [
     queries.insertTimeEntry(id, bcid, values),
@@ -953,12 +1006,14 @@ async function createToolTimeEntry(queries: BillingQueries, clientId: string, bo
   if (batch && (batchNotes(batch).clientId !== client.id || batch.file_sha256 !== tracking.fileSha256)) {
     throw new BillingError('VALIDATION_TOOL_BATCH_MISMATCH', 409, 'This batch key was used for another client or another file. Use a new one.')
   }
-  // Docs/26 stage A4: Flat Fee Work names its fee; a rate of 0 takes the staff member's standard rate as its value.
+  // Docs/26 stage A4: Flat Fee Work names its fee; a rate of 0 takes the staff member's standard rate as its value. So
+  // does No Charge and Pro Bono time (API patch 150), whose rules `toolTimeEntryProblem` checked above.
   const includedIn = await toolEntryFee(queries, tool, tracking.batchKey, body)
-  const valued = includedIn && !(body.rate > 0) ? { ...body, rate: standardRateOf(await queries.billingRates(), staff.id) } : body
+  const noCharge = entryNoCharge(body, includedIn)
+  const valued = includedIn || noCharge ? await withStandardRate(queries, body, staff.id) : body
 
   const now = new Date().toISOString()
-  const values = timeEntryValues(valued, actor, now, undefined, null, includedIn)
+  const values = timeEntryValues(valued, actor, now, undefined, null, includedIn, noCharge)
   const audit = auditor(queries, actor, client.id)
   const source = { sourceSystem: toolSourceSystem(tool), sourceRecordId: `${tracking.batchKey}/${tracking.entryKey}`, batchId, rowNumber: tracking.rowNumber }
   try {
@@ -1021,7 +1076,6 @@ export async function readToolBatch(queries: BillingQueries, tool: ToolCallerRef
   const [rows, staffRows] = await Promise.all([queries.entriesOfBatch(batchId, toolSourceSystem(tool)), queries.staff()])
   const staff = new Map(staffRows.map((row) => [row.id, row]))
   const entries = rows.map((row): ToolBatchEntry => {
-    const flatFee = row.billing_mode === 'flat_fee_billable' || row.billing_mode === 'flat_fee_tracked'
     return {
       id: row.id,
       bcid: row.bcid || null,
@@ -1031,10 +1085,12 @@ export async function readToolBatch(queries: BillingQueries, tool: ToolCallerRef
       date: dateForDisplay(row.entry_date),
       description: row.description,
       activityCategory: row.activity_code || 'General',
-      kind: flatFee ? 'Flat Fee Service' : 'Time',
+      // API patch 150: an Expense Recovery was named Time here.
+      kind: entryKindOf(row),
       hours: num(row.hours),
       rate: num(row.rate),
       amount: entryAmount(row),
+      noChargeReason: noChargeReasonOf(row),
       billingStatus: billingStatusForUi(row.billing_status),
       staff: staffLabel(staff.get(row.user_id), row.user_id),
       onInvoice: Boolean(row.invoice_id || row.is_billed),
@@ -1067,8 +1123,10 @@ export async function updateTimeEntry(queries: BillingQueries, clientId: string,
   await requireClientMatter(queries, body.matterId, client)
   const link = await entryLink(queries, client, body.wsid, current)
   const includedIn = await entryFee(queries, body, current)
+  const noCharge = entryNoCharge(body, includedIn, current)
+  const valued = noCharge ? await withStandardRate(queries, body, body.staffId || current.user_id) : body
   const now = new Date().toISOString()
-  const values = timeEntryValues(body, actor, now, current, link, includedIn)
+  const values = timeEntryValues(valued, actor, now, current, link, includedIn, noCharge)
   const audit = auditor(queries, actor, client.id)
   await queries.run([
     queries.updateTimeEntry(entryId, values),
@@ -1194,8 +1252,9 @@ async function invoiceLineStatements(
       activityCode: entry.activity_code || null,
       description: entry.description,
       quantity: flatFee ? 1 : num(entry.hours),
-      // A flat-fee line is one of its amount, so the line's own figures agree (API patch 102).
-      unitRate: flatFee ? amount : num(entry.rate),
+      // A flat-fee line is one of its amount, so the line's own figures agree (API patch 102). A No Charge or Pro Bono
+      // line is its hours at 0.00 for the same reason (API patch 150); the standard rate stays on the entry.
+      unitRate: flatFee ? amount : noChargeReasonOf(entry) ? 0 : num(entry.rate),
       amount,
       sortOrder: index,
       now,

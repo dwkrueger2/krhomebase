@@ -225,6 +225,19 @@ describe('time entries from a tool', () => {
     for (const billingStatus of ['Delay Bill', 'Not Billable']) expect((await call('POST', route.sample.path, { token, body: { ...body, billingStatus } })).status, billingStatus).toBe(201)
     expect((await call('POST', route.sample.path, { token, body: { ...body, billingStatus: 'Bill Next Invoice' } })).status).toBe(422)
   })
+
+  // API patch 150: the shared rule, so the sandbox takes and refuses what KR Homebase does.
+  it('takes No Charge and Pro Bono time with its hours at 0.00, and refuses an amount or no hours', async () => {
+    const route = SANDBOX_ROUTES.find((entry) => entry.method === 'POST' && entry.path.endsWith('/time-entries'))!
+    const token = await tokenFor('frame')
+    const send = async (over: Json) => (await call('POST', route.sample.path, { token, body: { ...(route.sample.body as Json), hours: 1.5, rate: 300, amount: 0, billingStatus: 'Bill Next Invoice', ...over } })).status
+    for (const noChargeReason of ['No Charge', 'Pro Bono']) {
+      expect(await send({ noChargeReason }), noChargeReason).toBe(201)
+      expect(await send({ noChargeReason, amount: 450 })).toBe(422)
+      expect(await send({ noChargeReason, hours: 0 })).toBe(422)
+    }
+    expect(await send({})).toBe(422)
+  })
 })
 
 describe('the health route and the host page', () => {
