@@ -1,7 +1,7 @@
 # Contact, Entity, Trust, and Lead Import JSONC Instructions
 
 <small>Version 1.1.5</small><br>
-<small>Updated Nov 13, 2026 5:10pm</small>
+<small>Updated Dec 24, 2026 11:28am</small>
 
 This is the old instruction file (its own version 1.2, Sep 28, 2026, prepared for KRHomebase v1.1.5 p 441), copied for the Firm Settings → Data Import page. The parts that no longer match KR Homebase are changed: the route names and what the contact create route saves. Lead rows are imported since the Leads port (Nov 13, 2026).
 
@@ -15,9 +15,9 @@ The contact create route can create:
 - entity records, including trusts represented as `entitySubtype: "trust"`;
 - one primary email and one primary phone contact method for either an individual or an entity.
 
-For entities and trusts the route saves `legalName`, `entitySubtype`, `notes`, email and phone. It saves every new entity as `entityStatus: "active"` and `boiStatus: "unknown"`; `entityStatus`, `boiStatus`, `stateOfFormation` and `ein` are checked by the importer but not saved yet. An `id` in the file is never used; KR Homebase makes its own ids.
+For entities and trusts the importer sends `legalName`, `entitySubtype`, `notes`, email and phone. Every imported entity is saved as `entityStatus: "active"` and `boiStatus: "unknown"`; `entityStatus`, `boiStatus`, `stateOfFormation` and `ein` are checked by the importer but not sent. Enter them afterwards in the contact editor. An `id` in the file is never used; KR Homebase makes its own ids.
 
-The contact create route does not yet create address rows, relationship rows, trustee/officer links, entity registration rows, DBA rows, or multiple contact methods from a bulk payload. The JSONC may carry those fields as source context, but the current normalized importer does not persist them or guarantee that they remain visible after staging. Treat them as deferred work and call them out in `reviewIssues`.
+The importer does not send address rows, relationship rows, trustee/officer links, entity registration rows, DBA rows, or more than one email and one phone. (The contact editor can save an address, more phones and emails, and an entity's EIN and state of formation; the importer does not use that yet.) The JSONC may carry those fields as source context, but the current normalized importer does not persist them or guarantee that they remain visible after staging. Treat them as deferred work and call them out in `reviewIssues`.
 
 The operational `lead` table is individual-only. An entity or trust can be imported as a contact, but it cannot become an operational lead through this importer until the entity-lead relationship model is defined.
 
@@ -341,7 +341,7 @@ Individual lead (created through `POST /v1/leads`):
 }
 ```
 
-In the old app, when a probable duplicate was an existing individual, the staging importer sent `individualId` to the leads route, which reused that individual and its lead. That path returns with the Leads port.
+When a likely duplicate is an existing individual scoring 0.82 or more, the importer sends that person's `individualId` to the leads route, so the lead attaches to them and no second person is made.
 
 ## Reviewer Checklist
 

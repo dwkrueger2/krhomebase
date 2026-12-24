@@ -1,9 +1,9 @@
 # Client and Matter Numbering
 
 <small>Version 1.3.1</small><br>
-<small>Updated Dec 7, 2026 2:36am</small>
+<small>Updated Dec 24, 2026 11:28am</small>
 
-Copied on Nov 13, 2026 from the old repository (`docs/help-docs/Client-and-Matter-Numbering.md`, updated Sep 14, 2026), at the requester's direction: this is the numbering pattern KR Homebase follows. The rules are unchanged. Only the "Developer specification" describes the old app's plumbing: in this repository the API (`apps/api`) writes the database itself, in one batch with its audit rows, instead of sending `create_general_matter` and `generate_matter_number` controls to the crud Worker. Where this repository does each step:
+Copied on Nov 13, 2026 from the old repository (there named `docs/help-docs/Client-and-Matter-Numbering.md`, updated Sep 14, 2026), at the requester's direction: this is the numbering pattern KR Homebase follows. The rules are unchanged. Only the "Developer specification" describes the old app's plumbing: in this repository the API (`apps/api`) writes the database itself, in one batch with its audit rows, instead of sending `create_general_matter` and `generate_matter_number` controls to the crud Worker. Where this repository does each step:
 
 - Client create with its `.0` General Matter and primary Client party: `POST /v1/contacts` (`apps/api/src/features/contact-edits/`).
 - Account people (joint accounts, an estate's Executor, who receives bills): `GET` and `PUT /v1/clients/{clientId}/account`, `POST /v1/clients/joint` (`apps/api/src/features/client-accounts/`; Dec 7, 2026, repository patch 137). "Shared Client accounts" below was rewritten into four cases then, and on Dec 7, 2026 (repository patch 138) given the screen and button for every step.

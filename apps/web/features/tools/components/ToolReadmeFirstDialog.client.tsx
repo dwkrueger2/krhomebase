@@ -2,7 +2,7 @@
 // file: apps/web/features/tools/components/ToolReadmeFirstDialog.client.tsx
 /**
  * "Outside Tools: README First" in a dialog, for the super admin (Outside tools screen header, and the registration
- * form beside Permissions). The text is the help document `docs/help-docs/Outside-Tools-README-First.md`, bundled as
+ * form beside Permissions). The text is the help document `docs/help-docs/05_Outside-Tools-README-First.md`, bundled as
  * text (Vite `?raw`, loaded only when the dialog first opens, as Data Import's instructions are) and drawn with
  * `parseHelpDocument` as React elements: no download, no HTML from the document.
  *
@@ -23,7 +23,7 @@ export interface ToolReadmeFirstDialogProps {
 
 /** Loads the help document's text (a separate chunk, so the screen does not carry it until it is wanted). */
 async function loadReadmeFirst(): Promise<string> {
-  const module = await import('../../../../../docs/help-docs/Outside-Tools-README-First.md?raw')
+  const module = await import('../../../../../docs/help-docs/05_Outside-Tools-README-First.md?raw')
   return module.default
 }
 

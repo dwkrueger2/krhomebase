@@ -9,7 +9,7 @@ import { ToolScopes } from '@krhomebase/contracts'
 import { describe, expect, it } from 'vitest'
 import { parseHelpDocument, parseInline } from './helpDocument'
 
-const README_FIRST = readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'docs', 'help-docs', 'Outside-Tools-README-First.md'), 'utf8')
+const README_FIRST = readFileSync(join(import.meta.dirname, '..', '..', '..', '..', 'docs', 'help-docs', '05_Outside-Tools-README-First.md'), 'utf8')
 
 describe('parseHelpDocument', () => {
   it('reads headings, the version lines, paragraphs, lists and tables, and keeps link words only', () => {

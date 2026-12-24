@@ -2,7 +2,7 @@
 // file: apps/web/features/contacts/components/ContactAccountsHelp.client.tsx
 /**
  * The contact screen's Help tab (web patch 673; the requester's plan, approved Dec 7, 2026): the "Shared Client
- * accounts" section of `docs/help-docs/Client-and-Matter-Numbering.md` (the four cases: a joint account, Bill to or
+ * accounts" section of `docs/help-docs/01_Client-and-Matter-Numbering.md` (the four cases: a joint account, Bill to or
  * Guarantor, an estate or a trust as the Client, one person), so staff read the same words the help document holds.
  *
  * The document is bundled as text (Vite `?raw`, loaded the first time the tab opens) and drawn as React elements by
@@ -85,7 +85,7 @@ export default function ContactAccountsHelp() {
 
   useEffect(() => {
     let live = true
-    import('../../../../../docs/help-docs/Client-and-Matter-Numbering.md?raw')
+    import('../../../../../docs/help-docs/01_Client-and-Matter-Numbering.md?raw')
       .then((module) => live && setBlocks(parseHelpDocument(sharedAccountsSection(module.default))))
       .catch(() => live && setProblem('The help could not be loaded.'))
     return () => {

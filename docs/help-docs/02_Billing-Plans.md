@@ -1,7 +1,7 @@
 # Billing Plans
 
 <small>Version 1.1.5</small><br>
-<small>Updated Dec 4, 2026 3:00pm</small>
+<small>Updated Dec 24, 2026 11:28am</small>
 
 A billing plan bills a flat-fee engagement in parts: a deposit at signing, then the rest as each piece of work is finished. The work is entered once, whole, and each invoice bills a part of it. The design and the decisions behind it are in `docs/16_Billing_Plans_Plan.md`.
 
@@ -20,20 +20,26 @@ Each part of the Billing Plans tab has a tour flag: at the top of the tab ("How 
 1. Open the **Billing Plans** tab (after Invoices) and choose **New plan**.
 2. Choose the **Matter**, give the plan a **Title** and, if useful, **Notes** for staff (the client never sees the notes).
 3. Under the lines, choose each flat-fee entry and **Add** it. Give each line a **Label** (for example "Phase I - Exhibit A"); the label prints on the invoice.
-4. Put the lines in the order they will be billed with the up and down arrows. A deposit fills the lines in this order.
+4. Choose **Divide**: how Bill from plan spreads an amount over the plan.
+   - **The invoice as a whole** (the usual way, and what a new plan starts with): the invoice bills toward the plan, not toward any one phase.
+   - **Each phase in order**: the amount fills the first line, then the next. Put the lines in the order they will be billed with the up and down arrows.
+   - **Each phase in proportion**: every line gets a share, by what it has left.
 5. Choose **Save Changes**.
+
+A plan made before Dec 4, 2026 divides each phase in order until someone changes it with **Edit**.
 
 ## 3. Bill a deposit or a part
 
 1. On the plan, choose **Bill from plan**.
 2. Choose how much to bill:
-   - **Percent of plan fee**: for example 50 for half. The amount fills the lines in order (Phase I first, then Phase II).
-   - **Amount**: a dollar amount, filled the same way.
+   - **Percent of plan fee**: for example 50 for half. A plan with nothing billed starts at 50.
+   - **Amount**: a dollar amount.
    - **By line**: type the amount for each line yourself (for example $825 of Phase I and $1,000 of Phase II).
-3. Check the **Invoice date** and the table (Fee, Left, This invoice, Left after), then choose **Create draft invoice**.
-4. The draft opens in the invoice editor like any invoice. Each part is a line marked **Plan**; while the invoice is a draft you may change a part's amount, add ordinary entries, or set the Write Off.
+3. For a percent or an amount, check **Divide**. It starts with the plan's own choice, explained in section 2.
+4. Check the **Invoice date** and the table (Fee, Left, This invoice, Left after), then choose **Create draft invoice**.
+5. The draft opens in the invoice editor like any invoice. The plan's amount is a row of its own, or one row for each phase billed. While the invoice is a draft you may change those amounts, add ordinary entries, or set the Write Off.
 
-A line is never billed past its fee. A part on a void invoice counts as not billed.
+Neither a line nor the plan is ever billed past its fee. A part on a void invoice counts as not billed.
 
 ## 4. Discounts
 
@@ -43,9 +49,9 @@ An invoice has one Write Off amount. Several separate discount lines on one invo
 
 ## 5. What the client sees
 
-- Each part prints as a flat-fee line of the part's amount, for example "Phase I - Exhibit A: Estate plan (part of 4,500.00)".
-- Under the totals, a **Billing plan** table shows every line: its fee, what was billed before, this invoice, and what is not yet billed. What is not yet billed is not part of the balance due.
-- The emailed invoice carries the same table. The Statement of Account shows invoices and payments as always.
+- The invoice is headed as a **Billing plan invoice**. It lists the plan's phases with their fees, what was billed before, this invoice, and what remains.
+- It says that the amount remaining will be invoiced under the Engagement Agreement and is not part of the balance due.
+- The emailed invoice shows the same. The Statement of Account shows invoices and payments as always.
 
 ## 6. Locked plans and entries
 

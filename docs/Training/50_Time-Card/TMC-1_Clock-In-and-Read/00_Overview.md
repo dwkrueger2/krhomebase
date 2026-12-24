@@ -1,0 +1,53 @@
+# TMC-1: Clock in and out, and read the card
+
+<small>Version 1.0</small><br>
+<small>Updated Dec 24, 2026 11:33am</small>
+
+**After this module you can** clock in and out, and read your own time card.
+
+**Remember:** Clock in when you start. Clock out when you stop. Lunch too.
+
+| | |
+|---|---|
+| Lesson | 7 minutes |
+| Exercise and test | about 9 minutes |
+| Take first | None. |
+| Status | Current |
+| Checked against | web 1.1.5 p722 · API 1.2.0 p153 · repository 1.2.0 p182 |
+| At commit | `2b35151` |
+| Checked on | Dec 24, 2026 |
+| Refresher needed for this version | No: first version |
+
+## Why it matters
+
+The time card is how you are paid. A missing punch stops the card from being approved.
+
+## The files
+
+| File | For |
+|---|---|
+| `01_Trainer.md` | The trainer: run sheet, slides and what to say |
+| `TMC-1_Slides.pptx` | The trainer: made from `01_Trainer.md` |
+| `02_Learner.md` | The learner: lesson and exercise |
+| `03_Test.md` | The learner: five questions |
+| `04_Answer-Key.md` | The trainer only |
+
+## What this module depends on
+
+**Screens:** Dashboard; Attendance.
+
+**Help tour on the screen:** None yet.
+
+**Files.** When one of these changes, read the module again (`docs/Training/AGENTS.md`, section 4):
+
+- `apps/web/features/timekeeping/components/EmployeeClockInWidget.client.tsx`
+- `apps/web/features/timekeeping/components/TimeCardLedger.client.tsx`
+- `apps/web/features/timekeeping/components/TimeCardRow.client.tsx`
+- `apps/web/features/timekeeping/timeCardRows.ts`
+- `apps/api/src/features/timekeeping`
+
+## What's new
+
+| Module version | Change | Refresher |
+|---|---|---|
+| 1.0 | First version | No |

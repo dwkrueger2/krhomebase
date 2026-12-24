@@ -1,0 +1,54 @@
+# BIL-6: Post a payment and read the statement
+
+<small>Version 1.0</small><br>
+<small>Updated Dec 24, 2026 11:33am</small>
+
+**After this module you can** post a payment to the right invoice and tell a client what they still owe.
+
+**Remember:** Right invoice, right amount, right date.
+
+| | |
+|---|---|
+| Lesson | 10 minutes |
+| Exercise and test | about 12 minutes |
+| Take first | BIL-5. |
+| Status | Current |
+| Checked against | web 1.1.5 p722 · API 1.2.0 p153 · repository 1.2.0 p182 |
+| At commit | `2b35151` |
+| Checked on | Dec 24, 2026 |
+| Refresher needed for this version | No: first version |
+
+## Why it matters
+
+A payment on the wrong invoice makes a paid bill look unpaid. Only a super admin can void a payment.
+
+## The files
+
+| File | For |
+|---|---|
+| `01_Trainer.md` | The trainer: run sheet, slides and what to say |
+| `BIL-6_Slides.pptx` | The trainer: made from `01_Trainer.md` |
+| `02_Learner.md` | The learner: lesson and exercise |
+| `03_Test.md` | The learner: five questions |
+| `04_Answer-Key.md` | The trainer only |
+
+## What this module depends on
+
+**Screens:** Billing → Payments; Billing Overview; Trust.
+
+**Help tour on the screen:** None yet. The billing **Help** tab's "Workflow" section can be read aloud.
+
+**Files.** When one of these changes, read the module again (`docs/Training/AGENTS.md`, section 4):
+
+- `apps/web/features/billing/components/PaymentsTab.client.tsx`
+- `apps/web/features/billing/components/PostedPaymentsLedger.client.tsx`
+- `apps/web/features/billing/components/BillingOverview.client.tsx`
+- `apps/web/features/billing/components/ClientAccountingLedger.client.tsx`
+- `apps/web/features/billing/components/TrustInstructionsDialog.client.tsx`
+- `apps/web/features/billing/paymentPostingDate.ts`
+
+## What's new
+
+| Module version | Change | Refresher |
+|---|---|---|
+| 1.0 | First version | No |

@@ -1,7 +1,7 @@
 /**
  * Projects & Matters (plan `docs/10_WorkStream_Leads_Publishing_Plan.md`, stage 1). A matter belongs to a client
  * through `matter_party` (the `matter` table has no client column). Numbers follow
- * `docs/help-docs/Client-and-Matter-Numbering.md`: `[Client Number].0` is the Client General Matters, made with the
+ * `docs/help-docs/01_Client-and-Matter-Numbering.md`: `[Client Number].0` is the Client General Matters, made with the
  * client; specific matters are `.1`, `.2`, ... and the API assigns the next one.
  *
  *   GET    /v1/clients/{clientId}/matters   the client's matters, the status and practice-area choices, and what the viewer may do

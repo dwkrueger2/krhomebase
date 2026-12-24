@@ -1,7 +1,7 @@
 // file: packages/contracts/src/clientAccounts.ts
 /**
  * The people of a client account (the joint-account plan, approved by the requester Dec 7, 2026; API patch 116;
- * migration 137). Help: `docs/help-docs/Client-and-Matter-Numbering.md`, "Shared and estate accounts".
+ * migration 137). Help: `docs/help-docs/01_Client-and-Matter-Numbering.md`, "Shared and estate accounts".
  *
  * An account belongs to one person (`individual`), one business, trust or estate (`entity`), or to several people
  * together (`group`, shown as a "joint account"). Its people are `client_member` rows:

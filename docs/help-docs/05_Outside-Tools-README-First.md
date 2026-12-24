@@ -1,7 +1,7 @@
 # Plugins: README First
 
 <small>Version 1.1.9</small><br>
-<small>Updated Dec 3, 2026 7:43am</small>
+<small>Updated Dec 24, 2026 11:28am</small>
 
 **For:** super admins, before registering a plugin or changing one (Settings → Application Settings → Plugins).
 
@@ -44,7 +44,7 @@ Register only tools you trust, from developers you know, and give each tool the 
 | `homebase-feedback:read` | Feedback requests about KR Homebase, with their screenshots and developer notes. | Screenshots can show client data. |
 | `homebase-feedback:write` | Change a request's status or priority and add notes. **Also allowed with Server access.** | |
 | `tool-registration:read` | Server only: the permitted users' emails of **this tool's own** registration. | Lets the tool's server check who may sign in to it. |
-| `billing:write` | Save Time & Fees entries marked **Delay Bill**, **Bill Next Invoice** or **Not Billable**, see the entries the tool saved, and delete those that are not on an invoice. Frame only. It **cannot** mark an entry Billed, change an entry, or touch invoices, payments or trust. | Adds entries to a client's billing as the signed-in person. There is no undo: unwanted entries are deleted one by one. |
+| `billing:write` | Save Time & Fees entries (time, No Charge, Pro Bono, flat fees, Flat Fee Work and expenses) marked **Delay Bill**, **Bill Next Invoice** or **Not Billable**, see the entries the tool saved, and delete those that are not on an invoice. Frame only. It **cannot** mark an entry Billed, change an entry, or touch invoices, payments or trust. | Adds entries to a client's billing as the signed-in person. There is no undo: unwanted entries are deleted one by one. |
 | `documents:read`, `documents:write`, `reports:read` | Marked **TBD**: no route uses them yet, so they cannot be ticked. | |
 
 **A tool keeps its permissions as KR Homebase grows.** When a new release opens another route under a permission a tool already holds, the tool can use that route at once, without asking you again. After a release that opens routes to tools, review each tool's permissions.

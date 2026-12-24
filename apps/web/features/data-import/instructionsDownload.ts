@@ -16,7 +16,7 @@ export const INSTRUCTIONS_FILE_NAME = 'KR Homebase contact entity trust import J
 
 /** Loads the instructions text (a separate chunk, so the page does not carry it until it is wanted). */
 export async function loadInstructionsText(): Promise<string> {
-  const module = await import('../../../../docs/help-docs/001-contact-entity-trust-import-jsonc-instructions.md?raw')
+  const module = await import('../../../../docs/help-docs/04_Contact-Import-JSONC-Instructions.md?raw')
   return module.default
 }
 

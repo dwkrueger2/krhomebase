@@ -1,9 +1,9 @@
 # Your Practice Account
 
 <small>Version 1.3</small><br>
-<small>Updated Dec 14, 2026 9:12am</small>
+<small>Updated Dec 24, 2026 11:28am</small>
 
-Every staff member has a practice account: a client account of their own for trying every screen of KR Homebase without touching a real client. Santa Clause (client 304) belongs to nobody and is there for everyone; the rest are numbered from 901 and named for the reindeer, with your own first name in the middle (for example "Rudolph Daniel Clause"). The design and the decisions behind it are in `docs/19_Practice_Accounts_Plan.md`.
+Every staff member has a practice account: a client account of their own for trying every screen of KR Homebase without touching a real client. Santa Clause (client 304) belongs to nobody and is there for everyone; the rest are numbered from 901 and named for the reindeer, with your own first name in the middle (for example "Rudolph Daniel Clause"). The design and the decisions behind it are in `docs/19_Practice_Accounts_Plan.md`. The training modules (`docs/Training/00_Overview.md`) run their exercises on it.
 
 ## 1. How to know you are on one
 

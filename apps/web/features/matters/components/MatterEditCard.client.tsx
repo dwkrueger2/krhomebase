@@ -8,7 +8,7 @@
  * Changed from the old file:
  * - Status and Opened Date are on the dialog (the requester's decision 6 of Nov 13, 2026), side by side on one row;
  *   a new matter starts Open, opened today. The matter number is assigned by the API and never typed
- *   (`docs/help-docs/Client-and-Matter-Numbering.md`).
+ *   (`docs/help-docs/01_Client-and-Matter-Numbering.md`).
  * - Calls go through `api.client.ts` (`/api/v1/clients/{clientId}/matters`, `/api/v1/matters/{matterId}`); the
  *   saved matter comes back from the API (the old screen guessed `<client>.pending` for the number).
  * - The title row has its label beside the field; spacing, field heights and corners follow the Density Contract;

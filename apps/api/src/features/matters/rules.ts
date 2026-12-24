@@ -2,7 +2,7 @@
 /**
  * Business rules for Projects & Matters (plan `docs/10_WorkStream_Leads_Publishing_Plan.md`, stage 1), ported from
  * the old `kr-api-v1/matters` route and the crud Worker's matter create. The numbering follows
- * `docs/help-docs/Client-and-Matter-Numbering.md`.
+ * `docs/help-docs/01_Client-and-Matter-Numbering.md`.
  *
  * Kept from the old route:
  * - A matter belongs to a client through `matter_party`; a new matter gets one primary-client party.

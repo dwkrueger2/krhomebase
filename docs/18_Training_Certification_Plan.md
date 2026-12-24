@@ -20,7 +20,7 @@ Each module is a short lesson (words and pictures from the help documents and to
 Questions should be very easy to answer and testing should be 80% pass but no penalty for retrying. 3-5 questions at a time should be presented unless otherwise specified when providing the instructions for module development.
 
 1. **Finding and creating contacts.** The one contact editor, the duplicate question, Lead or Client or Non-client, Read with AI and what it is not trusted for (`docs/17_Contact_Creation_Review.md`). Its concepts are in section 4.
-2. **Client and matter numbers.** The `.0` General Matter and `.1` and higher, from `docs/help-docs/Client-and-Matter-Numbering.md`.
+2. **Client and matter numbers.** The `.0` General Matter and `.1` and higher, from `docs/help-docs/01_Client-and-Matter-Numbering.md`.
 3. **Account types and account people.** The four cases in that help document, "Shared Client accounts": a joint account, Bill to or Guarantor, an estate or a trust as the Client, one person. Practice: make a person's account a joint account with **People → Make joint account**; mark who receives bills and who signs.
 4. **Setting up an estate account** (section 3 below; required before a person may set one up).
 5. **Billing basics.** Time entries, invoices, Bill to and Guarantor, sending (Send starts with the people marked "Receives bills"), payments, and Bill Plans.

@@ -54,7 +54,7 @@ With the story: invoice 1 bills $3,675 of Phase I (half of $7,350 after the disc
 | API | `apps/api/src/features/billing/billingPlans.ts`, `rules.ts`, `queries.ts`, `routes.ts` (`/v1/billing/clients/{clientId}/billing-plans`) |
 | Printed and emailed invoice | `packages/documents/src/invoiceData.ts`, `planProgress.tsx`, `invoiceEmail.ts` |
 | Screens | `apps/web/features/billing/components/BillingPlansTab.client.tsx`, `BillingPlanDialog.client.tsx`, `BillFromPlanDialog.client.tsx`, `InvoicePlanPartRows.client.tsx`; rules `billingPlanDraft.ts` |
-| Help | `docs/help-docs/Billing-Plans.md` |
+| Help | `docs/help-docs/02_Billing-Plans.md` |
 
 ## 5. What the client sees
 

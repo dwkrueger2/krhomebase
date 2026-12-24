@@ -158,7 +158,7 @@ Stages 4 to 6 are approved by these answers (the More Filters switch and the Wor
 
 ## 8. What was built (Dec 9, 2026)
 
-Repository patch 155, API patch 132, web patch 698, migration 155 (`docs/Schema_9.0/migrations/Migration_Patch155_12_09_practice_accounts.sql`). The help document is `docs/help-docs/Practice-Accounts.md`.
+Repository patch 155, API patch 132, web patch 698, migration 155 (`docs/Schema_9.0/migrations/Migration_Patch155_12_09_practice_accounts.sql`). The help document is `docs/help-docs/03_Practice-Accounts.md`.
 
 - **The mark (stage 1):** `client.is_practice` and `client.practice_owner_user_id` (one practice account per user). The migration marks Santa Clause (304, Marcus) and makes 901 to 907 for the other current users. `PUT /v1/clients/{clientId}/practice` (super admin) sets or clears the mark; either is refused while the account has invoices, payments, register rows or time entries (409 `PRACTICE_HAS_HISTORY`). Contacts carry `clientIsPractice`, the billing record `isPractice`. The striped Practice pill (`components/ui/PracticeMark.client.tsx`, theme tokens `--kr-theme-practice-green`, `-red`, `-text`) shows beside the client number on the contact card, in the Billing header (every tab) and on WorkStream entries; Billing shows the striped band above its tabs.
 - **Money (stage 2):** card payments, pay links, printed and emailed QR codes and receipts use the Stripe sandbox for a practice account on every server; live is refused (`PRACTICE_LIVE_NOT_ALLOWED`).

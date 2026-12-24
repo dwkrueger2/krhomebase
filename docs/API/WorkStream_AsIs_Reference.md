@@ -372,7 +372,7 @@ For later stages (asked again when the stage starts):
 | 2 (D13) | Agreed: the existing Gmail mailer, with the footer logo bundled into the API. |
 | 3 (D14) | Agreed: bind the articles bucket to the API directly. |
 | 4 (D15) | The Stripe sandbox is verified and working; `Write-DevVars.ps1` was run and the servers restarted. The requester considers the app ready to deploy. |
-| 5 | Follow `docs/help-docs/Client-and-Matter-Numbering.md` (copied into this repository the same day): a new client gets `[Client Number].0`; specific matters are `.1` and up, assigned by the API. No number-prefix fallback. |
+| 5 | Follow `docs/help-docs/01_Client-and-Matter-Numbering.md` (copied into this repository the same day): a new client gets `[Client Number].0`; specific matters are `.1` and up, assigned by the API. No number-prefix fallback. |
 | 6 | Copy the dialog, following the numbering document, and **add Status and Opened Date**. |
 | 7 | Super admin only. The delete check exists to catch duplicate matters and contacts made by mistake; a full delete of an integrated record proved unworkable, so inactivation became the fallback. Recommendations for a consistent process are in section 9, for later. |
 | 8 | Keep "—" until the Billing audit. Keep the old marker `data-kr-id="ClientMattersCard-<client number>"`. |

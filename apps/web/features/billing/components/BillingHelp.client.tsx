@@ -7,7 +7,7 @@
 // sure that help is updated"): a second workflow in the same cards, "Billing a Flat Fee in Parts", with four drawings of
 // its own (`PlanEntriesGraphic` to `PlanCollectGraphic`), and definitions of a billing plan, a plan line and a locked
 // invoice. Steps 3 and 4 of the first workflow now say an invoice is locked before a payment is posted to it (the
-// requester's rule of Nov 16, 2026). The user guide is `docs/help-docs/Billing-Plans.md`.
+// requester's rule of Nov 16, 2026). The user guide is `docs/help-docs/02_Billing-Plans.md`.
 //
 // Spoken guides (web patch 702; the requester, Dec 11, 2026: "Lets build audio guides for the billing help. Build the a
 // separate audio for the flat fee portions"): each workflow has its own player (`NarrationPlayer`) reading its own
