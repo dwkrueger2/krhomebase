@@ -1,7 +1,7 @@
 # Bulk Billing Entry
 
-<small>Version 1.7</small><br>
-<small>Updated Dec 23, 2026 7:35pm</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 23, 2026 9:38pm</small>
 
 A KR Homebase outside tool. It reads a JSON file of Time & Fees entries, checks it, and saves the entries to one client, one at a time.
 
@@ -14,7 +14,7 @@ It is built as an outside developer would build it: only with the released tool 
 1. **Download:** `01 Billing Instructions for the GPT.md`, `02 JSON Example.json`, `03 Client Package - <number> <name>.md` (matters, staff codes with each person's usual rate, and the firm's rate table).
 2. **Ask the GPT:** the message to paste.
 3. **Upload:** the JSON file, dropped, chosen or pasted.
-4. **Validate:** checks it, matches it to the client, shows errors and warnings, and a list to copy for the GPT.
+4. **Validate:** checks it, matches it to the client, shows errors and warnings, and a list to copy for the GPT. An entry with a warning can still be saved; its row is pale orange, here and in the results.
 5. **Inject:** warns that it cannot be undone, then saves the entries one at a time.
 6. **Review:** what became of each entry, the error report, retry, keep, or undo (deletes what it saved).
 

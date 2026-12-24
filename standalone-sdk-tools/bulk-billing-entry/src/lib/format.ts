@@ -240,7 +240,7 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
     if (hours === null) error('hours', 'Missing. For a no-charge call or text with no time in the notes write 0 and "Delay Bill".')
     else if (hours === 0 && !(ZERO_HOUR_STATUSES as readonly unknown[]).includes(billingStatus)) error('hours', 'An entry of 0 hours must be "Delay Bill" to show on the invoice at $0.00, or "Not Billable". When the notes give the time, use "No Charge" or "Pro Bono" with its hours.')
     const length = hours === 0 ? LENGTH_WORDS.exec(description)?.[0] : undefined
-    if (length) warn('hours', `The description gives a time ("${length}") but the hours are 0. For work not charged use "No Charge" or "Pro Bono" with its hours.`)
+    if (length) warn('hours', `The description mentions a time, "${length}", but the entry reports 0 hours. Double-check that they do not conflict. For work not charged use "No Charge" or "Pro Bono" with its hours.`)
     if (hours === 0 && (amount ?? 0) > 0) error('amount', 'With 0 hours the amount must be 0.')
     if (hours !== null && cents(hours) % 10 !== 0) warn('hours', 'Not in tenths of an hour.')
     if (hours !== null && rate !== null && amount !== null && Math.abs(cents(amount) - cents(hours * rate)) > 1) error('amount', `Must be hours times rate: ${(cents(hours * rate) / 100).toFixed(2)}.`)
@@ -252,7 +252,7 @@ function checkEntry(value: unknown, row: number, today: string, findings: Findin
     if ((amount ?? 0) !== 0) error('amount', `${kind} bills nothing: the amount is 0.`)
     if (internalTimeTracked) error('internalTimeTracked', 'Only for a flat fee.')
     const length = LENGTH_WORDS.exec(description)?.[0]
-    if (length) warn('description', `Says "${length}". The invoice already shows the hours: leave the length out if it is this work's.`)
+    if (length) warn('description', `The description mentions a time, "${length}", and the entry reports ${(hours ?? 0).toFixed(2)} hours. Double-check that they do not conflict. The invoice shows the hours, so the time is usually not needed in the description.`)
   } else if (kind === 'Flat Fee Service') {
     if (amount === null) error('amount', 'A flat fee needs its amount.')
     if ((hours ?? 0) > 0 && !internalTimeTracked) error('hours', 'A flat fee has hours only when internalTimeTracked is true.')

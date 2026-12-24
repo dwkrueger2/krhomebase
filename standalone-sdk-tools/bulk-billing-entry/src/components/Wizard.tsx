@@ -127,6 +127,12 @@ export default function Wizard({ host, environment, onDirty, onSaved, onFileArri
   const deleted = entries.filter((entry) => stateOf(entry.row) === 'deleted')
   const errors = loaded?.findings.filter((item) => item.level === 'error') ?? []
   const warnings = loaded?.findings.filter((item) => item.level === 'warning') ?? []
+  // Each entry's warnings, for the orange rows of the table (tool patch 15).
+  const warningsOf = useMemo(() => {
+    const byRow = new Map<number, string[]>()
+    for (const item of loaded?.findings ?? []) if (item.level === 'warning' && item.row) byRow.set(item.row, [...(byRow.get(item.row) ?? []), item.message])
+    return byRow
+  }, [loaded])
   const leftOut = (loaded?.ready.length ?? 0) - entries.length
   const sumOf = (rows: readonly ReadyEntry[]) => rows.reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100
   const mayWrite = sandbox || Boolean(loaded?.record.viewer.canWrite)
@@ -514,7 +520,7 @@ export default function Wizard({ host, environment, onDirty, onSaved, onFileArri
             <>
               <h3 className={STYLES.subtitle}>What the check found</h3>
               <ul className={`${LAYOUT_STYLES.list} ${STYLES.findings}`} data-kr-element="bulk-billing-findings">
-                {loaded.findings.map((item, index) => <li key={index} className={item.level === 'error' ? STYLES.bad : STYLES.warn}>{item.level === 'error' ? 'Error. ' : 'Warning. '}{findingText(item)}</li>)}
+                {loaded.findings.map((item, index) => <li key={index} className={item.level === 'error' ? STYLES.bad : STYLES.warn}>{item.level === 'error' ? 'Error. ' : 'Warning (you can still save). '}{findingText(item)}</li>)}
               </ul>
               <div className={LAYOUT_STYLES.row}>
                 {copyForGpt(loaded.fileName, '', loaded.findings)}
@@ -538,7 +544,7 @@ export default function Wizard({ host, environment, onDirty, onSaved, onFileArri
           {entries.length > 0 && (
             <>
               <h3 className={STYLES.subtitle}>The entries. Untick any you do not want</h3>
-              <EntriesTable entries={entries} results={results} showResults={results.size > 0} choose={{ chosen, onToggle: (row) => setChosen((rows) => { const next = new Set(rows); if (!next.delete(row)) next.add(row); return next }) }} />
+              <EntriesTable entries={entries} results={results} warnings={warningsOf} showResults={results.size > 0} choose={{ chosen, onToggle: (row) => setChosen((rows) => { const next = new Set(rows); if (!next.delete(row)) next.add(row); return next }) }} />
             </>
           )}
         </StepCard>
@@ -560,7 +566,7 @@ export default function Wizard({ host, environment, onDirty, onSaved, onFileArri
                 <div className={STYLES.fill} style={{ width: `${(running.done / Math.max(1, running.rows.length)) * 100}%` }} />
               </div>
               <div aria-live="polite"><strong>{running.done} of {running.rows.length}</strong> done</div>
-              <EntriesTable entries={entries.filter((entry) => running.rows.includes(entry.row))} results={results} showResults />
+              <EntriesTable entries={entries.filter((entry) => running.rows.includes(entry.row))} results={results} warnings={warningsOf} showResults />
             </>
           ) : (
             <>
@@ -631,7 +637,7 @@ export default function Wizard({ host, environment, onDirty, onSaved, onFileArri
           {decision === 'kept' && <Notice tone="success" marker="bulk-billing-finished">Done. The entries are in Billing. Press Start a new batch for the next client.</Notice>}
 
           <h3 className={STYLES.subtitle}>What became of each entry</h3>
-          <EntriesTable entries={entries} results={results} showResults />
+          <EntriesTable entries={entries} results={results} warnings={warningsOf} showResults />
         </StepCard>
       )}
 
