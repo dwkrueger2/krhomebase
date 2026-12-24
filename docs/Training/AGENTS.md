@@ -1,7 +1,7 @@
 # Training Modules Agent Guide
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 12:13pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 1:02pm</small>
 
 This folder teaches staff to use KR Homebase, under the name **KR University**. The repository guides in the root apply here too, `AGENTS_03_documentation-standards.md` above all. The plan is `docs/29_Training_Modules_Plan.md`; the certification rules come from `docs/18_Training_Certification_Plan.md`.
 
@@ -21,10 +21,12 @@ docs/Training/
       02_Learner.md       Lesson and exercise
       03_Test.md          Five questions
       04_Answer-Key.md    The trainer only
-      BIL-1_Slides.pptx   Made from 01_Trainer.md. Never edited by hand
+      BIL-1_Slides.pptx           The lesson. The three PowerPoints are built, never edited by hand
+      BIL-1_Test.pptx             The test: each question, then its answer
+      BIL-1_Lesson-and-Test.pptx  Both, with "Test time" between them
   _templates/             The blank module, and the certificate
   _images/                Screenshots, and the list of them (README.md)
-  _build/                 build-slides.mjs, which makes the PowerPoints
+  _build/                 build-slides.mjs makes the PowerPoints; speech.mjs records their voice
 ```
 
 - Area folders are numbered in tens, so that a new area fits between two others. `00_Overview.md` always comes first.
@@ -101,7 +103,7 @@ The live site can be behind the repository (`docs/04_Deployed_Architecture.md`).
 
 ## 7. Building the PowerPoints
 
-The slides come from the "Slides" section of `01_Trainer.md`. **Change the words there, never in the PowerPoint:** the next build replaces the file.
+Each module has three PowerPoints. The lesson comes from the "Slides" section of `01_Trainer.md`, and the test from `03_Test.md` and `04_Answer-Key.md`. **Change the words there, never in the PowerPoint:** the next build replaces the file. The build stops when a test and its answer key do not agree.
 
 | In `01_Trainer.md` | On the slide |
 |---|---|
@@ -112,6 +114,7 @@ The slides come from the "Slides" section of `01_Trainer.md`. **Change the words
 | A list with `-` alone, each starting with a **bold** word | Cards |
 | `**Picture:**` a path in backticks, `·`, a caption | The screenshot. A missing file shows a marked space |
 | `**Say:**` | The speaker notes |
+| `**Narration:**` | The recorded voice, and the end of the speaker notes. One line, the last of its slide. Every slide needs one |
 
 The builder needs the `pptxgenjs` package, which is **not** a dependency of this repository. Install it once in a folder outside the repository, then name that folder:
 
@@ -121,7 +124,28 @@ npm.cmd install --prefix "$HOME\kr-slides" pptxgenjs@4
 node docs/Training/_build/build-slides.mjs --modules "$HOME\kr-slides\node_modules"
 ```
 
-Add a module's code at the end to build only that one, for example `BIL-1`. Open every rebuilt file and look at every slide before you say it is done: text that runs out of its box shows only there.
+Add a module's code at the end to build only that one, for example `BIL-1`. Close the PowerPoints first: one that is open cannot be replaced, and the build says which.
+
+**Writing a Narration line.** It is heard, not read. Write numbers as they are said ("two tenths"), spell out letters ("F F S", "K R Homebase") and name signs ("two at signs"). On a slide with a picture, first say **what the screen is and how to get there from the left menu**. For the test the build does this itself (`spoken` in `speech.mjs`): listen to a new question once.
+
+**The voice.** It needs `ffmpeg` on the path. Recordings are kept in `dist/training-audio` (not in Git), so only changed words are recorded again.
+
+| `--voice` | What it does |
+|---|---|
+| `auto` (the default) | The firm's voice for a module that has all of its recordings on this computer, else the Windows voice |
+| `windows` | A voice of Windows. Free, and nothing leaves the computer |
+| `firm` | The voice of the spoken guides in KR Homebase (OpenAI). It sends the words to OpenAI and costs a little. An agent runs it only when the requester asks for it, and never opens the key file: the script reads it. The key file is the one `pnpm narrations:record` uses: `--key-file <path>`, or `KR_OPENAI_TTS_KEY_FILE` in the root `.env` |
+
+```powershell
+Set-Location "D:\Repos\krhomebase"
+node docs/Training/_build/build-slides.mjs --modules "$HOME\kr-slides\node_modules" --voice firm --key-file "private\dev-private-keys\openai-tts.key"
+```
+
+Every build with new recordings adds about 40 MB to the repository's history for all the modules together. Record when the words are settled, and commit once.
+
+**The certificate** is built only when its name is given: `CERTIFICATE`.
+
+Open every rebuilt file and look at every slide before you say it is done: text that runs out of its box shows only there.
 
 ## 8. Screenshots
 

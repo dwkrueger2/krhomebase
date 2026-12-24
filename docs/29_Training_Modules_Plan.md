@@ -1,7 +1,7 @@
 # Training Modules Plan: KR University
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 12:13pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 12:39pm</small>
 
 **Status:** the requester asked for a plan and for it to be carried out at once, with the review afterwards (Dec 24, 2026). Section 7 says what is built. Section 8 holds the questions.
 
@@ -74,7 +74,11 @@ Each overview names the versions it was checked against and the files it teaches
 
 ## 7. What is built
 
-Built on Dec 24, 2026: 11 modules with their slides, 18 pictures, the glossary, the trainer handbook, the certificate and the agent guide. LeadStream, Tasks and Reporting are TBD. **No module has been taught yet**, so the minutes are estimates.
+Built on Dec 24, 2026: 11 modules with their slides, 18 pictures, the glossary, the trainer handbook, the certificate and the agent guide. LeadStream, Tasks and Reporting are TBD.
+
+**Training 1.1, the same day** (the requester: audio, auto play, and a PowerPoint for the test): each module has a lesson, a test and a combined PowerPoint, with a recorded voice, and all can play by themselves.
+
+**No module has been taught yet**, so the minutes are estimates.
 
 See `docs/Training/00_Overview.md` for the status of each module, and `docs/Training/03_Version-History.md` for the versions. The training keeps its own version numbers; KR Homebase's are not changed by it (the requester, Dec 24, 2026).
 

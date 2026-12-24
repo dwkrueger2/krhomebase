@@ -1,7 +1,7 @@
 # XXX-0 Trainer Guide: Module title
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 11:35am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 12:39pm</small>
 
 **Teach one thing:** [the rule]
 
@@ -23,13 +23,15 @@
 
 ## Slides
 
-`XXX-0_Slides.pptx` is made from this section. Change the words here, then build the slides again (`docs/Training/AGENTS.md`, section 7).
+`XXX-0_Slides.pptx` is made from this section. **Say** is for you. **Narration** is what the recorded voice reads when the slides play by themselves. Change the words here, then build the slides again (`docs/Training/AGENTS.md`, section 7).
 
 ### Slide 1: Module title
 
 - After this you can [one thing]
 
 **Say:** [why it matters]
+
+**Narration:** Welcome to K R University. This lesson is about [subject]. [Why it matters.] When you finish, you will be able to [one thing].
 
 ### Slide 2: [One message, no period]
 
@@ -39,8 +41,12 @@
 
 **Say:** [what to say and what to point at]
 
+**Narration:** This is [the screen]. To get here, [the way from the left menu]. [What to look at, and why.]
+
 ### Slide 3: Remember
 
 - [The rule]
 
 **Say:** Ask the learner to say the rule without looking. Then start the exercise. [What the exercise saves.]
+
+**Narration:** Here is the rule to remember. [The rule.] Say it once without looking. Next, do the exercise in your Learner Guide. [What it saves.] Then take the test.

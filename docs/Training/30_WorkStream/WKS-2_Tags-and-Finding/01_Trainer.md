@@ -1,7 +1,7 @@
 # WKS-2 Trainer Guide: Tag it, and find it again
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 11:33am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 12:39pm</small>
 
 **Teach one thing:** Tag names. Do not just type them.
 
@@ -28,13 +28,15 @@
 
 ## Slides
 
-`WKS-2_Slides.pptx` is made from this section. Change the words here, then build the slides again (`docs/Training/AGENTS.md`, section 7).
+`WKS-2_Slides.pptx` is made from this section. **Say** is for you. **Narration** is what the recorded voice reads when the slides play by themselves. Change the words here, then build the slides again (`docs/Training/AGENTS.md`, section 7).
 
 ### Slide 1: Tag it, and find it again
 
 - After this you can link people and matters inside an entry, and find an entry later.
 
 **Say:** A typed name is only words. A tag is a link: it opens the person, and it can set the entry's client and matter for you. By the end you will be able to link people and matters inside an entry, and find an entry later.
+
+**Narration:** Welcome to K R University. This lesson is about tagging an entry, and finding it again. A typed name is only words. A tag is a link. It opens the person, and it can set the entry's client and matter for you. When you finish, you will be able to link people and matters inside an entry, and find an entry later.
 
 ### Slide 2: Six short codes
 
@@ -49,6 +51,8 @@
 
 **Say:** Nobody needs all six today. Teach @@ and ##, and say that ++ finds anyone when you are not sure.
 
+**Narration:** There are six short codes. Two at signs find clients, and people in the firm. Two number signs find matters. Two exclamation points find leads, and people who are not clients. Two dollar signs find businesses. Two plus signs find any contact, and three plus signs make a new one. You do not need all six today. Start with two at signs for a client, and two number signs for a matter. If you are not sure what a person is, two plus signs find anyone.
+
 ### Slide 3: Pick from the list
 
 - Type @@ and part of a name
@@ -59,6 +63,8 @@
 **Picture:** `../../_images/wks-tag.png` · A tag being chosen on Santa Clause's WorkStream tab
 
 **Say:** Type @@santa and stop, so the learner sees the list. Then pick. The last point is true in the main Workstream, not on a client's own tab.
+
+**Narration:** This is a tag being chosen in the composer. To get here, open the Workstream from the left menu, or open a client and go to the WorkStream tab, and start writing a note. Type two at signs, then part of a name. A list opens under the note. Move with the arrow keys, and press Enter to pick. The name becomes a colored chip that opens the record when you press it. In the main Workstream, the first client you tag also becomes the entry's client.
 
 ### Slide 4: Find it again
 
@@ -71,6 +77,8 @@
 
 **Say:** The most common call for help is "my entries are gone". It is nearly always a filter. Look for the orange button first.
 
+**Narration:** This is the More filters menu. To get here, open the Workstream from the left menu, or a client's WorkStream tab, and rest the pointer on More filters, in the row above the entries. To see one kind of entry, press its type, such as Phone Call. To look by person, date or matter, use More filters. When a filter is on, the button turns orange. To clear them all, press All activity. If your entries seem to be gone, look for the orange button first.
+
 ### Slide 5: The entry is missing. What now?
 
 1. Is a filter on?
@@ -80,8 +88,12 @@
 
 **Say:** Go through these in order. Practice entries stay out of the main Workstream unless More filters, Practice accounts is on.
 
+**Narration:** An entry is missing. What now? Ask four questions, in this order. One. Is a filter on? Two. Is it a practice entry? Those stay out of the main Workstream, unless you turn on Practice accounts under More filters. Three. Was it saved to Internal? Four. Do you have its code? If you do, type it in the search at the top.
+
 ### Slide 6: Remember
 
 - Tag names. Do not just type them.
 
 **Say:** Ask the learner to say the rule without looking. Then start the exercise. It saves one entry to your practice account.
+
+**Narration:** Here is the rule to remember. Tag names. Do not just type them. Say it once without looking. Next, do the exercise in your Learner Guide. It saves one entry to your practice account. Then take the test.

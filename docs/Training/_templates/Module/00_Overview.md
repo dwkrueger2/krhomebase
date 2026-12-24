@@ -1,7 +1,7 @@
 # XXX-0: Module title
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 11:35am</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 12:39pm</small>
 
 **After this module you can** [one thing, starting with a verb].
 
@@ -27,7 +27,9 @@
 | File | For |
 |---|---|
 | `01_Trainer.md` | The trainer: run sheet, slides and what to say |
-| `XXX-0_Slides.pptx` | The trainer: made from `01_Trainer.md` |
+| `XXX-0_Slides.pptx` | The lesson, with a recorded voice. Made from `01_Trainer.md` |
+| `XXX-0_Test.pptx` | The test, read aloud. Each answer is shown after its question. Made from `03_Test.md` and `04_Answer-Key.md` |
+| `XXX-0_Lesson-and-Test.pptx` | Both, one after the other |
 | `02_Learner.md` | The learner: lesson and exercise |
 | `03_Test.md` | The learner: five questions |
 | `04_Answer-Key.md` | The trainer only |

@@ -1,7 +1,7 @@
 # KR University: Training Overview
 
-<small>Version 1.0</small><br>
-<small>Updated Dec 24, 2026 12:13pm</small>
+<small>Version 1.1</small><br>
+<small>Updated Dec 24, 2026 12:39pm</small>
 
 Short lessons that teach you to use KR Homebase. Each one teaches one thing in 7 to 10 minutes. Then you try it on a practice account and answer five easy questions.
 
@@ -11,27 +11,27 @@ Short lessons that teach you to use KR Homebase. Each one teaches one thing in 7
 
 | Code | Module | Minutes | Version | Status |
 |---|---|---|---|---|
-| BIL-1 | [Choosing the entry type](10_Billing/BIL-1_Entry-Types/00_Overview.md) | 8 | 1.0 | Current |
-| BIL-2 | [Adding a time entry](10_Billing/BIL-2_Add-a-Time-Entry/00_Overview.md) | 10 | 1.0 | Current |
-| BIL-3 | [Flat fees: the fee and the work under it](10_Billing/BIL-3_Flat-Fees/00_Overview.md) | 10 | 1.0 | Current |
-| BIL-4 | [Billing plans](10_Billing/BIL-4_Billing-Plans/00_Overview.md) | 10 | 1.0 | Current |
-| BIL-5 | [Build, check and send an invoice](10_Billing/BIL-5_Invoices/00_Overview.md) | 10 | 1.0 | Current |
-| BIL-6 | [Post a payment and read the statement](10_Billing/BIL-6_Payments-and-Statements/00_Overview.md) | 10 | 1.0 | Current |
+| BIL-1 | [Choosing the entry type](10_Billing/BIL-1_Entry-Types/00_Overview.md) | 8 | 1.1 | Current |
+| BIL-2 | [Adding a time entry](10_Billing/BIL-2_Add-a-Time-Entry/00_Overview.md) | 10 | 1.1 | Current |
+| BIL-3 | [Flat fees: the fee and the work under it](10_Billing/BIL-3_Flat-Fees/00_Overview.md) | 10 | 1.1 | Current |
+| BIL-4 | [Billing plans](10_Billing/BIL-4_Billing-Plans/00_Overview.md) | 10 | 1.1 | Current |
+| BIL-5 | [Build, check and send an invoice](10_Billing/BIL-5_Invoices/00_Overview.md) | 10 | 1.1 | Current |
+| BIL-6 | [Post a payment and read the statement](10_Billing/BIL-6_Payments-and-Statements/00_Overview.md) | 10 | 1.1 | Current |
 
 ### WorkStream
 
 | Code | Module | Minutes | Version | Status |
 |---|---|---|---|---|
-| WKS-1 | [Write a WorkStream entry](30_WorkStream/WKS-1_Write-an-Entry/00_Overview.md) | 8 | 1.0 | Current |
-| WKS-2 | [Tag it, and find it again](30_WorkStream/WKS-2_Tags-and-Finding/00_Overview.md) | 8 | 1.0 | Current |
-| WKS-3 | [From a note to a billing entry](30_WorkStream/WKS-3_From-Note-to-Billing/00_Overview.md) | 8 | 1.0 | Current |
+| WKS-1 | [Write a WorkStream entry](30_WorkStream/WKS-1_Write-an-Entry/00_Overview.md) | 8 | 1.1 | Current |
+| WKS-2 | [Tag it, and find it again](30_WorkStream/WKS-2_Tags-and-Finding/00_Overview.md) | 8 | 1.1 | Current |
+| WKS-3 | [From a note to a billing entry](30_WorkStream/WKS-3_From-Note-to-Billing/00_Overview.md) | 8 | 1.1 | Current |
 
 ### Time Card
 
 | Code | Module | Minutes | Version | Status |
 |---|---|---|---|---|
-| TMC-1 | [Clock in and out, and read the card](50_Time-Card/TMC-1_Clock-In-and-Read/00_Overview.md) | 7 | 1.0 | Current |
-| TMC-2 | [Fix a punch and approve the card](50_Time-Card/TMC-2_Fix-and-Approve/00_Overview.md) | 8 | 1.0 | Current |
+| TMC-1 | [Clock in and out, and read the card](50_Time-Card/TMC-1_Clock-In-and-Read/00_Overview.md) | 7 | 1.1 | Current |
+| TMC-2 | [Fix a punch and approve the card](50_Time-Card/TMC-2_Fix-and-Approve/00_Overview.md) | 8 | 1.1 | Current |
 
 ### Not ready yet
 
@@ -56,7 +56,7 @@ Take one or two a day. Take the Billing modules in order: each uses what you mad
 
 ## If you are learning
 
-1. Open the module's **Learner Guide** (`02_Learner.md`).
+1. Open the module's **Learner Guide** (`02_Learner.md`). No trainer today? Play the module's **Lesson-and-Test** PowerPoint: it reads itself to you.
 2. Do the exercise on your own practice account. Nothing there reaches a client.
 3. Take the test (`03_Test.md`). Four of five is a pass, and you may try again as often as you like.
 
@@ -64,7 +64,15 @@ Take one or two a day. Take the Billing modules in order: each uses what you mad
 
 ## If you are teaching
 
-Read the [Trainer Handbook](02_Trainer-Handbook.md) once. Then open the module's Trainer Guide and its PowerPoint.
+Read the [Trainer Handbook](02_Trainer-Handbook.md) once. Then open the module's Trainer Guide and its PowerPoints. Each module has three:
+
+| PowerPoint | Holds |
+|---|---|
+| `<code>_Slides.pptx` | The lesson |
+| `<code>_Test.pptx` | The test. Each answer is shown after its question |
+| `<code>_Lesson-and-Test.pptx` | The lesson, then "Test time", then the test |
+
+All three have a recorded voice and can play by themselves. The handbook says how to switch that off.
 
 ## More
 
