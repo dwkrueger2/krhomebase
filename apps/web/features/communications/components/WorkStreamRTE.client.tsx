@@ -101,6 +101,8 @@ export interface WorkStreamRTEProps {
   leadButtonLabel?: string | null
   /** A fixed context (the section was opened for one client or lead). */
   contextLocked?: boolean
+  /** No Internal button (the LeadStream screen, web patch 724). */
+  withoutInternal?: boolean
   currentUser?: CommunicationUser
   /** Contacts for the cue lookups and the client lookup (the browser's data store). */
   contextCandidates?: readonly KRContactRecord[]
@@ -241,6 +243,7 @@ export default function WorkStreamRTE({
   showSendButton = true,
   submitRef,
   tagClientId = null,
+  withoutInternal = false,
 }: WorkStreamRTEProps) {
   const currentUserId = currentUser?.id || null
   const [body, setBody] = useState(initialBody)
@@ -458,6 +461,7 @@ export default function WorkStreamRTE({
         showAssigneeMenu={showAssigneeMenu}
         showContextControls={showContextControls}
         showMatterMenu={showMatterMenu}
+        withoutInternal={withoutInternal}
       />
       {/* Shared rich-text editor: formatting, context suggestions, and send behavior live together. */}
       <div className={LAYOUT_STYLES.editorRow}>

@@ -6,20 +6,12 @@
  * at the top right of the part it teaches. Used by the Billing Plans tab, the plan form and the Bill from plan window.
  *
  * Developer access (Report on the cards) follows Dev View's grant (`useDevViewAccess`), as the Workstream tours do.
+ * Since web patch 724 the work is done by `useScreenTour` (`components/trainer/`), which other screens use too.
  */
 
-import type { ReactNode } from 'react'
-import { useDevViewAccess } from '@/components/dev-view/devViewAccess'
-import { useShellNavigation } from '@/components/shell/shellNavigation'
-import TrainerHelpButton from '@/components/trainer/TrainerHelpButton.client'
-import { useTrainerTour } from '@/components/trainer/useTrainerTour.client'
+import { useScreenTour, type ScreenTour } from '@/components/trainer/useScreenTour.client'
 
-export interface BillingTour {
-  /** The tour flag, or null while the tour cannot start. */
-  button: ReactNode
-  /** The open tour, drawn anywhere. */
-  overlay: ReactNode
-}
+export type BillingTour = ScreenTour
 
 /**
  * @param tourId - The tour's id (`features/billing/trainer/`).
@@ -29,18 +21,5 @@ export interface BillingTour {
  * @returns The tour flag and the open tour.
  */
 export function useBillingTour(tourId: string, host: HTMLElement | null, loaded = true, ready = true): BillingTour {
-  const { openSection } = useShellNavigation()
-  const tour = useTrainerTour({
-    tourId,
-    host,
-    cover: 'host',
-    isDeveloper: useDevViewAccess(),
-    loaded,
-    ready,
-    onOpenSettings: () => openSection('user-settings', 'user-settings'),
-  })
-  return {
-    button: loaded && tour.available ? <TrainerHelpButton changes={tour.changes} name={tour.name} onStart={tour.start} /> : null,
-    overlay: tour.overlay,
-  }
+  return useScreenTour(tourId, host, loaded, ready)
 }

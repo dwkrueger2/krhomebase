@@ -14,8 +14,10 @@ const ATTEMPTS = 5
 export interface AccountEntry {
   id: string
   wsid: string
-  clientId: string
-  matterId: string
+  /** The account, with its matter; both null for an entry on a lead (docs/30). */
+  clientId: string | null
+  matterId: string | null
+  leadId: string | null
   subject: string
   noteHtml: string
   userId: string
@@ -43,6 +45,7 @@ export function accountEntry(actor: Actor, wsid: string, entry: { clientId: stri
     wsid,
     clientId: entry.clientId,
     matterId: entry.matterId,
+    leadId: null,
     subject,
     noteHtml: entry.noteHtml,
     userId: actor.userId,
@@ -59,6 +62,22 @@ export function accountEntry(actor: Actor, wsid: string, entry: { clientId: stri
       clientId: entry.clientId,
       newJson: { wsid, subgroup: 'Notes', subject, matterId: entry.matterId, from: entry.from },
     },
+  }
+}
+
+/**
+ * The same kind of entry on a lead, so what happened to its proposal stays in the LeadStream (docs/30; the requester,
+ * Dec 24, 2026: "a decline that it would be in their stream"). Its WSID is chosen here: it is built anew on every try
+ * of `withNewWsid`, which also tries again when this one was taken.
+ */
+export function leadEntry(actor: Actor, entry: { leadId: string; subject: string; noteHtml: string; now: string; from: string }): AccountEntry {
+  const built = accountEntry(actor, generatePublicCode(), { clientId: '', matterId: '', subject: entry.subject, noteHtml: entry.noteHtml, now: entry.now, from: entry.from })
+  return {
+    ...built,
+    clientId: null,
+    matterId: null,
+    leadId: entry.leadId,
+    audit: { ...built.audit, clientId: undefined, newJson: { wsid: built.wsid, subgroup: 'Notes', subject: built.subject, leadId: entry.leadId, from: entry.from } },
   }
 }
 

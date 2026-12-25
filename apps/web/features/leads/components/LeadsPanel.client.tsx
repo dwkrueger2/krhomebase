@@ -52,6 +52,14 @@
  *
  * Dec 24, 2026 (docs/28, web patch 723): the lead card gets its proposal buttons (`leadProposalTarget`), none for a practice
  * account.
+ *
+ * Dec 24, 2026 (web patch 724, docs/30; the requester: "people land on the lead stream and people land on the work stream"):
+ * the section is **LeadStream**, with two tabs. **Recent activity**, where people land, is the Workstream's own panel in its
+ * LeadStream mode (`CommunicationsPanel home="leadstream"`), with new leads as lines over the entries (`NewLeadLines`).
+ * **Show all** is the directory (`LeadDirectory`, moved out of this file) with Leads and Proposals Sent; every page of leads
+ * is read, so the counts are right. An open lead takes the place of both tabs, and its button goes back to the tab it was
+ * opened from. A followed lead code still opens its lead. The "Add ... to the Lead List?" question now comes from Add
+ * Lead's saved person, when that person is a client or had an earlier lead.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -59,11 +67,13 @@ import { newsTouches, subscribeChanges } from '@/features/changes/changeFeed.cli
 import { isOpenLead, LEAD_STATUS_LABELS, type Lead, type LeadsData } from '@krhomebase/contracts'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { createWorkstreamEntry } from '@/features/communications/api.client'
+import CommunicationsPanel from '@/features/communications/components/CommunicationsPanel.client'
 import { createMatter } from '@/features/matters/api.client'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
 import { KRHomebaseIcons } from '@/components/ui/KRHomebaseIcon.client'
 import { KRModuleHero } from '@/components/ui/KRModuleHero.client'
-import RainbowBusySpinner from '@/components/ui/RainbowBusySpinner.client'
+import MenuStyleOne from '@/components/ui/MenuStyleOne.client'
+import { UnsavedChangesContext } from '@/components/ui/unsavedChanges.client'
 import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.client'
 import { openContact } from '@/features/contacts/openContact'
 import type { KRContactRecord } from '@/features/contacts/types'
@@ -74,29 +84,37 @@ import type { ContactCreateData } from '@krhomebase/contracts'
 import { leadProposalTarget } from '@/features/proposals/proposalWords'
 import { L } from '@/lib/KRUtilities'
 import { convertLead, fetchLead, fetchLeads, updateLead } from '../api.client'
-import { appendLeads, mergeFreshLeads, closingReasonNote, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadForPerson, leadNumber, moreLeadsLine, noteTitle, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
+import { appendLeads, mergeFreshLeads, closingReasonNote, conversionMessage, createdLeadMessage, directoryRows, draftFromLead, leadForPerson, leadNumber, newLeads, noteTitle, upsertLead, type KRLeadContact, type KRLeadDraft } from '../leadRows'
 import LeadConvertDialog, { type LeadConvertChoice } from './LeadConvertDialog.client'
 import LeadCreateDialog from './LeadCreateDialog.client'
 import LeadDetailCard from './LeadDetailCard.client'
+import LeadDirectory from './LeadDirectory.client'
 import LeadDetailWorkspace, { type LeadsViewer } from './LeadDetailWorkspace.client'
 import LeadEditCard from './LeadEditCard.client'
 import LeadIndividualConfirmDialog from './LeadIndividualConfirmDialog.client'
-import LeadLedger from './LeadLedger.client'
-import LeadSearch from './LeadSearch.client'
+import type { LeadDirectoryFilter } from './LeadLedger.client'
+import NewLeadLines from './NewLeadLines.client'
+import { useScreenTour } from '@/components/trainer/useScreenTour.client'
+import { LEADSTREAM_TOUR_ID } from '../trainer/leadStreamTour'
+import { useLeaveGuard } from '../useLeaveGuard.client'
 
-type LeadFilter = 'individuals' | 'leads'
+/** The section's tabs (web patch 724). */
+type LeadStreamTab = 'recent' | 'all'
 
-/** Leads asked for at a time (the old screen's one page). */
-const LEADS_PAGE = 100
+/** Leads asked for at a time: the most the API answers. */
+const LEADS_PAGE = 500
+/** Pages read one after another for the whole list; "Load more leads" shows past this. */
+const LEADS_MAX_PAGES = 10
 const NO_RIGHTS: LeadsData['viewer'] = { canWrite: false, canCreate: false }
 const NO_CONTACTS: readonly KRContactRecord[] = []
 
 const LAYOUT_STYLES = {
   panel: 'p-[8px] gap-[8px] grid min-w-0',
-  directory: 'gap-[6px] grid min-w-0',
-  searchRow: 'gap-[6px] grid min-w-0 grid-cols-1 items-center md:grid-cols-[minmax(0,1fr)_auto]',
-  converted: 'gap-[3px] inline-flex items-center',
-  moreRow: 'gap-[6px] flex flex-wrap items-center',
+  /** The two tabs: the strip at the edges, the feed filling the height; Show all scrolls with the screen. */
+  tabs: 'flex min-w-0 flex-col',
+  tabsRecent: 'h-full min-h-0',
+  tabsMenu: 'min-h-0 min-w-0 flex-1',
+  tabsStatus: 'px-[8px] py-[3px] flex-none',
   activeWorkspace: 'gap-[6px] grid min-w-0',
   backRow: 'flex items-center',
   statusRegion: 'gap-[3px] grid min-w-0',
@@ -107,7 +125,6 @@ const LAYOUT_STYLES = {
 const STYLES = {
   status: 'text-[11px] leading-[1.3] text-(color:--kr-theme-text-muted)',
   error: 'text-[11px] leading-[1.3] text-(color:--kr-theme-danger)',
-  checkLabel: 'text-[12px] text-(color:--kr-theme-text) cursor-pointer',
   button: 'px-[10px] py-[3px] gap-[4px] min-h-[26px] inline-flex items-center rounded-[2px] border border-(--kr-theme-line) bg-transparent text-[11px] font-extrabold text-(color:--kr-theme-text) cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
   backIcon: 'size-[12px] rotate-90',
   icon: 'size-[12px]',
@@ -131,7 +148,20 @@ export interface LeadsPanelProps {
   initialData?: LeadsData
 }
 
-/** Renders the Leads directory, deduplicates client-converted Leads, and owns Lead selection/dialog state. */
+/** Reads every page of leads, up to `LEADS_MAX_PAGES`; `nextCursor` is set only when older ones were left out. */
+async function fetchAllLeads(includeConverted: boolean): Promise<LeadsData> {
+  const first = await fetchLeads({ includeConverted, limit: LEADS_PAGE })
+  let leads: Lead[] = first.leads
+  let cursor = first.nextCursor
+  for (let page = 1; cursor && page < LEADS_MAX_PAGES; page += 1) {
+    const next = await fetchLeads({ includeConverted, limit: LEADS_PAGE, cursor })
+    leads = appendLeads(leads, next.leads)
+    cursor = next.nextCursor
+  }
+  return { ...first, leads, nextCursor: cursor }
+}
+
+/** Renders the LeadStream section: its two tabs or the open lead; owns the leads, the selection and the dialogs. */
 export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
   const dataStore = useOptionalDataStore()
   const navigation = useShellNavigation()
@@ -140,11 +170,12 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
   const [leads, setLeads] = useState<Lead[]>(initialData?.leads ?? [])
   const [nextCursor, setNextCursor] = useState<string | null>(initialData?.nextCursor ?? null)
   const [rights, setRights] = useState<LeadsData['viewer']>(initialData?.viewer ?? NO_RIGHTS)
+  // "Show converted and closed": the API is asked for converted leads too; Lost and Archived ones are only shown.
   const [includeConverted, setIncludeConverted] = useState(false)
   const [loading, setLoading] = useState(!initialData)
   const [loadingMore, setLoadingMore] = useState(false)
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
-  const [activeFilter, setActiveFilter] = useState<LeadFilter>('leads')
+  const [activeFilter, setActiveFilter] = useState<LeadDirectoryFilter>('leads')
   const [draft, setDraft] = useState<KRLeadDraft | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [createContact, setCreateContact] = useState<KRContactRecord | null>(null)
@@ -167,14 +198,18 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
   // A followed lead code (web patch 571): from the address (`?lead=`) on arrival, or a request while showing.
   const [leadRequest, setLeadRequest] = useState<string | null>(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lead')))
 
-  const { leadRows, individualRows } = useMemo(() => directoryRows(leads, contacts, includeConverted), [contacts, includeConverted, leads])
+  // People land on Recent activity; an address that names a lead starts on Show all, so the feed is not read for nothing.
+  const [tab, setTab] = useState<LeadStreamTab>(leadRequest ? 'all' : 'recent')
+  const guard = useLeaveGuard()
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  const tour = useScreenTour(LEADSTREAM_TOUR_ID, host, tab === 'recent' && !loading && !selectedLeadId)
+
+  const { leadRows, proposalRows } = useMemo(() => directoryRows(leads, contacts, includeConverted), [contacts, includeConverted, leads])
   const contactById = useMemo(() => new Map(contacts.map((contact) => [contact.id, contact])), [contacts])
-  const visibleRows = activeFilter === 'leads' ? leadRows : individualRows
   const selectedLead = useMemo(() => leads.find((lead) => lead.id === selectedLeadId) ?? null, [leads, selectedLeadId])
   const selectedContact = selectedLead ? contactById.get(selectedLead.individualId) ?? null : null
-  const activeLead = Boolean(selectedLead)
 
-  // The first page of leads; again when "Show converted" changes.
+  // Every lead; again when "Show converted" changes.
   useEffect(() => {
     if (initialData) return
     let cancelled = false
@@ -183,12 +218,11 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
       setError('')
       try {
         L(`[LEADS_PANEL:132] load start includeConverted=${includeConverted}`)
-        const response = await fetchLeads({ includeConverted, limit: LEADS_PAGE })
+        const response = await fetchAllLeads(includeConverted)
         if (cancelled) return
         setLeads(response.leads)
         setNextCursor(response.nextCursor)
         setRights(response.viewer)
-        setStatus(response.leads.length ? `Loaded ${response.leads.length} operational Lead${response.leads.length === 1 ? '' : 's'}.` : 'No operational Leads are available.')
       } catch (caughtError) {
         L(`[LEADS_PANEL:140] load failed error=${caughtError instanceof Error ? caughtError.message : 'unknown'}`)
         if (!cancelled) setError(caughtError instanceof Error ? caughtError.message : 'Could not load Leads.')
@@ -208,7 +242,7 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     return subscribeChanges((news) => {
       if (!newsTouches(news, 'leads') || quietRef.current.loading) return
       const asked = quietRef.current.includeConverted
-      fetchLeads({ includeConverted: asked, limit: LEADS_PAGE })
+      fetchAllLeads(asked)
         .then((response) => {
           if (quietRef.current.includeConverted !== asked) return
           setLeads((current) => mergeFreshLeads(current, response.leads, quietRef.current.keepId))
@@ -229,7 +263,7 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     const wanted = leadRequest.trim().toUpperCase()
     const loaded = leads.find((lead) => lead.id.toUpperCase() === wanted || (lead.lcid ?? '').toUpperCase() === wanted)
     if (loaded) {
-      setSelectedLeadId(loaded.id)
+      guard.leave(() => setSelectedLeadId(loaded.id))
       setLeadRequest(null)
       return
     }
@@ -239,7 +273,7 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
       .then(({ lead }) => {
         if (cancelled) return
         setLeads((current) => upsertLead(current, lead))
-        setSelectedLeadId(lead.id)
+        guard.leave(() => setSelectedLeadId(lead.id))
       })
       .catch(() => {
         if (!cancelled) setStatus(`No lead has the code ${leadRequest}.`)
@@ -250,6 +284,7 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     return () => {
       cancelled = true
     }
+    // The guard is new on every draw and only reads refs, so it is left out.
   }, [leadRequest, leads, loading])
 
   // The edit draft follows the open lead.
@@ -274,29 +309,16 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     }
   }
 
-  /**
-   * A directory row: a lead row opens its lead; an Individual opens their open lead, else (none, or only a closed one)
-   * asks whether to add them to the Lead List (web patch 679: clients too, and a closed lead is named in the question).
-   */
+  /** A directory row: a lead opens; a contact's own proposal without a lead opens the contact, where it is answered. */
   function selectDirectoryRow(row: KRLeadContact): void {
     setError('')
-    if (row.lead && (row.recordKind === 'lead' || isOpenLead(row.lead))) {
-      setSelectedLeadId(row.lead.id)
-      return
-    }
-    if (!row.contact) return
-    askNewLead(row.contact, row.lead ?? null)
+    if (row.lead) setSelectedLeadId(row.lead.id)
+    else if (row.contact) openContact(navigation, row.contact)
   }
 
-  /** Asks "Add ... to the Lead List?" for a person without an open lead, naming their closed lead when there is one. */
-  function askNewLead(contact: KRContactRecord, earlierLead: Lead | null): void {
-    setSelectedLeadId(null)
-    if (!rights.canCreate) {
-      setStatus('Your role can view Individuals but cannot create Leads.')
-      return
-    }
-    setCreatePromptEarlier(earlierLead)
-    setCreatePromptContact(contact)
+  /** Another tab, asking first while an entry of the feed holds changes. */
+  function chooseTab(next: LeadStreamTab): void {
+    if (next !== tab) guard.leave(() => setTab(next))
   }
 
   /**
@@ -305,8 +327,6 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
    */
   function openCreateLead(): void {
     setError('')
-    setStatus('Create a Lead for a new person, or select an existing Individual from the directory.')
-    setActiveFilter('individuals')
     setNewPersonOpen(true)
   }
 
@@ -340,6 +360,12 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     if (known && isOpenLead(known)) {
       setSelectedLeadId(known.id)
       setStatus(`${contact.displayName} already has open lead ${leadNumber(known)}.`)
+      return
+    }
+    // A client, or a person whose earlier lead is closed: the question names it first (web patch 679).
+    if (contact.isClient || known) {
+      setCreatePromptEarlier(known)
+      setCreatePromptContact(contact)
       return
     }
     setCreateContact(contact)
@@ -473,69 +499,94 @@ export default function LeadsPanel({ initialData, viewer }: LeadsPanelProps) {
     />
   ) : null
 
-  return (
-    <section aria-label="Leads" className={LAYOUT_STYLES.panel} data-kr-id="LeadsPanel">
-      {/* Leads heading: the title and filters remain stable while the body swaps between directory and active Lead states. */}
-      <KRModuleHero
-        data_kr_id="LeadsPanel-hero"
-        description={activeLead ? 'Selected Lead follow-up workspace.' : 'Search Individuals and existing Leads. Entities are excluded because a Lead must belong to an Individual.'}
-        eyebrow="Leads"
-        stats={activeLead ? [] : [
-          { id: 'individuals', label: 'Individuals', value: individualRows.length, active: activeFilter === 'individuals', ariaLabel: 'Show Individuals', onClick: () => setActiveFilter('individuals') },
-          { id: 'leads', label: 'Leads', value: leadRows.length, active: activeFilter === 'leads', ariaLabel: 'Show Leads', onClick: () => setActiveFilter('leads') },
-        ]}
-        title={selectedLead ? `Lead review and follow-up: [${leadNumber(selectedLead)}] ${selectedLead.displayName}` : 'Lead directory'}
-      />
+  /* Leads status region: feedback remains outside the mutually exclusive workspaces. */
+  const statusRegion = status || error ? (
+    <div className={`${LAYOUT_STYLES.statusRegion} ${selectedLead ? '' : LAYOUT_STYLES.tabsStatus}`} data-kr-element="leads-status-region">
+      {status ? (
+        <div className={LAYOUT_STYLES.statusLine}>
+          <p className={`${LAYOUT_STYLES.text} ${STYLES.status}`} role="status">{status}</p>
+          {/* Open client: offered only beside the conversion sentence. */}
+          {convertedPerson && convertedPerson.message === status ? <button className={STYLES.button} onClick={() => openPerson(convertedPerson.individualId, convertedPerson)} type="button"><KRHomebaseIcons.ExternalLink className={STYLES.icon} />Open client</button> : null}
+        </div>
+      ) : null}
+      {error ? <p className={`${LAYOUT_STYLES.text} ${STYLES.error}`} role="alert">{error}</p> : null}
+    </div>
+  ) : null
 
+  return (
+    <section ref={setHost} aria-label="LeadStream" className={selectedLead ? LAYOUT_STYLES.panel : `${LAYOUT_STYLES.tabs} ${tab === 'recent' ? LAYOUT_STYLES.tabsRecent : ''}`} data-kr-id="LeadsPanel">
       {selectedLead && detail ? (
-        /* Active Lead workspace: hide directory search and show only the selected Lead follow-up menu. */
-        <div className={LAYOUT_STYLES.activeWorkspace} data-kr-element="active-lead-workspace">
-          <div className={LAYOUT_STYLES.backRow}>
-            <button className={STYLES.button} data-kr-action="back-to-lead-directory" onClick={() => setSelectedLeadId(null)} type="button"><KRHomebaseIcons.Chevron className={STYLES.backIcon} />Lead directory</button>
-          </div>
-          <LeadDetailWorkspace
-            canMaintain={capabilities.canMaintain}
-            contact={selectedContact}
-            detail={detail}
-            lead={selectedLead}
-            viewer={viewer}
-            onResolved={() => { setSelectedLeadId(null); void dataStore?.refresh() }}
-          />
-        </div>
-      ) : (
-        /* Lead directory workspace: full-width table and five-result search are the only working surface. */
-        <div className={LAYOUT_STYLES.directory} data-kr-element="lead-directory-workspace">
-          <div className={LAYOUT_STYLES.searchRow} data-kr-element="lead-directory-search-row">
-            <LeadSearch onSelect={selectDirectoryRow} rows={visibleRows} />
-            <label className={`${LAYOUT_STYLES.converted} ${STYLES.checkLabel}`} title="Also list leads that became clients.">
-              <input checked={includeConverted} disabled={loading} onChange={(event) => setIncludeConverted(event.target.checked)} type="checkbox" />
-              Show converted
-            </label>
-          </div>
-          {loading ? <RainbowBusySpinner busy label="Loading leads..." size={16} /> : null}
-          <LeadLedger canAddLead={rights.canCreate} filter={activeFilter} key={activeFilter} onAddLead={openCreateLead} onSelectRow={selectDirectoryRow} rows={visibleRows} selectedRowId={selectedLeadId} />
-          {/* Paging (D10): older leads are loaded on request, with a line while more exist. */}
-          {nextCursor ? (
-            <div className={LAYOUT_STYLES.moreRow} data-kr-element="lead-directory-more">
-              <button className={STYLES.button} disabled={loadingMore} onClick={() => void loadMore()} type="button">Load more leads</button>
-              <span className={STYLES.status}>{moreLeadsLine(leads.length, true)}</span>
-              {loadingMore ? <RainbowBusySpinner busy size={14} /> : null}
+        <>
+          {/* Open lead: its heading, the way back, and the follow-up menu; both tabs are put away. */}
+          <KRModuleHero data_kr_id="LeadsPanel-hero" description="Selected Lead follow-up workspace." eyebrow="LeadStream" stats={[]} title={`Lead review and follow-up: [${leadNumber(selectedLead)}] ${selectedLead.displayName}`} />
+          <div className={LAYOUT_STYLES.activeWorkspace} data-kr-element="active-lead-workspace">
+            <div className={LAYOUT_STYLES.backRow}>
+              <button className={STYLES.button} data-kr-action="back-to-lead-directory" onClick={() => setSelectedLeadId(null)} type="button"><KRHomebaseIcons.Chevron className={STYLES.backIcon} />{tab === 'recent' ? 'Recent activity' : 'Show all'}</button>
             </div>
-          ) : null}
-        </div>
+            <LeadDetailWorkspace
+              canMaintain={capabilities.canMaintain}
+              contact={selectedContact}
+              detail={detail}
+              lead={selectedLead}
+              viewer={viewer}
+              onResolved={() => { setSelectedLeadId(null); void dataStore?.refresh() }}
+            />
+          </div>
+          {statusRegion}
+        </>
+      ) : (
+        <>
+          {/* The two tabs: the LeadStream feed, and the directory */}
+          <div className={LAYOUT_STYLES.tabsMenu}>
+            <UnsavedChangesContext.Provider value={guard.reporter}>
+              <MenuStyleOne
+                props={{
+                  activeItemId: tab,
+                  ariaLabel: 'LeadStream',
+                  idPrefix: 'leadstream',
+                  menuKrId: 'leadstream-tabs',
+                  trailing: tour.button,
+                  onActiveItemChange: (itemId) => chooseTab(itemId === 'all' ? 'all' : 'recent'),
+                  items: [
+                    {
+                      id: 'recent',
+                      label: 'Recent activity',
+                      fill: true,
+                      card: <CommunicationsPanel home="leadstream" topLines={(listed) => <NewLeadLines leads={newLeads(leads, listed)} onOpen={(lead) => guard.leave(() => setSelectedLeadId(lead.id))} />} viewer={viewer} />,
+                    },
+                    {
+                      id: 'all',
+                      label: 'Show all',
+                      card: (
+                        <LeadDirectory
+                          canAddLead={rights.canCreate}
+                          filter={activeFilter}
+                          hasMore={Boolean(nextCursor)}
+                          leadRows={leadRows}
+                          loadedCount={leads.length}
+                          loading={loading}
+                          loadingMore={loadingMore}
+                          onAddLead={openCreateLead}
+                          onFilterChange={setActiveFilter}
+                          onLoadMore={() => void loadMore()}
+                          onSelectRow={selectDirectoryRow}
+                          onShowClosedChange={setIncludeConverted}
+                          proposalRows={proposalRows}
+                          showClosed={includeConverted}
+                        />
+                      ),
+                    },
+                  ],
+                }}
+              />
+            </UnsavedChangesContext.Provider>
+          </div>
+          {statusRegion}
+        </>
       )}
 
-      {/* Leads status region: feedback remains outside the mutually exclusive workspaces. */}
-      {status || error ? <div className={LAYOUT_STYLES.statusRegion} data-kr-element="leads-status-region">
-        {status ? (
-          <div className={LAYOUT_STYLES.statusLine}>
-            <p className={`${LAYOUT_STYLES.text} ${STYLES.status}`} role="status">{status}</p>
-            {/* Open client: offered only beside the conversion sentence. */}
-            {convertedPerson && convertedPerson.message === status ? <button className={STYLES.button} onClick={() => openPerson(convertedPerson.individualId, convertedPerson)} type="button"><KRHomebaseIcons.ExternalLink className={STYLES.icon} />Open client</button> : null}
-          </div>
-        ) : null}
-        {error ? <p className={`${LAYOUT_STYLES.text} ${STYLES.error}`} role="alert">{error}</p> : null}
-      </div> : null}
+      {guard.dialog}
+      {tour.overlay}
       <ContactCreateEditorDialog
         initialType="lead"
         open={newPersonOpen}

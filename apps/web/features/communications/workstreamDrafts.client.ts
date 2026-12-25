@@ -6,7 +6,8 @@
  *
  * - **Where:** the encrypted browser store (`lib/client-data-store`, collection `drafts`) under the signed-in person's
  *   scope, the same store and key as the contact cache. A draft may hold client details, so never `localStorage`.
- * - **One draft per place:** the firm feed, each client, each client matter and each lead (`draftPlaceId`).
+ * - **One draft per place:** the firm feed, the LeadStream screen (web patch 724), each client, each client matter and
+ *   each lead (`draftPlaceId`).
  * - **Kept:** until it is sent, discarded or emptied; a draft left untouched for 30 days is dropped when read
  *   (`DRAFT_KEEP_DAYS`).
  * - **This computer only:** drafts never reach the API, so they do not follow the person to another computer.
@@ -37,12 +38,13 @@ export interface SavedWorkstreamDraft {
 
 /**
  * The place a draft belongs to: the lead, the client (and matter) the panel was opened for, or the firm feed. A client
- * picked inside the firm feed's composer is part of the draft, not of its place.
+ * picked inside the firm feed's composer is part of the draft, not of its place. The LeadStream screen keeps its own
+ * draft (web patch 724, docs/30), so a lead's note half written there never shows in the Workstream section.
  */
-export function draftPlaceId(context: CommunicationsContext | null | undefined): string {
+export function draftPlaceId(context: CommunicationsContext | null | undefined, home?: 'leadstream'): string {
   if (context?.leadId) return `workstream:lead:${context.leadId}`
   if (context?.clientId) return `workstream:client:${context.clientId}${context.matterId ? `:${context.matterId}` : ''}`
-  return 'workstream:feed'
+  return home === 'leadstream' ? 'workstream:leadstream' : 'workstream:feed'
 }
 
 /** True when the draft holds no words, link, picture or task title: nothing worth keeping. */

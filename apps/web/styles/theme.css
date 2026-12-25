@@ -28,6 +28,7 @@
   /* Icon and text of Workstream and Tasks in the left menu (the requester, Dec 2, 2026). Signal Orange in both sets; a
      setting of its own, so changing it does not change the orange used for attention. */
   --kr-theme-nav-highlight: #e45e25;
+  --kr-theme-nav-leadstream: #269b8e;
 
   /* Surfaces, text and lines. */
   --kr-theme-shell-surface: #f7f9fb;
@@ -124,10 +125,10 @@
   --kr-theme-practice-green: #15803d;
   --kr-theme-practice-red: #c8102e;
   --kr-theme-practice-text: #ffffff;
-  /* LeadStream (docs/28, web patch 723): the plum background of a lead's entries; each person may change it. */
-  --kr-theme-leadstream-surface: #33182a;
-  --kr-theme-leadstream-surface-elevated: #42233a;
-  --kr-theme-leadstream-line: #6b4560;
+  /* LeadStream (docs/28, web patch 723): the dark teal background of a lead's entries (plum until web patch 724); each person may change it. */
+  --kr-theme-leadstream-surface: #0b2b2a;
+  --kr-theme-leadstream-surface-elevated: #123836;
+  --kr-theme-leadstream-line: #2b5f5b;
   /* Tag chips in a WorkStream note (web patch 680, the requester, Dec 7, 2026): a lead, and a contact who is not a
      client, each in a color of its own; client, matter and user chips keep the Communication accent. */
   --kr-theme-workstream-tag-lead-line: #f48fb1;

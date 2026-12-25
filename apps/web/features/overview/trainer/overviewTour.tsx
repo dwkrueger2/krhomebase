@@ -5,6 +5,8 @@
  * settings, the feedback tool"). Its tour flag sits beside the application's name (`MainOverviewTour`). It names no
  * next tour: the summary offers the tour of the screen showing, when one is not yet seen. How to write a tour:
  * `components/trainer/Readme-trainer.md`.
+ *
+ * Web patch 724 (Dec 24, 2026): the menu step says LeadStream and its teal. Version 2 (web AGENTS "Help tours" rule 2).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -13,7 +15,8 @@ export const MAIN_OVERVIEW_TOUR_ID = 'main-overview'
 
 export const mainOverviewTour: TrainerTour = {
   id: MAIN_OVERVIEW_TOUR_ID,
-  version: 1,
+  version: 2,
+  changes: [{ version: 2, date: 'Dec 24, 2026', what: 'Leads is now LeadStream, in teal, and works like the Workstream.' }],
   name: 'Finding your way around',
   area: 'KR Homebase',
   steps: [
@@ -21,7 +24,7 @@ export const mainOverviewTour: TrainerTour = {
       id: 'menu',
       target: ['left-nav-item'],
       title: 'The menu: one row for each area',
-      body: 'Dashboard, Clients & Contacts, Leads, Workstream, Tasks, Attendance, Billing, Front End Publishing, Reports and Settings. Press a row to open it. Workstream and Tasks are in orange.',
+      body: 'Dashboard, Clients & Contacts, LeadStream, Workstream, Tasks, Attendance, Billing, Front End Publishing, Reports and Settings. Press a row to open it. LeadStream is in teal; Workstream and Tasks are in orange.',
       summary: { text: 'One row for each area.', place: { inside: 'menu' } },
     },
     {

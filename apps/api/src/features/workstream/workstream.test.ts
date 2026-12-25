@@ -368,6 +368,42 @@ describe('several types on one entry and its task (FB-0016, FB-0017; Nov 18, 202
     expect((await call('GET', '/v1/workstream/feed?owner=firm')).status).toBe(422)
   })
 
+  it("the firm LeadStream holds leads, open proposals and proposal notices, and never a settled client's own entries (API patch 155)", async () => {
+    await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Client note', activityAt: '2026-11-01T10:00:00.000Z' })
+    await create({ subgroup: 'Notes', clientId: 'cl-66', title: 'Account of an open proposal', activityAt: '2026-11-02T10:00:00.000Z' })
+    await create({ subgroup: 'Notes', leadId: 'lead-1', title: 'Lead note', activityAt: '2026-11-03T10:00:00.000Z' })
+    const titles = async (query: string) => (await data(await call('GET', `/v1/workstream/feed?${query}`), WorkstreamListData)).activities.map((row) => row.title)
+    // An account saved as 'proposed' by the old default is a client, not a proposal.
+    run("UPDATE client SET prospect_status = 'proposed' WHERE id IN ('cl-55', 'cl-66')")
+    expect(await titles('owner=leadstream')).toEqual(['Lead note'])
+    run("UPDATE client SET proposal_sent_at = '2026-11-02T09:00:00.000Z' WHERE id = 'cl-66'")
+    expect(await titles('owner=leadstream')).toEqual(['Lead note', 'Account of an open proposal'])
+    expect(await titles('hideOpenProposals=true')).toEqual(['Lead note', 'Client note'])
+    // Declined: the account's entries leave, its notice stays.
+    await create({ subgroup: 'Notes', clientId: 'cl-66', title: 'Proposal declined', activityAt: '2026-11-04T10:00:00.000Z' })
+    run("UPDATE client SET proposal_declined_at = '2026-11-04T10:00:00.000Z' WHERE id = 'cl-66'")
+    expect(await titles('owner=leadstream')).toEqual(['Proposal declined', 'Lead note'])
+    expect(await titles('proposalNotices=true')).toEqual(['Proposal declined'])
+    // With a lead on that account the lead has its own copy, so the account's is left out.
+    run("UPDATE lead SET proposal_client_id = 'cl-66' WHERE id = 'lead-1'")
+    expect(await titles('owner=leadstream')).toEqual(['Lead note'])
+  })
+
+  it('answers the newest entry of each client or lead with latest, page by page (API patch 155)', async () => {
+    await create({ subgroup: 'Notes', clientId: 'cl-55', title: 'Older 55', activityAt: '2026-11-01T10:00:00.000Z' })
+    await create({ subgroup: 'Emails', clientId: 'cl-55', title: 'Newest 55', activityAt: '2026-11-05T10:00:00.000Z' })
+    await create({ subgroup: 'Notes', clientId: 'cl-66', title: 'Only 66', activityAt: '2026-11-02T10:00:00.000Z' })
+    await create({ subgroup: 'Notes', leadId: 'lead-1', title: 'Lead note', activityAt: '2026-11-03T10:00:00.000Z' })
+    const read = async (query: string) => data(await call('GET', `/v1/workstream/feed?latest=true&${query}`), WorkstreamListData)
+    const titles = async (query: string) => (await read(query)).activities.map((row) => row.title)
+    expect(await titles('')).toEqual(['Newest 55', 'Lead note', 'Only 66'])
+    expect(await titles('owner=client')).toEqual(['Newest 55', 'Only 66'])
+    // The other filters are asked first: the newest note of 55 is its older entry.
+    expect(await titles('owner=client&subgroups=Notes')).toEqual(['Only 66', 'Older 55'])
+    const first = await read('owner=client&limit=1')
+    expect(await titles(`owner=client&limit=1&cursor=${encodeURIComponent(first.nextCursor!)}`)).toEqual(['Only 66'])
+  })
+
   it('renames its only task with the entry while both have the same title (API patch 82)', async () => {
     const one1 = await create({ subgroup: 'Tasks', clientId: 'cl-55', title: 'Same' })
     const renamed = await data(await call('PATCH', `/v1/workstream/${one1.wsid}`, { title: 'New name' }), WorkstreamSavedData)

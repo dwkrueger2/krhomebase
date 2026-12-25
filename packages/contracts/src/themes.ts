@@ -66,6 +66,7 @@ export const THEME_TOKEN_DEFINITIONS: readonly ThemeTokenDefinition[] = [
   t('--kr-theme-brand-primary-active', 'brandPrimaryActive', 'Core Colors', 'Selected menu row', 'color', true),
   // Workstream and Tasks stand out in the left menu by the color of their icon and text (the requester, Dec 2, 2026).
   t('--kr-theme-nav-highlight', null, 'Core Colors', 'Workstream and Tasks menu text', 'color', true),
+  t('--kr-theme-nav-leadstream', null, 'Core Colors', 'LeadStream menu text', 'color', true),
   t('--kr-theme-line', 'lineColor', 'Core Colors', 'Lines and borders', 'color', true),
   t('--kr-theme-shell-surface', 'shellSurface', 'Surfaces', 'Workspace background', 'color', true),
   t('--kr-theme-card-surface', 'cardSurface', 'Surfaces', 'Cards and fields', 'color', true),
@@ -259,6 +260,7 @@ export const BUILT_IN_THEME: { light: ThemeValueMap; dark: ThemeValueMap } = {
     '--kr-theme-brand-secondary': '#001e3a',
     '--kr-theme-brand-primary-active': '#0a4f9c',
     '--kr-theme-nav-highlight': '#e45e25',
+    '--kr-theme-nav-leadstream': '#269b8e',
     '--kr-theme-shell-surface': '#f7f9fb',
     '--kr-theme-card-surface': '#ffffff',
     '--kr-theme-muted-surface': '#eef3f7',
@@ -296,9 +298,9 @@ export const BUILT_IN_THEME: { light: ThemeValueMap; dark: ThemeValueMap } = {
     '--kr-theme-practice-green': '#15803d',
     '--kr-theme-practice-red': '#c8102e',
     '--kr-theme-practice-text': '#ffffff',
-    '--kr-theme-leadstream-surface': '#33182a',
-    '--kr-theme-leadstream-surface-elevated': '#42233a',
-    '--kr-theme-leadstream-line': '#6b4560',
+    '--kr-theme-leadstream-surface': '#0b2b2a',
+    '--kr-theme-leadstream-surface-elevated': '#123836',
+    '--kr-theme-leadstream-line': '#2b5f5b',
     '--kr-theme-workstream-tag-lead-line': '#f48fb1',
     '--kr-theme-workstream-tag-lead-text': '#ffd1e3',
     '--kr-theme-workstream-tag-contact-line': '#c9b98f',
@@ -412,6 +414,7 @@ export const THEME_CONTRAST_PAIRS: ReadonlyArray<{ text: ThemeTokenName; backgro
   { text: '--kr-theme-text-inverse', background: '--kr-theme-brand-secondary', minimum: 4.5 },
   // 3, not 4.5: these two labels are bold, and a person may want a deeper color than plain text allows.
   { text: '--kr-theme-nav-highlight', background: '--kr-theme-brand-secondary', minimum: 3 },
+  { text: '--kr-theme-nav-leadstream', background: '--kr-theme-brand-secondary', minimum: 3 },
   { text: '--kr-theme-text-inverse', background: '--kr-theme-button-primary-background', minimum: 4.5 },
   { text: '--kr-theme-text-inverse', background: '--kr-theme-table-heading-dark', minimum: 4.5 },
 ]

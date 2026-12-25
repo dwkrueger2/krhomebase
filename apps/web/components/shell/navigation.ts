@@ -109,7 +109,7 @@ export const SHELL_SETTINGS_CHILD_IDS: readonly ShellSectionId[] = ['user-settin
 export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', description: 'Personal dashboard, firm metrics, agenda, and quick links.' },
   { id: 'contacts', label: 'Clients & Contacts', icon: 'contacts', description: 'Clients, individuals, entities, contact methods, and relationship history.' },
-  { id: 'leads', label: 'Leads', icon: 'leads', description: 'Prospective clients and people reaching out for initial contact.' },
+  { id: 'leads', label: 'LeadStream', icon: 'leads', description: 'Leads and open proposals: their phone calls, emails, notes and tasks, and the list of every lead.' },
   { id: 'communications', label: 'Workstream', icon: 'communications', description: 'The firm Workstream: phone calls, emails, notes, tasks, files and work in progress for every client and lead.' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks', description: 'Task queues, staff assignments, due dates, and workflow tracking.' },
   { id: 'timekeeping', label: 'Attendance', icon: 'attendance', description: 'Clock in/out and employee time-card review.' },
@@ -143,6 +143,8 @@ export const SECTION_SUB_PAGE_PARAMS: Readonly<Partial<Record<BuiltInSectionId, 
   tasks: 'tasks',
   // Web patch 633 (the person card's Show more): whose entries, `?workstream=entered:<id>`.
   communications: 'workstream',
+  // Web patch 724 (docs/30): Clients & Contacts' tab, Recent activity or Show all (`?contactsView=all`).
+  contacts: 'contactsView',
 }
 
 /** One step of the breadcrumb trail. A step with a `sectionId` can be chosen to open that section. */

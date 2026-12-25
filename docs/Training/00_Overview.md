@@ -37,7 +37,7 @@ Short lessons that teach you to use KR Homebase. Each one teaches one thing in 7
 
 | Area | Status |
 |---|---|
-| [LeadStream](20_LeadStream/00_Overview.md) | TBD: built, not live yet |
+| [LeadStream](20_LeadStream/00_Overview.md) | TBD: built, partly live |
 | [Tasks](40_Tasks/00_Overview.md) | TBD: still changing |
 | [Reporting](60_Reporting/00_Overview.md) | TBD: being designed |
 

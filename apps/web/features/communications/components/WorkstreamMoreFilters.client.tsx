@@ -231,6 +231,13 @@ export default function WorkstreamMoreFilters({ clearTo = NO_MORE_FILTERS, filte
                   {/* Practice accounts (docs/19): their entries show only while this is on. */}
                   <Item label="Practice accounts" marked on={filters.practice} onPress={() => set({ practice: !filters.practice })} />
                 </div>
+                {/* Proposals (web patch 724, docs/30): the firm feed only, where many people's proposals meet */}
+                {matters ? null : (
+                  <div className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`} data-kr-element="workstream-filter-proposals">
+                    <Item label="Proposal notices only" on={filters.proposals} onPress={() => set({ proposals: !filters.proposals, hideOpenProposals: false })} />
+                    <Item label="Without open proposals" on={filters.hideOpenProposals} onPress={() => set({ hideOpenProposals: !filters.hideOpenProposals, proposals: false })} />
+                  </div>
+                )}
                 {/* When: one at a time, or the person's own dates */}
                 <div className={`${LAYOUT_STYLES.rule} ${STYLES.rule}`}>
                   {DAYS.map(({ days, label }) => {

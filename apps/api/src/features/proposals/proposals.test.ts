@@ -112,6 +112,9 @@ describe('accepting', () => {
     const done = await data(await call('POST', `/v1/proposals/${sent.clientId}/acceptance`), ProposalData)
     expect(done).toMatchObject({ clientId: sent.clientId, stage: 'client', lead: { status: 'won', convertedClientId: sent.clientId } })
     expect(await errorCode(await call('POST', `/v1/proposals/${sent.clientId}/acceptance`), 409)).toBe('PROPOSAL_NOT_OPEN')
+    // Both sides say so (API patch 155): the account names the lead, the lead keeps its own notice.
+    expect(one("SELECT subject FROM workstream_activity WHERE client_id = ? AND subject LIKE '%converted to a client'", sent.clientId)).toEqual({ subject: 'Proposal accepted: lead L007 converted to a client' })
+    expect(one("SELECT subject, client_id, matter_id FROM workstream_activity WHERE lead_id = 'lead-ann'")).toEqual({ subject: 'Proposal accepted', client_id: null, matter_id: null })
 
     const other = await send({ kind: 'individual', contactId: 'i-bo' })
     const converted = await data(await call('POST', `/v1/leads/${other.lead!.id}/conversion`, {}), LeadConvertedData)
@@ -134,6 +137,10 @@ describe('declining', () => {
     expect(one("SELECT invoice_id FROM time_entry WHERE id = 'te-inv-fee'")).toEqual({ invoice_id: null })
     expect(one('SELECT status FROM client WHERE id = ?', sent.clientId)).toEqual({ status: 'inactive' })
     expect(one("SELECT note_body FROM workstream_activity WHERE subject = 'Proposal declined'")!.note_body).toContain('Chose &lt;another&gt; firm')
+    // The lead keeps the decline in its LeadStream (API patch 155), and the account's own list does not show it twice.
+    expect(one("SELECT note_body FROM workstream_activity WHERE lead_id = 'lead-ann' AND subject = 'Proposal declined'")!.note_body).toContain('Chose &lt;another&gt; firm')
+    const list = (await (await call('GET', `/v1/workstream?clientId=${sent.clientId}&leadStream=true`)).json()) as { data: { activities: Array<{ title: string }> } }
+    expect(list.data.activities.map((row) => row.title).sort()).toEqual(['Proposal declined', 'Proposal sent to lead L007'])
     // A later proposal opens the same account again, with its number.
     expect(await send({ kind: 'individual', contactId: 'i-ann' })).toMatchObject({ clientId: sent.clientId, clientNumber: sent.clientNumber, stage: 'proposal_sent', lead: { lcid: 'L008' } })
   })

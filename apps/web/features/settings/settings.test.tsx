@@ -73,6 +73,8 @@ describe('Settings areas', () => {
       tasks: 'tasks',
       // Web patch 633: whose entries (the person card's Show more).
       communications: 'workstream',
+      // Web patch 724: Clients & Contacts' tab.
+      contacts: 'contactsView',
     })
     expect(USER_SETTINGS_PAGES.map((page) => page.id)).toEqual(['user-settings', 'dashboard-settings', 'employee-file'])
     for (const old of ['role-specifications', 'team-management', 'other-configuration', 'site-feedback']) {
@@ -126,7 +128,7 @@ describe('buildBreadcrumbTrail', () => {
       { label: 'Firm Profile' },
     ])
     expect(buildBreadcrumbTrail('settings')).toEqual([{ label: 'Settings', sectionId: 'settings' }])
-    expect(buildBreadcrumbTrail('leads', undefined, null)).toEqual([{ label: 'Leads', sectionId: 'leads' }])
+    expect(buildBreadcrumbTrail('leads', undefined, null)).toEqual([{ label: 'LeadStream', sectionId: 'leads' }])
   })
 })
 

@@ -24,26 +24,45 @@
  *
  * Dec 24, 2026 (docs/28, web patch 723): Sort relationships, under the list, names the links saved only as Related contact
  * (`SortRelationshipsDialog`), for whoever may change contacts.
+ *
+ * Dec 24, 2026 (docs/30, web patch 724, the requester): two tabs. **Recent activity** (`ContactsRecentActivity`) is where
+ * people land; **Show all** is the screen described above, "a useful tool", with a fifth box, Proposal Sent, after Clients.
+ * Clients leaves out the accounts whose proposal is still open; an accepted one is a client. The open tab is in the
+ * address (`?contactsView=all`).
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { L } from '@/lib/KRUtilities'
 import { useShellNavigation } from '@/components/shell/shellNavigation'
+import { useScreenTour } from '@/components/trainer/useScreenTour.client'
+import { useSectionSubPage, type SectionSubPage } from '@/components/shell/useSectionSubPage.client'
 import { KRModuleHero } from '@/components/ui/KRModuleHero.client'
+import MenuStyleOne from '@/components/ui/MenuStyleOne.client'
 import { useOptionalDataStore } from '../DataStoreProvider.client'
 import { requestContactEdit } from '../contactEditRequests'
 import { openContact } from '../openContact'
+import { CONTACTS_RECENT_TOUR_ID } from '../trainer/contactsRecentTour'
 import type { KRContactRecord } from '../types'
 import { useContactCapabilities } from '../useContactCapabilities.client'
 import SortRelationshipsDialog from './SortRelationshipsDialog.client'
 import LeadCreateDialog from '@/features/leads/components/LeadCreateDialog.client'
 import ContactCreateEditorDialog from './ContactCreateEditorDialog.client'
 import ContactLedger from './ContactLedger.client'
+import ContactsRecentActivity from './ContactsRecentActivity.client'
 
-type ContactLedgerFilter = 'clients' | 'people' | 'entities' | 'trusts'
+type ContactLedgerFilter = 'clients' | 'proposals' | 'people' | 'entities' | 'trusts'
+
+/** The section's tabs; the first is where people land. */
+type ContactsView = 'recent' | 'all'
+const CONTACTS_VIEWS: readonly SectionSubPage<ContactsView>[] = [
+  { id: 'recent', label: 'Recent activity' },
+  { id: 'all', label: 'Show all' },
+]
 
 const LAYOUT_STYLES = {
-  panel: 'p-[8px] gap-[8px] grid min-w-0',
+  panel: 'grid min-w-0',
+  directory: 'gap-[8px] grid min-w-0',
+  status: 'px-[8px] pb-[8px]',
   tools: 'flex items-center',
   tool: 'px-[10px] min-h-[24px]',
 } as const
@@ -55,10 +74,16 @@ const STYLES = {
   statusError: 'text-(color:--kr-theme-danger)',
 } as const
 
+/** A client account whose proposal is not open: signed, or with no stage from an older API (web patch 724). */
+export function isSignedClient(contact: Pick<KRContactRecord, 'isClient' | 'clientStage'>): boolean {
+  return contact.isClient && (contact.clientStage ?? 'client') === 'client'
+}
+
 function contactMatchesFilter(contact: KRContactRecord, filters: readonly ContactLedgerFilter[]): boolean {
   if (!filters.length) return true
   return filters.some((filter) => {
-    if (filter === 'clients') return contact.isClient
+    if (filter === 'clients') return isSignedClient(contact)
+    if (filter === 'proposals') return contact.clientStage === 'proposal_sent'
     if (filter === 'people') return contact.kind === 'individual'
     if (filter === 'entities') return contact.kind === 'entity'
     return contact.typeLabel.trim().toLowerCase() === 'trust'
@@ -70,7 +95,16 @@ function isSearchVisibleContact(contact: KRContactRecord): boolean {
   return contact.clientStatus !== 'inactive'
 }
 
-export default function ContactsPanel() {
+export interface ContactsPanelProps {
+  /** The signed-in person, for Recent activity's Mine. */
+  viewer?: { userId: string } | null
+}
+
+/** Renders the section: its two tabs, the status line and the dialogs that add a contact or a lead. */
+export default function ContactsPanel({ viewer }: ContactsPanelProps = {}) {
+  const [view = 'recent', setView] = useSectionSubPage({ pages: CONTACTS_VIEWS })
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  const tour = useScreenTour(CONTACTS_RECENT_TOUR_ID, host, view === 'recent')
   const dataStore = useOptionalDataStore()
   const navigation = useShellNavigation()
   const contacts = useMemo(() => dataStore?.contacts ?? [], [dataStore?.contacts])
@@ -88,7 +122,8 @@ export default function ContactsPanel() {
   const peopleCount = useMemo(() => searchVisibleContacts.filter((contact) => contact.kind === 'individual').length, [searchVisibleContacts])
   const entityCount = useMemo(() => searchVisibleContacts.filter((contact) => contact.kind === 'entity').length, [searchVisibleContacts])
   const trustCount = useMemo(() => searchVisibleContacts.filter((contact) => contact.typeLabel.toLowerCase() === 'trust').length, [searchVisibleContacts])
-  const clientCount = useMemo(() => searchVisibleContacts.filter((contact) => contact.isClient).length, [searchVisibleContacts])
+  const clientCount = useMemo(() => searchVisibleContacts.filter(isSignedClient).length, [searchVisibleContacts])
+  const proposalCount = useMemo(() => searchVisibleContacts.filter((contact) => contact.clientStage === 'proposal_sent').length, [searchVisibleContacts])
   const filteredContacts = useMemo(() => searchVisibleContacts.filter((contact) => contactMatchesFilter(contact, activeFilters)), [activeFilters, searchVisibleContacts])
 
   // Status line, from the data store's state (old wording).
@@ -134,12 +169,14 @@ export default function ContactsPanel() {
     setActiveFilters((current) => (current.includes(filter) ? current.filter((activeFilter) => activeFilter !== filter) : [...current, filter]))
   }
 
-  return (
-    <section className={LAYOUT_STYLES.panel} aria-label="Contacts management" data-kr-id="ContactsPanel" data-kr-element="contacts-management-panel">
+  // Show all: the full list with its five boxes.
+  const directory = (
+    <div className={LAYOUT_STYLES.directory} data-kr-element="contacts-directory">
       <KRModuleHero
         data_kr_id="ContactsManagerPanel-hero"
         stats={[
           { ariaLabel: `Filter contacts to ${clientCount} clients`, id: 'clients', label: 'Clients', onClick: () => selectLedgerFilter('clients'), active: activeFilters.includes('clients'), value: clientCount },
+          { ariaLabel: `Filter contacts to ${proposalCount} with a proposal sent`, id: 'proposals', label: 'Proposal Sent', onClick: () => selectLedgerFilter('proposals'), active: activeFilters.includes('proposals'), value: proposalCount },
           { ariaLabel: `Filter contacts to ${peopleCount} people`, id: 'people', label: 'People', onClick: () => selectLedgerFilter('people'), active: activeFilters.includes('people'), value: peopleCount },
           { ariaLabel: `Filter contacts to ${entityCount} entities`, id: 'entities', label: 'Entities', onClick: () => selectLedgerFilter('entities'), active: activeFilters.includes('entities'), value: entityCount },
           { ariaLabel: `Filter contacts to ${trustCount} trusts`, id: 'trusts', label: 'Trusts', onClick: () => selectLedgerFilter('trusts'), active: activeFilters.includes('trusts'), value: trustCount },
@@ -166,8 +203,32 @@ export default function ContactsPanel() {
           <button className={`${LAYOUT_STYLES.tool} ${STYLES.tool}`} data-kr-action="sort-relationships" title="Name the links saved only as Related contact" type="button" onClick={() => setSortOpen(true)}>Sort relationships</button>
         </div>
       ) : null}
+    </div>
+  )
+
+  return (
+    <section ref={setHost} className={LAYOUT_STYLES.panel} aria-label="Contacts management" data-kr-id="ContactsPanel" data-kr-element="contacts-management-panel">
+      {/* The two tabs */}
+      <MenuStyleOne
+        props={{
+          activeItemId: view,
+          ariaLabel: 'Clients & Contacts',
+          idPrefix: 'contacts',
+          menuKrId: 'contacts-tabs',
+          trailing: tour.button,
+          onActiveItemChange: (itemId) => setView(itemId === 'all' ? 'all' : 'recent'),
+          items: [
+            {
+              id: 'recent',
+              label: 'Recent activity',
+              card: <ContactsRecentActivity canAddContact={capabilities.canCreate} contacts={contacts} onAddContact={() => setCreateOpen(true)} onSelectContact={(contact) => openContact(navigation, contact)} viewerUserId={viewer?.userId ?? null} />,
+            },
+            { id: 'all', label: 'Show all', card: directory },
+          ],
+        }}
+      />
       {sortOpen ? <SortRelationshipsDialog onClose={() => setSortOpen(false)} onSaved={() => void dataStore?.refresh()} /> : null}
-      <p className={`${STYLES.status} ${error || createError ? STYLES.statusError : status ? STYLES.statusSuccess : ''}`}>{error || createError || createStatus || status}</p>
+      <p className={`${LAYOUT_STYLES.status} ${STYLES.status} ${error || createError ? STYLES.statusError : status ? STYLES.statusSuccess : ''}`}>{error || createError || createStatus || status}</p>
       <ContactCreateEditorDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
@@ -188,6 +249,7 @@ export default function ContactsPanel() {
         }}
         open={Boolean(leadPerson)}
       />
+      {tour.overlay}
     </section>
   )
 }

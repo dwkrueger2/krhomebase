@@ -16,6 +16,7 @@ export const THEME_TOKEN_PURPOSES: Readonly<Record<string, string>> = {
   '--kr-theme-brand-secondary': 'Left navigation background.',
   '--kr-theme-brand-primary-active': 'Active left navigation row background.',
   '--kr-theme-nav-highlight': 'Icon and text of Workstream and Tasks in the left navigation.',
+  '--kr-theme-nav-leadstream': 'Icon and text of LeadStream in the left navigation.',
   '--kr-theme-line': 'Borders, rules and ledger separators.',
   '--kr-theme-shell-surface': 'Workspace background color.',
   '--kr-theme-card-surface': 'Primary card, form and ledger surface.',

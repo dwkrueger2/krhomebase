@@ -1,7 +1,7 @@
 # Help Tours: how to write one
 
-<small>Version 1.7</small><br>
-<small>Updated Dec 24, 2026 12:24am</small>
+<small>Version 1.8</small><br>
+<small>Updated Dec 24, 2026 8:41pm</small>
 
 A help tour greys a window, lights up one part at a time and explains it. The plan is `docs/15_Trainer_Help_Tours_Plan.md`; the design is `DESIGN.md` in this folder.
 
@@ -38,7 +38,7 @@ Every tour follows these. Changing one is the requester's decision.
 2. Write `apps/web/features/<area>/trainer/<area>Tour.tsx`: one `TrainerTour` (`trainerTypes.ts`).
 3. Add it to the list in `apps/web/app/trainerTours.ts`. The Feedback tour (`features/homebase-feedback/trainer/`) is the model.
 4. Add each new tour file to `related_targets` in `apps/web/.impeccable/surfaces/components-trainer-traineroverlay-client-tsx.md`, so Impeccable uses this folder's design for it. `pnpm check` fails until you do.
-5. In the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` (the teal tour flag; give it the hook's `changes` for its dot) at the top right of the part the tour teaches.
+5. A screen with one tour calls `useScreenTour(tourId, host, loaded, ready)`, which gives its flag and its overlay (web patch 724). Otherwise, in the screen, call `useTrainerTour` with the element that holds the screen, and draw its `overlay`. Draw `TrainerHelpButton` (the teal tour flag; give it the hook's `changes` for its dot) at the top right of the part the tour teaches.
 6. Run `pnpm check`. Then look at every step and the summary, as staff and as a developer, in light and dark.
 
 ## Rules

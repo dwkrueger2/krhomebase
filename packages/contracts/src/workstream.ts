@@ -229,7 +229,11 @@ export const WorkstreamListQuery = z.object({
 export type WorkstreamListQuery = z.infer<typeof WorkstreamListQuery>
 
 /** Whose entries the firm feed shows (API patch 121, the requester, Dec 7, 2026: the Leads button of the Workstream filters). */
-export const WorkstreamFeedOwner = z.enum(['lead', 'client']).describe('`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account.')
+export const WorkstreamFeedOwner = z
+  .enum(['lead', 'client', 'leadstream'])
+  .describe(
+    '`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account; `leadstream` (API patch 155): the firm LeadStream, every lead\'s entries with those of each account whose proposal is still open, and the notices of proposals sent, accepted and declined.',
+  )
 export type WorkstreamFeedOwner = z.infer<typeof WorkstreamFeedOwner>
 
 export const WorkstreamFeedQuery = z.object({
@@ -238,6 +242,9 @@ export const WorkstreamFeedQuery = z.object({
   assigneeUserId: id('Only entries assigned to this user.').optional(),
   owner: WorkstreamFeedOwner.optional(),
   practice: z.enum(['true']).optional().describe("`true`: practice accounts' entries are shown too (More filters, Practice accounts). Left out, the firm feed leaves them out (docs/19; the requester, Dec 9, 2026)."),
+  proposalNotices: z.enum(['true']).optional().describe('`true`: only the notices KR Homebase writes when a proposal is sent, accepted or declined (API patch 155).'),
+  hideOpenProposals: z.enum(['true']).optional().describe('`true`: leave out the entries of accounts whose proposal is still open, people who are not clients yet (API patch 155).'),
+  latest: z.enum(['true']).optional().describe('`true`: only the newest entry of each client account or lead, among the entries the other filters find (Clients & Contacts, Recent activity; API patch 155).'),
   ...moreFilters,
   limit,
   cursor,

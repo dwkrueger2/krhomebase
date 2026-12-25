@@ -14,6 +14,9 @@
  * (`workstream-activity-card`). Steps whose part a screen lacks are left out.
  *
  * Web patch 707 (Dec 13, 2026): version 2, for what patches 680 to 706 changed.
+ *
+ * Web patch 724 (Dec 24, 2026): the filters step calls the button LeadStream, its name since patch 723, and names the
+ * proposal filters. Version 3 (rule 2).
  */
 
 import type { TrainerTour } from '@/components/trainer/trainerTypes'
@@ -23,8 +26,8 @@ export const WORKSTREAM_FEED_TOUR_ID = 'workstream-feed'
 
 export const workstreamFeedTour: TrainerTour = {
   id: WORKSTREAM_FEED_TOUR_ID,
-  version: 2,
-  changes: [{ version: 2, date: 'Dec 13, 2026', what: 'Now on each client’s WorkStream tab too. New: the Leads filter and practice accounts.' }],
+  version: 3,
+  changes: [{ version: 2, date: 'Dec 13, 2026', what: 'Now on each client’s WorkStream tab too. New: the Leads filter and practice accounts.' }, { version: 3, date: 'Dec 24, 2026', what: 'More filters can show only proposal notices, or hide clients whose proposal is still open.' }],
   name: 'Reading the Workstream',
   area: 'Workstream',
   section: 'communications',
@@ -34,7 +37,7 @@ export const workstreamFeedTour: TrainerTour = {
       id: 'filters',
       target: ['workstream-activity-filter', 'workstream-activity-leads-filter', 'workstream-more-filters'],
       title: 'Show only what you need',
-      body: 'Press one or more types to see only those entries. **More filters** finds entries by writer, mentions of you, your tasks, open tasks and dates. **Leads**, in the Workstream section: only lead entries. **All activity** clears them.',
+      body: 'Press one or more types to see only those entries. **More filters** finds entries by writer, mentions of you, your tasks, dates and proposals. **LeadStream**, in the Workstream section: only lead entries. **All activity** clears them.',
       art: <FilterPicture />,
       summary: { text: 'Types, More filters; All activity clears them.', place: 'below' },
     },

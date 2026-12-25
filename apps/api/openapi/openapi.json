@@ -100508,12 +100508,13 @@
               "type": "string",
               "enum": [
                 "lead",
-                "client"
+                "client",
+                "leadstream"
               ],
-              "description": "`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account."
+              "description": "`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account; `leadstream` (API patch 155): the firm LeadStream, every lead's entries with those of each account whose proposal is still open, and the notices of proposals sent, accepted and declined."
             },
             "required": false,
-            "description": "`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account.",
+            "description": "`lead`: only entries that belong to a lead; `client`: only entries that belong to a client account; `leadstream` (API patch 155): the firm LeadStream, every lead's entries with those of each account whose proposal is still open, and the notices of proposals sent, accepted and declined.",
             "name": "owner",
             "in": "query"
           },
@@ -100528,6 +100529,45 @@
             "required": false,
             "description": "`true`: practice accounts' entries are shown too (More filters, Practice accounts). Left out, the firm feed leaves them out (docs/19; the requester, Dec 9, 2026).",
             "name": "practice",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ],
+              "description": "`true`: only the notices KR Homebase writes when a proposal is sent, accepted or declined (API patch 155)."
+            },
+            "required": false,
+            "description": "`true`: only the notices KR Homebase writes when a proposal is sent, accepted or declined (API patch 155).",
+            "name": "proposalNotices",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ],
+              "description": "`true`: leave out the entries of accounts whose proposal is still open, people who are not clients yet (API patch 155)."
+            },
+            "required": false,
+            "description": "`true`: leave out the entries of accounts whose proposal is still open, people who are not clients yet (API patch 155).",
+            "name": "hideOpenProposals",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ],
+              "description": "`true`: only the newest entry of each client account or lead, among the entries the other filters find (Clients & Contacts, Recent activity; API patch 155)."
+            },
+            "required": false,
+            "description": "`true`: only the newest entry of each client account or lead, among the entries the other filters find (Clients & Contacts, Recent activity; API patch 155).",
+            "name": "latest",
             "in": "query"
           },
           {

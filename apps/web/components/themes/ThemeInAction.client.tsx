@@ -77,6 +77,8 @@ const STYLES = {
   navRow: 'border border-white/20 text-[12px] hover:bg-(--kr-theme-brand-primary-active)',
   // Workstream and Tasks: their own text color (--kr-theme-nav-highlight)
   navRowHighlight: 'border border-white/20 text-[12px] font-bold text-(color:--kr-theme-nav-highlight)',
+  // LeadStream: its own text color (--kr-theme-nav-leadstream)
+  navRowLeadStream: 'border border-white/20 text-[12px] font-bold text-(color:--kr-theme-nav-leadstream)',
   navRowActive: 'border border-white/20 text-[12px] font-extrabold bg-(--kr-theme-brand-primary-active) shadow-[inset_3px_0_0_var(--kr-theme-text-inverse)]',
   light: 'border border-(--kr-theme-line) bg-(--kr-theme-card-surface) text-(color:--kr-theme-text)',
   button: 'inline-flex min-h-[28px] items-center justify-center rounded-[2px] text-[12px] font-[850] leading-none [padding:var(--kr-theme-button-padding-regular)]',
@@ -156,6 +158,9 @@ export default function ThemeInAction({ name, values, className = '' }: ThemeInA
           </div>
           <div className={`${LAYOUT_STYLES.navRow} ${STYLES.navRowHighlight}`} data-kr-element="theme-sample-nav-highlight" title={uses('--kr-theme-nav-highlight', '--kr-theme-brand-secondary')}>
             Workstream and Tasks
+          </div>
+          <div className={`${LAYOUT_STYLES.navRow} ${STYLES.navRowLeadStream}`} data-kr-element="theme-sample-nav-leadstream" title={uses('--kr-theme-nav-leadstream', '--kr-theme-brand-secondary')}>
+            LeadStream
           </div>
         </aside>
 

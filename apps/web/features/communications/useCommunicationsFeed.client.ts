@@ -14,7 +14,8 @@
  * refresh"): when the change feed says a WorkStream entry or a task was saved (`workstream` news for this list's client,
  * or for any client in the firm feed), the first page is read again quietly and merged in (`mergeFreshEntries`): no
  * spinner, the entry open in place with a change (`keepWsid`) untouched, older pages kept. One request per piece of
- * news, at most every 30 seconds, and none while the tab is hidden (the feed does not ask then).
+ * news, at most every 30 seconds, and none while the tab is hidden (the feed does not ask then). The LeadStream
+ * (`owner=leadstream`, web patch 724) is read again on `leads` news too: a proposal sent or answered changes its list.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -150,7 +151,7 @@ export function useCommunicationsFeed(request: CommunicationsFeedRequest): Commu
   useEffect(
     () =>
       subscribeChanges((news) => {
-        const touches = news.everything || news.changes.some((change) => change.area === 'workstream' && (!clientId || !change.clientId || change.clientId === clientId))
+        const touches = news.everything || news.changes.some((change) => change.area === 'workstream' && (!clientId || !change.clientId || change.clientId === clientId)) || (moreRef.current?.owner === 'leadstream' && news.changes.some((change) => change.area === 'leads'))
         if (!touches || quietRef.current.loading) return
         const keyAtStart = activeKeyRef.current
         fetchWorkstream({ clientId, leadId, matterId, subgroups, ...moreRef.current, limit: COMMUNICATIONS_PAGE_SIZE })

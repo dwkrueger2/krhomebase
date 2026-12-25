@@ -33,9 +33,13 @@ export interface WorkstreamMoreFilters {
   matterId: string | null
   /** Show practice accounts' entries too (docs/19); left out otherwise. */
   practice: boolean
+  /** Only the notices about proposals: sent, accepted, declined (web patch 724; the firm feed only). */
+  proposals: boolean
+  /** Leave out the accounts whose proposal is still open (web patch 724; the firm feed only). */
+  hideOpenProposals: boolean
 }
 
-export const NO_MORE_FILTERS: WorkstreamMoreFilters = { enteredBy: null, mentionsMe: false, assignedToMe: false, when: null, openTasks: false, matterId: null, practice: false }
+export const NO_MORE_FILTERS: WorkstreamMoreFilters = { enteredBy: null, mentionsMe: false, assignedToMe: false, when: null, openTasks: false, matterId: null, practice: false, proposals: false, hideOpenProposals: false }
 
 /**
  * What a client's WorkStream tab starts with, and goes back to with All activity and Clear these filters (web patch 706):
@@ -54,6 +58,8 @@ export function sameMoreFilters(left: WorkstreamMoreFilters, right: WorkstreamMo
     left.openTasks === right.openTasks &&
     left.matterId === right.matterId &&
     left.practice === right.practice &&
+    left.proposals === right.proposals &&
+    left.hideOpenProposals === right.hideOpenProposals &&
     JSON.stringify(left.when) === JSON.stringify(right.when)
   )
 }
@@ -66,15 +72,21 @@ export interface WorkstreamFilterQuery {
   from?: string
   to?: string
   openTasks?: 'true'
-  /** The firm feed's Leads button (web patch 680, API patch 121): only entries that belong to a lead. */
-  owner?: 'lead'
+  /**
+   * The firm feed's Leads button (web patch 680, API patch 121): only entries that belong to a lead. `leadstream` (API
+   * patch 155): the LeadStream screen, which adds the accounts with an open proposal and the proposal notices.
+   */
+  owner?: 'lead' | 'client' | 'leadstream'
   /** Practice accounts' entries too (web patch 698, API patch 132; the feed only). */
   practice?: 'true'
+  /** The proposal notices only, and without the open proposals (web patch 724, API patch 155; the feed only). */
+  proposalNotices?: 'true'
+  hideOpenProposals?: 'true'
 }
 
 /** How many filters are on. */
 export function moreFilterCount(filters: WorkstreamMoreFilters): number {
-  return [filters.enteredBy, filters.mentionsMe, filters.assignedToMe, filters.when, filters.openTasks, filters.matterId, filters.practice].filter(Boolean).length
+  return [filters.enteredBy, filters.mentionsMe, filters.assignedToMe, filters.when, filters.openTasks, filters.matterId, filters.practice, filters.proposals, filters.hideOpenProposals].filter(Boolean).length
 }
 
 /** Midnight of a `YYYY-MM-DD` day here, plus days, as ISO; null for anything else. */
@@ -103,7 +115,19 @@ export function moreFilterQuery(filters: WorkstreamMoreFilters, viewerId: string
     ...whenRange(filters.when, now),
     ...(filters.openTasks ? { openTasks: 'true' as const } : {}),
     ...(filters.practice ? { practice: 'true' as const } : {}),
+    ...(filters.proposals ? { proposalNotices: 'true' as const } : {}),
+    ...(filters.hideOpenProposals ? { hideOpenProposals: 'true' as const } : {}),
   }
+}
+
+/**
+ * Whether an entry is a notice KR Homebase wrote about a proposal (sent, accepted, declined): the API's rule
+ * (`PROPOSAL_NOTICE` in `workstream/queries.ts`), read from its type and title.
+ */
+export function isProposalNotice(activity: Pick<WorkstreamActivity, 'subgroup' | 'title'>): boolean {
+  if (activity.subgroup !== 'Notes') return false
+  const title = activity.title ?? ''
+  return title === 'Proposal sent' || title === 'Proposal declined' || title.startsWith('Proposal sent to lead ') || title.startsWith('Proposal accepted')
 }
 
 /**
@@ -111,9 +135,12 @@ export function moreFilterQuery(filters: WorkstreamMoreFilters, viewerId: string
  * client's WorkStream tab, which filters in the browser.
  *
  * @param generalMatterId - The client's `.0` matter: filtering by it also keeps entries saved without a matter.
+ * @param hasOpenProposal - The entry's client has an open proposal (from the contact list), for `hideOpenProposals`.
  */
-export function matchesMoreFilters(activity: WorkstreamActivity, filters: WorkstreamMoreFilters, viewerId: string | null, now: Date, generalMatterId: string | null = null): boolean {
+export function matchesMoreFilters(activity: WorkstreamActivity, filters: WorkstreamMoreFilters, viewerId: string | null, now: Date, generalMatterId: string | null = null, hasOpenProposal = false): boolean {
   if (activity.clientIsPractice && !filters.practice) return false
+  if (filters.proposals && !isProposalNotice(activity)) return false
+  if (filters.hideOpenProposals && hasOpenProposal) return false
   // A lead's entry has no matter and is on no matter, not even the .0 (docs/28).
   if (filters.matterId && activity.matterId !== filters.matterId && !(filters.matterId === generalMatterId && !activity.matterId && !activity.leadId)) return false
   if (filters.enteredBy && activity.performedByUserId !== filters.enteredBy) return false
@@ -135,6 +162,8 @@ export function moreFilterWords(filters: WorkstreamMoreFilters, nameOf: (userId:
   if (filters.when) words.push('days' in filters.when ? (filters.when.days === 14 ? 'Last 2 weeks' : `Last ${filters.when.days} days`) : `${filters.when.from || 'The start'} to ${filters.when.to || 'today'}`)
   if (filters.openTasks) words.push('Has open tasks')
   if (filters.practice) words.push('Practice accounts')
+  if (filters.proposals) words.push('Proposal notices only')
+  if (filters.hideOpenProposals) words.push('Without open proposals')
   return words
 }
 

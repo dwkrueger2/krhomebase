@@ -43,7 +43,7 @@ import type { ContactEditQueries } from '../contact-edits/queries.ts'
 import { ContactEditError, isUniqueClash, newClientAccount, type Actor } from '../contact-edits/rules.ts'
 import type { LeadQueries } from '../leads/queries.ts'
 import { convertLead, createLead, getLead } from '../leads/rules.ts'
-import { accountEntry, leadChip, paragraph, withNewWsid } from '../workstream/accountEntry.ts'
+import { accountEntry, leadChip, leadEntry, paragraph, withNewWsid } from '../workstream/accountEntry.ts'
 import type { ProposalAccountRow, ProposalQueries } from './queries.ts'
 
 /** A refusal: code, HTTP status, a plain sentence. */
@@ -249,6 +249,8 @@ export async function declineProposal(ports: ProposalPorts, actor: Actor, client
       ...(leadId ? [ports.proposals.loseLead(leadId, now), ports.proposals.audit(leadAuditOf(actor, 'PROPOSAL_DECLINED', leadId, clientId, { status: 'lost' }))] : []),
       ports.proposals.audit(auditOf(actor, 'PROPOSAL_DECLINED', clientId, { closed: check.closes, voidedInvoices: voided })),
       ...ports.proposals.entry(accountEntry(actor, wsid, { clientId, matterId, subject: 'Proposal declined', noteHtml: lines.map(paragraph).join(''), now, from: 'proposal declined' })),
+      // The lead keeps the decline too, so it stays in the LeadStream when the account closes (docs/30; the requester, Dec 24, 2026).
+      ...(leadId ? ports.proposals.entry(leadEntry(actor, { leadId, subject: 'Proposal declined', noteHtml: lines.map(paragraph).join(''), now, from: 'proposal declined' })) : []),
     ]),
   )
   return { ...(await proposalData(ports, clientId, leadId)), voidedInvoiceNumbers: voided, closed: ownStage && check.closes }

@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import CommunicationActivityFilters from './components/CommunicationActivityFilters.client'
 import PersonCard, { shortDay } from './components/PersonCard.client'
 import WorkstreamMoreFilters, { menuPlace } from './components/WorkstreamMoreFilters.client'
-import { clientTabFilters, enteredByHref, matchesMoreFilters, moreFilterCount, moreFilterQuery, moreFilterWords, NO_MORE_FILTERS, readFilterAddress, sameMoreFilters, whenRange } from './workstreamFilters'
+import { clientTabFilters, enteredByHref, isProposalNotice, matchesMoreFilters, moreFilterCount, moreFilterQuery, moreFilterWords, NO_MORE_FILTERS, readFilterAddress, sameMoreFilters, whenRange } from './workstreamFilters'
 
 const NOW = new Date(2026, 11, 2, 15, 30)
 const entry = (extra: Partial<WorkstreamActivity>): WorkstreamActivity => ({ performedByUserId: 'u1', assigneeUserId: null, noteHtml: null, activityAt: new Date(2026, 11, 1).toISOString(), tasks: [], ...extra }) as unknown as WorkstreamActivity
@@ -40,6 +40,17 @@ describe('More filters', () => {
     const tasks = [{ status: 'open', assignees: [{ userId: 'me' }] }] as never
     expect([fits(entry({ tasks }), { assignedToMe: true, openTasks: true }), fits(entry({}), { openTasks: true })]).toEqual([true, false])
     expect(fits(entry({ activityAt: new Date(2026, 8, 1).toISOString() }), { when: { days: 60 } })).toBe(false)
+  })
+
+  it('shows the proposal notices alone, or leaves out clients whose proposal is open (web patch 724)', () => {
+    const titled = (title: string, subgroup = 'Notes') => entry({ title, subgroup } as Partial<WorkstreamActivity>)
+    expect(['Proposal sent', 'Proposal sent to lead L012', 'Proposal accepted', 'Proposal declined'].map((title) => isProposalNotice(titled(title)))).toEqual([true, true, true, true])
+    expect([isProposalNotice(titled('Proposal sent', 'Emails')), isProposalNotice(titled('Proposal for a new roof'))]).toEqual([false, false])
+    const fits = (activity: WorkstreamActivity, filters: Partial<typeof NO_MORE_FILTERS>, open = false) => matchesMoreFilters(activity, { ...NO_MORE_FILTERS, ...filters }, 'me', NOW, null, open)
+    expect([fits(titled('Proposal sent'), { proposals: true }), fits(titled('Phone call'), { proposals: true })]).toEqual([true, false])
+    expect([fits(titled('Phone call'), { hideOpenProposals: true }, true), fits(titled('Phone call'), { hideOpenProposals: true }), fits(titled('Phone call'), {}, true)]).toEqual([false, true, true])
+    expect(moreFilterQuery({ ...NO_MORE_FILTERS, proposals: true }, 'me', NOW)).toEqual({ proposalNotices: 'true' })
+    expect(moreFilterQuery({ ...NO_MORE_FILTERS, hideOpenProposals: true }, 'me', NOW)).toEqual({ hideOpenProposals: 'true' })
   })
 
   it("filters a client's entries by matter; the .0 matter keeps entries saved without one (FB-0030)", () => {

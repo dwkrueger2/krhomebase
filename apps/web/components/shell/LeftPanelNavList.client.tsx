@@ -25,7 +25,8 @@
  * the parent shows as the open row.
  *
  * Workstream and Tasks stand out by their icon and text, in `--kr-theme-nav-highlight` (Signal Orange unless a person
- * changes it). Open, their text is white as any open row's: orange on Active Blue is too faint to read.
+ * changes it). Open, their text is white as any open row's: orange on Active Blue is too faint to read. LeadStream does the same in
+ * `--kr-theme-nav-leadstream` (teal; web patch 724, docs/30).
  *
  * Collapsed (tablet and desktop): icons only, child rows hidden, labels in tooltips.
  * Phone (under 768px): the list becomes a strip that scrolls sideways, and `collapsed` is ignored.
@@ -109,17 +110,22 @@ export function navLabelMarker(sectionId: string): string {
 /** Menu ids of the rows with their own icon and text color: Workstream and Tasks. */
 const HIGHLIGHT_SECTION_IDS: readonly string[] = ['communications', 'tasks']
 
+/** The LeadStream row (the section id stays `leads`), in a color of its own (web patch 724, the requester, Dec 24, 2026). */
+const LEADSTREAM_SECTION_ID = 'leads'
+
 const STYLES = {
   // A thin pale scrollbar on a clear track when the menu is taller than the panel (web patch 575): the collapse square
   // sits over the list's top right corner, and its white chevron cannot be seen on the browser's default light scrollbar.
   list: 'm-0 list-none md:[scrollbar-width:thin] md:[scrollbar-color:rgba(255,255,255,.35)_transparent]',
   button:
     'rounded-[2px] border-0 text-left text-[length:var(--kr-theme-font-size-base)] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/70',
-  // Each row takes exactly one of the next four. They used to be added together, and `bg-transparent` comes after the
+  // Each row takes exactly one of the next five. They used to be added together, and `bg-transparent` comes after the
   // Active Blue class in the built styles, so the open row was never blue (found and fixed in web patch 619).
   buttonPlain: 'bg-transparent text-white/[.86] hover:bg-white/[.12] hover:text-white',
   /** Workstream and Tasks while another section is open. */
   buttonHighlight: 'bg-transparent font-bold text-(color:--kr-theme-nav-highlight) hover:bg-white/[.12]',
+  /** LeadStream while another section is open: teal, as its stream is. */
+  buttonLeadStream: 'bg-transparent font-bold text-(color:--kr-theme-nav-leadstream) hover:bg-white/[.12]',
   /** The open row. The left bar is an inset shadow, so the icon does not move. */
   buttonActive: 'bg-(--kr-theme-brand-primary-active) font-extrabold text-white shadow-[inset_3px_0_0_var(--kr-theme-text-inverse)] hover:brightness-110',
   /** The parent of an open row listed under it: bold only. On a phone open items are not listed, so it keeps the open look. */
@@ -237,7 +243,9 @@ export default function LeftPanelNavList({
             ? STYLES.buttonActive
             : HIGHLIGHT_SECTION_IDS.includes(item.id)
               ? STYLES.buttonHighlight
-              : STYLES.buttonPlain
+              : item.id === LEADSTREAM_SECTION_ID
+                ? STYLES.buttonLeadStream
+                : STYLES.buttonPlain
 
         return (
           <Fragment key={item.id}>

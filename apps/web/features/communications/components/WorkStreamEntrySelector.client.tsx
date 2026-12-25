@@ -63,6 +63,8 @@ interface WorkStreamEntrySelectorProps {
   leadButtonLabel?: string | null
   /** A fixed context: the other owners are greyed, and no lookup opens (web patch 706). */
   contextLocked?: boolean
+  /** No Internal button: the LeadStream screen logs to a lead or a client only (web patch 724). */
+  withoutInternal?: boolean
   /** Contacts for the client lookup. */
   contacts: readonly KRContactRecord[]
   onAcceptContact: (contact: KRContactRecord) => void
@@ -172,6 +174,7 @@ export default function WorkStreamEntrySelector({
   showAssigneeMenu,
   showContextControls,
   showMatterMenu,
+  withoutInternal = false,
 }: WorkStreamEntrySelectorProps) {
   const [contextEditKind, setContextEditKind] = useState<CommunicationClientState | null>(null)
   const [contextEditQuery, setContextEditQuery] = useState('')
@@ -228,7 +231,7 @@ export default function WorkStreamEntrySelector({
           {showContextControls ? <>
             <span className={`${LAYOUT_STYLES.divider} ${STYLES.divider}`} aria-hidden="true" />
             <div className={LAYOUT_STYLES.contextGroup} data-kr-element="workstream-context-selector" role="group" aria-label="Select the WorkStream record context">
-              {COMMUNICATION_CLIENT_STATE_OPTIONS.map((option) => {
+              {COMMUNICATION_CLIENT_STATE_OPTIONS.filter((option) => !(withoutInternal && option === 'Internal')).map((option) => {
                 const selected = clientState === option
                 const label = selected && option === 'Client' && clientButtonLabel ? clientButtonLabel : selected && option === 'Lead' && leadButtonLabel ? leadButtonLabel : option
                 // Greyed, not `disabled`: its tip must show, and a press says why (web patch 706).

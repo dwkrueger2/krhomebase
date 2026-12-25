@@ -129,7 +129,7 @@ export interface LeadQueries {
    * client and matter, and marks an account whose proposal is open as engaged (docs/28). The lead's own entries stay on
    * the lead: they are its LeadStream.
    */
-  convert(leadId: string, clientId: string, matterId: string, entry: AccountEntry, now: string, audit: AuditEntry): Promise<void>
+  convert(leadId: string, clientId: string, matterId: string, entries: readonly AccountEntry[], now: string, audit: AuditEntry): Promise<void>
 }
 
 const LEAD_SELECT = `SELECT l.id, l.lcid, l.individual_id, l.public_inquiry_id, l.source, l.status, l.urgency, l.summary, l.practice_area,
@@ -277,7 +277,7 @@ export function createLeadQueries(db: D1Database): LeadQueries {
           .first<{ id: string; matter_number: string }>(),
       ),
 
-    async convert(leadId, clientId, matterId, entry, now, audit) {
+    async convert(leadId, clientId, matterId, entries, now, audit) {
       await run(() =>
         db.batch([
           // Open tasks follow the person to the account (the entry they were made on stays on the lead); a task already
@@ -290,7 +290,7 @@ export function createLeadQueries(db: D1Database): LeadQueries {
             .bind(leadId, clientId, matterId, now),
           db.prepare("UPDATE lead SET converted_client_id = ?2, status = 'won', last_action_at = ?3, updated_at = ?3 WHERE id = ?1").bind(leadId, clientId, now),
           db.prepare("UPDATE client SET prospect_status = 'engaged', proposal_declined_at = NULL, updated_at = ?2 WHERE id = ?1 AND prospect_status = 'proposed'").bind(clientId, now),
-          ...accountEntryStatements(db, entry),
+          ...entries.flatMap((entry) => accountEntryStatements(db, entry)),
           auditStatement(db, audit),
         ]),
       )

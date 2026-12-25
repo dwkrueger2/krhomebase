@@ -1,7 +1,7 @@
 'use client'
 // file: apps/web/features/leads/components/LeadSearch.client.tsx
 /**
- * The five-result Lead/Individual search above the directory table.
+ * The five-result search of leads and open proposals above the directory table.
  *
  * Ported from the old `hb-components/KR-Leads/LeadSearch.client.tsx`. Unchanged: two characters start the search, the
  * ranking (exact identifier, exact name, name start, contains), five results, arrow keys, Enter and Escape, the result
@@ -51,7 +51,7 @@ export interface LeadSearchProps {
 }
 
 /**
- * Renders the five-result fuzzy Lead/Individual search used above the directory table.
+ * Renders the five-result fuzzy search used above the directory table.
  *
  * @param props - The rows of the active directory filter and `onSelect`, called with the chosen row (the field then
  *   clears and the list closes).
@@ -82,7 +82,7 @@ export default function LeadSearch({ onSelect, rows }: LeadSearchProps) {
 
   return (
     <div className={LAYOUT_STYLES.root} data-kr-element="lead-directory-search">
-      <label className="sr-only" htmlFor={`${listboxId}-input`}>Search Individuals and Leads</label>
+      <label className="sr-only" htmlFor={`${listboxId}-input`}>Search leads and proposals</label>
       <input
         aria-activedescendant={open && matches[highlightedIndex] ? `${listboxId}-option-${matches[highlightedIndex].row.id}` : undefined}
         aria-autocomplete="list"
@@ -91,7 +91,7 @@ export default function LeadSearch({ onSelect, rows }: LeadSearchProps) {
         autoComplete="off"
         className={STYLES.input}
         id={`${listboxId}-input`}
-        placeholder="Search Individuals and Leads"
+        placeholder="Search leads and proposals"
         value={query}
         onBlur={() => { blurTimer.current = window.setTimeout(() => setOpen(false), 150) }}
         onChange={(event) => { if (blurTimer.current) window.clearTimeout(blurTimer.current); setQuery(event.target.value); setOpen(event.target.value.trim().length >= 2) }}

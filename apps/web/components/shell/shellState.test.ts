@@ -104,7 +104,7 @@ describe('navigation helpers', () => {
 
   it('builds a two-step trail for a settings child and one step otherwise', () => {
     expect(buildBreadcrumbs('user-settings')).toEqual(['Settings', 'User Settings'])
-    expect(buildBreadcrumbs('leads')).toEqual(['Leads'])
+    expect(buildBreadcrumbs('leads')).toEqual(['LeadStream'])
   })
 
   it('falls back to the Dashboard row for an unknown id', () => {

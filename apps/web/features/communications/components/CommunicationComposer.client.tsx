@@ -53,6 +53,8 @@ interface CommunicationComposerProps {
   clientButtonLabel?: string | null
   leadButtonLabel?: string | null
   contextLocked?: boolean
+  /** No Internal button (the LeadStream screen, web patch 724). */
+  withoutInternal?: boolean
   currentUser: CommunicationUser
   /** The person's photo and details, for the small picture (web patch 631). */
   writer?: WriterPhoto | null
@@ -226,6 +228,7 @@ export default function CommunicationComposer({
   statusMessage = 'URLs are clickable · Ctrl+Enter to send',
   submitRef,
   taskRows = [],
+  withoutInternal = false,
   writer = null,
 }: CommunicationComposerProps) {
   const [draft, setDraft] = useState<Pick<WorkStreamRTEDraftState, 'body' | 'contextCue' | 'contextMatchCount'>>({ body: '', contextCue: null, contextMatchCount: 0 })
@@ -243,7 +246,7 @@ export default function CommunicationComposer({
         <WriterIcon user={currentUser} writer={writer} onOpen={onOpenPerson} />
         <div className={LAYOUT_STYLES.identityCopy}>
           <strong className={STYLES.identityName}>{currentUser.name}</strong>
-          <span className={STYLES.identityDescription}>Internal communication · WorkStream entry ·</span>
+          <span className={STYLES.identityDescription}>Internal communication · {withoutInternal ? 'LeadStream' : 'WorkStream'} entry ·</span>
           <p className={`${LAYOUT_STYLES.selectedActivity} ${STYLES.selectedActivity}`}>
             New <strong className={STYLES.selectedActivityStrong}>{selectedActivityLabel.toLowerCase()}</strong> entry
           </p>
@@ -296,6 +299,7 @@ export default function CommunicationComposer({
         selectedMatterNumber={selectedMatterNumber}
         showAssigneeMenu={false}
         submitRef={submitRef}
+        withoutInternal={withoutInternal}
       />
       {/* The entry's new tasks, a thin row each (web patch 630) */}
       {onTaskRowsChange && activityTypes.includes('Tasks') && taskRows.length ? <WorkstreamTaskStrip assigneeOptions={assigneeOptions} defaultAssigneeIds={currentUser.id ? [currentUser.id] : []} disabled={disabled} rows={taskRows} onChange={onTaskRowsChange} /> : null}

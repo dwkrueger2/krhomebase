@@ -22,6 +22,10 @@
  * - A composer with no fixed context (the Workstream section) takes a seed from elsewhere (`composerSeed.client.ts`,
  *   web patch 692: a timer's note): the note, the client and matter and the types; once that entry is saved, the
  *   seed's origin is told its WSID (`seedSaved`).
+ *
+ * The LeadStream screen (web patch 724, docs/30; the requester, Dec 24, 2026): with `home: 'leadstream'` and no fixed
+ * context, the composer starts on Lead with none picked (Send waits for one), offers no Internal, goes back to Lead when
+ * its note is emptied, keeps its own draft and takes no seed from elsewhere (those are the Workstream section's).
  */
 
 import type { WorkstreamActivity } from '@krhomebase/contracts'
@@ -53,6 +57,7 @@ type OwnedComposerProps = Pick<
   | 'draftNotice' | 'editorKey' | 'initialAssigneeUserIds' | 'initialBody' | 'initialHtml' | 'leadButtonLabel' | 'matterOptions'
   | 'onActivityTypesChange' | 'onClientStateChange' | 'onContextContactSelected' | 'onContextLeadSelected' | 'onDraftChange'
   | 'onMatterChange' | 'onSubmit' | 'onTaskRowsChange' | 'selectedMatterNumber' | 'submitRef' | 'tagClientId' | 'taskRows'
+  | 'withoutInternal'
 >
 
 /** What a save answered, for the screen's list. */
@@ -67,6 +72,8 @@ export interface WorkstreamComposerSaved {
 export interface UseWorkstreamComposerOptions {
   /** A fixed owner (a client's tab, a lead), or none for the firm feed. */
   context: CommunicationsContext | null | undefined
+  /** The LeadStream screen: Lead at first and no Internal (web patch 724). Ignored with a fixed context. */
+  home?: 'leadstream'
   viewer?: CommunicationsViewer | null
   currentUser: CommunicationUser
   contacts: readonly KRContactRecord[]
@@ -91,13 +98,16 @@ function errorSentence(error: unknown): string {
  *   `matter`, `activityTypes`, `composerHtml`, `noteRef`, `blockReason`, `saving`), and `discardDialog`, the
  *   "Discard this draft?" question to draw once.
  */
-export function useWorkstreamComposer({ contacts, context, currentUser, guard, matters, onSaved, onStatus, viewer }: UseWorkstreamComposerOptions) {
+export function useWorkstreamComposer({ contacts, context, currentUser, guard, home, matters, onSaved, onStatus, viewer }: UseWorkstreamComposerOptions) {
   const fixedContext = Boolean(context?.clientId || context?.leadId)
+  // Web patch 724: what the composer is on with nobody picked; Internal is not offered on the LeadStream screen.
+  const inLeadStream = home === 'leadstream' && !fixedContext
+  const restingState: CommunicationClientState = inLeadStream ? 'Lead' : 'Internal'
   const [activityTypes, setActivityTypes] = useState<WorkstreamCommunicationActivityType[]>(DEFAULT_COMPOSER_TYPES)
   // The new tasks written with the entry (web patch 630).
   const [tasks, setTasks] = useState<NewTaskRow[]>([])
   const [saving, setSaving] = useState(false)
-  const [clientState, setClientState] = useState<CommunicationClientState>(context?.leadId ? 'Lead' : context?.clientId ? 'Client' : 'Internal')
+  const [clientState, setClientState] = useState<CommunicationClientState>(context?.leadId ? 'Lead' : context?.clientId ? 'Client' : restingState)
   const [owner, setOwner] = useState<CommunicationComposerOwner | null>(null)
   // The lead chosen in the composer (web patch 680): a lead chip, the `Lead:` cue or the Lead button.
   const [lead, setLead] = useState<CommunicationComposerLead | null>(null)
@@ -127,7 +137,8 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
     setTasks(draft?.tasks?.length ? draft.tasks.map((task) => newTaskRow(task as Partial<NewTaskRow>)) : draft && types.includes('Tasks') ? [newTaskRow({ assigneeUserIds: [...draft.assigneeUserIds] })] : [])
     if (context?.leadId) return
     if (!context?.clientId) {
-      const state = draft && CLIENT_STATES.has(draft.clientState) ? draft.clientState as CommunicationClientState : 'Internal'
+      const saved = draft && CLIENT_STATES.has(draft.clientState) ? draft.clientState as CommunicationClientState : restingState
+      const state = inLeadStream && saved === 'Internal' ? restingState : saved
       setClientState(state)
       setOwner(state === 'Client' ? draft?.owner ?? null : null)
       setMatter(state === 'Client' ? draft?.matter ?? null : null)
@@ -135,10 +146,10 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
       return
     }
     setMatter(draft?.matter ?? null)
-  }, [context?.clientId, context?.leadId])
+  }, [context?.clientId, context?.leadId, inLeadStream, restingState])
   const draft = useWorkstreamDraft({
     scope: viewer?.userId ?? null,
-    placeId: draftPlaceId(context),
+    placeId: draftPlaceId(context, home),
     choices: { activityTypes, clientState, owner, matter, lead, tasks },
     restore,
   })
@@ -148,7 +159,7 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
   const startWithRef = useRef(draft.startWith)
   startWithRef.current = draft.startWith
   useEffect(() => {
-    if (fixedContext) return undefined
+    if (fixedContext || inLeadStream) return undefined
     function apply(): void {
       const seed = takeComposerSeed()
       if (!seed) return
@@ -170,7 +181,7 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
     }
     apply()
     return subscribeComposerSeed(() => apply())
-  }, [fixedContext])
+  }, [fixedContext, inLeadStream])
 
   // Task chosen: one blank row for the person writing.
   const writesTasks = activityTypes.includes('Tasks')
@@ -229,7 +240,7 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
   /** Selecting another client state also removes a composer-only client owner and its matter. */
   function onClientStateChange(nextState: CommunicationClientState): void {
     // A composer fixed to one client or lead logs only to it (web patch 706, the requester).
-    if (fixedContext) return
+    if (fixedContext || (inLeadStream && nextState === 'Internal')) return
     ;(guardRef.current ?? ((go: () => void) => go()))(() => {
       if (nextState !== 'Client') {
         setOwner(null)
@@ -251,7 +262,7 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
     if (fixedContext) return
     setOwner(null)
     setLead(null)
-    setClientState((current) => (current === 'Client' || current === 'Lead' ? 'Internal' : current))
+    setClientState((current) => (current === 'Client' || current === 'Lead' ? restingState : current))
     L('[WORKSTREAM_COMPOSER:210] note emptied, client, lead and matter released')
   }
 
@@ -347,6 +358,7 @@ export function useWorkstreamComposer({ contacts, context, currentUser, guard, m
     submitRef,
     tagClientId: ownerClientId,
     taskRows: tasks,
+    withoutInternal: inLeadStream,
   }
 
   /**

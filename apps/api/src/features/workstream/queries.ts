@@ -167,8 +167,14 @@ export interface ActivityFilter {
   from?: string
   to?: string
   openTasks?: boolean
-  /** Only a lead's entries, or only a client's (the feed's Leads button, API patch 121). */
-  ownerKind?: 'lead' | 'client'
+  /** Only a lead's entries, or only a client's (the feed's Leads button, API patch 121), or the firm LeadStream (docs/30). */
+  ownerKind?: 'lead' | 'client' | 'leadstream'
+  /** Only the notices of proposals sent, accepted and declined (docs/30). */
+  proposalNotices?: boolean
+  /** Leave out accounts whose proposal is still open (docs/30). */
+  hideOpenProposals?: boolean
+  /** Only the newest entry of each client account or lead, among those the other filters find (docs/30). */
+  latest?: boolean
   /** Leave out practice accounts' entries (the firm feed unless More filters asks for them; docs/19). */
   hidePractice?: boolean
   /** With `clientId`: also the LeadStream, the entries written while this client was a lead (docs/28). */
@@ -332,6 +338,21 @@ const ACTIVITY_SELECT = `SELECT w.id, w.wsid, w.subgroup, w.client_id, c.client_
   LEFT JOIN user pu ON pu.id = w.performed_by_user_id
   LEFT JOIN individual pi ON pi.id = pu.individual_id`
 
+/** An account whose proposal is still open (contracts `clientStageOf`, stage `proposal_sent`), of `client c`. */
+const OPEN_PROPOSAL = "(c.prospect_status = 'proposed' AND c.proposal_sent_at IS NOT NULL AND c.proposal_declined_at IS NULL)"
+
+/** The notices of a proposal sent, accepted or declined, by the subjects `proposals/rules.ts` and `leads/rules.ts` write. */
+const PROPOSAL_NOTICE = "(w.subgroup = 'Notes' AND (w.subject IN ('Proposal sent', 'Proposal declined') OR w.subject LIKE 'Proposal sent to lead %' OR w.subject LIKE 'Proposal accepted%'))"
+
+/**
+ * The firm LeadStream (docs/30): every lead's entries, everything on an account whose proposal is open, and the notices
+ * left on an account after that. An accepted or declined notice on the account of a lead is left out, because the lead
+ * has its own copy.
+ */
+const LEADSTREAM = `(w.lead_id IS NOT NULL OR COALESCE(${OPEN_PROPOSAL}, 0) = 1
+  OR (${PROPOSAL_NOTICE} AND (w.subject LIKE 'Proposal sent%'
+      OR NOT EXISTS (SELECT 1 FROM lead nl WHERE nl.proposal_client_id = w.client_id OR nl.converted_client_id = w.client_id))))`
+
 /** The statements that save an entry KR Homebase writes itself, for a caller's own batch (docs/28; `accountEntry.ts`). */
 export function accountEntryStatements(db: D1Database, entry: AccountEntry): D1PreparedStatement[] {
   return [
@@ -339,9 +360,9 @@ export function accountEntryStatements(db: D1Database, entry: AccountEntry): D1P
       .prepare(
         `INSERT INTO workstream_activity (id, wsid, client_id, lead_id, matter_id, subgroup, activity_at, subject, note_body, note_format,
            next_steps_json, visibility, performed_by_user_id, created_at, updated_at)
-         VALUES (?1, ?2, ?3, NULL, ?4, 'Notes', ?5, ?6, ?7, 'html', '[]', 'internal', ?8, ?5, ?5)`,
+         VALUES (?1, ?2, ?3, ?9, ?4, 'Notes', ?5, ?6, ?7, 'html', '[]', 'internal', ?8, ?5, ?5)`,
       )
-      .bind(entry.id, entry.wsid, entry.clientId, entry.matterId, entry.now, entry.subject, entry.noteHtml, entry.userId),
+      .bind(entry.id, entry.wsid, entry.clientId, entry.matterId, entry.now, entry.subject, entry.noteHtml, entry.userId, entry.leadId),
     auditStatement(db, entry.audit),
   ]
 }
@@ -421,14 +442,19 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
           // LeadStream (docs/28): the entries of the leads that became this client or got its proposal, and of its own person.
           where.push(
             filter.leadStream
-              ? `(w.client_id = ${client} OR w.lead_id IN (SELECT sl.id FROM lead sl WHERE sl.converted_client_id = ${client} OR sl.proposal_client_id = ${client}
-                   OR sl.individual_id = (SELECT sc.individual_id FROM client sc WHERE sc.id = ${client})))`
+              ? `(w.client_id = ${client} OR (w.lead_id IN (SELECT sl.id FROM lead sl WHERE sl.converted_client_id = ${client} OR sl.proposal_client_id = ${client}
+                   OR sl.individual_id = (SELECT sc.individual_id FROM client sc WHERE sc.id = ${client}))
+                   -- The lead's copy of a notice the account has too (docs/30).
+                   AND NOT (w.subgroup = 'Notes' AND w.subject IN ('Proposal accepted', 'Proposal declined'))))`
               : `w.client_id = ${client}`,
           )
         }
         if (filter.leadId) where.push(`w.lead_id = ${bind(filter.leadId)}`)
         if (filter.ownerKind === 'lead') where.push('w.lead_id IS NOT NULL')
         if (filter.ownerKind === 'client') where.push('w.client_id IS NOT NULL')
+        if (filter.ownerKind === 'leadstream') where.push(LEADSTREAM)
+        if (filter.proposalNotices) where.push(PROPOSAL_NOTICE)
+        if (filter.hideOpenProposals) where.push(`COALESCE(${OPEN_PROPOSAL}, 0) = 0`)
         // Practice accounts (docs/19; the requester, Dec 9, 2026): shown in the feed only when More filters turns them on.
         if (filter.hidePractice) where.push('COALESCE(c.is_practice, 0) = 0')
         if (filter.matterId) {
@@ -462,6 +488,12 @@ export function createWorkstreamQueries(db: D1Database): WorkstreamQueries {
         if (filter.from) where.push(`datetime(w.activity_at) >= datetime(${bind(filter.from)})`)
         if (filter.to) where.push(`datetime(w.activity_at) < datetime(${bind(filter.to)})`)
         if (filter.openTasks) where.push(`EXISTS (SELECT 1 FROM task t WHERE t.workstream_activity_id = w.id AND t.status IN ('open', 'in_progress', 'waiting'))`)
+        // The newest of each owner is picked before the page's own cursor, so a later page never offers an older entry of an owner already shown.
+        if (filter.latest) {
+          const found = where.length ? ` WHERE ${where.join(' AND ')}` : ''
+          where.push(`w.id IN (SELECT newest.id FROM (SELECT w.id, ROW_NUMBER() OVER (PARTITION BY COALESCE(w.client_id, w.lead_id) ORDER BY w.activity_at DESC, w.created_at DESC, w.id DESC) AS place
+              FROM workstream_activity w LEFT JOIN client c ON c.id = w.client_id${found}) newest WHERE newest.place = 1)`)
+        }
         if (cursor) {
           const at = bind(cursor.activityAt)
           const created = bind(cursor.createdAt)

@@ -1,7 +1,7 @@
 'use client'
 // file: apps/web/features/leads/components/LeadLedger.client.tsx
 /**
- * Dense Individuals/Leads directory for the Leads workspace.
+ * Dense directory of leads and open proposals, on the LeadStream's Show all tab.
  *
  * Ported from the old `hb-components/KR-Leads/components/LeadLedger.client.tsx` on the shared `KRLedgerTable` (the
  * one Contacts uses). Unchanged: the caption, description, empty message, row titles, the five columns (Lead Num,
@@ -19,6 +19,9 @@
  *    lead shows its client number.
  *
  * Dec 24, 2026 (docs/28, web patch 723): Status says how many days a proposal has been out, so its column is wider.
+ *
+ * Web patch 724 (docs/30): the lists are Leads and Proposals Sent (the Individuals list is gone). Proposals sort by the day
+ * sent, the longest out first, from the new hidden column Proposal sent.
  */
 
 import KRLedgerTable from '@/components/tables/KRLedgerTable.client'
@@ -59,16 +62,20 @@ const leadColumns: Array<KRLedgerColumn<KRLeadContact>> = [
   { id: 'source', label: 'Source', accessor: (row) => row.source ?? '', sortable: true, width: '100px', hiddenByDefault: true },
   { id: 'assignedTo', label: 'Assigned', accessor: (row) => row.lead?.assignedToLabel ?? '', sortable: true, width: '130px', hiddenByDefault: true },
   { id: 'receivedAt', label: 'Received', accessor: (row) => row.lead?.receivedAt ?? '', sortable: true, width: '96px', hiddenByDefault: true, render: (row) => formatShortDate(row.lead?.receivedAt) },
+  { id: 'proposalSentAt', label: 'Proposal sent', accessor: (row) => row.proposalSentAt ?? '', sortable: true, width: '110px', hiddenByDefault: true, render: (row) => formatShortDate(row.proposalSentAt) },
 ]
 
 const LEADS_SORT: KRLedgerSortState = { columnId: 'receivedAt', direction: 'desc' }
-const INDIVIDUALS_SORT: KRLedgerSortState = { columnId: 'displayName', direction: 'asc' }
+const PROPOSALS_SORT: KRLedgerSortState = { columnId: 'proposalSentAt', direction: 'asc' }
+
+/** The Show all tab's two boxes (web patch 724). */
+export type LeadDirectoryFilter = 'leads' | 'proposals'
 
 /** Props for the Leads directory ledger. */
 export interface LeadLedgerProps {
   rows: KRLeadContact[]
-  /** Which list the rows are: leads sort newest first, individuals by name. */
-  filter: 'individuals' | 'leads'
+  /** Which list the rows are: leads sort newest first, proposals the longest out first. */
+  filter: LeadDirectoryFilter
   canAddLead?: boolean
   selectedRowId?: string | null
   onAddLead?: () => void
@@ -76,7 +83,7 @@ export interface LeadLedgerProps {
 }
 
 /**
- * Renders the full-width Individuals/Leads directory and opens detail on row selection.
+ * Renders the full-width directory of leads or proposals and opens detail on row selection.
  *
  * @param props - The rows of the active filter, the filter, whether Add Lead shows, and the row and Add Lead handlers.
  */
@@ -85,10 +92,10 @@ export default function LeadLedger({ canAddLead = false, filter, onAddLead, rows
     <KRLedgerTable
       caption="Lead directory"
       columns={leadColumns}
-      defaultSort={filter === 'leads' ? LEADS_SORT : INDIVIDUALS_SORT}
-      description="Search existing individuals or operational leads. Entities are not eligible to become Leads."
-      emptyMessage="No matching Individuals or Leads."
-      getRowTitle={(row) => row.recordKind === 'lead' ? `${row.leadNumber ?? 'Lead'}: ${row.displayName}` : `${row.displayName}: non-lead individual`}
+      defaultSort={filter === 'leads' ? LEADS_SORT : PROPOSALS_SORT}
+      description={filter === 'leads' ? 'Open leads whose proposal has not been sent.' : 'Proposals not yet accepted or declined.'}
+      emptyMessage={filter === 'leads' ? 'No matching leads.' : 'No proposals are out.'}
+      getRowTitle={(row) => row.recordKind === 'lead' ? `${row.leadNumber ?? 'Lead'}: ${row.displayName}` : `${row.displayName}: proposal sent, no lead`}
       krId="LeadLedger"
       onRowDoubleClick={onSelectRow}
       onRowSelect={onSelectRow}

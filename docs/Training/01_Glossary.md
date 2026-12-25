@@ -1,7 +1,7 @@
 # KR University: Glossary
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 2:43pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 8:41pm</small>
 
 ## Sounds alike, but different
 
@@ -128,4 +128,4 @@ Read this part first. These are the words people mix up.
 
 | Term | Meaning | Taught in |
 |---|---|---|
-| **LeadStream** | A lead's own entries, on plum. On a client's WorkStream tab, the LeadStream button shows the entries from when they were a lead. New in web patch 723. | TBD |
+| **LeadStream** | A lead's own entries, on dark teal. In the left menu, LeadStream (it was Leads) shows every lead's entries and those of people with an open proposal. On a client's WorkStream tab, the LeadStream button shows the entries from when they were a lead. New in web patch 723. | TBD |

@@ -28,6 +28,11 @@
  *    lead, else their newest (`leadForPerson`), so a person whose lead is Lost can be asked about a new one.
  *  - `conversionMessage` names the client and matter, and says when the person was already a client. Since web patch 723
  *    (docs/28) the notes stay with the lead, in its LeadStream, and Status names a proposal's days.
+ *
+ * Changed Dec 24, 2026 (web patch 724, docs/30, the requester: "instead of having individuals and leads on the all, it'll
+ * have leads and proposals sent, meaning proposals that are open"): `directoryRows` gives the open leads without a proposal
+ * and the proposals that are out (a lead's, or a contact's own without a lead); the Individuals list is gone, because Add
+ * Lead finds a saved person. Closed leads wait for "Show converted and closed". `newLeads` is the feed's new-lead lines.
  */
 
 import { CLIENT_STAGE_LABELS, isOpenLead, LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_URGENCY_LABELS, type Lead, type LeadConvertedData, type LeadSavedData } from '@krhomebase/contracts'
@@ -55,6 +60,8 @@ export interface KRLeadContact {
   leadStatus: string | null
   source: KRLeadSource | null
   summary: string
+  /** When the proposal went out: the lead's, or a contact's without a lead; null when none is out. */
+  proposalSentAt: string | null
   contact: KRContactRecord | null
   lead: Lead | null
 }
@@ -84,41 +91,42 @@ export function contactForLead(lead: Lead, contactById: ReadonlyMap<string, KRCo
 
 /** One individual contact as a directory row; `lead` is the person's loaded lead, if any (new). */
 export function contactRow(contact: KRContactRecord, lead: Lead | null = null): KRLeadContact {
-  return { id: contact.id, recordKind: 'individual', displayName: contact.displayName, icid: contact.icid ?? null, individualId: contact.kind === 'individual' ? contact.id : null, email: contact.email ?? '', phone: contact.phone ?? '', clientId: contact.clientId, clientNumber: contact.clientNumber, clientStatus: contact.clientStatus, isClient: contact.isClient, leadId: lead?.id ?? null, leadNumber: lead ? leadNumber(lead) : null, leadStatus: lead?.status ?? null, source: lead?.source ?? null, summary: contact.notes ?? '', contact, lead }
+  return { id: contact.id, recordKind: 'individual', displayName: contact.displayName, icid: contact.icid ?? null, individualId: contact.kind === 'individual' ? contact.id : null, email: contact.email ?? '', phone: contact.phone ?? '', clientId: contact.clientId, clientNumber: contact.clientNumber, clientStatus: contact.clientStatus, isClient: contact.isClient, leadId: lead?.id ?? null, leadNumber: lead ? leadNumber(lead) : null, leadStatus: lead?.status ?? null, source: lead?.source ?? null, summary: contact.notes ?? '', proposalSentAt: contact.clientStage === 'proposal_sent' ? (contact.clientProposalSentAt ?? null) : null, contact, lead }
 }
 
 /** One lead as a directory row, filled from its contact where the lead has no value. */
 export function leadRow(lead: Lead, contact: KRContactRecord | null): KRLeadContact {
-  return { id: lead.id, recordKind: 'lead', displayName: lead.displayName, icid: lead.icid ?? contact?.icid ?? null, individualId: lead.individualId ?? contact?.id ?? null, email: lead.email || contact?.email || '', phone: lead.phone || contact?.phone || '', clientId: contact?.clientId ?? lead.convertedClientId ?? null, clientNumber: contact?.clientNumber ?? lead.convertedClientNumber ?? null, clientStatus: contact?.clientStatus ?? null, isClient: Boolean(contact?.isClient || lead.convertedClientId), leadId: lead.id, leadNumber: leadNumber(lead), leadStatus: lead.status, source: lead.source, summary: lead.summary ?? '', contact, lead }
+  return { id: lead.id, recordKind: 'lead', displayName: lead.displayName, icid: lead.icid ?? contact?.icid ?? null, individualId: lead.individualId ?? contact?.id ?? null, email: lead.email || contact?.email || '', phone: lead.phone || contact?.phone || '', clientId: contact?.clientId ?? lead.convertedClientId ?? null, clientNumber: contact?.clientNumber ?? lead.convertedClientNumber ?? null, clientStatus: contact?.clientStatus ?? null, isClient: Boolean(contact?.isClient || lead.convertedClientId), leadId: lead.id, leadNumber: leadNumber(lead), leadStatus: lead.status, source: lead.source, summary: lead.summary ?? '', proposalSentAt: lead.status === 'proposal' ? (lead.proposalSentAt ?? null) : null, contact, lead }
 }
-
-export function sortRows(rows: KRLeadContact[]): KRLeadContact[] { return [...rows].sort((left, right) => left.displayName.localeCompare(right.displayName, undefined, { sensitivity: 'base' })) }
 
 /**
  * Builds the two directory lists from the loaded leads and the data store's contacts.
  *
- * Leads: newest first, as the API sends them (D10). A converted lead is left out unless `includeConverted` is on;
- * then it stays and says so in its status. A client's lead that is not converted is listed (web patch 679).
- * Individuals: active individual contacts by name, each carrying its open lead, else its newest (`leadForPerson`).
+ * Leads: newest first, as the API sends them (D10), the open ones whose proposal has not gone out. A closed lead (Lost,
+ * Archived, Won or converted) is left out unless `includeClosed` is on; then it stays and says so in its status. A
+ * client's lead that is not converted is listed (web patch 679).
+ * Proposals Sent: open leads whose proposal is out, then contacts whose own proposal is out without such a lead.
  *
  * @param leads - The loaded leads (pages joined, newest first).
  * @param contacts - The data store's contacts.
- * @param includeConverted - Whether converted leads are shown.
- * @returns `{ leadRows, individualRows }`.
+ * @param includeClosed - Whether closed leads are shown.
+ * @returns `{ leadRows, proposalRows }`.
  */
-export function directoryRows(leads: readonly Lead[], contacts: readonly KRContactRecord[], includeConverted = false): { leadRows: KRLeadContact[]; individualRows: KRLeadContact[] } {
+export function directoryRows(leads: readonly Lead[], contacts: readonly KRContactRecord[], includeClosed = false): { leadRows: KRLeadContact[]; proposalRows: KRLeadContact[] } {
   const contactById = new Map(contacts.map((contact) => [contact.id, contact]))
   const contactByIcid = new Map(contacts.filter((contact) => contact.icid).map((contact) => [contact.icid!.toLowerCase(), contact]))
-  const leadRows = leads
-    .filter((lead) => includeConverted || !lead.convertedClientId)
-    .map((lead) => leadRow(lead, contactForLead(lead, contactById, contactByIcid)))
-  const leadByIndividual = leadForPerson(leads)
-  const individualRows = sortRows(contacts.filter((contact) => contact.kind === 'individual' && contact.clientStatus !== 'inactive').map((contact) => contactRow(contact, leadByIndividual.get(contact.id) ?? null)))
-  return { leadRows, individualRows }
+  const isOut = (lead: Lead): boolean => isOpenLead(lead) && lead.status === 'proposal'
+  const row = (lead: Lead): KRLeadContact => leadRow(lead, contactForLead(lead, contactById, contactByIcid))
+  const leadRows = leads.filter((lead) => !isOut(lead) && (includeClosed || isOpenLead(lead))).map(row)
+  const leadsOut = leads.filter(isOut)
+  const people = new Set(leadsOut.map((lead) => lead.individualId))
+  const accounts = new Set(leadsOut.flatMap((lead) => (lead.proposalClientId ? [lead.proposalClientId] : [])))
+  const contactsOut = contacts.filter((contact) => contact.clientStage === 'proposal_sent' && !people.has(contact.id) && !(contact.clientId && accounts.has(contact.clientId)))
+  return { leadRows, proposalRows: [...leadsOut.map(row), ...contactsOut.map((contact) => contactRow(contact))] }
 }
 
 /**
- * Each person's lead for the Individuals list (web patch 679): their open lead, else their newest. `leads` are newest
+ * Each person's lead, for Add Lead's saved person (web patch 679): their open lead, else their newest. `leads` are newest
  * first, as the API sends them.
  */
 export function leadForPerson(leads: readonly Lead[]): Map<string, Lead> {
@@ -137,8 +145,23 @@ export function directoryStatusLabel(row: KRLeadContact): string {
     const status = row.leadStatus === 'proposal' ? proposalSentLabel(row.lead?.proposalSentAt) : (LEAD_STATUS_LABELS[row.leadStatus as Lead['status']] ?? row.leadStatus)
     return row.recordKind === 'lead' && row.contact?.isClient && row.clientNumber ? `${status} · Client ${row.clientNumber}` : status
   }
+  if (row.contact?.clientStage === 'proposal_sent') return proposalSentLabel(row.contact.clientProposalSentAt)
   if (row.contact?.clientStage && row.contact.clientStage !== 'client') return CLIENT_STAGE_LABELS[row.contact.clientStage]
   return row.clientStatus ?? 'Contact'
+}
+
+/** How long a lead counts as new in the LeadStream's lines. */
+const NEW_LEAD_DAYS = 30
+
+/**
+ * The leads shown as lines over the LeadStream's entries (web patch 724): open, no proposal out, received in the last 30
+ * days, and with no entry of their own in the list yet (an entry says more than the line would). Newest first.
+ */
+export function newLeads(leads: readonly Lead[], listedLeadIds: ReadonlySet<string>, now: Date = new Date()): Lead[] {
+  const since = now.getTime() - NEW_LEAD_DAYS * 86_400_000
+  return leads
+    .filter((lead) => isOpenLead(lead) && lead.status !== 'proposal' && !listedLeadIds.has(lead.id) && Date.parse(lead.receivedAt) >= since)
+    .sort((left, right) => right.receivedAt.localeCompare(left.receivedAt))
 }
 
 /** Joins a further page of leads to the list, newest first, without repeating a lead already shown. */

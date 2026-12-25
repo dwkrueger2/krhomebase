@@ -19,7 +19,9 @@ import { workstreamEntryContextTour } from '@/features/communications/trainer/wo
 import { workstreamFeedTour } from '@/features/communications/trainer/workstreamFeedTour'
 import { workstreamNewContactTour } from '@/features/communications/trainer/workstreamNewContactTour'
 import { contactEditorTour } from '@/features/contacts/trainer/contactEditorTour'
+import { contactsRecentTour } from '@/features/contacts/trainer/contactsRecentTour'
 import { feedbackTour } from '@/features/homebase-feedback/trainer/feedbackTour'
+import { leadStreamTour } from '@/features/leads/trainer/leadStreamTour'
 import { mainOverviewTour } from '@/features/overview/trainer/overviewTour'
 
 export const TRAINER_TOURS: readonly TrainerTour[] = [
@@ -28,6 +30,9 @@ export const TRAINER_TOURS: readonly TrainerTour[] = [
   workstreamFeedTour,
   workstreamEntryContextTour,
   workstreamNewContactTour,
+  // LeadStream, and Clients & Contacts' Recent activity (web patch 724).
+  leadStreamTour,
+  contactsRecentTour,
   // Billing Plans (web patch 652): the tab, then its two windows.
   billingPlansTour,
   billingPlanFormTour,

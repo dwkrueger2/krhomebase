@@ -47,7 +47,7 @@ import type { ContactCreateBody, ContactCreateData, ContactCreateLead, Lead, Lea
 import type { AuditEntry } from '../../platform/queries.ts'
 import type { ContactEditQueries } from '../contact-edits/queries.ts'
 import { ContactEditError, createContact, setClientStatus, type Actor, type ContactCreateExtra } from '../contact-edits/rules.ts'
-import { accountEntry, leadChip, withNewWsid } from '../workstream/accountEntry.ts'
+import { accountEntry, leadChip, leadEntry, paragraph, withNewWsid } from '../workstream/accountEntry.ts'
 import { isLcidClash, type LeadQueries, type LeadRow } from './queries.ts'
 
 /** Office roles that may read leads (old `KR_API_V1_INTERNAL_READ_ROLES`). */
@@ -332,19 +332,26 @@ export async function convertLead(q: LeadQueries, contacts: ContactEditQueries, 
   }
   const clientId = account.clientId
   const lead = serializeLead(current)
+  // Accepting an open proposal says so on both sides: on the account's entry and, as an entry of its own, on the lead (docs/30).
+  const accepted = current.status === 'proposal' && Boolean(current.proposal_client_id)
   await withNewWsid((wsid) =>
     q.convert(
       current.id,
       clientId,
       matter.id,
-      accountEntry(actor, wsid, {
-        clientId,
-        matterId: matter.id,
-        subject: `Lead ${lead.lcid ?? lead.displayName} converted to a client`,
-        noteHtml: `<p>Lead ${leadChip(lead)} converted to a client. Its earlier entries are in its LeadStream: press the lead, or turn on LeadStream above this list.</p>`,
-        now,
-        from: 'lead conversion',
-      }),
+      [
+        accountEntry(actor, wsid, {
+          clientId,
+          matterId: matter.id,
+          subject: `${accepted ? 'Proposal accepted: lead' : 'Lead'} ${lead.lcid ?? lead.displayName} converted to a client`,
+          noteHtml: `<p>Lead ${leadChip(lead)} converted to a client. Its earlier entries are in its LeadStream: press the lead, or turn on LeadStream above this list.</p>`,
+          now,
+          from: 'lead conversion',
+        }),
+        ...(accepted
+          ? [leadEntry(actor, { leadId: current.id, subject: 'Proposal accepted', noteHtml: paragraph(`Proposal accepted. This lead is now client ${account.clientNumber}.`), now, from: 'proposal accepted' })]
+          : []),
+      ],
       now,
       auditFor(actor, 'CONVERT', current.id, { clientId, clientNumber: account.clientNumber, matterId: matter.id, matterNumber: matter.matter_number, newAccount }, clientId),
     ),

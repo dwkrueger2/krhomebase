@@ -59,9 +59,14 @@
  * Web patch 706 (Dec 13, 2026, the requester: a client's WorkStream tab follows this screen): the two columns, the
  * composer in them, Entry Context, the person card and what pressing a name chip does moved unchanged into
  * `WorkstreamColumns` and `useWorkstreamColumns`, which the client's tab uses too. The panel keeps its list.
+ *
+ * Web patch 724 (Dec 24, 2026, docs/30, the requester: LeadStream should "look almost identical to the work stream"): with
+ * `home="leadstream"` this is the LeadStream section's Recent activity tab (`features/leads/components/LeadsPanel`): the
+ * feed's `owner=leadstream` (every lead's entries, and those of an account whose proposal is open), LeadStream's colors, a
+ * composer that starts on Lead and waits for one, no LeadStream button, and `topLines` (new leads) over the entries.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { U6ConfirmationDialog } from '@/components/dialogs/U6ConfirmationDialog.client'
 import { writeShellHistory } from '@/components/shell/shellHistory'
 import { useSectionPlace } from '@/components/shell/shellNavigation'
@@ -69,6 +74,7 @@ import { useOptionalDataStore } from '@/features/contacts/DataStoreProvider.clie
 import { usePreferences } from '@/features/preferences/PreferencesProvider.client'
 import type { KRContactRecord } from '@/features/contacts/types'
 import { L } from '@/lib/KRUtilities'
+import type { WorkstreamActivity } from '@krhomebase/contracts'
 import { deleteWorkstreamEntry, fetchWorkstreamAssignees, updateWorkstreamEntry, WorkstreamApiError } from '../api.client'
 import { composerLeadLabel, type CommunicationsContext } from '../communicationSaveTarget'
 import { communicationEntryFromActivity, communicationUserFromViewer, type CommunicationEntry, type CommunicationsViewer, type WorkstreamCommunicationActivityType } from '../communicationTypes'
@@ -96,6 +102,10 @@ interface CommunicationsPanelProps {
   viewer?: CommunicationsViewer
   /** Optional client, lead, or matter ownership. Without it this is the firm feed. */
   context?: CommunicationsContext | null
+  /** The LeadStream section (web patch 724), in place of the firm feed. */
+  home?: 'leadstream'
+  /** Lines over the entries while no one lead, client or filter is chosen; given the leads whose entries are listed. */
+  topLines?: (listedLeadIds: ReadonlySet<string>) => ReactNode
 }
 
 const NO_CONTACTS: readonly KRContactRecord[] = []
@@ -135,8 +145,11 @@ function contactForClient(contacts: readonly KRContactRecord[], clientId: string
  *
  * @param props.viewer - The signed-in person; their entries carry their name and initials.
  * @param props.context - A fixed owner, for the client and lead views that come later.
+ * @param props.home - `leadstream` on the LeadStream section (web patch 724).
+ * @param props.topLines - Lines over the entries, on the LeadStream section (its new leads).
  */
-export default function CommunicationsPanel({ context, viewer }: CommunicationsPanelProps) {
+export default function CommunicationsPanel({ context, home, topLines, viewer }: CommunicationsPanelProps) {
+  const inLeadStream = home === 'leadstream' && !context
   const currentUser = useMemo(() => communicationUserFromViewer(viewer), [viewer])
   const contacts = useOptionalDataStore()?.contacts ?? NO_CONTACTS
   // The types shown: the person's WorkStream view setting at first (User Settings → Preferences), then the filter row.
@@ -144,7 +157,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   const [threadFilterTypes, setThreadFilterTypes] = useState<WorkstreamCommunicationActivityType[]>(() => [...savedTypes])
   // More filters (web patch 633); a new tab may ask for one person's entries in its address.
   const ownsAddress = useSectionPlace()?.place === 'workspace'
-  const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => (ownsAddress && !context && typeof window !== 'undefined' ? readFilterAddress(new URLSearchParams(window.location.search).get('workstream')) : NO_MORE_FILTERS))
+  const [moreFilters, setMoreFilters] = useState<MoreFilters>(() => (ownsAddress && !context && !inLeadStream && typeof window !== 'undefined' ? readFilterAddress(new URLSearchParams(window.location.search).get('workstream')) : NO_MORE_FILTERS))
   const [reassignWsid, setReassignWsid] = useState<string | null>(null)
   // Web patch 597: the entry open in place in the thread (one at a time), whether it holds an unsaved change, and what
   // waits for "Leave without saving?". `count` starts the form again when the same entry is asked for once more.
@@ -163,6 +176,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   // The composer's state, draft and save (web patch 681: shared with a client's WorkStream tab).
   const composer = useWorkstreamComposer({
     context,
+    home,
     viewer,
     currentUser,
     contacts,
@@ -170,7 +184,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     onStatus: setStatusOverride,
     onSaved: ({ activity }) => {
       const entry: CommunicationEntry = communicationEntryFromActivity(activity, currentUser)
-      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId) && matchesMoreFilters(activity, moreFilters, viewer?.userId ?? null, new Date()) && (!leadsOnly || Boolean(activity.leadId) || Boolean(listClientId || listLeadId))
+      const belongsToList = (threadFilterTypes.length === 0 || entry.activityTypes.some((type) => threadFilterTypes.includes(type))) && (!context?.matterId || activity.matterId === context.matterId) && matchesMoreFilters(activity, moreFilters, viewer?.userId ?? null, new Date(), null, hasOpenProposal(activity)) && (!leadsOnly || Boolean(activity.leadId) || Boolean(listClientId || listLeadId)) && (inLeadStreamList(activity) || Boolean(listClientId || listLeadId))
       if (belongsToList) feed.prepend([entry])
     },
   })
@@ -184,7 +198,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     leadId: listLeadId,
     matterId: context?.matterId ?? null,
     subgroups: threadFilterTypes,
-    more: { ...moreFilterQuery(moreFilters, viewer?.userId ?? null, new Date()), ...(leadsOnly && !listClientId && !listLeadId ? { owner: 'lead' as const } : {}) },
+    more: { ...moreFilterQuery(moreFilters, viewer?.userId ?? null, new Date()), ...(!listClientId && !listLeadId && (inLeadStream || leadsOnly) ? { owner: inLeadStream ? ('leadstream' as const) : ('lead' as const) } : {}) },
     currentUser,
     // Web patch 692: a quiet reload never touches the entry being edited in place, or one holding a change.
     keepWsid: inPlace && (inPlace.edit || inPlaceDirty) ? inPlace.wsid : null,
@@ -197,7 +211,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
     || (context?.leadId ? `Lead ${context.leadId}` : null)
     || (listClientId && composerOwner ? `Client ${composerOwner.clientNumber ?? composerOwner.displayName} · ${composerOwner.displayName}` : null)
     || (listLeadId && composerLead ? `Lead ${composerLeadLabel(composerLead)}` : null)
-    || 'Firm WorkStream feed'
+    || (inLeadStream ? 'Firm LeadStream' : 'Firm WorkStream feed')
 
   useEffect(() => {
     let cancelled = false
@@ -239,11 +253,26 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   })
   const { openPerson, writerPhotos } = columns
 
-  // The help tours (web patch 650): the Workstream section only, once its first page is read.
-  const tours = useWorkstreamTours({ host: columns.root, loaded: !context && feed.loadCount > 0, hasEntries: feed.entries.length > 0 })
+  // The help tours (web patch 650): the Workstream section only, once its first page is read. LeadStream has its own tour.
+  const tours = useWorkstreamTours({ host: columns.root, loaded: !context && !inLeadStream && feed.loadCount > 0, hasEntries: feed.entries.length > 0 })
 
   // The selected entry, for Entry Context.
   const selectedActivity = selectedWsid ? (feed.entries.find((entry) => entry.wsid === selectedWsid)?.activity ?? null) : null
+
+  /** True while the entry's client has a proposal out (its stage on the contact list). */
+  function hasOpenProposal(activity: WorkstreamActivity): boolean {
+    return contactForClient(contacts, activity.clientId)?.clientStage === 'proposal_sent'
+  }
+
+  /** True when the entry belongs to the LeadStream's list (the API's `owner=leadstream`); any other list takes every entry. */
+  function inLeadStreamList(activity: WorkstreamActivity): boolean {
+    return !inLeadStream || Boolean(activity.leadId) || hasOpenProposal(activity)
+  }
+
+  /** A reassigned entry stays in a firm feed (with its new labels) and leaves a list fixed to another client or matter. */
+  function stillListed(activity: WorkstreamActivity): boolean {
+    return (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !listLeadId && inLeadStreamList(activity)
+  }
 
   /** Runs `go` at once, or after "Leave without saving?" while the entry open in place holds a change. */
   function guardInPlace(go: () => void): void {
@@ -305,9 +334,9 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
   }
 
   return (
-    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors} ${context?.leadId ? communicationColors.leadStreamColors : ''}`} data-kr-id="communications-module-panel" ref={columns.rootRef} style={columns.style}>
+    <section className={`${LAYOUT_STYLES.panel} ${STYLES.panel} ${communicationColors.panelColors} ${context?.leadId || inLeadStream ? communicationColors.leadStreamColors : ''}`} data-kr-id="communications-module-panel" ref={columns.rootRef} style={columns.style}>
       {/* Activity filters: this control owns thread filtering and is independent from the composer selector. */}
-      <CommunicationActivityFilters barRef={columns.barRef} collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes((current) => withWipView(current, types)))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
+      <CommunicationActivityFilters barRef={columns.barRef} collapsedView={collapsedView} onChangeActivityTypes={(types) => guardInPlace(() => setThreadFilterTypes((current) => withWipView(current, types)))} onToggleCollapsedView={() => setCollapsedView((current) => !current)} selectedActivityTypes={threadFilterTypes} unfiltered={moreFilterCount(moreFilters) === 0} leadsOnly={leadsOnly} onToggleLeadsOnly={context || inLeadStream ? undefined : () => guardInPlace(() => setLeadsOnly((current) => !current))} onAll={() => guardInPlace(() => { setThreadFilterTypes([]); setLeadsOnly(false); changeMoreFilters(NO_MORE_FILTERS) })} moreFilters={<WorkstreamMoreFilters filters={moreFilters} staff={assigneeOptions} onChange={(next) => guardInPlace(() => changeMoreFilters(next))} />} />
       {/* The composer over the entries, with Entry Context beside them (web patch 706: shared with a client's tab) */}
       <WorkstreamColumns
         assigneeOptions={assigneeOptions}
@@ -324,6 +353,8 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         viewer={viewer ?? null}
         onNewEntry={() => setSelectedWsid(null)}
       >
+          {/* The LeadStream's new leads (web patch 724), while the list is everyone's and nothing filters it */}
+          {topLines && !feed.loading && !listClientId && !listLeadId && !threadFilterTypes.length && !moreFilterCount(moreFilters) ? topLines(new Set(feed.entries.flatMap((entry) => (entry.activity?.leadId ? [entry.activity.leadId] : [])))) : null}
           {/* Communication log: newest activity at the top; older pages load at the bottom. */}
           {/* WIP is a view of its own (web patch 697): the billing entries made, grouped, in place of the entries. */}
           {showsWipView(threadFilterTypes) ? (
@@ -344,7 +375,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
             onSelectMessage={selectEntry}
             photoOf={(userId) => writerPhotos.get(userId) ?? null}
             selectedWsid={selectedWsid}
-            streamName={listLeadId ? 'LeadStream' : 'WorkStream'}
+            streamName={listLeadId || inLeadStream ? 'LeadStream' : 'WorkStream'}
             // Web patch 597: an entry opens in place, as on the client tab (no pop-up).
             inPlaceWsid={inPlace?.wsid ?? null}
             onOpenInPlace={openInPlace}
@@ -371,8 +402,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
                   onDirtyChange={setInPlaceDirty}
                   onNoteTagsChange={(html) => columns.noteTagsChanged(message.wsid, html)}
                   onReassigned={(activity) => {
-                    const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !listLeadId
-                    feed.replace(communicationEntryFromActivity(activity, currentUser), stillBelongs)
+                    feed.replace(communicationEntryFromActivity(activity, currentUser), stillListed(activity))
                     setStatusOverride(`Reassigned ${activity.wsid} to ${activity.matterNumber ?? 'the client'}.`)
                   }}
                   onUpdate={updateInPlace}
@@ -392,8 +422,7 @@ export default function CommunicationsPanel({ context, viewer }: CommunicationsP
         onCancel={() => setReassignWsid(null)}
         onReassigned={(activity) => {
           // Stays in a firm feed (with its new labels); leaves a list fixed to another client or matter.
-          const stillBelongs = (!listClientId || activity.clientId === listClientId) && (!context?.matterId || activity.matterId === context.matterId) && !listLeadId
-          feed.replace(communicationEntryFromActivity(activity, currentUser), stillBelongs)
+          feed.replace(communicationEntryFromActivity(activity, currentUser), stillListed(activity))
           setStatusOverride(`Reassigned ${activity.wsid} to ${activity.matterNumber ?? 'the client'}.`)
           setReassignWsid(null)
         }}

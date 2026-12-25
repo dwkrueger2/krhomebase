@@ -3,7 +3,7 @@
  * Leads screen (plan 10, stage 3): the pure helpers in `leadRows.ts` (directory rows, client leads left out unless
  * converted leads are shown, an individual carrying its lead, the five-result search, the note subject, the sentences
  * after a create and a conversion, paging joins), the create dialog's request body against the contract, and first
- * draws rendered to text of the panel (from a given first page, no API), the Detail tab and the conversion dialog.
+ * draws rendered to text of the panel and its Show all directory (from given leads, no API), the Detail tab and the conversion dialog.
  * Every save goes to the live database, so nothing here calls the API. Made-up people only.
  *
  * Run: pnpm --dir apps/web exec vitest run features/leads/leads.test.tsx
@@ -17,7 +17,9 @@ import LeadConvertDialog from '@/features/leads/components/LeadConvertDialog.cli
 import { leadConfirmQuestion } from '@/features/leads/components/LeadIndividualConfirmDialog.client'
 import { displayNameFromDraft, leadCreateBody } from '@/features/leads/components/LeadCreateDialog.client'
 import LeadDetailCard from '@/features/leads/components/LeadDetailCard.client'
+import LeadDirectory, { type LeadDirectoryProps } from '@/features/leads/components/LeadDirectory.client'
 import LeadsPanel from '@/features/leads/components/LeadsPanel.client'
+import NewLeadLines from '@/features/leads/components/NewLeadLines.client'
 import {
   appendLeads,
   closingReasonNote,
@@ -29,6 +31,7 @@ import {
   leadForPerson,
   mergeFreshLeads,
   moreLeadsLine,
+  newLeads,
   noteTitle,
   searchLeadRows,
   upsertLead,
@@ -116,12 +119,33 @@ describe('directory rows', () => {
     expect(directoryRows(LEADS, CONTACTS, true).leadRows.map((row) => row.leadNumber)).toEqual(['L007', 'L006', 'L005'])
   })
 
-  it('lists active individuals by name, each carrying its loaded lead', () => {
-    const { individualRows } = directoryRows(LEADS, CONTACTS)
-    expect(individualRows.map((row) => row.displayName)).toEqual(['Cal Client', 'Lee Lead', 'Pat Person'])
-    expect(individualRows.find((row) => row.id === 'ind_1')?.lead?.lcid).toBe('L007')
-    expect(individualRows.find((row) => row.id === 'ind_4')?.lead).toBeNull()
-    expect(individualRows.find((row) => row.id === 'ind_2')?.lead?.lcid).toBe('L006')
+  it('leaves out Lost and Archived leads too, unless closed leads are shown (web patch 724)', () => {
+    const lost = lead('lead_9', 'L009', 'ind_4', 'Pat Person', { status: 'lost' })
+    expect(directoryRows([lost, ...LEADS], CONTACTS).leadRows.map((row) => row.leadNumber)).toEqual(['L007', 'L006'])
+    expect(directoryRows([lost, ...LEADS], CONTACTS, true).leadRows.map((row) => row.leadNumber)).toEqual(['L009', 'L007', 'L006', 'L005'])
+  })
+
+  it('lists open proposals apart: a lead once, and a contact whose proposal has no lead (web patch 724)', () => {
+    const out = lead('lead_8', 'L008', 'ind_4', 'Pat Person', { status: 'proposal', proposalClientId: 'cl_8', proposalSentAt: '2026-12-20T15:00:00.000Z' })
+    const contacts = [
+      ...CONTACTS.filter((item) => item.id !== 'ind_4'),
+      contact('ind_4', 'Pat Person', { clientId: 'cl_8', clientStage: 'proposal_sent' }),
+      contact('ent_1', 'Example Bakery LLC', { kind: 'entity', clientId: 'cl_7', clientStage: 'proposal_sent', clientProposalSentAt: '2026-12-01T15:00:00.000Z' }),
+    ]
+    const { leadRows, proposalRows } = directoryRows([out, ...LEADS], contacts)
+    expect(leadRows.map((row) => row.leadNumber)).toEqual(['L007', 'L006'])
+    expect(proposalRows.map((row) => [row.displayName, row.leadNumber, row.proposalSentAt])).toEqual([
+      ['Pat Person', 'L008', '2026-12-20T15:00:00.000Z'],
+      ['Example Bakery LLC', null, '2026-12-01T15:00:00.000Z'],
+    ])
+    expect(directoryStatusLabel(proposalRows[1]!)).toMatch(/^Proposal Sent · \d+ days$/)
+  })
+
+  it("gives the feed's new leads: recent, open, without an entry in the list, newest first (web patch 724)", () => {
+    const now = new Date('2026-11-20T15:00:00.000Z')
+    const newer = lead('lead_9', 'L009', 'ind_4', 'Pat Person', { receivedAt: '2026-11-19T15:00:00.000Z' })
+    const old = lead('lead_4', 'L004', 'ind_4', 'Pat Person', { receivedAt: '2026-09-01T15:00:00.000Z' })
+    expect(newLeads([...LEADS, old, newer], new Set(['lead_1']), now).map((item) => item.lcid)).toEqual(['L009', 'L006'])
   })
 
   it('gives each person their open lead, else their newest (web patch 679)', () => {
@@ -139,11 +163,11 @@ describe('directory rows', () => {
   })
 
   it('finds five at most, an exact identifier first', () => {
-    const { leadRows, individualRows } = directoryRows(LEADS, CONTACTS)
+    const { leadRows } = directoryRows(LEADS, CONTACTS)
     expect(searchLeadRows('l', leadRows)).toEqual([])
     expect(searchLeadRows('L007', leadRows)[0]).toMatchObject({ rank: 1100, matchPercent: 100 })
-    expect(searchLeadRows('pat', individualRows).map((match) => match.row.displayName)).toEqual(['Pat Person'])
-    expect(searchLeadRows('example.com', individualRows).map((match) => match.matchPercent)).toEqual([85])
+    expect(searchLeadRows('cal', leadRows).map((match) => match.row.displayName)).toEqual(['Cal Client'])
+    expect(searchLeadRows('example.com', leadRows).map((match) => match.matchPercent)).toEqual([85])
   })
 
   it('joins pages without repeats and puts a saved lead in place or first', () => {
@@ -213,9 +237,33 @@ describe('create body', () => {
 describe('first draws', () => {
   const data = (extra: Partial<LeadsData> = {}): LeadsData => ({ leads: LEADS, nextCursor: null, viewer: { canWrite: true, canCreate: true }, ...extra })
 
-  it('draws the directory from a given first page, with Load more while older leads exist', () => {
-    const html = renderToStaticMarkup(<LeadsPanel initialData={data({ nextCursor: 'next-page' })} />)
+  const directory = (extra: Partial<LeadDirectoryProps> = {}) => {
+    const { leadRows, proposalRows } = directoryRows(LEADS, CONTACTS)
+    return renderToStaticMarkup(<LeadDirectory canAddLead filter="leads" hasMore={false} leadRows={leadRows} loadedCount={LEADS.length} loading={false} loadingMore={false} onAddLead={() => {}} onFilterChange={() => {}} onLoadMore={() => {}} onSelectRow={() => {}} onShowClosedChange={() => {}} proposalRows={proposalRows} showClosed={false} {...extra} />)
+  }
+
+  it("lands on Recent activity, the Workstream's panel in its LeadStream mode (web patch 724)", () => {
+    const html = renderToStaticMarkup(<LeadsPanel initialData={data()} />)
     expect(html).toContain('data-kr-id="LeadsPanel"')
+    expect(html).toContain('Recent activity')
+    expect(html).toContain('Show all')
+    expect(html).toContain('data-kr-id="communications-module-panel"')
+    expect(html).not.toContain('workstream-activity-leads-filter')
+    expect(html).not.toContain('Lead directory')
+  })
+
+  it('draws new leads as lines, six at most', () => {
+    expect(renderToStaticMarkup(<NewLeadLines leads={[]} onOpen={() => {}} />)).toBe('')
+    const html = renderToStaticMarkup(<NewLeadLines leads={Array.from({ length: 8 }, (_, index) => ({ ...LEADS[0]!, id: `lead_${index}` }))} onOpen={() => {}} />)
+    expect(html.match(/leadstream-new-lead-row/g)).toHaveLength(6)
+    expect(html).toContain('2 more on Show all')
+    expect(html).toContain('Asked about a will.')
+  })
+
+  it('draws the directory with its two boxes, and Load more only while older leads were left out', () => {
+    const html = directory({ hasMore: true })
+    expect(html).toContain('Show Proposals Sent')
+    expect(html).not.toContain('Individuals')
     expect(html).toContain('Lead directory')
     expect(html).toContain('Lee Lead')
     expect(html).not.toContain('Vic Converted')
@@ -225,7 +273,7 @@ describe('first draws', () => {
   })
 
   it('hides Add Lead and Load more when the viewer may not create and no more leads exist', () => {
-    const html = renderToStaticMarkup(<LeadsPanel initialData={data({ viewer: { canWrite: false, canCreate: false } })} />)
+    const html = directory({ canAddLead: false })
     expect(html).not.toContain('Load more leads')
     expect(html).not.toMatch(/>Add Lead</)
   })

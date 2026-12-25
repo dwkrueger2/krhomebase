@@ -79,7 +79,7 @@ function addressLabel(contact: KRContactRecord): string {
 /** The question above the details: a client already, an earlier lead, or neither (web patch 679). */
 export function leadConfirmQuestion(contact: Pick<KRContactRecord, 'isClient' | 'clientNumber'>, earlierLead: Pick<Lead, 'lcid' | 'status'> | null = null): string {
   const parts: string[] = []
-  if (contact.isClient) parts.push(`This Individual is already Client ${contact.clientNumber ?? ''}`.trimEnd() + '. The lead records new work they asked about; when it is won, its entries move to a matter of their account.')
+  if (contact.isClient) parts.push(`This Individual is already Client ${contact.clientNumber ?? ''}`.trimEnd() + '. The lead records new work they asked about; its entries stay on the lead, also after it is won.')
   if (earlierLead) parts.push(`Their earlier lead ${earlierLead.lcid ?? ''} is ${LEAD_STATUS_LABELS[earlierLead.status as Lead['status']] ?? earlierLead.status}; a new lead gets its own code.`.replace('lead  is', 'lead is'))
   return parts.length ? parts.join(' ') : 'This Individual is not currently a Lead or Client. Review the known details before creating the Lead record.'
 }

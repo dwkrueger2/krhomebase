@@ -170,6 +170,7 @@ export default async function HomePage() {
   const viewer = { userId: session.userId, displayName: session.displayName, email: session.email, role: session.role }
   const panels: Record<BuiltInSectionId, ReactNode> = {
     ...PANELS,
+    contacts: <ContactsPanel viewer={viewer} />,
     leads: <LeadsPanel viewer={viewer} />,
     communications: <CommunicationsPanel viewer={viewer} />,
     tasks: <TasksPanel viewer={viewer} />,

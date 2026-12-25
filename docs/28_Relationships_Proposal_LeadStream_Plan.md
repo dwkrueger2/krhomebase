@@ -1,7 +1,7 @@
 # Relationships, Proposal Sent and LeadStream Plan
 
-<small>Version 1.1</small><br>
-<small>Updated Dec 24, 2026 2:29pm</small>
+<small>Version 1.2</small><br>
+<small>Updated Dec 24, 2026 8:41pm</small>
 
 **Status:** built, all nine stages in one change set (Dec 24, 2026): repository 2.0.0 patch 183, API 2.0.0 patch 154, web 2.0.0 patch 723, tool kit patch 16, migration 183 (applied Dec 24, 2026). The API and web app are not deployed. **Section 9 says what was built and where it differs from the plan; where it disagrees with sections 1 to 7, section 9 is right.** The requester's answers are in section 8.
 
@@ -90,6 +90,8 @@ Counts are from the live database, read-only, on Dec 24, 2026.
 | The "no client account" text on a contact (`ContactDetailWorkspace.client.tsx`) | The AI connector and its skill, which write to clients only |
 
 ### 4.3 The color
+
+> **Since web patch 724 (Dec 24, 2026) the default is dark teal**, the requester's choice; the values are in `docs/30_LeadStream_Contacts_Screens_Plan.md`, section 3.2. The rest of this section still holds.
 
 Plum, because pink already means "lead" on the lead chips and the pressed Leads button.
 

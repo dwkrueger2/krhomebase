@@ -213,8 +213,22 @@ function activitiesFor(call: SandboxCall, owner: 'feed' | 'owned'): SandboxAnswe
   const ownerKind = owner === 'feed' ? call.query.get('owner') : null
   if (ownerKind === 'lead') rows = rows.filter((row) => row.leadId)
   if (ownerKind === 'client') rows = rows.filter((row) => row.clientId)
+  // The LeadStream and the proposal filters (API patch 155). No sample account has an open proposal, so `hideOpenProposals` leaves nothing out.
+  const isNotice = (row: WorkstreamActivity) => /^Proposal (sent|declined)$|^Proposal sent to lead |^Proposal accepted/.test(row.title)
+  if (ownerKind === 'leadstream') rows = rows.filter((row) => row.leadId || isNotice(row))
+  if (owner === 'feed' && call.query.get('proposalNotices') === 'true') rows = rows.filter(isNotice)
   const assignee = call.query.get('assigneeUserId')
   if (assignee) rows = rows.filter((row) => row.assigneeUserIds.includes(assignee))
+  // The newest entry of each client or lead (API patch 155), after every other filter.
+  if (owner === 'feed' && call.query.get('latest') === 'true') {
+    const shown = new Set<string>()
+    rows = [...rows]
+      .sort((a, b) => b.activityAt.localeCompare(a.activityAt))
+      .filter((row) => {
+        const key = row.clientId ?? row.leadId ?? row.id
+        return shown.has(key) ? false : Boolean(shown.add(key))
+      })
+  }
   return ok({ activities: rows, nextCursor: null } satisfies WorkstreamListData)
 }
 
